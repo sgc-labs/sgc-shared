@@ -29,7 +29,8 @@ public sealed class WindowsLinkReader : ILinkReader
         NetworkInterface? nic;
         try
         {
-            nic = NetworkInterface.GetAllNetworkInterfaces().FirstOrDefault(n => string.Equals(n.Id, adapterId, StringComparison.OrdinalIgnoreCase));
+            nic = NetworkInterface.GetAllNetworkInterfaces()
+                .FirstOrDefault(n => string.Equals(n.Id, adapterId, StringComparison.OrdinalIgnoreCase));
         }
         catch (NetworkInformationException)
         {
@@ -46,7 +47,9 @@ public sealed class WindowsLinkReader : ILinkReader
             speed = -1;
         }
         bool up = nic.OperationalStatus == OperationalStatus.Up;
-        WlanReading? wlan = up && nic.NetworkInterfaceType == NetworkInterfaceType.Wireless80211 && Guid.TryParse(nic.Id, out Guid g) ? Wlan.Query(g) : null;
+        WlanReading? wlan = up && nic.NetworkInterfaceType == NetworkInterfaceType.Wireless80211 && Guid.TryParse(nic.Id, out Guid g)
+            ? Wlan.Query(g)
+            : null;
         return LinkInfo.FromReadings(nic.NetworkInterfaceType, up, speed, wlan);
     }
 }
@@ -85,7 +88,8 @@ internal static class Wlan
         try
         {
             if (NativeMethods.WlanOpenHandle(2, IntPtr.Zero, out _, out handle) != 0) { return null; }   // 2: Vista and later
-            int error = NativeMethods.WlanQueryInterface(handle, ref adapter, OpcodeCurrentConnection, IntPtr.Zero, out int size, out IntPtr data, IntPtr.Zero);
+            int error = NativeMethods.WlanQueryInterface(handle, ref adapter, OpcodeCurrentConnection, IntPtr.Zero, out int size,
+                out IntPtr data, IntPtr.Zero);
             if (error == ErrorInvalidState) { return Disconnected; }
             if (error != 0 || data == IntPtr.Zero) { return null; }   // ERROR_NOT_FOUND for an adapter that is not Wi-Fi
             byte[] connection;
@@ -150,7 +154,11 @@ internal static class Wlan
     private static long FrequencyOf(IntPtr handle, Guid adapter, ReadOnlySpan<byte> bssid)
     {
         // every network in the last scan (no SSID given); the one connected to is found by its BSSID
-        if (NativeMethods.WlanGetNetworkBssList(handle, ref adapter, IntPtr.Zero, 3, 0, IntPtr.Zero, out IntPtr list) != 0 || list == IntPtr.Zero) { return 0; }
+        if (NativeMethods.WlanGetNetworkBssList(handle, ref adapter, IntPtr.Zero, 3, 0, IntPtr.Zero, out IntPtr list) != 0
+            || list == IntPtr.Zero)
+        {
+            return 0;
+        }
         try
         {
             int total = Marshal.ReadInt32(list);
@@ -177,11 +185,13 @@ internal static class Wlan
 
         [DllImport("wlanapi.dll", ExactSpelling = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-        internal static extern int WlanQueryInterface(IntPtr clientHandle, ref Guid interfaceGuid, int opCode, IntPtr reserved, out int dataSize, out IntPtr data, IntPtr opcodeValueType);
+        internal static extern int WlanQueryInterface(IntPtr clientHandle, ref Guid interfaceGuid, int opCode, IntPtr reserved,
+            out int dataSize, out IntPtr data, IntPtr opcodeValueType);
 
         [DllImport("wlanapi.dll", ExactSpelling = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-        internal static extern int WlanGetNetworkBssList(IntPtr clientHandle, ref Guid interfaceGuid, IntPtr ssid, int bssType, int securityEnabled, IntPtr reserved, out IntPtr bssList);
+        internal static extern int WlanGetNetworkBssList(IntPtr clientHandle, ref Guid interfaceGuid, IntPtr ssid, int bssType,
+            int securityEnabled, IntPtr reserved, out IntPtr bssList);
 
         [DllImport("wlanapi.dll", ExactSpelling = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]

@@ -64,7 +64,10 @@ public sealed class MenuTicks : IMultiValueConverter
         {
             foreach (MenuItem other in menu.Items.OfType<MenuItem>())
             {
-                if (ReferenceEquals(other, item) || other.Template?.FindName("ATickColumn", other) is not FrameworkElement column) { continue; }
+                if (ReferenceEquals(other, item) || other.Template?.FindName("ATickColumn", other) is not FrameworkElement column)
+                {
+                    continue;
+                }
                 BindingOperations.GetMultiBindingExpression(column, UIElement.VisibilityProperty)?.UpdateTarget();
             }
         }
@@ -72,5 +75,6 @@ public sealed class MenuTicks : IMultiValueConverter
     }
 
     /// <inheritdoc />
-    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) => throw new NotSupportedException();
+    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
 }

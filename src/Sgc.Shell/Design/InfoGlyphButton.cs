@@ -42,7 +42,8 @@ public sealed class InfoGlyphButton : ToggleButton
     }
 
     private void Changed(ExpandCollapseState was, ExpandCollapseState now) =>
-        UIElementAutomationPeer.FromElement(this)?.RaisePropertyChangedEvent(ExpandCollapsePatternIdentifiers.ExpandCollapseStateProperty, was, now);
+        UIElementAutomationPeer.FromElement(this)?.RaisePropertyChangedEvent(ExpandCollapsePatternIdentifiers.ExpandCollapseStateProperty,
+            was, now);
 
     private sealed class InfoGlyphPeer(InfoGlyphButton owner) : ToggleButtonAutomationPeer(owner), IExpandCollapseProvider
     {
@@ -56,7 +57,8 @@ public sealed class InfoGlyphButton : ToggleButton
             _ => base.GetPattern(patternInterface),
         };
 
-        public ExpandCollapseState ExpandCollapseState => owner.IsChecked == true ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed;
+        public ExpandCollapseState ExpandCollapseState =>
+            owner.IsChecked == true ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed;
 
         public void Expand()
         {

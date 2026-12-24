@@ -147,10 +147,12 @@ public sealed class WindowsElevatedEnvironment : IElevatedEnvironment
     public void SetCurrentFolder(string folder) => Directory.SetCurrentDirectory(folder);
 
     /// <inheritdoc />
-    public ISupportLog OpenSupportLog(string folder) => SupportLogStore.OpenForWrite(folder) is { } store ? new SupportLogFile(store) : NoSupportLog.Instance;
+    public ISupportLog OpenSupportLog(string folder) =>
+        SupportLogStore.OpenForWrite(folder) is { } store ? new SupportLogFile(store) : NoSupportLog.Instance;
 
     /// <inheritdoc />
-    public ISupportLog OpenExistingSupportLog(string folder) => SupportLogStore.OpenForWrite(folder, create: false) is { } store ? new SupportLogFile(store) : NoSupportLog.Instance;
+    public ISupportLog OpenExistingSupportLog(string folder) =>
+        SupportLogStore.OpenForWrite(folder, create: false) is { } store ? new SupportLogFile(store) : NoSupportLog.Instance;
 
     /// <inheritdoc />
     public IDisposable? TakeLock(string folder) => HelperLock.TryTake(folder);
@@ -173,7 +175,8 @@ public static partial class ElevatedEntry
     /// <param name="appExeName">File name of the only program trusted to call this helper (for example <c>Sample.App.exe</c>); it must be
     /// in the helper's folder.</param>
     /// <param name="environment">Defaults to the real process.</param>
-    public static Task<int> RunAsync(string[] args, Func<string, IReadOnlyDictionary<string, IElevatedOperation>> allowlist, string appExeName, IElevatedEnvironment? environment = null, CancellationToken cancel = default) =>
+    public static Task<int> RunAsync(string[] args, Func<string, IReadOnlyDictionary<string, IElevatedOperation>> allowlist,
+        string appExeName, IElevatedEnvironment? environment = null, CancellationToken cancel = default) =>
         RunAsync(args, allowlist, appExeName, null, environment, cancel);
 
     /// <summary>Runs the helper for its command line, or for the single argument Windows Installer passes at removal.</summary>
@@ -181,7 +184,8 @@ public static partial class ElevatedEntry
     /// <param name="uninstall">What to do when Windows Installer removes the app; null if the helper has no such job, and then that
     /// argument is refused.</param>
     /// <param name="environment">Defaults to the real process.</param>
-    public static Task<int> RunAsync(string[] args, Func<string, IReadOnlyDictionary<string, IElevatedOperation>> allowlist, string appExeName, ElevatedUninstallJob? uninstall, IElevatedEnvironment? environment = null, CancellationToken cancel = default) =>
+    public static Task<int> RunAsync(string[] args, Func<string, IReadOnlyDictionary<string, IElevatedOperation>> allowlist,
+        string appExeName, ElevatedUninstallJob? uninstall, IElevatedEnvironment? environment = null, CancellationToken cancel = default) =>
         RunAsync(args, allowlist, appExeName, uninstall, null, environment, cancel);
 
     /// <summary>
@@ -194,21 +198,40 @@ public static partial class ElevatedEntry
     /// argument is refused.</param>
     /// <param name="install">What to do when it has installed or updated the app; null in the same way.</param>
     /// <param name="environment">Defaults to the real process.</param>
-    public static async Task<int> RunAsync(string[] args, Func<string, IReadOnlyDictionary<string, IElevatedOperation>> allowlist, string appExeName, ElevatedUninstallJob? uninstall, ElevatedInstallJob? install, IElevatedEnvironment? environment = null, CancellationToken cancel = default)
+    public static async Task<int> RunAsync(string[] args, Func<string, IReadOnlyDictionary<string, IElevatedOperation>> allowlist,
+        string appExeName, ElevatedUninstallJob? uninstall, ElevatedInstallJob? install, IElevatedEnvironment? environment = null,
+        CancellationToken cancel = default)
     {
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(allowlist);
-        if (!AppPeerRule.IsPlainExeName(appExeName)) { throw new ArgumentException("The app is named by a plain .exe file name.", nameof(appExeName)); }
+        if (!AppPeerRule.IsPlainExeName(appExeName))
+        {
+            throw new ArgumentException("The app is named by a plain .exe file name.", nameof(appExeName));
+        }
         IElevatedEnvironment env = environment ?? new WindowsElevatedEnvironment();
-        if (uninstall is not null && args.Length == 1 && args[0] == ElevatedUninstallJob.Argument) { return await RunForUninstallAsync(uninstall, appExeName, env, cancel).ConfigureAwait(false); }
-        if (args.Length == 2 && args[0] == ElevatedUninstallJob.Argument && uninstall?.Steps.FirstOrDefault(s => s.Name == args[1]) is { } step) { return await RunUninstallStepAsync(uninstall, step, env, cancel).ConfigureAwait(false); }
-        if (install is not null && ElevatedInstallJob.IsFor(args)) { return await RunForInstallAsync(install, args, env, cancel).ConfigureAwait(false); }
+        if (uninstall is not null && args.Length == 1 && args[0] == ElevatedUninstallJob.Argument)
+        {
+            return await RunForUninstallAsync(uninstall, appExeName, env, cancel).ConfigureAwait(false);
+        }
+        if (args.Length == 2
+            && args[0] == ElevatedUninstallJob.Argument
+            && uninstall?.Steps.FirstOrDefault(s => s.Name == args[1]) is { } step)
+        {
+            return await RunUninstallStepAsync(uninstall, step, env, cancel).ConfigureAwait(false);
+        }
+        if (install is not null && ElevatedInstallJob.IsFor(args))
+        {
+            return await RunForInstallAsync(install, args, env, cancel).ConfigureAwait(false);
+        }
         ISupportLog log = NoSupportLog.Instance;
         try
         {
             // Until these pass nothing is written anywhere: a helper started by anything but its app, from a folder others can change, or
             // without administrator rights leaves no trace, because it could not be trusted with a log.
-            if (!ElevatedHost.TryParseArgs(args, out string pipe, out string operation, out bool keepSupportLog)) { return ElevatedHost.Refused; }
+            if (!ElevatedHost.TryParseArgs(args, out string pipe, out string operation, out bool keepSupportLog))
+            {
+                return ElevatedHost.Refused;
+            }
             string? self = env.SelfPath;
             // never run from a folder others can change
             if (self is null || !Path.IsPathFullyQualified(self) || env.CheckFolder(self) is not null) { return ElevatedHost.Refused; }
@@ -239,7 +262,9 @@ public static partial class ElevatedEntry
             // Held until this one ends. When another holds it, this one still answers its app (once it has checked who that is and read a
             // request that is its own), so the person is told in a sentence, and it changes nothing.
             using IDisposable? held = env.TakeLock(folder);
-            return await ElevatedHost.RunAsync(pipe, operations, operation, new AppPeerRule(folder, appExeName, user, env.Peers), cancel, log, busy: held is null).ConfigureAwait(false);
+            return await ElevatedHost.RunAsync(pipe, operations, operation, new AppPeerRule(folder, appExeName, user, env.Peers),
+                cancel, log, busy: held is null)
+                .ConfigureAwait(false);
         }
         catch (Exception)
         {

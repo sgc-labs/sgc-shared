@@ -25,7 +25,8 @@ internal static class PathText
     /// Windows works those out from the current drive.
     /// </summary>
     public static bool IsFull(string path) =>
-        path.Length > 2 && ((IsLetter(path[0]) && path[1] == ':' && IsSeparator(path[2])) || (IsSeparator(path[0]) && IsSeparator(path[1])));
+        path.Length > 2
+        && ((IsLetter(path[0]) && path[1] == ':' && IsSeparator(path[2])) || (IsSeparator(path[0]) && IsSeparator(path[1])));
 
     /// <summary>The full form of a path: "." and ".." taken out and "/" turned round.</summary>
     /// <exception cref="ArgumentException">Not a full path. It is never resolved against the current folder: an elevated process inherits
@@ -33,7 +34,8 @@ internal static class PathText
     public static string Full(string path)
     {
         if (!IsFull(path) || path.Contains('\0')) { throw new ArgumentException($"Not a full path: {path}", nameof(path)); }
-        return Ask((buffer, size) => NativeMethods.GetFullPathNameW(path, size, buffer, IntPtr.Zero), path.Length) ?? throw new ArgumentException($"Not a full path: {path}", nameof(path));
+        return Ask((buffer, size) => NativeMethods.GetFullPathNameW(path, size, buffer, IntPtr.Zero), path.Length)
+            ?? throw new ArgumentException($"Not a full path: {path}", nameof(path));
     }
 
     /// <summary>
@@ -51,7 +53,11 @@ internal static class PathText
         if (shorts is null || asked.Length != names.Length || shorts.Length != names.Length) { return false; }
         for (int i = 0; i < names.Length; i++)
         {
-            if (!string.Equals(asked[i], names[i], StringComparison.OrdinalIgnoreCase) && !string.Equals(asked[i], shorts[i], StringComparison.OrdinalIgnoreCase)) { return false; }
+            if (!string.Equals(asked[i], names[i], StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(asked[i], shorts[i], StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
         }
         return true;
     }

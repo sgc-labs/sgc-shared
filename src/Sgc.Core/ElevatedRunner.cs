@@ -26,7 +26,8 @@ namespace Sgc.Core;
 /// were too open.</param>
 /// <param name="GoesOn">The steps after it are done even if it fails. It and all after it must be irreversible, and no step of the plan may
 /// have an undo.</param>
-public sealed record ElevatedStep(string Say, Func<CancellationToken, Task> Do, Func<CancellationToken, Task>? Undo = null, bool Irreversible = false, bool Checks = false, Func<bool>? Kept = null, bool GoesOn = false);
+public sealed record ElevatedStep(string Say, Func<CancellationToken, Task> Do, Func<CancellationToken, Task>? Undo = null,
+    bool Irreversible = false, bool Checks = false, Func<bool>? Kept = null, bool GoesOn = false);
 
 /// <summary>An operation the elevated helper does (an entry on its allowlist): its name and, for a request, its steps.</summary>
 public interface IElevatedOperation
@@ -75,11 +76,13 @@ public static class ElevatedRunner
         PutBack = "The changes were undone. Press the same button to try\u00A0again.",
         // a step kept what it repaired (ElevatedStep.Kept)
         PutBackButRepairs = "Everything but repairs was undone. Press the same button to try\u00A0again.",
-        NotAllPutBack = "Something went wrong, and not every change could be put back. Press the same button to try again; " + TroubleshootingAdvice,
+        NotAllPutBack = "Something went wrong, and not every change could be put back. Press the same button to try again; "
+            + TroubleshootingAdvice,
         Stopped = "It was stopped, so the changes were undone.",
         StoppedButRepairs = "It was stopped. Everything but repairs was undone.",
         StoppedInChecks = "It was stopped, so nothing was changed.",
-        StoppedNotAllPutBack = "It was stopped, and not every change could be put back. Press the same button to try again; " + TroubleshootingAdvice,
+        StoppedNotAllPutBack = "It was stopped, and not every change could be put back. Press the same button to try again; "
+            + TroubleshootingAdvice,
         CouldNotGoAhead = "It could not go ahead, so nothing was changed. Press the same button to try again; " + TroubleshootingAdvice,
         CouldNotFinish = "It could not be finished. Press the same button again to finish it.";
 
@@ -87,7 +90,8 @@ public static class ElevatedRunner
     /// <param name="report">Sends progress to the app; an exception from it (the pipe closed) stops the run.</param>
     /// <param name="cancel">Cancelled when the helper is told to stop.</param>
     /// <param name="log">Gets the operation, each step's name and outcome, and each step put back; none of it can hold free text.</param>
-    public static async Task<ElevatedResult> RunAsync(IElevatedOperation operation, ElevatedRequest request, Func<ElevatedProgress, Task> report, CancellationToken cancel, ISupportLog? log = null)
+    public static async Task<ElevatedResult> RunAsync(IElevatedOperation operation, ElevatedRequest request,
+        Func<ElevatedProgress, Task> report, CancellationToken cancel, ISupportLog? log = null)
     {
         ArgumentNullException.ThrowIfNull(operation);
         ArgumentNullException.ThrowIfNull(request);
@@ -107,7 +111,10 @@ public static class ElevatedRunner
         {
             goesOn |= s.GoesOn;
             // a bug in the operation too
-            if ((goesOn && !s.Irreversible) || (anyGoesOn && s.Undo is not null)) { return new ElevatedResult(false, CouldNotGoAhead, Undone: true); }
+            if ((goesOn && !s.Irreversible) || (anyGoesOn && s.Undo is not null))
+            {
+                return new ElevatedResult(false, CouldNotGoAhead, Undone: true);
+            }
             // a sentence the app would refuse is a bug here, found before anything is done
             if (!ElevatedMessage.IsSentence(s.Say)) { return new ElevatedResult(false, CouldNotGoAhead, Undone: true); }
         }

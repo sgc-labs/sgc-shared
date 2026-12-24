@@ -19,7 +19,8 @@ namespace Sgc.Core;
 /// to this period; <see cref="Used"/> already includes it. <paramref name="Network"/> is the name of the one network the allowance counts,
 /// or null when it counts them all.
 /// </summary>
-public sealed record AllowanceStatus(double Used, double Limit, long Percent, DateTime Start, DateTime End, UsageCorrection? Correction = null, string? Network = null)
+public sealed record AllowanceStatus(double Used, double Limit, long Percent, DateTime Start, DateTime End,
+    UsageCorrection? Correction = null, string? Network = null)
 {
     /// <summary>
     /// The tooltip's line saying the figure was corrected, so the number is never
@@ -82,14 +83,16 @@ public static class Allowance
     /// counts only if made this period, for all networks, with the same service setting. For one network use
     /// <see cref="NetworkUsage.Status"/>.
     /// </summary>
-    public static AllowanceStatus? Status(IReadOnlyDictionary<string, double[]> days, double limitGB, int resetDay, bool countService, DateTime now, UsageCorrection? correction = null) =>
+    public static AllowanceStatus? Status(IReadOnlyDictionary<string, double[]> days, double limitGB, int resetDay, bool countService,
+        DateTime now, UsageCorrection? correction = null) =>
         Status(days, limitGB, resetDay, countService, now, correction, string.Empty);
 
     /// <summary>
     /// As the public <see cref="Status(IReadOnlyDictionary{string, double[]}, double, int, bool, DateTime, UsageCorrection?)"/>, for the
     /// days of the network kept under <paramref name="networkKey"/> ('' for all).
     /// </summary>
-    internal static AllowanceStatus? Status(IReadOnlyDictionary<string, double[]> days, double limitGB, int resetDay, bool countService, DateTime now, UsageCorrection? correction, string networkKey)
+    internal static AllowanceStatus? Status(IReadOnlyDictionary<string, double[]> days, double limitGB, int resetDay, bool countService,
+        DateTime now, UsageCorrection? correction, string networkKey)
     {
         ArgumentNullException.ThrowIfNull(days);
         if (!(limitGB > 0) || double.IsInfinity(limitGB)) { return null; }   // NaN is not above 0

@@ -30,7 +30,8 @@ public sealed class SingleInstance : IDisposable
     private readonly string? _name;
     private int _disposed;
 
-    private SingleInstance(Mutex? held, EventWaitHandle? show, RegisteredWaitHandle? wait, EventWaitHandle? close, RegisteredWaitHandle? closeWait, string? name)
+    private SingleInstance(Mutex? held, EventWaitHandle? show, RegisteredWaitHandle? wait, EventWaitHandle? close,
+        RegisteredWaitHandle? closeWait, string? name)
     {
         (_lock, _show, _wait, _close, _closeWait, _name) = (held, show, wait, close, closeWait, name);
     }
@@ -39,7 +40,8 @@ public sealed class SingleInstance : IDisposable
     /// Takes the lock for <paramref name="name"/> (letters and digits), or asks the copy holding it to show itself and returns null.
     /// <paramref name="onShowRequested"/> runs on a pool thread; marshal to the UI thread.
     /// </summary>
-    public static SingleInstance? TryAcquire(string name, Action onShowRequested) => TryAcquire(name, onShowRequested, onCloseRequested: null, locked: null);
+    public static SingleInstance? TryAcquire(string name, Action onShowRequested) =>
+        TryAcquire(name, onShowRequested, onCloseRequested: null, locked: null);
 
     /// <summary>
     /// The same, and the copy that takes the lock also listens for its setup's request to close (<see cref="Sgc.Core.AppCloseSignal"/>):
@@ -62,11 +64,16 @@ public sealed class SingleInstance : IDisposable
         // sent before the first copy listens waits for it
         EventWaitHandle? show = null;
         try { show = new EventWaitHandle(false, EventResetMode.AutoReset, showName); }
-        catch (Exception e) when (e is UnauthorizedAccessException or WaitHandleCannotBeOpenedException) { /* a second copy then just exits without waking the first */ }
+        catch (Exception e) when (e is UnauthorizedAccessException
+            or WaitHandleCannotBeOpenedException) { /* a second copy then just exits without waking the first */ }
         Mutex? held = null;
         bool first = true;
         try { held = new Mutex(initiallyOwned: true, lockName, out first); }
-        catch (Exception e) when (e is UnauthorizedAccessException or WaitHandleCannotBeOpenedException) { held = null; first = true; }
+        catch (Exception e) when (e is UnauthorizedAccessException or WaitHandleCannotBeOpenedException)
+        {
+            held = null;
+            first = true;
+        }
         // it exists but nobody holds it (a copy let go while another still had it open): it is ours. Not when this program holds it
         // already: a mutex lets the thread that owns it take it again, so the wait would say yes to a second copy in the same program
         if (!first && held is not null && !HeldHere(lockName) && Take(held)) { first = true; }
@@ -79,9 +86,13 @@ public sealed class SingleInstance : IDisposable
             return null;
         }
         locked?.Invoke();
-        RegisteredWaitHandle? wait = show is null ? null : ThreadPool.RegisterWaitForSingleObject(show, (_, _) => onShowRequested(), null, Timeout.Infinite, executeOnlyOnce: false);
+        RegisteredWaitHandle? wait = show is null
+            ? null
+            : ThreadPool.RegisterWaitForSingleObject(show, (_, _) => onShowRequested(), null, Timeout.Infinite, executeOnlyOnce: false);
         // only the copy holding the lock
-        (EventWaitHandle? close, RegisteredWaitHandle? closeWait) = onCloseRequested is null || held is null ? (null, null) : ListenForClose(name, onCloseRequested);
+        (EventWaitHandle? close, RegisteredWaitHandle? closeWait) = onCloseRequested is null || held is null
+            ? (null, null)
+            : ListenForClose(name, onCloseRequested);
         if (held is not null) { lock (s_heldHere) { _ = s_heldHere.Add(lockName); } }
         return new SingleInstance(held, show, wait, close, closeWait, held is null ? null : lockName);
     }
@@ -119,7 +130,9 @@ public sealed class SingleInstance : IDisposable
         {
             close = new EventWaitHandle(false, EventResetMode.AutoReset, Sgc.Core.AppCloseSignal.EventName(name));
             _ = close.Reset();
-            return (close, ThreadPool.RegisterWaitForSingleObject(close, (_, _) => onCloseRequested(), null, Timeout.Infinite, executeOnlyOnce: false));
+            return (close,
+                ThreadPool.RegisterWaitForSingleObject(close, (_, _) => onCloseRequested(), null,
+                    Timeout.Infinite, executeOnlyOnce: false));
         }
         catch (Exception e) when (e is UnauthorizedAccessException or WaitHandleCannotBeOpenedException)
         {

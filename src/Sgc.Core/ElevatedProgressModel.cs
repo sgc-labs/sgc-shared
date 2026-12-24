@@ -161,14 +161,21 @@ public sealed class ElevatedProgressModel
     private static string? ShortLine(ElevatedResult result, string reason)
     {
         // a refusal's line says nothing was changed: only when that is so
-        if (result.Why != ElevatedWhy.None) { return result.Undone && ElevatedReasons.OnShow(result.Why) is { Length: > 0 } line ? line : null; }
+        if (result.Why != ElevatedWhy.None)
+        {
+            return result.Undone && ElevatedReasons.OnShow(result.Why) is { Length: > 0 } line ? line : null;
+        }
         string consequence = result.Undone ? NothingChangedLine : PartDoneLine;
-        if (reason.EndsWith(" " + TryAgain + "; " + ElevatedRunner.TroubleshootingAdvice, StringComparison.Ordinal)) { return consequence + " " + TryAgainLine; }
+        if (reason.EndsWith(" " + TryAgain + "; " + ElevatedRunner.TroubleshootingAdvice, StringComparison.Ordinal))
+        {
+            return consequence + " " + TryAgainLine;
+        }
         return reason switch
         {
             ElevatedLauncher.LostTouch => consequence + $" Check whether {AppIdentity.Name} shows the change.",
             ElevatedLauncher.NeedsAdministrator => consequence + " Sign in to an administrator account, then try\u00A0again.",
-            ElevatedLauncher.AdministratorProtection => consequence + " This change cannot be made with Windows' Administrator protection on.",
+            ElevatedLauncher.AdministratorProtection => consequence
+                + " This change cannot be made with Windows' Administrator protection on.",
             ElevatedLauncher.NotProtected => consequence + " Install the app with its installer first.",
             ElevatedLauncher.NotProtectedButInstalled => consequence + " Open the installed copy instead.",
             ElevatedLauncher.UnsupportedAccount => consequence + " Sign in to a local or Microsoft account.",

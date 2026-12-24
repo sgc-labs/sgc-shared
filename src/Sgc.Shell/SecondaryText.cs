@@ -29,7 +29,8 @@ public static class Contrast
     /// Windows' text colour in high contrast, for what is drawn once and not from the window's own resources. A test that stands in for a
     /// dark theme gets a light one.
     /// </summary>
-    public static System.Windows.Media.Color Text => s_forced is true && !SystemParameters.HighContrast ? SystemColors.WindowColor : SystemColors.WindowTextColor;
+    public static System.Windows.Media.Color Text =>
+        s_forced is true && !SystemParameters.HighContrast ? SystemColors.WindowColor : SystemColors.WindowTextColor;
 
     /// <summary>True for the <see cref="SystemParameters"/> property that <see cref="IsHigh"/> reads.</summary>
     /// <param name="e">The change Windows reported.</param>

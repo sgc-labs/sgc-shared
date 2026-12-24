@@ -46,27 +46,33 @@ public readonly record struct CraftLook(BrandMode Mode, bool Flying, Brush Ink, 
 public sealed class RingPicture : FrameworkElement
 {
     /// <summary>Identifies <see cref="State"/>.</summary>
-    public static readonly DependencyProperty StateProperty = DependencyProperty.Register(nameof(State), typeof(RingState), typeof(RingPicture),
+    public static readonly DependencyProperty StateProperty = DependencyProperty.Register(nameof(State),
+        typeof(RingState), typeof(RingPicture),
         new PropertyMetadata(RingState.Off, (d, e) => ((RingPicture)d).Change((RingState)e.OldValue, (RingState)e.NewValue)));
 
     /// <summary>Identifies <see cref="Craft"/>.</summary>
-    public static readonly DependencyProperty CraftProperty = DependencyProperty.Register(nameof(Craft), typeof(Func<CraftLook, Drawing>), typeof(RingPicture),
+    public static readonly DependencyProperty CraftProperty = DependencyProperty.Register(nameof(Craft),
+        typeof(Func<CraftLook, Drawing>), typeof(RingPicture),
         new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender, (d, _) => ((RingPicture)d)._drawn.Clear()));
 
     /// <summary>Identifies <see cref="RingX"/>.</summary>
-    public static readonly DependencyProperty RingXProperty = DependencyProperty.Register(nameof(RingX), typeof(double), typeof(RingPicture),
+    public static readonly DependencyProperty RingXProperty = DependencyProperty.Register(nameof(RingX),
+        typeof(double), typeof(RingPicture),
         new FrameworkPropertyMetadata(104.0, FrameworkPropertyMetadataOptions.AffectsRender));
 
     /// <summary>Identifies <see cref="RingSize"/>.</summary>
-    public static readonly DependencyProperty RingSizeProperty = DependencyProperty.Register(nameof(RingSize), typeof(double), typeof(RingPicture),
+    public static readonly DependencyProperty RingSizeProperty = DependencyProperty.Register(nameof(RingSize),
+        typeof(double), typeof(RingPicture),
         new FrameworkPropertyMetadata(40.0, FrameworkPropertyMetadataOptions.AffectsRender));
 
     /// <summary>Identifies <see cref="Least"/>.</summary>
-    public static readonly DependencyProperty LeastProperty = DependencyProperty.Register(nameof(Least), typeof(double), typeof(RingPicture),
+    public static readonly DependencyProperty LeastProperty = DependencyProperty.Register(nameof(Least),
+        typeof(double), typeof(RingPicture),
         new FrameworkPropertyMetadata(52.0, FrameworkPropertyMetadataOptions.AffectsMeasure));
 
     // How far a change has come, 0 to 1. At 1, where it rests, the still picture is drawn and no clock runs.
-    internal static readonly DependencyProperty ProgressProperty = DependencyProperty.Register("Progress", typeof(double), typeof(RingPicture),
+    internal static readonly DependencyProperty ProgressProperty = DependencyProperty.Register("Progress",
+        typeof(double), typeof(RingPicture),
         new FrameworkPropertyMetadata(1.0, FrameworkPropertyMetadataOptions.AffectsRender));
 
     // The window's own page and text colours: a change of either (a new theme) draws the picture again.
@@ -84,12 +90,14 @@ public sealed class RingPicture : FrameworkElement
     private const double Rest = 0.45;
 
     /// <summary>The parts of the one second: when each begins and ends, 0 to 1.</summary>
-    private static readonly (double From, double To) s_leaves = (0, 0.24), s_runs = (0, 0.42), s_fades = (0.37, 0.46), s_lights = (0.33, 0.51), s_flies = (0.40, 1);
+    private static readonly (double From, double To) s_leaves = (0, 0.24), s_runs = (0, 0.42), s_fades = (0.37, 0.46),
+        s_lights = (0.33, 0.51), s_flies = (0.40, 1);
 
     /// <summary>The stars: how far across and down (0 to 1), how big, how strong.</summary>
     private static readonly (double X, double Y, double Radius, double Strength)[] s_stars =
     [
-        (.03, .30, .8, .5), (.10, .62, 1.0, .5), (.17, .16, .7, .4), (.36, .14, 1.1, .6), (.45, .50, .8, .4), (.53, .22, .7, .5), (.62, .60, 1.0, .4),
+        (.03, .30, .8, .5), (.10, .62, 1.0, .5), (.17, .16, .7, .4), (.36, .14, 1.1, .6), (.45, .50, .8, .4),
+        (.53, .22, .7, .5), (.62, .60, 1.0, .4),
         (.71, .12, .8, .5), (.80, .48, .7, .35), (.88, .30, 1.1, .6), (.95, .56, .8, .4), (.49, .70, .7, .3), (.06, .80, .7, .3),
     ];
 
@@ -205,7 +213,11 @@ public sealed class RingPicture : FrameworkElement
 
     private void Change(RingState from, RingState to)
     {
-        if (_atOnce) { Settle(to); return; }
+        if (_atOnce)
+        {
+            Settle(to);
+            return;
+        }
         double at = (double)GetValue(ProgressProperty);
         // a change that comes during another fades from what is on screen then, not from where that one was going
         Move? cut = at < 1 ? _move with { Cut = null, CutAt = 1 } : null;
@@ -234,7 +246,11 @@ public sealed class RingPicture : FrameworkElement
 
     private void Draw(DrawingContext dc, Scene scene, Move move, double at)
     {
-        if (at >= 1 || move.To == move.From) { Still(dc, scene, move.To); return; }
+        if (at >= 1 || move.To == move.From)
+        {
+            Still(dc, scene, move.To);
+            return;
+        }
         if (!move.Rises)
         {
             // the new picture is whole underneath and the old one fades over it, so the two are never both faint
@@ -302,7 +318,12 @@ public sealed class RingPicture : FrameworkElement
     private Drawing? CraftFor(PictureColours colours, bool flying)
     {
         if (Craft is not { } draw) { return null; }
-        if (_drawn.TryGetValue((colours.Mode, flying), out (Brush Ink, Brush Page, Drawing Drawing) known) && known.Ink == colours.Ink && known.Page == colours.Page) { return known.Drawing; }
+        if (_drawn.TryGetValue((colours.Mode, flying), out (Brush Ink, Brush Page, Drawing Drawing) known)
+            && known.Ink == colours.Ink
+            && known.Page == colours.Page)
+        {
+            return known.Drawing;
+        }
         Drawing made = draw(new CraftLook(colours.Mode, flying, colours.Ink, colours.Page));
         _drawn[(colours.Mode, flying)] = (colours.Ink, colours.Page, made);
         return made;
@@ -364,7 +385,8 @@ public sealed class RingPicture : FrameworkElement
             Matrix m = Matrix.Identity;
             m.Scale(Craft, Craft);
             m.Rotate(Math.Atan2(way.Y, way.X) * 180 / Math.PI);
-            m.Translate((u * u * _middle.X) + (2 * u * t * _bend.X) + (t * t * _end.X), (u * u * _middle.Y) + (2 * u * t * _bend.Y) + (t * t * _end.Y));
+            m.Translate((u * u * _middle.X) + (2 * u * t * _bend.X) + (t * t * _end.X),
+                (u * u * _middle.Y) + (2 * u * t * _bend.Y) + (t * t * _end.Y));
             return m;
         }
 
@@ -403,7 +425,10 @@ public sealed class RingPicture : FrameworkElement
                 if (!Colours.High)
                 {
                     // the soft light round it, with no blur to work out
-                    for (int i = 9; i >= 1; i--) { dc.DrawEllipse(null, new Pen(Colours.Bloom, _rim + (i * _rim * 0.42)), _middle, _rx, _ry); }
+                    for (int i = 9; i >= 1; i--)
+                    {
+                        dc.DrawEllipse(null, new Pen(Colours.Bloom, _rim + (i * _rim * 0.42)), _middle, _rx, _ry);
+                    }
                 }
                 Ring(dc, Colours.InsideLit, Colours.RingLit, Colours.High ? 6 : _rim, Colours.EdgeLit, -_rim / 2);
                 dc.Pop();
@@ -422,7 +447,8 @@ public sealed class RingPicture : FrameworkElement
         internal void Runner(DrawingContext dc, double round, double strength)
         {
             double wide = Colours.Mode == BrandMode.Light ? _rim : 3, about = Around(_rx, _ry) / wide;
-            Pen pen = new(Colours.Runner, wide) { DashStyle = new DashStyle([about * 0.14, about * 2], -about * round), DashCap = PenLineCap.Round };
+            Pen pen = new(Colours.Runner,
+                wide) { DashStyle = new DashStyle([about * 0.14, about * 2], -about * round), DashCap = PenLineCap.Round };
             dc.PushOpacity(strength);
             dc.PushTransform(_lean);
             dc.DrawGeometry(null, pen, new EllipseGeometry(_middle, _rx, _ry));

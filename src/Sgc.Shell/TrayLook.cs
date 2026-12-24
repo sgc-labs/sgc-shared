@@ -37,7 +37,8 @@ public readonly record struct TrayLook(bool LightTaskbar, bool HighContrast, Col
 
     /// <summary>The look now: asks Windows. Safe from any thread.</summary>
     public static TrayLook Current() =>
-        new(IsLightTaskbar(), SystemParameters.HighContrast, SystemColors.WindowTextColor, SystemColors.WindowColor, TrayIconSize.Current());
+        new(IsLightTaskbar(), SystemParameters.HighContrast, SystemColors.WindowTextColor,
+            SystemColors.WindowColor, TrayIconSize.Current());
 
     /// <summary>True when Windows' system theme is light, which is the taskbar's (the value is missing on old Windows: dark).</summary>
     public static bool IsLightTaskbar()

@@ -25,7 +25,9 @@ public sealed class CentredRow : Panel
     /// <summary>The space between two children on a row.</summary>
     public static readonly DependencyProperty GapProperty =
         DependencyProperty.Register(nameof(Gap), typeof(double), typeof(CentredRow),
-            new FrameworkPropertyMetadata(16.0, FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsArrange), v => v is double d && d >= 0);
+            new FrameworkPropertyMetadata(16.0,
+                FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsArrange),
+                    v => v is double d && d >= 0);
 
     /// <summary>The space between two children on a row.</summary>
     public double Gap
@@ -73,7 +75,10 @@ public sealed class CentredRow : Panel
     {
         foreach (UIElement child in InternalChildren) { child.Measure(new Size(availableSize.Width, double.PositiveInfinity)); }
         List<Row> rows = Rows(availableSize.Width);
-        return rows.Count == 0 ? new Size(0, 0) : new Size(Math.Min(rows.Max(r => r.Width), availableSize.Width), rows.Sum(r => r.Height + r.Under) - rows[rows.Count - 1].Under);
+        return rows.Count == 0
+            ? new Size(0, 0)
+            : new Size(Math.Min(rows.Max(r => r.Width), availableSize.Width),
+                rows.Sum(r => r.Height + r.Under) - rows[rows.Count - 1].Under);
     }
 
     /// <inheritdoc />

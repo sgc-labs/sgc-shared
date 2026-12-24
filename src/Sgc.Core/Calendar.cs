@@ -23,7 +23,8 @@ namespace Sgc.Core;
 /// <param name="Quality">'poor' with an outage, else 'good', 'fair' or 'poor' from mean latency and total loss, so one bad hour may not
 /// show; '' when not measured.</param>
 /// <param name="Band">Shade, 0 (nothing used) to <see cref="CalendarMonth.BandCount"/> (near the month's busiest day).</param>
-public sealed record CalendarDay(DateOnly Date, bool HasData, double In, double Out, int Outages, double OutageSeconds, string Quality, int Band)
+public sealed record CalendarDay(DateOnly Date, bool HasData, double In, double Out, int Outages,
+    double OutageSeconds, string Quality, int Band)
 {
     /// <summary>Bytes both ways.</summary>
     public double Total => In + Out;
@@ -55,7 +56,9 @@ public sealed class CalendarMonth
         Days = days;
         Peak = peak;
         FirstDayOfWeek = culture.DateTimeFormat.FirstDayOfWeek;
-        DayNames = Enumerable.Range(0, 7).Select(i => culture.DateTimeFormat.GetAbbreviatedDayName((DayOfWeek)(((int)FirstDayOfWeek + i) % 7))).ToArray();
+        DayNames = Enumerable.Range(0, 7)
+            .Select(i => culture.DateTimeFormat.GetAbbreviatedDayName((DayOfWeek)(((int)FirstDayOfWeek + i) % 7)))
+            .ToArray();
         var first = new DateOnly(year, month, 1);
         int lead = ((int)first.DayOfWeek - (int)FirstDayOfWeek + 7) % 7;
         int rows = (lead + days.Count + 6) / 7;
@@ -75,7 +78,8 @@ public sealed class CalendarMonth
         for (int b = 1; b <= BandCount && peak > 0; b++)
         {
             double from = peak * (b - 1) / BandCount, to = peak * b / BandCount;
-            legend.Add(new CalendarBand(b, from, to, b == 1 ? "Up to " + Formats.FormatTotal(to) : Formats.FormatTotal(from) + " to " + Formats.FormatTotal(to)));
+            legend.Add(new CalendarBand(b, from, to,
+                b == 1 ? "Up to " + Formats.FormatTotal(to) : Formats.FormatTotal(from) + " to " + Formats.FormatTotal(to)));
         }
         Legend = legend;
     }
@@ -118,7 +122,8 @@ public sealed class CalendarMonth
     /// <param name="month">1 to 12.</param>
     /// <param name="culture">For dates and the first day of the week; en-AU when left out.</param>
     /// <param name="zone">The time zone the days are local to; this PC's when left out.</param>
-    public static CalendarMonth Build(IReadOnlyDictionary<string, double[]> days, IReadOnlyList<Outage> outages, int year, int month, DateOnly today, CultureInfo? culture = null, TimeZoneInfo? zone = null)
+    public static CalendarMonth Build(IReadOnlyDictionary<string, double[]> days, IReadOnlyList<Outage> outages, int year, int month,
+        DateOnly today, CultureInfo? culture = null, TimeZoneInfo? zone = null)
     {
         ArgumentNullException.ThrowIfNull(days);
         ArgumentNullException.ThrowIfNull(outages);
@@ -143,7 +148,9 @@ public sealed class CalendarMonth
                 foreach (Outage o in outages)
                 {
                     // a span touches the day when it overlaps it; one with no length, when it falls inside
-                    bool touches = o.EndTicks > o.StartTicks ? o.StartTicks < end && o.EndTicks > start : o.StartTicks >= start && o.StartTicks < end;
+                    bool touches = o.EndTicks > o.StartTicks
+                        ? o.StartTicks < end && o.EndTicks > start
+                        : o.StartTicks >= start && o.StartTicks < end;
                     if (!touches) { continue; }
                     n++;
                     secs += Math.Max(0, Math.Min(o.EndTicks, end) - Math.Max(o.StartTicks, start)) / (double)TimeSpan.TicksPerSecond;
@@ -195,7 +202,8 @@ public sealed class CalendarMonth
         var parts = new List<string>
         {
             day.HasData
-                ? Formats.FormatTotal(day.Total) + " used (" + Formats.FormatTotal(day.In) + " down, " + Formats.FormatTotal(day.Out) + " up)"
+                ? Formats.FormatTotal(day.Total) + " used (" + Formats.FormatTotal(day.In) + " down, "
+                    + Formats.FormatTotal(day.Out) + " up)"
                 : "no use recorded",
         };
         if (day.Outages == 0) { parts.Add("no outages"); }

@@ -59,19 +59,31 @@ public sealed class HelperLock : IDisposable
         ArgumentException.ThrowIfNullOrEmpty(helperFolder);
         ArgumentNullException.ThrowIfNull(check);
         if (!Path.IsPathFullyQualified(helperFolder)) { throw new ArgumentException("Not a full path.", nameof(helperFolder)); }
-        if (check(helperFolder) is not null) { throw new UnsafePathException("The helper's folder is not one only administrators can change."); }
+        if (check(helperFolder) is not null)
+        {
+            throw new UnsafePathException("The helper's folder is not one only administrators can change.");
+        }
         if (elevated) { SafeFs.EnablePrivileges(); }
         using SafeNode root = SafeFs.OpenRoot(helperFolder, directory: true);
-        SafeNode folder = SupportLogStore.OpenOrCreate(root, SupportLogStore.FolderName, directory: true, elevated ? SupportLogStore.FolderSddl : null, SafeAccess.None);
+        SafeNode folder = SupportLogStore.OpenOrCreate(root, SupportLogStore.FolderName, directory: true,
+            elevated ? SupportLogStore.FolderSddl : null, SafeAccess.None);
         SafeNode? file = null;
         try
         {
-            if (check(Path.Combine(helperFolder, SupportLogStore.FolderName)) is not null) { throw new UnsafePathException("The helper's support folder is not one only administrators can change."); }
+            if (check(Path.Combine(helperFolder, SupportLogStore.FolderName)) is not null)
+            {
+                throw new UnsafePathException("The helper's support folder is not one only administrators can change.");
+            }
             int made = 0, held = 0;
             while (made < 3 && file is null)
             {
-                try { file = SupportLogStore.OpenOrCreate(folder, FileName, directory: false, elevated ? FileSddl : null, SafeAccess.ReadWrite, exclusive: true); }
-                catch (IOException e) when (e is not UnsafePathException && e.InnerException is Win32Exception { NativeErrorCode: SharingViolation })
+                try
+                {
+                    file = SupportLogStore.OpenOrCreate(folder, FileName, directory: false, elevated ? FileSddl : null,
+                        SafeAccess.ReadWrite, exclusive: true);
+                }
+                catch (IOException e) when (e is not UnsafePathException
+                    && e.InnerException is Win32Exception { NativeErrorCode: SharingViolation })
                 {
                     // A program such as an antivirus one lets go of it within a second; another helper does not.
                     if (++held > SafeFs.HeldTries)
@@ -81,18 +93,23 @@ public sealed class HelperLock : IDisposable
                     }
                     Thread.Sleep(SafeFs.HeldWait);
                 }
-                catch (IOException e) when (e is not UnsafePathException && e.InnerException is Win32Exception { NativeErrorCode: StillHeld })
+                catch (IOException e) when (e is not UnsafePathException
+                    && e.InnerException is Win32Exception { NativeErrorCode: StillHeld })
                 {
                     folder.Dispose();
                     return null;   // the open has waited its second already
                 }
-                catch (IOException e) when (e is not UnsafePathException && e.InnerException is Win32Exception { NativeErrorCode: FileExists or AlreadyExists })
+                catch (IOException e) when (e is not UnsafePathException
+                    && e.InnerException is Win32Exception { NativeErrorCode: FileExists or AlreadyExists })
                 {
                     made++;   // two helpers made it at the same moment: the other one has it open, so the next try finds it held
                 }
             }
             if (file is null) { throw new IOException("The helper's lock could not be taken."); }
-            if (check(Path.Combine(helperFolder, SupportLogStore.FolderName, FileName)) is not null) { throw new UnsafePathException("The helper's lock file is not one only administrators can change."); }
+            if (check(Path.Combine(helperFolder, SupportLogStore.FolderName, FileName)) is not null)
+            {
+                throw new UnsafePathException("The helper's lock file is not one only administrators can change.");
+            }
             return new HelperLock(folder, file);
         }
         catch
@@ -115,7 +132,10 @@ public sealed class HelperLock : IDisposable
     {
         try
         {
-            if (string.IsNullOrEmpty(helperFolder) || !Path.IsPathFullyQualified(helperFolder) || check(helperFolder) is not null) { return; }
+            if (string.IsNullOrEmpty(helperFolder) || !Path.IsPathFullyQualified(helperFolder) || check(helperFolder) is not null)
+            {
+                return;
+            }
             using SafeNode root = SafeFs.OpenRoot(helperFolder, directory: true);
             using (SafeNode folder = SafeFs.OpenChild(root, SupportLogStore.FolderName, directory: true))
             {

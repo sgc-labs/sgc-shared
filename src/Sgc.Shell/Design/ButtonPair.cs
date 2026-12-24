@@ -30,8 +30,10 @@ public sealed class ButtonPair : Panel
     /// Whether the last button is the one the window is about: it has all the width the other leaves and, under each other, stands first,
     /// for the Tab key too.
     /// </summary>
-    public static readonly DependencyProperty LastLeadsProperty = DependencyProperty.Register(nameof(LastLeads), typeof(bool), typeof(ButtonPair),
-        new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsArrange));
+    public static readonly DependencyProperty LastLeadsProperty = DependencyProperty.Register(nameof(LastLeads),
+        typeof(bool), typeof(ButtonPair),
+        new FrameworkPropertyMetadata(false,
+            FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsArrange));
 
     private bool _stacked;
 
@@ -66,7 +68,10 @@ public sealed class ButtonPair : Panel
     /// </summary>
     private void PassOn(object sender, DependencyPropertyChangedEventArgs e)
     {
-        if (InternalChildren.Cast<UIElement>().FirstOrDefault(c => c.IsFocused && c.Visibility != Visibility.Visible) is not { } gone) { return; }
+        if (InternalChildren.Cast<UIElement>().FirstOrDefault(c => c.IsFocused && c.Visibility != Visibility.Visible) is not { } gone)
+        {
+            return;
+        }
         BrandParts.Give(gone, () => Seen().Find(c => c is { Visibility: Visibility.Visible, Focusable: true, IsEnabled: true }));
     }
 
@@ -103,7 +108,10 @@ public sealed class ButtonPair : Panel
         for (int i = 0; i < seen.Count; i++)
         {
             // the last has all that is left, so the pair ends where the window's other lines end
-            double width = _stacked ? finalSize.Width : i == seen.Count - 1 ? Math.Max(0, finalSize.Width - along) : LastLeads ? seen[i].DesiredSize.Width : Math.Max(0, half);
+            double width = _stacked ? finalSize.Width
+                : i == seen.Count - 1 ? Math.Max(0, finalSize.Width - along)
+                : LastLeads ? seen[i].DesiredSize.Width
+                : Math.Max(0, half);
             double height = _stacked ? seen[i].DesiredSize.Height : finalSize.Height;
             seen[i].Arrange(_stacked ? new Rect(0, along, width, height) : new Rect(along, 0, width, height));
             along += (_stacked ? height : width) + Gap;

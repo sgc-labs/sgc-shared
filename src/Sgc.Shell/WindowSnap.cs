@@ -52,7 +52,8 @@ public static class WindowSnap
     private const int Transparent = 0x20;   // WS_EX_TRANSPARENT
     private const uint NearestScreen = 2;   // MONITOR_DEFAULTTONEAREST
 
-    private static readonly DependencyProperty WatcherProperty = DependencyProperty.RegisterAttached("Watcher", typeof(Watcher), typeof(WindowSnap));
+    private static readonly DependencyProperty WatcherProperty = DependencyProperty.RegisterAttached("Watcher",
+        typeof(Watcher), typeof(WindowSnap));
 
     [ThreadStatic]
     private static Func<IntPtr, PixelRect?>? s_testArea;
@@ -110,8 +111,10 @@ public static class WindowSnap
     {
         Line across = new(dropped.Left, dropped.Right), down = new(dropped.Top, dropped.Bottom);
         Line wide = new(area.Left, area.Right), high = new(area.Top, area.Bottom);
-        (int? beside, PixelRect? next) = Meet(across, wide, neighbours, reach, n => new Line(n.Left, n.Right), n => Shared(down, new Line(n.Top, n.Bottom)));
-        (int? stacked, PixelRect? over) = Meet(down, high, neighbours, reach, n => new Line(n.Top, n.Bottom), n => Shared(across, new Line(n.Left, n.Right)));
+        (int? beside, PixelRect? next) = Meet(across, wide, neighbours, reach, n => new Line(n.Left, n.Right),
+            n => Shared(down, new Line(n.Top, n.Bottom)));
+        (int? stacked, PixelRect? over) = Meet(down, high, neighbours, reach, n => new Line(n.Top, n.Bottom),
+            n => Shared(across, new Line(n.Left, n.Right)));
         int right = beside ?? (over is { } o ? LineUp(across, o.Left, wide, reach) : null) ?? ToEdge(across, wide, reach) ?? 0;
         int lower = stacked ?? (next is { } b ? LineUp(down, b.Top, high, reach) : null) ?? ToEdge(down, high, reach) ?? 0;
         return dropped.At(dropped.Left + right, dropped.Top + lower);
@@ -138,10 +141,22 @@ public static class WindowSnap
         IntPtr screen = NativeMethods.MonitorFromWindow(window, NearestScreen);
         NativeMethods.EachWindow each = (other, _) =>
         {
-            if (other == window || !NativeMethods.IsWindowVisible(other) || NativeMethods.IsIconic(other) || IsCloaked(other) || Outer(other) is not { } outer) { return true; }
+            if (other == window || !NativeMethods.IsWindowVisible(other) || NativeMethods.IsIconic(other) || IsCloaked(other)
+                || Outer(other) is not { } outer)
+            {
+                return true;
+            }
             PixelRect seen = Seen(outer, HiddenBorder.Of(other));
-            if (NativeMethods.GetProp(other, Mark) != 0 && !NativeMethods.IsZoomed(other) && NativeMethods.MonitorFromWindow(other, NearestScreen) == screen
-                && !inFront.Exists(front => front.Left <= seen.Left && front.Top <= seen.Top && front.Right >= seen.Right && front.Bottom >= seen.Bottom)) { found.Add(seen); }
+            if (NativeMethods.GetProp(other, Mark) != 0
+                && !NativeMethods.IsZoomed(other)
+                && NativeMethods.MonitorFromWindow(other, NearestScreen) == screen
+                && !inFront.Exists(front => front.Left <= seen.Left
+                    && front.Top <= seen.Top
+                    && front.Right >= seen.Right
+                    && front.Bottom >= seen.Bottom))
+            {
+                found.Add(seen);
+            }
             // one that may be seen through hides nothing
             if ((NativeMethods.GetWindowLong(other, ExtendedStyle) & (Layered | Transparent)) == 0) { inFront.Add(seen); }
             return true;
@@ -153,7 +168,8 @@ public static class WindowSnap
 
     /// <summary>The usable area of the screen a window is on, or of the nearest one when it is on none.</summary>
     /// <param name="window">The window.</param>
-    internal static PixelRect? UsableArea(IntPtr window) => s_testArea is { } test ? test(window) : Outer(window) is { } outer ? Placement.NearestArea(outer) : null;
+    internal static PixelRect? UsableArea(IntPtr window) =>
+        s_testArea is { } test ? test(window) : Outer(window) is { } outer ? Placement.NearestArea(outer) : null;
 
     /// <summary>The frame of a window that a person sees, in device pixels.</summary>
     /// <param name="window">The window.</param>
@@ -174,7 +190,8 @@ public static class WindowSnap
     /// The nearest move that brings an edge of the window against the facing edge of a neighbour, and that neighbour; none when the
     /// screen's own edge is nearer.
     /// </summary>
-    private static (int? Move, PixelRect? Neighbour) Meet(Line mine, Line room, IReadOnlyList<PixelRect> neighbours, int reach, Func<PixelRect, Line> along, Func<PixelRect, int> shared)
+    private static (int? Move, PixelRect? Neighbour) Meet(Line mine, Line room, IReadOnlyList<PixelRect> neighbours, int reach,
+        Func<PixelRect, Line> along, Func<PixelRect, int> shared)
     {
         (int? best, PixelRect? with) = (null, null);
         foreach (PixelRect each in neighbours)
@@ -183,7 +200,10 @@ public static class WindowSnap
             Line its = along(each);
             foreach (int move in (int[])[its.End - mine.Start, its.Start - mine.End])
             {
-                if (Math.Abs(move) <= reach && Stays(mine, room, move) && (best is null || Math.Abs(move) < Math.Abs(best.Value))) { (best, with) = (move, each); }
+                if (Math.Abs(move) <= reach && Stays(mine, room, move) && (best is null || Math.Abs(move) < Math.Abs(best.Value)))
+                {
+                    (best, with) = (move, each);
+                }
             }
         }
         return ToEdge(mine, room, reach) is { } edge && best is { } found && Math.Abs(edge) < Math.Abs(found) ? (null, null) : (best, with);
@@ -216,7 +236,9 @@ public static class WindowSnap
 
     private static PixelRect? Outer(IntPtr window) => NativeMethods.GetWindowRect(window, out PixelRect rect) && rect.IsSane ? rect : null;
 
-    private static PixelRect Seen(PixelRect outer, HiddenBorder border) => new(outer.Left + border.Left, outer.Top + border.Top, outer.Right - border.Right, outer.Bottom - border.Bottom);
+    private static PixelRect Seen(PixelRect outer,
+        HiddenBorder border) =>
+            new(outer.Left + border.Left, outer.Top + border.Top, outer.Right - border.Right, outer.Bottom - border.Bottom);
 
     // the key's state as of the message being handled (Microsoft Learn, GetKeyState), so a key let go of just after the drop still counts
     private static bool OffKeyHeld() => s_testOffKey?.Invoke() ?? NativeMethods.GetKeyState(AltKey) < 0;
@@ -227,7 +249,8 @@ public static class WindowSnap
         catch (EntryPointNotFoundException) { return false; }   // an older Windows 10
     }
 
-    private static bool IsCloaked(IntPtr window) => NativeMethods.DwmGetWindowAttribute(window, Cloaked, out int cloaked, sizeof(int)) == 0 && cloaked != 0;
+    private static bool IsCloaked(IntPtr window) =>
+        NativeMethods.DwmGetWindowAttribute(window, Cloaked, out int cloaked, sizeof(int)) == 0 && cloaked != 0;
 
     private sealed class Undo(Action undo) : IDisposable
     {

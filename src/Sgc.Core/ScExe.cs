@@ -53,12 +53,19 @@ public sealed record ScResult(int ExitCode, string Output)
         int line = 0;
         for (int i = 0; i < text.Length; i++)
         {
-            if (text[i] is '\r' or '\n') { line = i + 1; continue; }
+            if (text[i] is '\r' or '\n')
+            {
+                line = i + 1;
+                continue;
+            }
             if (!char.IsAsciiDigit(text[i])) { continue; }
             int start = i;
             while (i + 1 < text.Length && char.IsAsciiDigit(text[i + 1])) { i++; }
             int end = i + 1;
-            if (start > line && text[start - 1] is var before && (char.IsAsciiLetter(before) || char.IsDigit(before) || before == '\uFFFD')) { continue; }
+            if (start > line && text[start - 1] is var before && (char.IsAsciiLetter(before) || char.IsDigit(before) || before == '\uFFFD'))
+            {
+                continue;
+            }
             if (end < text.Length && text[end] is ' ' or '\u00A0' or '\u202F') { end++; }
             if (end < text.Length && text[end] is ':' or '\uFF1A')
             {
@@ -98,7 +105,8 @@ public sealed class ScExe : IScRunner
         foreach (string a in args) { start.ArgumentList.Add(a); }
         try
         {
-            using Process process = await Task.Run(() => StartWithoutPrivileges(start), CancellationToken.None).ConfigureAwait(false) ?? throw new InvalidOperationException("sc.exe did not start.");
+            using Process process = await Task.Run(() => StartWithoutPrivileges(start), CancellationToken.None).ConfigureAwait(false)
+                ?? throw new InvalidOperationException("sc.exe did not start.");
             using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(cancel);
             limit.CancelAfter(Wait);
             try

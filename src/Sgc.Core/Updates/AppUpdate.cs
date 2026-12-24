@@ -137,7 +137,9 @@ public sealed class AppUpdate : IDisposable
     public int Percent { get; private set; }
 
     /// <summary>Whether there is something to show that the person did not put away.</summary>
-    public bool Wanted => Step != UpdateStep.None && !(Step is UpdateStep.Found or UpdateStep.PageOnly && _putAway is { } away && Version is { } version && version <= away);
+    public bool Wanted =>
+        Step != UpdateStep.None
+        && !(Step is UpdateStep.Found or UpdateStep.PageOnly && _putAway is { } away && Version is { } version && version <= away);
 
     /// <summary>
     /// Asks for the newest version. While an update is going on it only answers, but a downloaded file that waits is dropped when its
@@ -163,7 +165,13 @@ public sealed class AppUpdate : IDisposable
     /// </summary>
     public async Task UpdateAsync()
     {
-        if (_busy || _disposed || _setup is null || Step is not (UpdateStep.Found or UpdateStep.Stopped or UpdateStep.FailedCheck or UpdateStep.NoSpace)) { return; }
+        if (_busy
+            || _disposed
+            || _setup is null
+            || Step is not (UpdateStep.Found or UpdateStep.Stopped or UpdateStep.FailedCheck or UpdateStep.NoSpace))
+        {
+            return;
+        }
         _busy = true;
         _begun++;
         using CancellationTokenSource stop = CancellationTokenSource.CreateLinkedTokenSource(_closing.Token);
@@ -175,14 +183,26 @@ public sealed class AppUpdate : IDisposable
             Set(UpdateStep.Downloading);
             Looked now = await LookAsync(stop.Token);
             if (_disposed) { return; }
-            if (!now.Heard) { Set(UpdateStep.Stopped); return; }
+            if (!now.Heard)
+            {
+                Set(UpdateStep.Stopped);
+                return;
+            }
             // Withdrawn, or another is out, and the person says yes to that one first; or nothing vouches for the file now.
-            if (now.Setup is not { } setup || !setup.Version.Equals(_newer)) { Take(now.Newer, now.Setup); return; }
+            if (now.Setup is not { } setup || !setup.Version.Equals(_newer))
+            {
+                Take(now.Newer, now.Setup);
+                return;
+            }
             _setup = setup;
             Progress<long> progress = new(done => Show(stop, done));
             _writing = _parts.Download(setup, ((IProgress<long>)progress).Report, stop.Token);
             (DownloadEnd end, UpdateFile? file) = await _writing;
-            if (_disposed) { file?.Dispose(); return; }
+            if (_disposed)
+            {
+                file?.Dispose();
+                return;
+            }
             // the file is this object's from here on, not the download's: Dispose must not delete it under an open setup
             (_file, _writing) = (file, null);
             stop.Token.ThrowIfCancellationRequested();   // Cancel, pressed after the last byte had come
@@ -201,7 +221,11 @@ public sealed class AppUpdate : IDisposable
         }
         catch (OperationCanceledException)
         {
-            if (!_disposed) { DropFile(); Set(UpdateStep.Found); }
+            if (!_disposed)
+            {
+                DropFile();
+                Set(UpdateStep.Found);
+            }
         }
         catch (Exception e) when (e is not OutOfMemoryException) { Fail(); }
         finally
@@ -223,9 +247,23 @@ public sealed class AppUpdate : IDisposable
             Set(UpdateStep.SetupStarting);
             Looked now = await LookInTimeAsync();   // it may have waited for days, and been withdrawn meanwhile
             if (_disposed) { return; }
-            if (!now.Heard && IsNewer(file.Setup.Version)) { DropFile(); Set(UpdateStep.NotStarted); return; }
-            if (!IsStillWaiting(now)) { Take(now.Newer, now.Setup); return; }
-            if (!_parts.InFront()) { Set(UpdateStep.Ready); return; }   // the person has gone to another window since the click
+            if (!now.Heard && IsNewer(file.Setup.Version))
+            {
+                DropFile();
+                Set(UpdateStep.NotStarted);
+                return;
+            }
+            if (!IsStillWaiting(now))
+            {
+                Take(now.Newer, now.Setup);
+                return;
+            }
+            // the person has gone to another window since the click
+            if (!_parts.InFront())
+            {
+                Set(UpdateStep.Ready);
+                return;
+            }
             await StartAsync();
         }
         catch (Exception e) when (e is not OutOfMemoryException) { Fail(); }   // which says nothing when it is the app that is closing
@@ -284,7 +322,10 @@ public sealed class AppUpdate : IDisposable
 
     private async Task<Looked> LookAsync(CancellationToken cancel)
     {
-        if (_running is not { } running || await _parts.Releases(cancel) is not { } list) { return new(UpdateAnswer.Unknown, Heard: false); }
+        if (_running is not { } running || await _parts.Releases(cancel) is not { } list)
+        {
+            return new(UpdateAnswer.Unknown, Heard: false);
+        }
         int asked = 0;
         bool sure = true;
         foreach (ReleaseVersion version in list.Versions)
@@ -298,8 +339,13 @@ public sealed class AppUpdate : IDisposable
             if (asked++ == MostAsked) { return new(UpdateAnswer.Unknown, Heard: false); }
             ReleaseProof said = await _parts.Proofs.ForAsync(version, cancel);
             // a tag with no release: the one below it may be what is out
-            if (said.Published != true) { sure &= said.Published == false; continue; }
-            return new(UpdateAnswer.Newer, Heard: true, version, _parts.CanInstall() && version.Equals(said.Setup?.Version) ? said.Setup : null);
+            if (said.Published != true)
+            {
+                sure &= said.Published == false;
+                continue;
+            }
+            return new(UpdateAnswer.Newer, Heard: true, version,
+                _parts.CanInstall() && version.Equals(said.Setup?.Version) ? said.Setup : null);
         }
         if (!sure) { return new(UpdateAnswer.Unknown, Heard: false); }
         if (list.Withdrawn.Contains(running)) { return new(UpdateAnswer.Withdrawn, Heard: true); }
@@ -317,7 +363,8 @@ public sealed class AppUpdate : IDisposable
     }
 
     /// <summary>Newer than the version that runs, and than the one installed, which another account may have updated meanwhile.</summary>
-    private bool IsNewer(ReleaseVersion version) => _running is { } running && version > running && (_parts.Installed() is not { } installed || version > installed);
+    private bool IsNewer(ReleaseVersion version) =>
+        _running is { } running && version > running && (_parts.Installed() is not { } installed || version > installed);
 
     private void Take(ReleaseVersion? newer, ProvenSetup? setup)
     {
@@ -326,11 +373,16 @@ public sealed class AppUpdate : IDisposable
         Set(Offer());
     }
 
-    private UpdateStep Offer() => _newer is null ? UpdateStep.None : _setup is not null && _parts.CanInstall() ? UpdateStep.Found : UpdateStep.PageOnly;
+    private UpdateStep Offer() =>
+        _newer is null ? UpdateStep.None : _setup is not null && _parts.CanInstall() ? UpdateStep.Found : UpdateStep.PageOnly;
 
     private async Task StartAsync()
     {
-        if (_file is not { } file || !IsNewer(file.Setup.Version)) { Take(null, null); return; }
+        if (_file is not { } file || !IsNewer(file.Setup.Version))
+        {
+            Take(null, null);
+            return;
+        }
         Set(UpdateStep.SetupStarting);
         Task? ended = null;
         try
@@ -363,7 +415,9 @@ public sealed class AppUpdate : IDisposable
     /// release's file may be replaced. That nothing vouches for it at this moment does not count against it: it was proven when it came.
     /// </summary>
     private bool IsStillWaiting(Looked now) =>
-        _file?.Setup is { } waiting && waiting.Version.Equals(now.Newer) && (now.Setup is not { } setup || (setup.Size == waiting.Size && setup.Sha256.SequenceEqual(waiting.Sha256)));
+        _file?.Setup is { } waiting
+        && waiting.Version.Equals(now.Newer)
+        && (now.Setup is not { } setup || (setup.Size == waiting.Size && setup.Sha256.SequenceEqual(waiting.Sha256)));
 
     /// <summary>
     /// After something nobody foresaw: the notice says that it did not work and offers a way on, and the app keeps running.
@@ -444,7 +498,9 @@ internal sealed record UpdateParts
         {
             Releases = feed.ReadAsync,
             Proofs = new GitHubProofs(source),
-            Download = (setup, progress, cancel) => Task.Run(() => UpdateDownload.RunAsync(ReleaseWeb.Http, source, setup, folder, progress, DownloadLimits.Usual, cancel), cancel),
+            Download = (setup, progress,
+                cancel) => Task.Run(() => UpdateDownload.RunAsync(ReleaseWeb.Http, source, setup, folder, progress,
+                    DownloadLimits.Usual, cancel), cancel),
             Start = path => Task.Run<Task?>(() => StartSetup(path)),
             Installed = InstalledVersion,
             CanInstall = () => !elevated() && canInstall(),

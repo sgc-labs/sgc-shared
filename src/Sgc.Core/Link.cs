@@ -68,7 +68,8 @@ public sealed record WlanReading(bool Connected, int SignalQuality, long Receive
 /// <param name="SignalPercent">Wi-Fi signal quality, 0 to 100 (thresholds in <see cref="WeakBelow"/> and <see cref="StrongFrom"/>); null
 /// when not Wi-Fi or not read.</param>
 /// <param name="Band"><see cref="WifiBand.Unknown"/> when not Wi-Fi or not read.</param>
-public sealed record LinkInfo(LinkKind Kind, double? ReceiveMbps, double? TransmitMbps, int? SignalPercent, WifiBand Band = WifiBand.Unknown)
+public sealed record LinkInfo(LinkKind Kind, double? ReceiveMbps, double? TransmitMbps, int? SignalPercent,
+    WifiBand Band = WifiBand.Unknown)
 {
     /// <summary>Below this signal quality (about -80 dBm) Wi-Fi is weak.</summary>
     public const int WeakBelow = 40;
@@ -239,6 +240,7 @@ public sealed class BandWatch
     public static string Notice(WifiBand before, WifiBand after)
     {
         if (after != WifiBand.Band24 || before is not (WifiBand.Band5 or WifiBand.Band6)) { return string.Empty; }
-        return "Wi-Fi moved from " + LinkInfo.BandName(before) + " to " + LinkInfo.BandName(after) + ", which is usually slower and busier. Next: move the PC closer to the router";
+        return "Wi-Fi moved from " + LinkInfo.BandName(before) + " to " + LinkInfo.BandName(after)
+            + ", which is usually slower and busier. Next: move the PC closer to the router";
     }
 }

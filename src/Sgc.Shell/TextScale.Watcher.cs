@@ -78,7 +78,8 @@ public static partial class TextScale
                         continue;
                     }
                     _ = changed.Reset();
-                    if (NativeMethods.RegNotifyChangeKeyValue(key.Handle, false, NotifyLastSet | NotifyName, changed.SafeWaitHandle, true) != 0)
+                    if (NativeMethods.RegNotifyChangeKeyValue(key.Handle, false, NotifyLastSet | NotifyName,
+                        changed.SafeWaitHandle, true) != 0)
                     {
                         if (_stop.WaitOne(_retry)) { return; }
                         continue;
@@ -98,7 +99,8 @@ public static partial class TextScale
         {
             [DllImport("advapi32.dll", ExactSpelling = true)]
             [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-            internal static extern int RegNotifyChangeKeyValue(SafeRegistryHandle key, [MarshalAs(UnmanagedType.Bool)] bool watchSubtree, uint filter, SafeWaitHandle eventHandle, [MarshalAs(UnmanagedType.Bool)] bool asynchronous);
+            internal static extern int RegNotifyChangeKeyValue(SafeRegistryHandle key, [MarshalAs(UnmanagedType.Bool)] bool watchSubtree,
+                uint filter, SafeWaitHandle eventHandle, [MarshalAs(UnmanagedType.Bool)] bool asynchronous);
         }
     }
 }

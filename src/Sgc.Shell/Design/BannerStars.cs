@@ -23,11 +23,13 @@ public sealed class BannerStars : FrameworkElement
 {
     /// <summary>How far across and down (0 to 1), how wide, how strong.</summary>
     private static readonly (double X, double Y, double Width, double Strength)[] s_stars =
-        [(0.09, 0.13, 3, 0.75), (0.27, 0.28, 2, 0.45), (0.48, 0.07, 2, 0.55), (0.85, 0.19, 3, 0.6), (0.75, 0.52, 2, 0.4), (0.12, 0.58, 2, 0.35), (0.92, 0.66, 2, 0.5), (0.2, 0.86, 2, 0.4)];
+        [(0.09, 0.13, 3, 0.75), (0.27, 0.28, 2, 0.45), (0.48, 0.07, 2, 0.55), (0.85, 0.19, 3, 0.6), (0.75, 0.52, 2, 0.4),
+            (0.12, 0.58, 2, 0.35), (0.92, 0.66, 2, 0.5), (0.2, 0.86, 2, 0.4)];
 
     /// <summary>Identifies <see cref="Fill"/>.</summary>
     public static readonly DependencyProperty FillProperty = DependencyProperty.Register(
-        nameof(Fill), typeof(Brush), typeof(BannerStars), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+        nameof(Fill), typeof(Brush), typeof(BannerStars),
+        new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
 
     /// <summary>Creates the stars. The pointer goes through them.</summary>
     public BannerStars() => IsHitTestVisible = false;

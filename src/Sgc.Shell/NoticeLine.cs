@@ -160,7 +160,9 @@ public sealed class NoticeLine : ContentControl
     }
 
     // the window's own memory of who has the keyboard, which holds while another window is used too
-    private bool HasKeyboard() => FocusManager.GetFocusedElement(FocusManager.GetFocusScope(this)) is { } at && (ReferenceEquals(at, _first) || ReferenceEquals(at, _second));
+    private bool HasKeyboard() =>
+        FocusManager.GetFocusedElement(FocusManager.GetFocusScope(this)) is { } at
+        && (ReferenceEquals(at, _first) || ReferenceEquals(at, _second));
 
     /// <summary>
     /// Gives the keyboard to what the notice asks for, or to the way out. While another window is used it waits for this one to be used
@@ -191,7 +193,8 @@ public sealed class NoticeLine : ContentControl
     }
 
     /// <summary>The last two words stay together, so no word stands alone on a second line.</summary>
-    private static string Kept(string text) => text.LastIndexOf(' ') is > 0 and int at ? string.Concat(text.AsSpan(0, at), "\u00A0", text.AsSpan(at + 1)) : text;
+    private static string Kept(string text) =>
+        text.LastIndexOf(' ') is > 0 and int at ? string.Concat(text.AsSpan(0, at), "\u00A0", text.AsSpan(at + 1)) : text;
 
     private static void Dress(Button button, NoticeLink? link)
     {

@@ -39,8 +39,11 @@ namespace Sgc.Core;
 /// <param name="delay">The wait between looks at the lock; <see cref="Task.Delay(TimeSpan, CancellationToken)"/> when left out (a test
 /// replaces it).</param>
 /// <param name="clock">Starts the clock the wait for the lock is counted on; a stopwatch when left out (a test replaces it).</param>
-public sealed class ElevatedUninstallJob(Func<Func<TimeSpan, CancellationToken, Task>, IElevatedOperation> operation, Func<bool> keepsSupportLog, TimeSpan? waits = null, TimeSpan? whole = null, IInstalledAppEnder? appEnder = null, TimeSpan? appEnding = null,
-    string? startEntry = null, Func<RegistryKey>? accounts = null, PersonalValues? personal = null, TimeSpan? lockWait = null, Func<TimeSpan, CancellationToken, Task>? delay = null, Func<Func<TimeSpan>>? clock = null)
+public sealed class ElevatedUninstallJob(Func<Func<TimeSpan, CancellationToken, Task>, IElevatedOperation> operation,
+    Func<bool> keepsSupportLog, TimeSpan? waits = null, TimeSpan? whole = null,
+    IInstalledAppEnder? appEnder = null, TimeSpan? appEnding = null,
+    string? startEntry = null, Func<RegistryKey>? accounts = null, PersonalValues? personal = null, TimeSpan? lockWait = null,
+    Func<TimeSpan, CancellationToken, Task>? delay = null, Func<Func<TimeSpan>>? clock = null)
 {
     /// <summary>How long to wait for another helper to finish.</summary>
     public TimeSpan LockWait { get; } = lockWait ?? TimeSpan.FromSeconds(60);
@@ -132,7 +135,10 @@ public sealed class ElevatedUninstallJob(Func<Func<TimeSpan, CancellationToken, 
     /// <summary>Whether the support log may be written.</summary>
     internal bool KeepsSupportLog()
     {
-        try { return TimeLimit.TryRun(keepsSupportLog, ElevatedInstallJob.LogChoiceWithin, CancellationToken.None, out bool keeps) && keeps; }
+        try
+        {
+            return TimeLimit.TryRun(keepsSupportLog, ElevatedInstallJob.LogChoiceWithin, CancellationToken.None, out bool keeps) && keeps;
+        }
         catch (Exception) { return false; }   // not known: nothing is written on a guess
     }
 }
@@ -150,10 +156,14 @@ public sealed record ElevatedUninstallStep
     /// <param name="waits">How long the operation's own waits may add up to before one of them fails.</param>
     /// <param name="whole">How long the whole run may take before the helper ends, wherever the operation is then: longer than
     /// <paramref name="waits"/>, and than the operation takes to put things back.</param>
-    public ElevatedUninstallStep(string name, Func<Func<TimeSpan, CancellationToken, Task>, IElevatedOperation> operation, TimeSpan waits, TimeSpan whole)
+    public ElevatedUninstallStep(string name, Func<Func<TimeSpan, CancellationToken, Task>, IElevatedOperation> operation,
+        TimeSpan waits, TimeSpan whole)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
-        if (name[0] == '-' || name.AsSpan().ContainsAnyExcept(Letters)) { throw new ArgumentException("A step's name is small letters and hyphens.", nameof(name)); }
+        if (name[0] == '-' || name.AsSpan().ContainsAnyExcept(Letters))
+        {
+            throw new ArgumentException("A step's name is small letters and hyphens.", nameof(name));
+        }
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(waits, whole);
         (Name, _operation, Waits, Whole) = (name, operation, waits, whole);
     }
@@ -221,7 +231,8 @@ public static partial class ElevatedEntry
     /// (<see cref="SupportRefusal.Busy"/>), and this one ends and changes nothing. Each signed-in person's choices go last, unless the app
     /// may stay (<see cref="IRemovalOperation.AppCanGo"/>) and act against a choice it no longer finds.
     /// </summary>
-    private static async Task<int> RunForUninstallAsync(ElevatedUninstallJob job, string appExeName, IElevatedEnvironment env, CancellationToken cancel)
+    private static async Task<int> RunForUninstallAsync(ElevatedUninstallJob job, string appExeName,
+        IElevatedEnvironment env, CancellationToken cancel)
     {
         if (FolderForUninstall(env) is not { } folder) { return ElevatedHost.Refused; }
         ISupportLog log = NoSupportLog.Instance;
@@ -258,7 +269,8 @@ public static partial class ElevatedEntry
             }
 
             ElevatedRequest request = new(operation.Name, new Dictionary<string, JsonElement>(), Guid.NewGuid().ToString("D"));
-            Task<ElevatedResult> run = Task.Run(() => ElevatedRunner.RunAsync(operation, request, _ => Task.CompletedTask, cancel, log), CancellationToken.None);
+            Task<ElevatedResult> run = Task.Run(() => ElevatedRunner.RunAsync(operation, request, _ => Task.CompletedTask, cancel, log),
+                CancellationToken.None);
             if (await Task.WhenAny(run, wholeRun).ConfigureAwait(false) != run && !run.IsCompleted)
             {
                 // Out of time: the helper ends, the removal of the app goes on, and what is left stays. The lock and the log are not let go
@@ -304,7 +316,12 @@ public static partial class ElevatedEntry
             if (self is null || !Path.IsPathFullyQualified(self) || env.CheckFolder(self) is not null) { return null; }
             if (!env.IsAdministrator) { return null; }
             string? user = env.UserSid;
-            if (user is null || !(string.Equals(user, ElevatedUninstallJob.LocalSystemSid, StringComparison.OrdinalIgnoreCase) || (!systemOnly && env.IsRealUser(user)))) { return null; }
+            if (user is null
+                || !(string.Equals(user, ElevatedUninstallJob.LocalSystemSid, StringComparison.OrdinalIgnoreCase)
+                    || (!systemOnly && env.IsRealUser(user))))
+            {
+                return null;
+            }
             string folder = Path.GetDirectoryName(self)!;
             env.SetCurrentFolder(folder);
             return folder;
@@ -316,7 +333,8 @@ public static partial class ElevatedEntry
     }
 
     /// <summary>Runs an <see cref="ElevatedUninstallStep"/>, after the removal's own checks and under its lock.</summary>
-    private static async Task<int> RunUninstallStepAsync(ElevatedUninstallJob job, ElevatedUninstallStep step, IElevatedEnvironment env, CancellationToken cancel)
+    private static async Task<int> RunUninstallStepAsync(ElevatedUninstallJob job, ElevatedUninstallStep step,
+        IElevatedEnvironment env, CancellationToken cancel)
     {
         // A program with a person's administrator rights could do for good what they were never asked.
         if (FolderForUninstall(env, systemOnly: true) is not { } folder) { return ElevatedHost.Refused; }
@@ -336,7 +354,8 @@ public static partial class ElevatedEntry
             Stopwatch took = Stopwatch.StartNew();
             IElevatedOperation operation = step.Operation(new UninstallDeadline(step.Waits));
             ElevatedRequest request = new(operation.Name, new Dictionary<string, JsonElement>(), Guid.NewGuid().ToString("D"));
-            Task<ElevatedResult> run = Task.Run(() => ElevatedRunner.RunAsync(operation, request, _ => Task.CompletedTask, cancel, log), CancellationToken.None);
+            Task<ElevatedResult> run = Task.Run(() => ElevatedRunner.RunAsync(operation, request, _ => Task.CompletedTask, cancel, log),
+                CancellationToken.None);
             if (await Task.WhenAny(run, wholeRun).ConfigureAwait(false) != run && !run.IsCompleted)
             {
                 leftBehind = true;   // the run has the lock and the log until this process ends

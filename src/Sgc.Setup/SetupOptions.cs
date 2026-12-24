@@ -35,8 +35,14 @@ public sealed record SetupOptions
     // as SetupChoice.Check: an app's mistake is found as its setup starts
     internal void Check()
     {
-        if (string.IsNullOrWhiteSpace(Button) || string.IsNullOrWhiteSpace(Saving)) { throw new InvalidOperationException("SetupOptions has a blank part."); }
-        if (Choices is null || Additions is null || Choices.Count + Additions.Count == 0) { throw new InvalidOperationException("SetupOptions has nothing to choose."); }
+        if (string.IsNullOrWhiteSpace(Button) || string.IsNullOrWhiteSpace(Saving))
+        {
+            throw new InvalidOperationException("SetupOptions has a blank part.");
+        }
+        if (Choices is null || Additions is null || Choices.Count + Additions.Count == 0)
+        {
+            throw new InvalidOperationException("SetupOptions has nothing to choose.");
+        }
         foreach (SetupChoice choice in Choices) { choice.Check(); }
         foreach (SetupAddition addition in Additions) { addition.Check(); }
     }
@@ -60,7 +66,10 @@ public sealed record SetupAddition
 
     internal void Check()
     {
-        if (string.IsNullOrWhiteSpace(Label) || Line is null || string.IsNullOrWhiteSpace(Variable)) { throw new InvalidOperationException("SetupAddition has a blank part."); }
+        if (string.IsNullOrWhiteSpace(Label) || Line is null || string.IsNullOrWhiteSpace(Variable))
+        {
+            throw new InvalidOperationException("SetupAddition has a blank part.");
+        }
     }
 }
 

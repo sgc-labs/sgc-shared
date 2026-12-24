@@ -33,7 +33,8 @@ public sealed class DisclosureHeader : ToggleButton
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
         ArgumentNullException.ThrowIfNull(e);
-        if (e.Key is Key.Enter or Key.Space && (e.KeyboardDevice.Modifiers & (ModifierKeys.Control | ModifierKeys.Alt | ModifierKeys.Windows)) == ModifierKeys.None)
+        if (e.Key is Key.Enter or Key.Space
+            && (e.KeyboardDevice.Modifiers & (ModifierKeys.Control | ModifierKeys.Alt | ModifierKeys.Windows)) == ModifierKeys.None)
         {
             // Handled in the tunnelling half: the window's default button is offered the key in the bubbling half, and not if it was
             // handled.
@@ -94,16 +95,21 @@ public sealed class DisclosureHeader : ToggleButton
         // The name the window gave the expander ("Legal, and what is shared") wins over the header's own text: the expander is not a stop,
         // this is.
         protected override string GetNameCore() =>
-            owner.TemplatedParent is Expander expander && AutomationProperties.GetName(expander) is { Length: > 0 } given ? given : base.GetNameCore();
+            owner.TemplatedParent is Expander expander && AutomationProperties.GetName(expander) is { Length: > 0 } given
+                ? given
+                : base.GetNameCore();
 
         // Expanded or collapsed, not on or off: the toggle pattern is left out, so a screen reader has one way to say it.
         public override object? GetPattern(PatternInterface patternInterface) =>
-            patternInterface == PatternInterface.ExpandCollapse ? this : patternInterface == PatternInterface.Toggle ? null : base.GetPattern(patternInterface);
+            patternInterface == PatternInterface.ExpandCollapse ? this
+                : patternInterface == PatternInterface.Toggle ? null
+                : base.GetPattern(patternInterface);
 
         // The words are the name: the text inside the header, listed under it, would be said again.
         protected override List<AutomationPeer>? GetChildrenCore() => null;
 
-        public ExpandCollapseState ExpandCollapseState => owner.IsChecked == true ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed;
+        public ExpandCollapseState ExpandCollapseState =>
+            owner.IsChecked == true ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed;
 
         public void Expand()
         {

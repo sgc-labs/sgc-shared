@@ -39,7 +39,9 @@ public static class ConnectionCheck
     private const string OtherEnd = "the far end of this PC's link";
 
     // for a mobile link with no way out: there is no home router to restart
-    private const string MobileAgain = "disconnect mobile broadband and connect it again; if that does not help, move this PC or its modem to where the signal is stronger, or restart them.";
+    private const string MobileAgain =
+        "disconnect mobile broadband and connect it again; if that does not help, move this PC or its modem to where the signal "
+        + "is stronger, or restart them.";
 
     // below this chance that the later legs lost so few replies were the path itself losing them, a leg's loss is its own
     private const double SetAsideChance = 0.05;
@@ -82,10 +84,13 @@ public static class ConnectionCheck
             {
                 // a mobile link has no home router to restart: its way out is the mobile network's
                 case LinkKind.Mobile:
-                    return new(ProblemPlace.Provider, "poor", "This PC is connected, but the mobile network gave it no way to the internet (no router address).", MobileAgain);
+                    return new(ProblemPlace.Provider, "poor",
+                        "This PC is connected, but the mobile network gave it no way to the internet (no router address).", MobileAgain);
                 // nor need another kind of link have one: its way out is the far end of that link
                 case LinkKind.Other:
-                    return new(ProblemPlace.Router, "poor", "This PC is connected, but " + OtherEnd + " gave it no way to the internet (no router address).", "disconnect and connect again.");
+                    return new(ProblemPlace.Router, "poor",
+                        "This PC is connected, but " + OtherEnd + " gave it no way to the internet (no router address).",
+                        "disconnect and connect again.");
             }
             // Wired includes TAP VPNs and Hyper-V's vEthernet (see above), so they are told about a cable too
             string again = input.Link switch
@@ -94,7 +99,9 @@ public static class ConnectionCheck
                 LinkKind.Wired => "unplug the cable and plug it in again",
                 _ => "disconnect and connect again",
             };
-            return new(ProblemPlace.Router, "poor", "This PC is connected, but the router gave it no way to the internet (no router address).", again + "; if that does not help, restart the router.");
+            return new(ProblemPlace.Router, "poor",
+                "This PC is connected, but the router gave it no way to the internet (no router address).",
+                again + "; if that does not help, restart the router.");
         }
 
         ProbeRun? router = Measured(input.RouterRun);
@@ -106,7 +113,12 @@ public static class ConnectionCheck
         bool foundPast = found && NetworkAddress.IsPublicIPv4(input.DnsServer);
         bool foundAtRouter = foundPast || (found && string.Equals(input.DnsServer, input.Router, StringComparison.OrdinalIgnoreCase));
         // no ping answered at all while a public DNS server answers: pings are blocked (a firewall or VPN), not the line
-        if (foundPast && (router is null || router.Silent) && (hop is null || hop.Silent) && (target is null || target.Silent)) { router = null; hop = null; target = null; }
+        if (foundPast && (router is null || router.Silent) && (hop is null || hop.Silent) && (target is null || target.Silent))
+        {
+            router = null;
+            hop = null;
+            target = null;
+        }
         // a leg that answers nothing while a later one answers only ignores the probes
         if (hop is { Silent: true } && (target is { Silent: false } || foundPast)) { hop = null; }
         if (router is { Silent: true } && (hop is { Silent: false } || target is { Silent: false } || foundAtRouter)) { router = null; }
@@ -119,9 +131,15 @@ public static class ConnectionCheck
         if (target is not null) { legs.Add(new(LegKind.Target, hopKnown ? ProblemPlace.Internet : ProblemPlace.Provider, target)); }
         if (legs.Count == 0)
         {
-            if (input.Dns == DnsResult.Failed) { return new(ProblemPlace.NameLookup, "poor", "Website names are not being found (DNS).", DnsNext(input.Link)); }
+            if (input.Dns == DnsResult.Failed)
+            {
+                return new(ProblemPlace.NameLookup, "poor", "Website names are not being found (DNS).", DnsNext(input.Link));
+            }
             if (!found) { return new(ProblemPlace.None, string.Empty, "Nothing could be measured.", "check again in a minute."); }
-            if (!anyMeasured) { return new(ProblemPlace.None, string.Empty, "Website names are found, but nothing was timed.", "check again in a minute."); }
+            if (!anyMeasured)
+            {
+                return new(ProblemPlace.None, string.Empty, "Website names are found, but nothing was timed.", "check again in a minute.");
+            }
             string unanswered = foundPast
                 ? "Website names are found, so the connection works, but no ping was answered, so its quality could not be measured."
                 : "Website names are found, but no ping was answered, so the connection could not be measured.";
@@ -135,7 +153,8 @@ public static class ConnectionCheck
         {
             (IsAside(legs[i], legs.Skip(i + 1).Where(l => l.Run.Level == "good").ToList()) ? asides : counted).Add(legs[i]);
         }
-        string notes = string.Concat(asides.Select(a => " " + Device(input, a) + " " + Aspect(a.Run, a.Run.Level == "poor") + ", but replies from further out are fine, so it only puts pings to itself last, which is normal."));
+        string notes = string.Concat(asides.Select(a => " " + Device(input, a) + " " + Aspect(a.Run, a.Run.Level == "poor")
+            + ", but replies from further out are fine, so it only puts pings to itself last, which is normal."));
 
         Leg? poor = counted.FirstOrDefault(l => l.Run.Level == "poor");
         // a line that is down outweighs a fair leg nearer in
@@ -143,7 +162,9 @@ public static class ConnectionCheck
         // a line that is down further out leads: a poor leg nearer in cannot explain every reply lost, so it follows as the smaller
         // problem. An address on the internet that does not answer is not the line, and is only named after the poor leg below
         Leg? down = counted.FirstOrDefault(l => l.Run.Silent);
-        if (poor is not null && down is not null && Poor(input, down, hopKnown, routerAnswers, foundPast, string.Empty) is { Place: not ProblemPlace.Internet } line)
+        if (poor is not null
+            && down is not null
+            && Poor(input, down, hopKnown, routerAnswers, foundPast, string.Empty) is { Place: not ProblemPlace.Internet } line)
         {
             List<Leg> before = counted.Take(counted.IndexOf(down)).Where(l => l.Run.Level == "poor").ToList();
             string lead = line.Text + string.Concat(before.Select(l => " " + Smaller(input, l, hopKnown)));
@@ -159,7 +180,8 @@ public static class ConnectionCheck
             // the problem begins at the nearest leg with the same trouble; one with another trouble is a separate, smaller one
             Leg begin = nearer.FirstOrDefault(l => (PathTrouble(l.Run) & trouble) != Trouble.None) ?? poor;
             Trouble same = PathTrouble(begin.Run) & trouble;
-            string said = Subject(input, begin, hopKnown) + " " + (begin == poor ? Aspect(poor.Run, true) : Aspect(begin.Run, false, same)) + ".";
+            string said = Subject(input, begin, hopKnown) + " "
+                + (begin == poor ? Aspect(poor.Run, true) : Aspect(begin.Run, false, same)) + ".";
             // legs further out that are poor with trouble of their own (or down), each named, nearest first
             var further = new List<Leg>();
             foreach (Leg l in counted.Skip(counted.IndexOf(begin) + 1))
@@ -173,7 +195,9 @@ public static class ConnectionCheck
                     continue;
                 }
                 // a leg here that answers nothing is an address out on the internet: a line that is down led above
-                string part = l.Run.Silent ? Address(input.Target, "the address you chose") + " does not answer" : Lower(Subject(input, l, hopKnown)) + " " + Further(l.Run, own, l == poor ? own & same : Trouble.None);
+                string part = l.Run.Silent
+                    ? Address(input.Target, "the address you chose") + " does not answer"
+                    : Lower(Subject(input, l, hopKnown)) + " " + Further(l.Run, own, l == poor ? own & same : Trouble.None);
                 said += (further.Count == 0 ? " Further out it is worse: " : " Beyond that, ") + part + ".";
                 further.Add(l);
                 if (l.Run.Silent) { break; }   // nothing past a leg that answers nothing answered
@@ -184,7 +208,10 @@ public static class ConnectionCheck
             // also each further leg's own step, except on the internet (nothing to do at home); AddStep drops repeats and merges reconnects
             foreach (Leg l in further)
             {
-                if (Poor(input, l, hopKnown, routerAnswers, foundPast, string.Empty) is { Place: not ProblemPlace.Internet } f) { AddStep(input.Link, steps, f.Next); }
+                if (Poor(input, l, hopKnown, routerAnswers, foundPast, string.Empty) is { Place: not ProblemPlace.Internet } f)
+                {
+                    AddStep(input.Link, steps, f.Next);
+                }
             }
             string next = JoinSteps(steps, "further out");
             if (steps.Count == 1 && further.Any(l => !l.Run.Silent)) { next += " Then check again."; }
@@ -192,14 +219,17 @@ public static class ConnectionCheck
         }
         if (input.Dns == DnsResult.Failed)
         {
-            return new(ProblemPlace.NameLookup, "poor", "Your connection answers, but website names are not being found (DNS)." + notes, DnsNext(input.Link));
+            return new(ProblemPlace.NameLookup, "poor",
+                "Your connection answers, but website names are not being found (DNS)." + notes, DnsNext(input.Link));
         }
         // only fair from here: a leg with real trouble comes before one that only lost one reply
         Leg? start = counted.FirstOrDefault(l => PathTrouble(l.Run) != Trouble.None) ?? counted.FirstOrDefault(l => l.Run.Level != "good");
         if (start is not null)
         {
             string said = Subject(input, start, hopKnown) + " " + Aspect(start.Run, false, PathTrouble(start.Run)) + ".";
-            said += string.Concat(counted.Take(counted.IndexOf(start)).Where(l => l.Run.Level != "good").Select(l => " " + Smaller(input, l, hopKnown)));
+            said += string.Concat(counted.Take(counted.IndexOf(start))
+                .Where(l => l.Run.Level != "good")
+                .Select(l => " " + Smaller(input, l, hopKnown)));
             // one lost reply is no reason yet to move the PC, change cables or call the provider
             string next = PathTrouble(start.Run) == Trouble.None && start.Place != ProblemPlace.Internet
                 ? "nothing to do yet: check again later, and if replies keep being lost, " + NextFor(input, start)
@@ -213,7 +243,8 @@ public static class ConnectionCheck
             text += input.Link == LinkKind.Mobile
                 ? " The internet side was not measured: the mobile network's routers past the first one do not answer."
                 : " The internet side was not measured: your provider's routers do not answer.";
-            return new(ProblemPlace.None, "good", text, "to measure it, choose a public server in " + TargetSetting + " (it then sees the pings).");
+            return new(ProblemPlace.None, "good", text,
+                "to measure it, choose a public server in " + TargetSetting + " (it then sees the pings).");
         }
         return new(ProblemPlace.None, "good", text, string.Empty);
     }
@@ -228,9 +259,16 @@ public static class ConnectionCheck
         ArgumentNullException.ThrowIfNull(verdict);
         var lines = new List<string> { verdict.Next.Length == 0 ? verdict.Text : verdict.Text + " Next: " + verdict.Next };
         lines.Add(LegLine(Upper(Gateway(input.Link, "the router")), input.Router, input.RouterRun));
-        lines.Add(LegLine(input.Link == LinkKind.Mobile ? "The mobile network's next router" : "Your provider's first router", input.Hop, input.HopRun));
-        if (!string.IsNullOrEmpty(input.Target) || input.TargetRun is not null) { lines.Add(LegLine("The address you chose", input.Target, input.TargetRun)); }
-        if (input.Dns != DnsResult.NotTried) { lines.Add("Website names (DNS): " + (input.Dns == DnsResult.Resolved ? "found" : "not found")); }
+        lines.Add(LegLine(input.Link == LinkKind.Mobile ? "The mobile network's next router" : "Your provider's first router",
+            input.Hop, input.HopRun));
+        if (!string.IsNullOrEmpty(input.Target) || input.TargetRun is not null)
+        {
+            lines.Add(LegLine("The address you chose", input.Target, input.TargetRun));
+        }
+        if (input.Dns != DnsResult.NotTried)
+        {
+            lines.Add("Website names (DNS): " + (input.Dns == DnsResult.Resolved ? "found" : "not found"));
+        }
         lines.Add("This PC's connection: " + Connection(input));
         return lines;
     }
@@ -244,8 +282,14 @@ public static class ConnectionCheck
         if (bitsPerSecond <= 0) { return string.Empty; }
         CultureInfo c = CultureInfo.CurrentCulture;
         // the unit is chosen after rounding, so 999,999,999 is '1 Gbps', not '1,000 Mbps'
-        if (Math.Round(bitsPerSecond / 1e6, MidpointRounding.AwayFromZero) >= 1000) { return FrameworkNumber.Format(bitsPerSecond / 1e9, "0.#", c) + " Gbps"; }
-        if (Math.Round(bitsPerSecond / 1e3, MidpointRounding.AwayFromZero) >= 1000) { return FrameworkNumber.Format(bitsPerSecond / 1e6, "N0", c) + " Mbps"; }
+        if (Math.Round(bitsPerSecond / 1e6, MidpointRounding.AwayFromZero) >= 1000)
+        {
+            return FrameworkNumber.Format(bitsPerSecond / 1e9, "0.#", c) + " Gbps";
+        }
+        if (Math.Round(bitsPerSecond / 1e3, MidpointRounding.AwayFromZero) >= 1000)
+        {
+            return FrameworkNumber.Format(bitsPerSecond / 1e6, "N0", c) + " Mbps";
+        }
         return FrameworkNumber.Format(bitsPerSecond / 1e3, "N0", c) + " kbps";
     }
 
@@ -275,23 +319,35 @@ public static class ConnectionCheck
                 case LegKind.Router:
                     return link switch
                     {
-                        LinkKind.Mobile => new(ProblemPlace.Provider, "poor", "The mobile network's first router is not answering." + notes, MobileAgain),
-                        LinkKind.Other => new(ProblemPlace.Router, "poor", Upper(OtherEnd) + " is not answering." + notes, "disconnect and connect again."),
-                        _ => new(ProblemPlace.Router, "poor", "Your router is not answering." + notes, "restart the router: turn it off, wait 30 seconds and turn it on again."),
+                        LinkKind.Mobile => new(ProblemPlace.Provider, "poor",
+                            "The mobile network's first router is not answering." + notes, MobileAgain),
+                        LinkKind.Other => new(ProblemPlace.Router, "poor", Upper(OtherEnd) + " is not answering." + notes,
+                            "disconnect and connect again."),
+                        _ => new(ProblemPlace.Router, "poor", "Your router is not answering." + notes,
+                            "restart the router: turn it off, wait 30 seconds and turn it on again."),
                     };
                 case LegKind.Hop:
-                    return new(ProblemPlace.Provider, "poor", past + ": " + line + " is down." + notes, (home ? "check the router's internet light and restart the router and modem" : Reconnect(link)) + "; if it stays down, " + Contact(link) + ".");
+                    return new(ProblemPlace.Provider, "poor", past + ": " + line + " is down." + notes,
+                        (home ? "check the router's internet light and restart the router and modem" : Reconnect(link))
+                            + "; if it stays down, " + Contact(link) + ".");
                 default:
                     if (hopKnown)
                     {
-                        string who = link == LinkKind.Mobile ? "The mobile network answers" : routerAnswers ? Upper(gateway) + " and your provider answer" : "Your provider answers";
-                        return new(ProblemPlace.Internet, "poor", who + ", but " + target + " does not: the problem is further out on the internet." + notes, further);
+                        string who = link == LinkKind.Mobile ? "The mobile network answers"
+                            : routerAnswers ? Upper(gateway) + " and your provider answer"
+                            : "Your provider answers";
+                        return new(ProblemPlace.Internet, "poor",
+                            who + ", but " + target + " does not: the problem is further out on the internet." + notes, further);
                     }
                     if (foundPast)
                     {
-                        return new(ProblemPlace.Internet, "poor", "Website names are found, so " + line + " works, but " + target + " does not answer: the problem is further out on the internet." + notes, further);
+                        return new(ProblemPlace.Internet, "poor",
+                            "Website names are found, so " + line + " works, but " + target
+                                + " does not answer: the problem is further out on the internet." + notes,
+                            further);
                     }
-                    return new(ProblemPlace.Provider, "poor", past + ": " + line + ", or the internet past it, is down." + notes, (home ? "restart the router and modem" : Reconnect(link)) + "; if it stays down, " + Contact(link) + ".");
+                    return new(ProblemPlace.Provider, "poor", past + ": " + line + ", or the internet past it, is down." + notes,
+                        (home ? "restart the router and modem" : Reconnect(link)) + "; if it stays down, " + Contact(link) + ".");
             }
         }
         return new(leg.Place, "poor", Subject(input, leg, hopKnown) + " " + Aspect(leg.Run, true) + "." + notes, NextFor(input, leg));
@@ -322,7 +378,8 @@ public static class ConnectionCheck
                 : "The line from your router to your provider",
         },
         _ => hopKnown
-            ? "The internet past " + (input.Link == LinkKind.Mobile ? "the mobile network" : "your provider") + " (to " + Address(input.Target, "the address you chose") + ")"
+            ? "The internet past " + (input.Link == LinkKind.Mobile ? "the mobile network" : "your provider") + " (to "
+                + Address(input.Target, "the address you chose") + ")"
             : "The connection past " + Gateway(input.Link, "your router") + " (to " + Address(input.Target, "the address you chose") + ")",
     };
 
@@ -333,7 +390,9 @@ public static class ConnectionCheck
         {
             LinkKind.Mobile => "The mobile network's next router",
             LinkKind.Other => NetworkAddress.HopKind(input.Hop) == "private" ? "The next router" : "Your provider's first router",
-            _ => NetworkAddress.HopKind(input.Hop) == "private" ? "The next router (a second router, or your provider's modem)" : "Your provider's first router",
+            _ => NetworkAddress.HopKind(input.Hop) == "private"
+                ? "The next router (a second router, or your provider's modem)"
+                : "Your provider's first router",
         };
 
     // how the texts name this PC's default gateway; home is the wording for Wi-Fi, a cable or a link kind not known
@@ -345,16 +404,21 @@ public static class ConnectionCheck
     };
 
     // the first step for a mobile or other link whose line further out is down or lossy: there is no home router to restart
-    private static string Reconnect(LinkKind link) => link == LinkKind.Mobile ? "disconnect mobile broadband and connect it again" : "disconnect and connect again";
+    private static string Reconnect(LinkKind link) =>
+        link == LinkKind.Mobile ? "disconnect mobile broadband and connect it again" : "disconnect and connect again";
 
     // who to give the check to: on mobile broadband, the mobile carrier (the button keeps its one name)
-    private static string Contact(LinkKind link) => link == LinkKind.Mobile ? "contact your mobile carrier and give them this check (Copy for your provider)" : ProviderNote;
+    private static string Contact(LinkKind link) =>
+        link == LinkKind.Mobile ? "contact your mobile carrier and give them this check (Copy for your provider)" : ProviderNote;
 
     // the home router often answers name lookups; a mobile or other link gets its DNS from the far end
-    private static string DnsNext(LinkKind link) => (link is LinkKind.Mobile or LinkKind.Other ? Reconnect(link) : "restart the router") + "; if it keeps happening, " + Contact(link) + ".";
+    private static string DnsNext(LinkKind link) =>
+        (link is LinkKind.Mobile or LinkKind.Other ? Reconnect(link) : "restart the router")
+        + "; if it keeps happening, " + Contact(link) + ".";
 
     // nothing on this side of the problem to fix: away from home on a mobile or other link, 'at home' would not fit
-    private static string NothingToFix(LinkKind link) => link is LinkKind.Mobile or LinkKind.Other ? "nothing to fix on your side" : "nothing to fix at home";
+    private static string NothingToFix(LinkKind link) =>
+        link is LinkKind.Mobile or LinkKind.Other ? "nothing to fix on your side" : "nothing to fix at home";
 
     private static string Lower(string text) => char.ToLowerInvariant(text[0]) + text[1..];
 
@@ -497,12 +561,14 @@ public static class ConnectionCheck
         ProblemPlace.Cable => "try another cable, or another socket on the router.",
         ProblemPlace.Adapter => input.Link switch
         {
-            LinkKind.Mobile => "check the signal: move this PC or its modem to where it is stronger, or disconnect mobile broadband and connect it again.",
+            LinkKind.Mobile =>
+                "check the signal: move this PC or its modem to where it is stronger, or disconnect mobile broadband and connect it again.",
             LinkKind.Other => "disconnect and connect again.",
             _ => "if this PC uses Wi-Fi, move closer to the router; if it uses a cable, try another one.",
         },
         // a mobile or other link has no home router or modem to restart, only the link itself
-        ProblemPlace.Provider when input.Link is LinkKind.Mobile or LinkKind.Other => Reconnect(input.Link) + "; if it keeps happening, " + Contact(input.Link) + ".",
+        ProblemPlace.Provider when input.Link is LinkKind.Mobile or LinkKind.Other =>
+            Reconnect(input.Link) + "; if it keeps happening, " + Contact(input.Link) + ".",
         ProblemPlace.Provider => leg.Kind == LegKind.Hop && NetworkAddress.HopKind(input.Hop) == "private"
             ? "restart both routers; if it keeps happening, " + ProviderNote + "."
             : "restart the router and modem; if it keeps happening, " + ProviderNote + ".",
@@ -532,7 +598,8 @@ public static class ConnectionCheck
         string head = string.IsNullOrEmpty(address) ? name : name + " (" + address + ")";
         if (run is null || run.Sent == 0) { return head + ": not measured"; }
         if (run.Silent) { return string.Format(CultureInfo.CurrentCulture, "{0}: sent {1}, lost {1}, no answer", head, run.Sent); }
-        return string.Format(CultureInfo.CurrentCulture, "{0}: sent {1}, lost {2}, slowest {3}, jitter {4}", head, run.Sent, run.Lost, Quality.FormatMs(run.Slowest), Quality.FormatMs(run.Jitter));
+        return string.Format(CultureInfo.CurrentCulture, "{0}: sent {1}, lost {2}, slowest {3}, jitter {4}", head, run.Sent, run.Lost,
+            Quality.FormatMs(run.Slowest), Quality.FormatMs(run.Jitter));
     }
 
     private static string Connection(CheckInput input)

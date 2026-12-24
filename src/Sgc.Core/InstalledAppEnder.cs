@@ -86,7 +86,10 @@ public sealed class AppCloseSignal(string oneCopyName) : IAppCloseSignal
     /// <inheritdoc />
     public IDisposable? Send()
     {
-        if (string.IsNullOrEmpty(oneCopyName) || !EventWaitHandle.TryOpenExisting(EventName(oneCopyName), out EventWaitHandle? signal)) { return null; }
+        if (string.IsNullOrEmpty(oneCopyName) || !EventWaitHandle.TryOpenExisting(EventName(oneCopyName), out EventWaitHandle? signal))
+        {
+            return null;
+        }
         try
         {
             _ = signal.Set();
@@ -121,7 +124,8 @@ public sealed class AppCloseSignal(string oneCopyName) : IAppCloseSignal
 /// not reach a copy in another session, so that one is ended at once. All work is bounded by the limit and nothing it meets fails the
 /// job.</para>
 /// </summary>
-public sealed class InstalledAppEnder(IProcessTable processes, Func<TimeSpan>? elapsed = null, IAppCloseSignal? closeSignal = null, TimeSpan? closeWait = null) : IInstalledAppEnder
+public sealed class InstalledAppEnder(IProcessTable processes, Func<TimeSpan>? elapsed = null, IAppCloseSignal? closeSignal = null,
+    TimeSpan? closeWait = null) : IInstalledAppEnder
 {
     /// <summary>How long a copy asked to close is given before it is ended, unless another time is given.</summary>
     public static readonly TimeSpan CloseWait = TimeSpan.FromSeconds(3);
@@ -311,7 +315,9 @@ public sealed class WindowsProcessTable : IProcessTable
             {
                 char[] path = new char[MostPath];
                 uint size = (uint)path.Length;
-                return NativeMethods.QueryFullProcessImageNameW(handle, 0, path, ref size) && size > 0 && size <= MostPath ? new string(path, 0, (int)size) : null;
+                return NativeMethods.QueryFullProcessImageNameW(handle, 0, path, ref size) && size > 0 && size <= MostPath
+                    ? new string(path, 0, (int)size)
+                    : null;
             }
         }
 

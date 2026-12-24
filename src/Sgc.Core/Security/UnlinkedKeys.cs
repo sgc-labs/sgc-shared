@@ -32,7 +32,8 @@ internal static class UnlinkedKeys
     /// there itself.
     /// </summary>
     /// <exception cref="IOException">Windows would not open it.</exception>
-    internal static RegistryKey? Open(RegistryKey under, string path) => OpenHandle(under, path, Read | SetValue) is { } handle ? RegistryKey.FromHandle(handle) : null;
+    internal static RegistryKey? Open(RegistryKey under, string path) =>
+        OpenHandle(under, path, Read | SetValue) is { } handle ? RegistryKey.FromHandle(handle) : null;
 
     /// <summary>Deletes the key at <paramref name="path"/> when it holds no value and no key. True when it went.</summary>
     /// <exception cref="IOException">Windows would not open or delete it.</exception>
@@ -69,7 +70,9 @@ internal static class UnlinkedKeys
         int error = NativeMethods.RegOpenKeyExW(under, path, OpenLink, access, out SafeRegistryHandle key);
         if (error == 0) { return key; }
         key.Dispose();
-        return error is FileNotFound or PathNotFound ? null : throw new IOException($"Cannot open a key (error {error}).", new Win32Exception(error));
+        return error is FileNotFound or PathNotFound
+            ? null
+            : throw new IOException($"Cannot open a key (error {error}).", new Win32Exception(error));
     }
 
     /// <summary>The whole name of an open key, such as \REGISTRY\USER\S-1-5-21-…\Software (KEY_NAME_INFORMATION).</summary>
@@ -80,7 +83,11 @@ internal static class UnlinkedKeys
         {
             byte[] answer = new byte[size];
             int status = NativeMethods.NtQueryKey(key, KeyNameInformation, answer, answer.Length, out int needed);
-            if (status is BufferOverflow or BufferTooSmall && needed > size) { size = needed; continue; }
+            if (status is BufferOverflow or BufferTooSmall && needed > size)
+            {
+                size = needed;
+                continue;
+            }
             if (status != 0) { throw new IOException($"Cannot read a key's name (status 0x{status:X8})."); }
             // its length in bytes, then the name with no zero after it
             return System.Text.Encoding.Unicode.GetString(answer, 4, BitConverter.ToInt32(answer, 0));
@@ -91,7 +98,8 @@ internal static class UnlinkedKeys
     {
         [DllImport("advapi32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-        internal static extern int RegOpenKeyExW(SafeRegistryHandle key, string subKey, uint options, uint access, out SafeRegistryHandle result);
+        internal static extern int RegOpenKeyExW(SafeRegistryHandle key, string subKey, uint options, uint access,
+            out SafeRegistryHandle result);
 
         [DllImport("ntdll.dll", ExactSpelling = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]

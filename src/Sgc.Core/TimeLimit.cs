@@ -32,8 +32,16 @@ public static class TimeLimit
         Task<T> run = Task.Run(work, CancellationToken.None);
         bool done;
         try { done = run.Wait(within, cancel); }
-        catch (AggregateException e) when (e.InnerException is not null) { ExceptionDispatchInfo.Capture(e.InnerException).Throw(); throw; }
-        catch (OperationCanceledException) { Watch(run); throw; }
+        catch (AggregateException e) when (e.InnerException is not null)
+        {
+            ExceptionDispatchInfo.Capture(e.InnerException).Throw();
+            throw;
+        }
+        catch (OperationCanceledException)
+        {
+            Watch(run);
+            throw;
+        }
         if (!done)
         {
             Watch(run);
@@ -45,5 +53,6 @@ public static class TimeLimit
     }
 
     private static void Watch(Task run) =>
-        _ = run.ContinueWith(static t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        _ = run.ContinueWith(static t => _ = t.Exception, CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
 }

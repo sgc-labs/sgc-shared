@@ -601,19 +601,20 @@ public static class SupportVocabulary
         ["Setting up its record of what happens"] = SupportStep.MakeEventSource,
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
-    private static readonly FrozenDictionary<string, SupportOutcome> Outcomes = new Dictionary<string, SupportOutcome>(StringComparer.Ordinal)
-    {
-        [ElevatedRunner.NotUnderstood] = SupportOutcome.NotUnderstood,
-        [ElevatedRunner.CouldNotGoAhead] = SupportOutcome.CouldNotGoAhead,
-        [ElevatedRunner.PutBack] = SupportOutcome.PutBack,
-        [ElevatedRunner.NotAllPutBack] = SupportOutcome.NotAllPutBack,
-        [ElevatedRunner.Stopped] = SupportOutcome.Stopped,
-        [ElevatedRunner.StoppedNotAllPutBack] = SupportOutcome.StoppedNotAllPutBack,
-        [ElevatedRunner.CouldNotFinish] = SupportOutcome.CouldNotFinish,
-        [ElevatedRunner.StoppedInChecks] = SupportOutcome.StoppedInChecks,
-        [ElevatedRunner.PutBackButRepairs] = SupportOutcome.PutBackButRepairs,
-        [ElevatedRunner.StoppedButRepairs] = SupportOutcome.StoppedButRepairs,
-    }.ToFrozenDictionary(StringComparer.Ordinal);
+    private static readonly FrozenDictionary<string, SupportOutcome> Outcomes =
+        new Dictionary<string, SupportOutcome>(StringComparer.Ordinal)
+        {
+            [ElevatedRunner.NotUnderstood] = SupportOutcome.NotUnderstood,
+            [ElevatedRunner.CouldNotGoAhead] = SupportOutcome.CouldNotGoAhead,
+            [ElevatedRunner.PutBack] = SupportOutcome.PutBack,
+            [ElevatedRunner.NotAllPutBack] = SupportOutcome.NotAllPutBack,
+            [ElevatedRunner.Stopped] = SupportOutcome.Stopped,
+            [ElevatedRunner.StoppedNotAllPutBack] = SupportOutcome.StoppedNotAllPutBack,
+            [ElevatedRunner.CouldNotFinish] = SupportOutcome.CouldNotFinish,
+            [ElevatedRunner.StoppedInChecks] = SupportOutcome.StoppedInChecks,
+            [ElevatedRunner.PutBackButRepairs] = SupportOutcome.PutBackButRepairs,
+            [ElevatedRunner.StoppedButRepairs] = SupportOutcome.StoppedButRepairs,
+        }.ToFrozenDictionary(StringComparer.Ordinal);
 
     /// <summary>Every sentence a step may have and still be named in the log (for the tests that keep this list whole).</summary>
     internal static IReadOnlyCollection<string> KnownStepSentences => [.. Steps.Keys.Select(AppIdentity.Fill)];
@@ -642,7 +643,9 @@ public static class SupportVocabulary
         ArgumentNullException.ThrowIfNull(result);
         if (result.Done) { return SupportOutcome.Worked; }
         if (WhyOf(result) != ElevatedWhy.None) { return SupportOutcome.Refused; }
-        return result.Reason is not null && Outcomes.TryGetValue(result.Reason, out SupportOutcome outcome) ? outcome : SupportOutcome.Other;
+        return result.Reason is not null && Outcomes.TryGetValue(result.Reason, out SupportOutcome outcome)
+            ? outcome
+            : SupportOutcome.Other;
     }
 
     /// <summary>

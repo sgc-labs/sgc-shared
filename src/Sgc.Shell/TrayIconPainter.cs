@@ -136,7 +136,8 @@ public static class TrayIconPainter
     /// The same picture as a Windows icon. The tray library cannot take a bitmap drawn in memory (it crashed the app at start), nor one
     /// with no file address. It owns its handle; make a few, once.
     /// </summary>
-    public static System.Drawing.Icon RenderIcon(TrayMarkSet marks, SummaryLevel level, TrayLook look) => ToIcon(Render(marks, level, look));
+    public static System.Drawing.Icon RenderIcon(TrayMarkSet marks, SummaryLevel level, TrayLook look) =>
+        ToIcon(Render(marks, level, look));
 
     /// <summary>The mark alone, with no badge, as a Windows icon (<see cref="Render(TrayMarkSet, TrayLook)"/>).</summary>
     public static System.Drawing.Icon RenderIcon(TrayMarkSet marks, TrayLook look) => ToIcon(Render(marks, look));

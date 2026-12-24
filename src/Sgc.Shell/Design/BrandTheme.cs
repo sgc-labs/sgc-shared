@@ -167,7 +167,8 @@ public static class BrandTheme
     /// them has moved. Public so that what draws from them outside a window (the tray menu) can tell too.
     /// </summary>
     public static (Color, Color, Color, Color, Color, Color) Sample() =>
-        (SystemColors.WindowColor, SystemColors.WindowTextColor, SystemColors.HighlightColor, SystemColors.HighlightTextColor, SystemColors.HotTrackColor, SystemColors.GrayTextColor);
+        (SystemColors.WindowColor, SystemColors.WindowTextColor, SystemColors.HighlightColor, SystemColors.HighlightTextColor,
+            SystemColors.HotTrackColor, SystemColors.GrayTextColor);
 
     private sealed class Follower : IDisposable
     {
@@ -183,11 +184,13 @@ public static class BrandTheme
         /// <param name="dispatcher">The thread it works on.</param>
         /// <param name="changed">What to do after each change, or null.</param>
         /// <param name="loaded">The set that is in <paramref name="resources"/> now, read with the colours of Windows now.</param>
-        internal Follower(ResourceDictionary? resources, System.Windows.Threading.Dispatcher dispatcher, Action<BrandMode>? changed, BrandMode loaded)
+        internal Follower(ResourceDictionary? resources, System.Windows.Threading.Dispatcher dispatcher,
+            Action<BrandMode>? changed, BrandMode loaded)
         {
             (_resources, _dispatcher, _changed, _loaded) = (resources, dispatcher, changed, loaded);
             _colours = Sample();
-            _settle = new System.Windows.Threading.DispatcherTimer(Settling, System.Windows.Threading.DispatcherPriority.Normal, OnSettled, dispatcher) { IsEnabled = false };
+            _settle = new System.Windows.Threading.DispatcherTimer(Settling, System.Windows.Threading.DispatcherPriority.Normal, OnSettled,
+                dispatcher) { IsEnabled = false };
         }
 
         internal void Again()
@@ -257,7 +260,8 @@ public static class BrandTheme
     /// Puts in the set for <paramref name="mode"/>; in high contrast always as a new dictionary, even if it is the same set. Its tokens are
     /// Windows' colours, read when the dictionary loads, and an application-held dictionary is not told when a contrast theme changes them.
     /// </summary>
-    private static bool Put(ResourceDictionary resources, BrandMode mode) => Replace(resources, mode, reread: mode == BrandMode.HighContrast);
+    private static bool Put(ResourceDictionary resources, BrandMode mode) =>
+        Replace(resources, mode, reread: mode == BrandMode.HighContrast);
 
     private static bool Replace(ResourceDictionary resources, BrandMode mode, bool reread)
     {
@@ -266,7 +270,10 @@ public static class BrandTheme
             ResourceDictionary inner = resources.MergedDictionaries[i];
             if (IsTokenSet(inner))
             {
-                if (reread || !inner.Source.OriginalString.EndsWith(TokenFile(mode), StringComparison.Ordinal)) { resources.MergedDictionaries[i] = Tokens(mode); }
+                if (reread || !inner.Source.OriginalString.EndsWith(TokenFile(mode), StringComparison.Ordinal))
+                {
+                    resources.MergedDictionaries[i] = Tokens(mode);
+                }
                 return true;
             }
         }

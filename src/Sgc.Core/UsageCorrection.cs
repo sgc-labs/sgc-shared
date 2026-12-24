@@ -33,7 +33,8 @@ namespace Sgc.Core;
 /// <param name="NetworkKey">The key of the one network the allowance counted (<see cref="NetworkIdentity.Key"/>), or '' when it counted all
 /// networks; kept trimmed.</param>
 /// <param name="CountService">Whether the allowance counted the service's own bytes when it was made.</param>
-public sealed record UsageCorrection(DateTime PeriodStart, DateTime SetAt, double ProviderBytes, double CountedBytes, string NetworkKey, bool CountService)
+public sealed record UsageCorrection(DateTime PeriodStart, DateTime SetAt, double ProviderBytes, double CountedBytes,
+    string NetworkKey, bool CountService)
 {
     private static readonly DateTime LastMonth = new(9999, 12, 1);     // no DateTime is a month after a day in it
 
@@ -66,10 +67,14 @@ public sealed record UsageCorrection(DateTime PeriodStart, DateTime SetAt, doubl
     /// <param name="now">The local time now.</param>
     /// <param name="networkKey">The key of the network <paramref name="days"/> are for; null or '' for all networks.</param>
     /// <exception cref="ArgumentOutOfRangeException">The figure is below zero or not a number.</exception>
-    public static UsageCorrection Create(IReadOnlyDictionary<string, double[]> days, double providerGB, int resetDay, bool countService, DateTime now, string? networkKey = null)
+    public static UsageCorrection Create(IReadOnlyDictionary<string, double[]> days, double providerGB, int resetDay, bool countService,
+        DateTime now, string? networkKey = null)
     {
         ArgumentNullException.ThrowIfNull(days);
-        if (!double.IsFinite(providerGB) || providerGB < 0) { throw new ArgumentOutOfRangeException(nameof(providerGB), providerGB, "The provider's figure is a number of GB, 0 or more."); }
+        if (!double.IsFinite(providerGB) || providerGB < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(providerGB), providerGB, "The provider's figure is a number of GB, 0 or more.");
+        }
         (DateTime start, _) = Allowance.Period(now, resetDay);
         DateTime setAt = now.AddTicks(-(now.Ticks % TimeSpan.TicksPerSecond));
         // whole bytes rounded as ToJson's "0" format rounds them
@@ -107,8 +112,11 @@ public sealed record UsageCorrection(DateTime PeriodStart, DateTime SetAt, doubl
     public string ToJson()
     {
         CultureInfo inv = CultureInfo.InvariantCulture;
-        return string.Format(inv, "{{\"periodStart\":\"{0:yyyy-MM-dd}\",\"setAt\":\"{1:yyyy-MM-ddTHH:mm:ss}\",\"providerBytes\":{2:0},\"countedBytes\":{3:0},\"networkKey\":\"{4}\",\"countService\":{5}}}",
-            PeriodStart, SetAt, ProviderBytes, CountedBytes, JsonEncodedText.Encode(NetworkKey).ToString(), CountService ? "true" : "false");
+        return string.Format(inv,
+            "{{\"periodStart\":\"{0:yyyy-MM-dd}\",\"setAt\":\"{1:yyyy-MM-ddTHH:mm:ss}\",\"providerBytes\":{2:0},\"countedBytes\":{3:0},"
+                + "\"networkKey\":\"{4}\",\"countService\":{5}}}",
+            PeriodStart, SetAt, ProviderBytes, CountedBytes, JsonEncodedText.Encode(NetworkKey).ToString(),
+            CountService ? "true" : "false");
     }
 
     /// <summary>
@@ -128,10 +136,24 @@ public sealed record UsageCorrection(DateTime PeriodStart, DateTime SetAt, doubl
                 !DateTime.TryParseExact(ps.GetString(), "yyyy-MM-dd", inv, DateTimeStyles.None, out DateTime start)) { return null; }
             if (!r.TryGetProperty("setAt", out JsonElement sa) || sa.ValueKind != JsonValueKind.String ||
                 !DateTime.TryParseExact(sa.GetString(), "yyyy-MM-ddTHH:mm:ss", inv, DateTimeStyles.None, out DateTime set)) { return null; }
-            if (!r.TryGetProperty("providerBytes", out JsonElement pb) || pb.ValueKind != JsonValueKind.Number || !pb.TryGetDouble(out double provider)) { return null; }
-            if (!r.TryGetProperty("countedBytes", out JsonElement cb) || cb.ValueKind != JsonValueKind.Number || !cb.TryGetDouble(out double counted)) { return null; }
+            if (!r.TryGetProperty("providerBytes", out JsonElement pb)
+                || pb.ValueKind != JsonValueKind.Number
+                || !pb.TryGetDouble(out double provider))
+            {
+                return null;
+            }
+            if (!r.TryGetProperty("countedBytes", out JsonElement cb)
+                || cb.ValueKind != JsonValueKind.Number
+                || !cb.TryGetDouble(out double counted))
+            {
+                return null;
+            }
             if (!r.TryGetProperty("networkKey", out JsonElement nk) || nk.ValueKind != JsonValueKind.String) { return null; }
-            if (!r.TryGetProperty("countService", out JsonElement cs) || (cs.ValueKind != JsonValueKind.True && cs.ValueKind != JsonValueKind.False)) { return null; }
+            if (!r.TryGetProperty("countService", out JsonElement cs)
+                || (cs.ValueKind != JsonValueKind.True && cs.ValueKind != JsonValueKind.False))
+            {
+                return null;
+            }
             if (!double.IsFinite(provider) || provider < 0 || !double.IsFinite(counted) || counted < 0) { return null; }
             // a period starts on a reset day (1 to 28), and a correction is made inside its own period
             if (start.Day > 28 || start >= LastMonth || set < start || set >= start.AddMonths(1)) { return null; }

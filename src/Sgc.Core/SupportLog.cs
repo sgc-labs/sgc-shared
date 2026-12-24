@@ -135,7 +135,8 @@ internal enum SupportEntryKind
 }
 
 /// <summary>One line of the log, as values from the closed vocabulary and numbers: nothing else can be written or read back.</summary>
-internal readonly record struct SupportEntry(SupportEntryKind Kind, DateTime At, SupportOp Op, int Step, int Of, SupportStep Name, SupportError Error,
+internal readonly record struct SupportEntry(SupportEntryKind Kind, DateTime At, SupportOp Op, int Step, int Of,
+    SupportStep Name, SupportError Error,
     SupportOutcome Outcome, int ExitCode, SupportRefusal Refusal, long Millis, ElevatedWhy Why = ElevatedWhy.None);
 
 /// <summary>
@@ -159,9 +160,12 @@ internal static partial class SupportLogFormat
     {
         SupportEntryKind.Run => $"run {Time(e.At)} {Word(e.Op, SupportOp.Other)}",
         SupportEntryKind.Begin => $"begin {Count(e.Step)}/{Count(e.Of)} {Word(e.Name, SupportStep.Unnamed)}",
-        SupportEntryKind.Step => $"step {Count(e.Step)}/{Count(e.Of)} {Word(e.Name, SupportStep.Unnamed)} {Result(e.Error)} {Millis(e.Millis)}",
-        SupportEntryKind.Undo => $"undo {Count(e.Step)}/{Count(e.Of)} {Word(e.Name, SupportStep.Unnamed)} {Result(e.Error)} {Millis(e.Millis)}",
-        SupportEntryKind.End => $"end {Word(e.Outcome, SupportOutcome.Other)} exit={Exit(e.ExitCode)} {Millis(e.Millis)}" + (Enum.IsDefined(e.Outcome) && e.Outcome == SupportOutcome.Refused ? " why=" + WhyWord(e.Why) : string.Empty),
+        SupportEntryKind.Step =>
+            $"step {Count(e.Step)}/{Count(e.Of)} {Word(e.Name, SupportStep.Unnamed)} {Result(e.Error)} {Millis(e.Millis)}",
+        SupportEntryKind.Undo =>
+            $"undo {Count(e.Step)}/{Count(e.Of)} {Word(e.Name, SupportStep.Unnamed)} {Result(e.Error)} {Millis(e.Millis)}",
+        SupportEntryKind.End => $"end {Word(e.Outcome, SupportOutcome.Other)} exit={Exit(e.ExitCode)} {Millis(e.Millis)}"
+            + (Enum.IsDefined(e.Outcome) && e.Outcome == SupportOutcome.Refused ? " why=" + WhyWord(e.Why) : string.Empty),
         SupportEntryKind.Refused => $"refused {Time(e.At)} {Word(e.Refusal, SupportRefusal.Unexpected)}",
         _ => throw new ArgumentOutOfRangeException(nameof(e)),
     };
@@ -182,10 +186,14 @@ internal static partial class SupportLogFormat
             case "begin" when w.Length == 2 && TryStep(w[0], out int s, out int of) && TryEnum(w[1], out SupportStep name):
                 entry = new SupportEntry(SupportEntryKind.Begin, default, default, s, of, name, default, default, 0, default, 0);
                 return true;
-            case "step" or "undo" when w.Length == 4 && TryStep(w[0], out int s2, out int of2) && TryEnum(w[1], out SupportStep name2) && TryResult(w[2], out SupportError error) && TryMillis(w[3], out long ms):
-                entry = new SupportEntry(m.Groups["kind"].Value == "step" ? SupportEntryKind.Step : SupportEntryKind.Undo, default, default, s2, of2, name2, error, default, 0, default, ms);
+            case "step"
+                or "undo" when w.Length == 4 && TryStep(w[0], out int s2, out int of2) && TryEnum(w[1], out SupportStep name2)
+                    && TryResult(w[2], out SupportError error) && TryMillis(w[3], out long ms):
+                entry = new SupportEntry(m.Groups["kind"].Value == "step" ? SupportEntryKind.Step : SupportEntryKind.Undo, default, default,
+                    s2, of2, name2, error, default, 0, default, ms);
                 return true;
-            case "end" when w.Length is 3 or 4 && TryEnum(w[0], out SupportOutcome outcome) && TryExit(w[1], out int exit) && TryMillis(w[2], out long ms2)
+            case "end" when w.Length is 3 or 4 && TryEnum(w[0], out SupportOutcome outcome) && TryExit(w[1], out int exit)
+                && TryMillis(w[2], out long ms2)
                 && TryWhy(w.Length == 4 ? w[3] : null, outcome, out ElevatedWhy why2):
                 entry = new SupportEntry(SupportEntryKind.End, default, default, 0, 0, default, default, outcome, exit, default, ms2, why2);
                 return true;
@@ -258,9 +266,11 @@ internal static partial class SupportLogFormat
     internal static bool IsBusy(SupportEntry e) => e.Kind == SupportEntryKind.Refused && e.Refusal == SupportRefusal.Busy;
 
     // A number that is not a member of the enum is written as the enum's own "something else", never as the number.
-    private static string Word<T>(T value, T fallback) where T : struct, Enum => Enum.IsDefined(value) ? value.ToString() : fallback.ToString();
+    private static string Word<T>(T value, T fallback) where T : struct, Enum =>
+        Enum.IsDefined(value) ? value.ToString() : fallback.ToString();
 
-    private static string Time(DateTime at) => (at.Kind == DateTimeKind.Utc ? at : at.ToUniversalTime()).ToString(TimeFormat, CultureInfo.InvariantCulture);
+    private static string Time(DateTime at) =>
+        (at.Kind == DateTimeKind.Utc ? at : at.ToUniversalTime()).ToString(TimeFormat, CultureInfo.InvariantCulture);
 
     // Not clamped: a step number the run cannot have does not read back, so the log drops it rather than write a different one.
     private static int Count(int n) => n;
@@ -272,26 +282,35 @@ internal static partial class SupportLogFormat
     private static int Exit(int code) => code is >= 0 and <= 2 ? code : 1;
 
     private static bool TryTime(string text, out DateTime at) =>
-        DateTime.TryParseExact(text, TimeFormat, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out at);
+        DateTime.TryParseExact(text, TimeFormat, CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out at);
 
     private static bool TryStep(string text, out int step, out int of)
     {
         step = of = 0;
         string[] parts = text.Split('/');
-        return parts.Length == 2 && int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out step) && int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out of)
+        return parts.Length == 2 && int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out step)
+            && int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out of)
             && of is >= 1 and <= MostSteps && step >= 1 && step <= of;
     }
 
     private static bool TryEnum<T>(string text, out T value) where T : struct, Enum =>
-        Enum.TryParse(text, ignoreCase: false, out value) && Enum.IsDefined(value) && string.Equals(value.ToString(), text, StringComparison.Ordinal);
+        Enum.TryParse(text, ignoreCase: false, out value)
+        && Enum.IsDefined(value)
+        && string.Equals(value.ToString(), text, StringComparison.Ordinal);
 
     private static bool TryResult(string text, out SupportError error)
     {
-        if (text == "ok") { error = SupportError.None; return true; }
+        if (text == "ok")
+        {
+            error = SupportError.None;
+            return true;
+        }
         return TryEnum(text, out error) && error != SupportError.None;
     }
 
-    private static bool TryMillis(string text, out long ms) => long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out ms) && ms <= MostMillis;
+    private static bool TryMillis(string text, out long ms) =>
+        long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out ms) && ms <= MostMillis;
 
     // An unknown word (from a newer version) reads as ElevatedWhy.None and is written back as Unknown; the word itself is never kept. Only
     // a run that ended Refused has the field, and it always does.
@@ -311,7 +330,10 @@ internal static partial class SupportLogFormat
     private static bool TryExit(string text, out int exit)
     {
         exit = 0;
-        return text.Length == 6 && text.StartsWith("exit=", StringComparison.Ordinal) && int.TryParse(text.AsSpan(5), NumberStyles.None, CultureInfo.InvariantCulture, out exit) && exit <= 2;
+        return text.Length == 6
+            && text.StartsWith("exit=", StringComparison.Ordinal)
+            && int.TryParse(text.AsSpan(5), NumberStyles.None, CultureInfo.InvariantCulture, out exit)
+            && exit <= 2;
     }
 
     // Only letters, digits and the few marks the lines use, in the shapes above: anything with another character fails here.
@@ -344,29 +366,37 @@ public sealed class SupportLogFile : ISupportLog, IDisposable
     }
 
     /// <inheritdoc />
-    public void RunStarted(SupportOp op) => Add(new SupportEntry(SupportEntryKind.Run, _utcNow(), op, 0, 0, default, default, default, 0, default, 0));
+    public void RunStarted(SupportOp op) =>
+        Add(new SupportEntry(SupportEntryKind.Run, _utcNow(), op, 0, 0, default, default, default, 0, default, 0));
 
     /// <inheritdoc />
-    public void StepBegan(int number, int count, SupportStep name) => Add(new SupportEntry(SupportEntryKind.Begin, default, default, number, count, name, default, default, 0, default, 0));
+    public void StepBegan(int number, int count,
+        SupportStep name) =>
+            Add(new SupportEntry(SupportEntryKind.Begin, default, default, number, count, name, default, default, 0, default, 0));
 
     /// <inheritdoc />
     public void StepEnded(int number, int count, SupportStep name, SupportError kind, TimeSpan took) =>
-        Add(new SupportEntry(SupportEntryKind.Step, default, default, number, count, name, kind, default, 0, default, (long)took.TotalMilliseconds));
+        Add(new SupportEntry(SupportEntryKind.Step, default, default, number, count, name, kind, default, 0, default,
+            (long)took.TotalMilliseconds));
 
     /// <inheritdoc />
     public void UndoEnded(int number, int count, SupportStep name, SupportError kind, TimeSpan took) =>
-        Add(new SupportEntry(SupportEntryKind.Undo, default, default, number, count, name, kind, default, 0, default, (long)took.TotalMilliseconds));
+        Add(new SupportEntry(SupportEntryKind.Undo, default, default, number, count, name, kind, default, 0, default,
+            (long)took.TotalMilliseconds));
 
     /// <inheritdoc />
     public void RunEnded(SupportOutcome outcome, int exitCode, TimeSpan took) =>
-        Add(new SupportEntry(SupportEntryKind.End, default, default, 0, 0, default, default, outcome, exitCode, default, (long)took.TotalMilliseconds));
+        Add(new SupportEntry(SupportEntryKind.End, default, default, 0, 0, default, default, outcome, exitCode, default,
+            (long)took.TotalMilliseconds));
 
     /// <inheritdoc />
     public void RunEnded(SupportOutcome outcome, ElevatedWhy why, int exitCode, TimeSpan took) =>
-        Add(new SupportEntry(SupportEntryKind.End, default, default, 0, 0, default, default, outcome, exitCode, default, (long)took.TotalMilliseconds, why));
+        Add(new SupportEntry(SupportEntryKind.End, default, default, 0, 0, default, default, outcome, exitCode, default,
+            (long)took.TotalMilliseconds, why));
 
     /// <inheritdoc />
-    public void Refused(SupportRefusal why) => Add(new SupportEntry(SupportEntryKind.Refused, _utcNow(), default, 0, 0, default, default, default, 0, why, 0));
+    public void Refused(SupportRefusal why) =>
+        Add(new SupportEntry(SupportEntryKind.Refused, _utcNow(), default, 0, 0, default, default, default, 0, why, 0));
 
     /// <inheritdoc />
     public void Dispose() => _store.Dispose();

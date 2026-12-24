@@ -52,7 +52,9 @@ public static class AsThePerson
         try { arguments = info.ArgumentList.Count > 0 ? UnelevatedShell.CommandLine(info.ArgumentList) : info.Arguments; }
         catch (ArgumentException e) { throw new InvalidOperationException("Nothing was opened: " + e.Message, e); }
         ShellStartResult result = open(info.FileName, arguments);
-        return result.Outcome is ShellStartOutcome.Started or ShellStartOutcome.TimedOut ? null : throw new InvalidOperationException(result.Detail);
+        return result.Outcome is ShellStartOutcome.Started or ShellStartOutcome.TimedOut
+            ? null
+            : throw new InvalidOperationException(result.Detail);
     }
 
     /// <summary>
@@ -69,9 +71,14 @@ public static class AsThePerson
         ArgumentNullException.ThrowIfNull(info);
         string name = info.FileName;
         if (string.IsNullOrWhiteSpace(name)) { return "Nothing was opened: the start names nothing to open."; }
-        if (info.ArgumentList.Count > 0 && !string.IsNullOrEmpty(info.Arguments)) { return "Nothing was opened: the start gives both Arguments and ArgumentList."; }
+        if (info.ArgumentList.Count > 0 && !string.IsNullOrEmpty(info.Arguments))
+        {
+            return "Nothing was opened: the start gives both Arguments and ArgumentList.";
+        }
         // Windows ends a name and a command line at a null character, so what was opened would not be what was asked for
-        if (name.Contains('\0', StringComparison.Ordinal) || info.Arguments.Contains('\0', StringComparison.Ordinal) || info.ArgumentList.Any(a => a is not null && a.Contains('\0', StringComparison.Ordinal)))
+        if (name.Contains('\0', StringComparison.Ordinal)
+            || info.Arguments.Contains('\0', StringComparison.Ordinal)
+            || info.ArgumentList.Any(a => a is not null && a.Contains('\0', StringComparison.Ordinal)))
         {
             return "Nothing was opened: the start has a null character in it.";
         }
@@ -80,18 +87,30 @@ public static class AsThePerson
         bool program = full && IsProgram(name);
         // Without the shell a program is found where Windows looks for programs; the shell looks elsewhere and opens anything by its file
         // type. Only a full path to a program means the same to both.
-        if (!info.UseShellExecute && !program) { return "Nothing was opened: a program started without the shell is named by its full path, ending in .exe."; }
+        if (!info.UseShellExecute && !program)
+        {
+            return "Nothing was opened: a program started without the shell is named by its full path, ending in .exe.";
+        }
         // A shorter path is looked for from the starting program's folder: this app's without administrator rights, the desktop shell's
         // with them.
-        if (info.UseShellExecute && !full && !HasScheme(name)) { return "Nothing was opened: what the shell opens is named in full, by its full path or as an address with its scheme."; }
+        if (info.UseShellExecute && !full && !HasScheme(name))
+        {
+            return "Nothing was opened: what the shell opens is named in full, by its full path or as an address with its scheme.";
+        }
         // An address has none of these (RFC 3986, section 2), and one that did could end early on the command line of the program that
         // opens it.
-        if (!full && name.Any(c => c == '"' || char.IsWhiteSpace(c) || char.IsControl(c))) { return "Nothing was opened: the address has a space, a quotation mark or a control character in it."; }
+        if (!full && name.Any(c => c == '"' || char.IsWhiteSpace(c) || char.IsControl(c)))
+        {
+            return "Nothing was opened: the address has a space, a quotation mark or a control character in it.";
+        }
         // Arguments are quoted for a program that reads its line as C programs do. cmd.exe reads a batch file's by its own rules, where & |
         // ^ % < > mean something, and the shell may run one for a name that does not end in .bat or .cmd (a name with no ending, a
         // shortcut).
         bool arguments = info.ArgumentList.Count > 0 || !string.IsNullOrEmpty(info.Arguments);
-        if (arguments && !program) { return "Nothing was opened: only a program named by its full path, ending in .exe, is given arguments."; }
+        if (arguments && !program)
+        {
+            return "Nothing was opened: only a program named by its full path, ending in .exe, is given arguments.";
+        }
         string? more =
             !string.IsNullOrEmpty(info.Verb) ? nameof(info.Verb)
             : !string.IsNullOrEmpty(info.UserName) ? nameof(info.UserName)
@@ -134,7 +153,8 @@ public static class AsThePerson
         bool asWritten = name.StartsWith(@"\\?\", StringComparison.Ordinal) || name.StartsWith(@"\??\", StringComparison.Ordinal);
         string path = asWritten || name.StartsWith(@"\\.\", StringComparison.Ordinal) ? name[4..] : name;
         int colon = path.IndexOf(':', StringComparison.Ordinal);
-        bool drive = colon == 1 && char.IsAsciiLetter(path[0]) && path.Length > 2 && (path[2] == '\\' || (path[2] == '/' && !asWritten)) && path.IndexOf(':', 2) < 0;
+        bool drive = colon == 1 && char.IsAsciiLetter(path[0]) && path.Length > 2
+            && (path[2] == '\\' || (path[2] == '/' && !asWritten)) && path.IndexOf(':', 2) < 0;
         if (colon >= 0 && !drive) { return false; }
         return (asWritten ? name : name.TrimEnd(' ', '.')).EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
     }

@@ -70,7 +70,12 @@ public partial class ProgressWindow : Window
         Show(_model);
         Loaded += (_, _) =>
         {
-            if (!_opening || _model.Finished) { _opening = false; return; }   // it opens on its end: the statement tells itself as it opens
+            // it opens on its end: the statement tells itself as it opens
+            if (!_opening || _model.Finished)
+            {
+                _opening = false;
+                return;
+            }
             LiveRegion.WhenOpened(this, heard =>
             {
                 _opening = false;
@@ -122,7 +127,8 @@ public partial class ProgressWindow : Window
     private void StartHintClock()
     {
         if (_hintClock is not null || !_model.Waiting) { return; }
-        _hintClock = Clock.CreateTimer(_ => Dispatcher.InvokeAsync(WaitedLong), null, ElevatedProgressModel.WaitingHintAfter, Timeout.InfiniteTimeSpan);
+        _hintClock = Clock.CreateTimer(_ => Dispatcher.InvokeAsync(WaitedLong), null,
+            ElevatedProgressModel.WaitingHintAfter, Timeout.InfiniteTimeSpan);
     }
 
     private void StopHintClock()
@@ -187,7 +193,10 @@ public partial class ProgressWindow : Window
         ShowHint();   // a step or the end takes the hint away
         ShowEnd(model, announce: !wasFinished);
         // the title follows the sentence: a finished window is not "Working"
-        if (model.Finished) { Title = (_appName.Length > 0 ? _appName + ": " : "") + (model.Succeeded ? _headlines.Done : _headlines.Failed); }
+        if (model.Finished)
+        {
+            Title = (_appName.Length > 0 ? _appName + ": " : "") + (model.Succeeded ? _headlines.Done : _headlines.Failed);
+        }
         AFooter.Visibility = model.Finished ? Visibility.Visible : Visibility.Collapsed;
         AClose.Visibility = model.Finished ? Visibility.Visible : Visibility.Collapsed;
         AFix.Visibility = model.Finished && _fix is not null ? Visibility.Visible : Visibility.Collapsed;
@@ -277,12 +286,15 @@ public partial class ProgressWindow : Window
         IntPtr menu = NativeMethods.GetSystemMenu(handle, false);
         if (menu == IntPtr.Zero) { return; }
         bool held = _heldOpen && !_model.Finished;
-        _ = NativeMethods.EnableMenuItem(menu, NativeMethods.ScClose, NativeMethods.MfByCommand | (held ? NativeMethods.MfGrayed : NativeMethods.MfEnabled));
+        _ = NativeMethods.EnableMenuItem(menu, NativeMethods.ScClose,
+            NativeMethods.MfByCommand | (held ? NativeMethods.MfGrayed : NativeMethods.MfEnabled));
     }
 
     /// <summary>The Close of the family's title bar; null when the window has Windows' own.</summary>
     internal System.Windows.Controls.Button? BarsClose =>
-        WindowBar.GetBar(this)?.Children.OfType<System.Windows.Controls.Panel>().SelectMany(p => p.Children.OfType<CaptionButton>()).FirstOrDefault(b => b.Part == CaptionPart.Close);
+        WindowBar.GetBar(this)?.Children.OfType<System.Windows.Controls.Panel>()
+            .SelectMany(p => p.Children.OfType<CaptionButton>())
+            .FirstOrDefault(b => b.Part == CaptionPart.Close);
 
     /// <summary>Whether the window menu's Close command is greyed now: what the title bar's Close shows. For tests.</summary>
     internal bool CloseCommandGreyed
@@ -291,7 +303,8 @@ public partial class ProgressWindow : Window
         {
             IntPtr handle = new WindowInteropHelper(this).Handle;
             IntPtr menu = handle == IntPtr.Zero ? IntPtr.Zero : NativeMethods.GetSystemMenu(handle, false);
-            return menu != IntPtr.Zero && (NativeMethods.GetMenuState(menu, NativeMethods.ScClose, NativeMethods.MfByCommand) & NativeMethods.MfGrayed) != 0;
+            return menu != IntPtr.Zero
+                && (NativeMethods.GetMenuState(menu, NativeMethods.ScClose, NativeMethods.MfByCommand) & NativeMethods.MfGrayed) != 0;
         }
     }
 

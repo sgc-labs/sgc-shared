@@ -80,9 +80,11 @@ public sealed class UpdateNotice : INotice, IDisposable
         NoticeLink later = new("Later", version), again = new("Try again", version), page = new("Download page", version, OpensPage);
         return update.Step switch
         {
-            UpdateStep.Found => new($"{capital} is out ({Megabytes(update.Size)}\u00A0MB).", new("Update", version, "Downloads it, then opens setup."), later) { CanWait = true },
+            UpdateStep.Found => new($"{capital} is out ({Megabytes(update.Size)}\u00A0MB).",
+                new("Update", version, "Downloads it, then opens setup."), later) { CanWait = true },
             UpdateStep.PageOnly => new($"{capital} is out.", page, later) { CanWait = true },
-            UpdateStep.Downloading => new($"Downloading {version}…{Percent(update.Percent)}", null, new("Cancel", "the download")) { News = $"Downloading {version}…", Progress = update.Percent / 100.0 },
+            UpdateStep.Downloading => new($"Downloading {version}…{Percent(update.Percent)}", null,
+                new("Cancel", "the download")) { News = $"Downloading {version}…", Progress = update.Percent / 100.0 },
             UpdateStep.Ready => new($"{capital} is ready to install.", new("Install", version, "Opens setup."), later),
             UpdateStep.SetupStarting => new("Opening setup…"),
             UpdateStep.SetupOpen => new("The setup window is open."),
@@ -101,7 +103,10 @@ public sealed class UpdateNotice : INotice, IDisposable
     {
         NoticeWords? before = Words, now = Say(_update);
         if (now == before) { return; }
-        if (now?.News != before?.News || now?.First != before?.First || now?.Second != before?.Second) { _settling = _clock.GetTimestamp(); }
+        if (now?.News != before?.News || now?.First != before?.First || now?.Second != before?.Second)
+        {
+            _settling = _clock.GetTimestamp();
+        }
         Words = now;
         Changed?.Invoke(this, EventArgs.Empty);
     }
@@ -110,9 +115,15 @@ public sealed class UpdateNotice : INotice, IDisposable
     {
         switch (_update.Step)
         {
-            case UpdateStep.NotStarted or UpdateStep.PageOnly: _openPage(); break;
-            case UpdateStep.Ready: await _update.InstallAsync(); break;
-            default: await _update.UpdateAsync(); break;
+            case UpdateStep.NotStarted or UpdateStep.PageOnly:
+                _openPage();
+                break;
+            case UpdateStep.Ready:
+                await _update.InstallAsync();
+                break;
+            default:
+                await _update.UpdateAsync();
+                break;
         }
     }
 

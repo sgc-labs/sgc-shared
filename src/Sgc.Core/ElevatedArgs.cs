@@ -25,17 +25,29 @@ public static class ElevatedArgs
     {
         ArgumentNullException.ThrowIfNull(args);
         foreach (string k in required) { if (!args.ContainsKey(k)) { throw new ArgumentException($"Missing: {k}."); } }
-        foreach (string k in args.Keys) { if (!required.Contains(k, StringComparer.Ordinal) && !optional.Contains(k, StringComparer.Ordinal)) { throw new ArgumentException($"Not an argument: {k}."); } }
+        foreach (string k in args.Keys)
+        {
+            if (!required.Contains(k, StringComparer.Ordinal) && !optional.Contains(k, StringComparer.Ordinal))
+            {
+                throw new ArgumentException($"Not an argument: {k}.");
+            }
+        }
     }
 
     /// <summary>A whole number.</summary>
     public static int Number(IReadOnlyDictionary<string, JsonElement> args, string key) =>
-        args.TryGetValue(key, out JsonElement e) && e.ValueKind == JsonValueKind.Number && e.TryGetInt32(out int v) ? v : throw new ArgumentException($"{key} is not a whole number.");
+        args.TryGetValue(key, out JsonElement e) && e.ValueKind == JsonValueKind.Number && e.TryGetInt32(out int v)
+            ? v
+            : throw new ArgumentException($"{key} is not a whole number.");
 
     /// <summary>True or false.</summary>
     public static bool Bool(IReadOnlyDictionary<string, JsonElement> args, string key) =>
-        args.TryGetValue(key, out JsonElement e) && e.ValueKind is JsonValueKind.True or JsonValueKind.False ? e.GetBoolean() : throw new ArgumentException($"{key} is not true or false.");
+        args.TryGetValue(key, out JsonElement e) && e.ValueKind is JsonValueKind.True or JsonValueKind.False
+            ? e.GetBoolean()
+            : throw new ArgumentException($"{key} is not true or false.");
 
     public static string Text(IReadOnlyDictionary<string, JsonElement> args, string key) =>
-        args.TryGetValue(key, out JsonElement e) && e.ValueKind == JsonValueKind.String && e.GetString() is { } s ? s : throw new ArgumentException($"{key} is not text.");
+        args.TryGetValue(key, out JsonElement e) && e.ValueKind == JsonValueKind.String && e.GetString() is { } s
+            ? s
+            : throw new ArgumentException($"{key} is not text.");
 }

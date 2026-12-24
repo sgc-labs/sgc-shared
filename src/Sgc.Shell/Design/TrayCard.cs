@@ -31,7 +31,8 @@ public sealed class TrayCard : Control
 {
     /// <summary>The app's name.</summary>
     public static readonly DependencyProperty AppNameProperty =
-        DependencyProperty.Register(nameof(AppName), typeof(string), typeof(TrayCard), new PropertyMetadata(string.Empty, OnWords, BrandParts.Words));
+        DependencyProperty.Register(nameof(AppName), typeof(string), typeof(TrayCard),
+            new PropertyMetadata(string.Empty, OnWords, BrandParts.Words));
 
     /// <summary>Which shape stands before the state.</summary>
     public static readonly DependencyProperty LevelProperty =
@@ -43,7 +44,8 @@ public sealed class TrayCard : Control
 
     /// <summary>The state in the words of the main window.</summary>
     public static readonly DependencyProperty StateProperty =
-        DependencyProperty.Register(nameof(State), typeof(string), typeof(TrayCard), new PropertyMetadata(string.Empty, OnWords, BrandParts.Words));
+        DependencyProperty.Register(nameof(State), typeof(string), typeof(TrayCard),
+            new PropertyMetadata(string.Empty, OnWords, BrandParts.Words));
 
     /// <summary>The app's name.</summary>
     public string AppName
@@ -75,7 +77,8 @@ public sealed class TrayCard : Control
 
     /// <summary>The line over the figures.</summary>
     public static readonly DependencyProperty FiguresTitleProperty =
-        DependencyProperty.Register(nameof(FiguresTitle), typeof(string), typeof(TrayCard), new PropertyMetadata("Today", OnWords, BrandParts.Words));
+        DependencyProperty.Register(nameof(FiguresTitle), typeof(string), typeof(TrayCard),
+            new PropertyMetadata("Today", OnWords, BrandParts.Words));
 
     /// <summary>The line over the figures: "Today", or with the time they go up to where they are older than the card.</summary>
     public string FiguresTitle
@@ -86,7 +89,8 @@ public sealed class TrayCard : Control
 
     /// <summary>Today's figures; none leaves out "Today" as well.</summary>
     public static readonly DependencyProperty FiguresProperty =
-        DependencyProperty.Register(nameof(Figures), typeof(IReadOnlyList<TrayFigure>), typeof(TrayCard), new PropertyMetadata(null, OnWords));
+        DependencyProperty.Register(nameof(Figures), typeof(IReadOnlyList<TrayFigure>), typeof(TrayCard),
+            new PropertyMetadata(null, OnWords));
 
     private const double Wide = 280, Bigger = 1.5;
 
@@ -119,7 +123,10 @@ public sealed class TrayCard : Control
     {
         TrayCard card = (TrayCard)d;
         string words = card.AppName + ", " + card.State;
-        if (card.Figures is { Count: > 0 } figures) { words += ". " + card.FiguresTitle + ": " + string.Join(", ", figures.Select(f => f.Label + " " + f.Value)); }
+        if (card.Figures is { Count: > 0 } figures)
+        {
+            words += ". " + card.FiguresTitle + ": " + string.Join(", ", figures.Select(f => f.Label + " " + f.Value));
+        }
         AutomationProperties.SetName(card, words);
     }
 

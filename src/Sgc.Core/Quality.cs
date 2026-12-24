@@ -95,11 +95,13 @@ public static class Quality
             List<Outage> inside = outages.Where(o => o.EndTicks >= from.Ticks).ToList();
             if (inside.Count == 0) { continue; }
             double secs = inside.Sum(o => (o.EndTicks - Math.Max(o.StartTicks, from.Ticks)) / 1e7);
-            parts.Add(string.Format(CultureInfo.CurrentCulture, "{0} in {1} ({2} min in all)", inside.Count, name, FrameworkNumber.Format(secs / 60, "N0", CultureInfo.CurrentCulture)));
+            parts.Add(string.Format(CultureInfo.CurrentCulture, "{0} in {1} ({2} min in all)", inside.Count, name,
+                FrameworkNumber.Format(secs / 60, "N0", CultureInfo.CurrentCulture)));
         }
         if (parts.Count == 0) { return string.Empty; }
         Outage last = outages[^1];
-        string ended = new DateTime(last.EndTicks, DateTimeKind.Utc).ToLocalTime().ToString("d MMM HH:mm", CultureInfo.GetCultureInfo("en-AU"));
+        string ended = new DateTime(last.EndTicks, DateTimeKind.Utc).ToLocalTime()
+            .ToString("d MMM HH:mm", CultureInfo.GetCultureInfo("en-AU"));
         return "Outages: " + string.Join(", ", parts) + "; the last ended " + ended + " (" + last.Kind + ")";
     }
 }
@@ -154,7 +156,8 @@ public static class NetworkAddress
     /// An IPv6 address the internet could reach: in 2000::/3, in no block set aside for a special purpose, and written alone (no zone,
     /// brackets, prefix or port).
     /// </summary>
-    public static bool IsPublicIPv6(string? text) => TryV6(text, out IPAddress? ip) && GlobalV6.Contains(ip) && !SpecialV6.Any(n => n.Contains(ip));
+    public static bool IsPublicIPv6(string? text) =>
+        TryV6(text, out IPAddress? ip) && GlobalV6.Contains(ip) && !SpecialV6.Any(n => n.Contains(ip));
 
     /// <summary>The router after this home's: 'cgnat' (100.64.0.0/10), 'private', or '' (public, or unknown).</summary>
     public static string HopKind(string? text)
@@ -177,7 +180,10 @@ public static class NetworkAddress
         for (int i = 0; i < 4; i++)
         {
             string part = parts[i];
-            if ((part.Length > 1 && part[0] == '0') || !byte.TryParse(part, NumberStyles.None, CultureInfo.InvariantCulture, out bytes[i])) { return false; }
+            if ((part.Length > 1 && part[0] == '0') || !byte.TryParse(part, NumberStyles.None, CultureInfo.InvariantCulture, out bytes[i]))
+            {
+                return false;
+            }
         }
         ip = new IPAddress(bytes);
         return true;
@@ -188,7 +194,10 @@ public static class NetworkAddress
     private static bool TryV6(string? text, [NotNullWhen(true)] out IPAddress? ip)
     {
         ip = null;
-        return text is not null && text.All(c => char.IsAsciiHexDigit(c) || c is ':' or '.') && IPAddress.TryParse(text, out ip) && ip.AddressFamily == AddressFamily.InterNetworkV6;
+        return text is not null
+            && text.All(c => char.IsAsciiHexDigit(c) || c is ':' or '.')
+            && IPAddress.TryParse(text, out ip)
+            && ip.AddressFamily == AddressFamily.InterNetworkV6;
     }
 }
 

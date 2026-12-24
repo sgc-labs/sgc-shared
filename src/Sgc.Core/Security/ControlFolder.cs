@@ -66,7 +66,11 @@ public static partial class ControlFolder
             SafeEntry? seen = null;
             foreach (SafeEntry entry in SafeFs.ListChildren(data))
             {
-                if (string.Equals(entry.Name, FolderName, StringComparison.OrdinalIgnoreCase)) { seen = entry; break; }
+                if (string.Equals(entry.Name, FolderName, StringComparison.OrdinalIgnoreCase))
+                {
+                    seen = entry;
+                    break;
+                }
             }
             if (seen is null)
             {
@@ -77,7 +81,10 @@ public static partial class ControlFolder
             {
                 if (mustBeNew) { throw new IOException($"{controlPath} is there already; nothing was changed."); }
                 if (seen.Value.IsLink) { throw new UnsafePathException($"{controlPath} is a link; nothing was changed."); }
-                if (!seen.Value.IsDirectory) { throw new UnsafePathException($"{controlPath} is a file, not a folder; nothing was changed."); }
+                if (!seen.Value.IsDirectory)
+                {
+                    throw new UnsafePathException($"{controlPath} is a file, not a folder; nothing was changed.");
+                }
                 // refuses a link that took its place
                 using SafeNode control = SafeFs.OpenChild(data, seen.Value.Name, directory: true, SafeAccess.SetSecurity);
                 SafeFs.SetSecurityTree(control, controlPath, (_, directory) => SddlFor(serviceSid, directory));

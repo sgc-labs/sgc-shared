@@ -56,8 +56,14 @@ public partial class ConfirmWindow : Window
         ArgumentNullException.ThrowIfNull(copy);
         ArgumentException.ThrowIfNullOrWhiteSpace(copy.Yes);
         ArgumentException.ThrowIfNullOrWhiteSpace(copy.No);
-        if (string.IsNullOrWhiteSpace(copy.Question) && string.IsNullOrWhiteSpace(copy.Line)) { throw new ArgumentException("A confirmation says something.", nameof(copy)); }
-        if (copy is { Removes: true, GoesAheadIsMain: true }) { throw new ArgumentException("A removal is never the main button.", nameof(copy)); }
+        if (string.IsNullOrWhiteSpace(copy.Question) && string.IsNullOrWhiteSpace(copy.Line))
+        {
+            throw new ArgumentException("A confirmation says something.", nameof(copy));
+        }
+        if (copy is { Removes: true, GoesAheadIsMain: true })
+        {
+            throw new ArgumentException("A removal is never the main button.", nameof(copy));
+        }
         BrandWindow.Prepare(this);   // a window with no application look (a test) wears one of its own
         InitializeComponent();
         Title = appName;
@@ -135,7 +141,8 @@ public partial class ConfirmWindow : Window
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
         if (fix is not null) { ArgumentException.ThrowIfNullOrWhiteSpace(fix); }
-        ConfirmWindow w = new(appName, new ConfirmCopy(statement ?? string.Empty, text, string.Empty, fix ?? CloseLabel, CloseLabel)) { IsNotice = true };
+        ConfirmWindow w = new(appName,
+            new ConfirmCopy(statement ?? string.Empty, text, string.Empty, fix ?? CloseLabel, CloseLabel)) { IsNotice = true };
         AutomationProperties.SetHelpText(w.ANo, ClosesNoticeHelp);
         if (fix is null)
         {

@@ -49,7 +49,10 @@ public readonly record struct ProcessToken(int ElevationType, bool Elevated)
         if (!OpenProcessToken(GetCurrentProcess(), TokenQuery, out SafeAccessTokenHandle token)) { return null; }
         using (token)
         {
-            if (!QueryInt(token, TokenElevationTypeClass, out int type) || !QueryInt(token, TokenElevationClass, out int elevated)) { return null; }
+            if (!QueryInt(token, TokenElevationTypeClass, out int type) || !QueryInt(token, TokenElevationClass, out int elevated))
+            {
+                return null;
+            }
             return new ProcessToken(type, elevated != 0);
         }
     }
@@ -59,7 +62,11 @@ public readonly record struct ProcessToken(int ElevationType, bool Elevated)
         IntPtr buffer = Marshal.AllocHGlobal(sizeof(int));
         try
         {
-            if (!GetTokenInformation(token, information, buffer, sizeof(int), out _)) { value = 0; return false; }
+            if (!GetTokenInformation(token, information, buffer, sizeof(int), out _))
+            {
+                value = 0;
+                return false;
+            }
             value = Marshal.ReadInt32(buffer);
             return true;
         }

@@ -87,7 +87,8 @@ public static class ActionButton
     /// <param name="asksForPermission">True when it also wears the UAC shield (<see cref="Shield"/>).</param>
     internal static void WithAccessKey(Button button, bool asksForPermission)
     {
-        button.ContentTemplate = (asksForPermission ? UacShield.CreateLabelTemplate(accessKey: true) : null) ?? new DataTemplate { VisualTree = CreateAccessKeyLabel() };
+        button.ContentTemplate = (asksForPermission ? UacShield.CreateLabelTemplate(accessKey: true) : null)
+            ?? new DataTemplate { VisualTree = CreateAccessKeyLabel() };
         AccessKeyManager.AddAccessKeyPressedHandler(button, (_, e) =>
         {
             // WPF takes the letter alone as well when no text box has the keyboard. Enter for the main button comes the same way, and so

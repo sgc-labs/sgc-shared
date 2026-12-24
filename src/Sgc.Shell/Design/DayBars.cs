@@ -66,7 +66,8 @@ internal sealed class DayBars : FrameworkElement
     }
 
     private static DependencyProperty Colour(string name) =>
-        DependencyProperty.Register(name, typeof(Brush), typeof(DayBars), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+        DependencyProperty.Register(name, typeof(Brush), typeof(DayBars),
+            new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
 
     /// <summary>
     /// Shows these days, the last one today; null is a day nobody counted. <paramref name="top"/> is what the row's full height stands for.
@@ -96,7 +97,8 @@ internal sealed class DayBars : FrameworkElement
         double Whole(double v) => Math.Round(v / dot) * dot;   // on a whole dot of the screen, so every edge is sharp
         double line = Math.Max(dot, Whole(1)), foot = height - line, room = foot - line - Headroom;
         if (room <= 0 || slot <= Between) { return; }
-        double side = Math.Max(dot, Whole(Between / 2)), least = Whole(Lowest), none = Whole(Between), edge = Math.Max(dot, Whole(OutlineWidth)), mark = Whole(MarkHeight);
+        double side = Math.Max(dot, Whole(Between / 2)), least = Whole(Lowest), none = Whole(Between),
+            edge = Math.Max(dot, Whole(OutlineWidth)), mark = Whole(MarkHeight);
         drawingContext.DrawRectangle(Line, null, new Rect(0, 0, width, line));
         for (int i = 0; i < _values.Count; i++)
         {
@@ -106,16 +108,25 @@ internal sealed class DayBars : FrameworkElement
             left += side;
             right -= side;
             if (right <= left) { continue; }   // too narrow to draw a bar in
-            if (value <= 0) { drawingContext.DrawRectangle(Bar, null, new Rect(left, foot - none, right - left, none)); continue; }
+            if (value <= 0)
+            {
+                drawingContext.DrawRectangle(Bar, null, new Rect(left, foot - none, right - left, none));
+                continue;
+            }
             double tall = Math.Max(least, Whole(room * Math.Min(1, value / _top)));
-            if (i < _values.Count - 1 || right - left <= 2 * edge) { drawingContext.DrawGeometry(Bar, null, Shape(new Rect(left, foot - tall, right - left, tall), true)); continue; }
+            if (i < _values.Count - 1 || right - left <= 2 * edge)
+            {
+                drawingContext.DrawGeometry(Bar, null, Shape(new Rect(left, foot - tall, right - left, tall), true));
+                continue;
+            }
             Rect inner = new(left + (edge / 2), foot - tall + (edge / 2), right - left - edge, tall - (edge / 2));
             drawingContext.DrawGeometry(null, new Pen(Bar, edge), Shape(inner, false));
         }
         drawingContext.DrawRectangle(Foot, null, new Rect(0, foot, width, line));
         if (_marked >= 0 && _marked < _values.Count)
         {
-            drawingContext.DrawRectangle(Mark, null, new Rect(Whole(_marked * slot), height - mark, Whole((_marked + 1) * slot) - Whole(_marked * slot), mark));
+            drawingContext.DrawRectangle(Mark, null,
+                new Rect(Whole(_marked * slot), height - mark, Whole((_marked + 1) * slot) - Whole(_marked * slot), mark));
         }
     }
 

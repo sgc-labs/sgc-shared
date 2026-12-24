@@ -66,7 +66,8 @@ internal sealed class CaptionButton : Button
     {
         if (!IsVisible || PresentationSource.FromVisual(this) is null) { return false; }
         (int x, int y) = WindowBar.PlaceOf(place);
-        return new Rect(PointToScreen(default), PointToScreen(new Point(ActualWidth, ActualHeight))) is var box && x >= box.Left && x < box.Right && y >= box.Top && y < box.Bottom;
+        return new Rect(PointToScreen(default), PointToScreen(new Point(ActualWidth, ActualHeight))) is var box && x >= box.Left
+            && x < box.Right && y >= box.Top && y < box.Bottom;
     }
 
     /// <summary>Lights and presses the button, for the mouse that Windows keeps for itself.</summary>
@@ -85,10 +86,18 @@ internal sealed class CaptionButton : Button
         base.OnClick();
         switch (_part)
         {
-            case CaptionPart.Minimise: SystemCommands.MinimizeWindow(_window); break;
-            case CaptionPart.Maximise when _window.WindowState == WindowState.Maximized: SystemCommands.RestoreWindow(_window); break;
-            case CaptionPart.Maximise: SystemCommands.MaximizeWindow(_window); break;
-            default: SystemCommands.CloseWindow(_window); break;
+            case CaptionPart.Minimise:
+                SystemCommands.MinimizeWindow(_window);
+                break;
+            case CaptionPart.Maximise when _window.WindowState == WindowState.Maximized:
+                SystemCommands.RestoreWindow(_window);
+                break;
+            case CaptionPart.Maximise:
+                SystemCommands.MaximizeWindow(_window);
+                break;
+            default:
+                SystemCommands.CloseWindow(_window);
+                break;
         }
     }
 

@@ -28,7 +28,8 @@ internal static class BrandParts
     private static Dictionary<string, ResourceDictionary>? t_files;
 
     /// <summary>Set on an element whose window is waited for (<see cref="Give"/>), so it is waited for once.</summary>
-    private static readonly DependencyProperty WaitsProperty = DependencyProperty.RegisterAttached("Waits", typeof(bool), typeof(BrandParts), new PropertyMetadata(false));
+    private static readonly DependencyProperty WaitsProperty = DependencyProperty.RegisterAttached("Waits", typeof(bool),
+        typeof(BrandParts), new PropertyMetadata(false));
 
     /// <summary>The style named <c>Brand.Style.</c><paramref name="name"/> in <paramref name="file"/>.</summary>
     internal static Style Style(string name, string file = "BrandParts.xaml")
@@ -37,7 +38,8 @@ internal static class BrandParts
         t_files ??= [];
         if (!t_files.TryGetValue(file, out ResourceDictionary? styles))
         {
-            styles = new ResourceDictionary { Source = new Uri("pack://application:,,,/Sgc.Shell;component/Design/" + file, UriKind.Absolute) };
+            styles = new ResourceDictionary { Source = new Uri("pack://application:,,,/Sgc.Shell;component/Design/" + file,
+                UriKind.Absolute) };
             t_files.Add(file, styles);
         }
         return (Style)styles["Brand.Style." + name];
@@ -60,7 +62,10 @@ internal static class BrandParts
         foreach ((UIElement link, bool on) in links)
         {
             if (on) { continue; }
-            if (link.IsFocused && kept is not null) { Give(link, () => Array.Find(links, l => l.Link != link && l.Link.Visibility == Visibility.Visible).Link); }
+            if (link.IsFocused && kept is not null)
+            {
+                Give(link, () => Array.Find(links, l => l.Link != link && l.Link.Visibility == Visibility.Visible).Link);
+            }
             else if (link.IsFocused) { PassOn(link); }
             link.Visibility = Visibility.Collapsed;
         }
@@ -116,7 +121,8 @@ internal static class BrandParts
     internal static bool StillHeld(KeyEventArgs e)
     {
         MSG message = ComponentDispatcher.CurrentKeyboardMessage;
-        bool itsOwn = message.message is 0x0100 or 0x0104 && message.wParam.ToInt64() == KeyInterop.VirtualKeyFromKey(e.Key == Key.System ? e.SystemKey : e.Key);
+        bool itsOwn = message.message is 0x0100 or 0x0104
+            && message.wParam.ToInt64() == KeyInterop.VirtualKeyFromKey(e.Key == Key.System ? e.SystemKey : e.Key);
         return itsOwn ? (message.lParam.ToInt64() & (1L << 30)) != 0 : e.IsRepeat;
     }
 

@@ -29,7 +29,8 @@ namespace Sgc.Shell;
 /// is then the main button, with the keyboard, and Esc presses the way out. Never with <paramref name="Removes"/>. </param>
 /// <param name="AsksForPermission"> True when going ahead always ends in Windows' permission prompt: its button then wears the UAC shield
 /// (<see cref="UacShield"/>). Not for a question whose permission prompt comes only sometimes. </param>
-public sealed record ConfirmCopy(string Question, string Line, string More, string Yes, string No, string? NoHelp = null, bool Removes = false, bool GoesAheadIsMain = false, bool AsksForPermission = false)
+public sealed record ConfirmCopy(string Question, string Line, string More, string Yes, string No, string? NoHelp = null,
+    bool Removes = false, bool GoesAheadIsMain = false, bool AsksForPermission = false)
 {
     /// <summary>
     /// The window's description and the question's name for a screen reader: the question and its line, so that both are heard before a

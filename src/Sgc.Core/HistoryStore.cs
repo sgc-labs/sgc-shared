@@ -108,19 +108,44 @@ public sealed partial class HistoryStore
     /// <summary>
     /// Adds one reading to its minute and its day. Clients and peers are -1 when not known, and then left out of the minute's samples.
     /// </summary>
-    public void Add(double pcDown, double pcUp, double serviceIn, double serviceOut, int clients, int peers, DateTime? at = null, double upSeconds = 0)
+    public void Add(double pcDown, double pcUp, double serviceIn, double serviceOut, int clients, int peers,
+        DateTime? at = null, double upSeconds = 0)
     {
-        pcDown = Figure(pcDown); pcUp = Figure(pcUp); serviceIn = Figure(serviceIn); serviceOut = Figure(serviceOut); upSeconds = Figure(upSeconds);
+        pcDown = Figure(pcDown);
+        pcUp = Figure(pcUp);
+        serviceIn = Figure(serviceIn);
+        serviceOut = Figure(serviceOut);
+        upSeconds = Figure(upSeconds);
         DateTime when = at ?? _now();
         DateTime utc = when.ToUniversalTime();
         long m = UnixMinute(utc);
-        if (!Minutes.TryGetValue(m, out double[]? b)) { b = new double[MinuteSlots]; Minutes[m] = b; }
-        b[0] += pcDown; b[1] += pcUp; b[2] += serviceIn; b[3] += serviceOut;
-        if (clients >= 0) { b[4] += clients; if (clients > b[5]) { b[5] = clients; } b[6]++; }
-        if (peers >= 0) { b[7] += peers; if (peers > b[8]) { b[8] = peers; } b[9]++; }
+        if (!Minutes.TryGetValue(m, out double[]? b))
+        {
+            b = new double[MinuteSlots];
+            Minutes[m] = b;
+        }
+        b[0] += pcDown;
+        b[1] += pcUp;
+        b[2] += serviceIn;
+        b[3] += serviceOut;
+        if (clients >= 0)
+        {
+            b[4] += clients;
+            if (clients > b[5]) { b[5] = clients; }
+            b[6]++;
+        }
+        if (peers >= 0)
+        {
+            b[7] += peers;
+            if (peers > b[8]) { b[8] = peers; }
+            b[9]++;
+        }
         if (clients > 0) { LastClient = (long)Math.Floor((utc - Epoch).TotalSeconds); }
         double[] d = DayOfLength(when.ToString("yyyy-MM-dd", Inv), 7);
-        d[0] += pcDown; d[1] += pcUp; d[2] += serviceIn; d[3] += serviceOut;
+        d[0] += pcDown;
+        d[1] += pcUp;
+        d[2] += serviceIn;
+        d[3] += serviceOut;
         if (clients > d[4]) { d[4] = clients; }
         if (peers > d[5]) { d[5] = peers; }
         d[6] += upSeconds;
@@ -135,13 +160,32 @@ public sealed partial class HistoryStore
         if (ms <= -2 || !double.IsFinite(ms)) { return; }
         var utc = new DateTime(utcTicks, DateTimeKind.Utc);
         long m = UnixMinute(utc);
-        if (!Minutes.TryGetValue(m, out double[]? b)) { b = new double[MinuteSlots]; Minutes[m] = b; }
-        else if (b.Length < 14) { var n = new double[14]; Array.Copy(b, n, b.Length); b = n; Minutes[m] = b; }
+        if (!Minutes.TryGetValue(m, out double[]? b))
+        {
+            b = new double[MinuteSlots];
+            Minutes[m] = b;
+        }
+        else if (b.Length < 14)
+        {
+            var n = new double[14];
+            Array.Copy(b, n, b.Length);
+            b = n;
+            Minutes[m] = b;
+        }
         b[12]++;
-        if (ms >= 0) { b[10] += ms; b[11]++; if (ms > b[13]) { b[13] = ms; } }
+        if (ms >= 0)
+        {
+            b[10] += ms;
+            b[11]++;
+            if (ms > b[13]) { b[13] = ms; }
+        }
         double[] d = DayOfLength(utc.ToLocalTime().ToString("yyyy-MM-dd", Inv), 10);
         d[9]++;
-        if (ms >= 0) { d[7] += ms; d[8]++; }
+        if (ms >= 0)
+        {
+            d[7] += ms;
+            d[8]++;
+        }
         AddToHour(utc, ms);
         Dirty = true;
     }
@@ -149,17 +193,24 @@ public sealed partial class HistoryStore
     private void AddToHour(DateTime utc, double ms)
     {
         long h = UnixHour(utc);
-        if (!Hours.TryGetValue(h, out double[]? b)) { b = new double[HourSlots]; Hours[h] = b; }
+        if (!Hours.TryGetValue(h, out double[]? b))
+        {
+            b = new double[HourSlots];
+            Hours[h] = b;
+        }
         b[2]++;
         if (ms < 0) { return; }
-        b[0] += ms; b[1]++;
+        b[0] += ms;
+        b[1]++;
         if (ms > b[3]) { b[3] = ms; }
         long t = utc.Ticks;
         if (_lastAnsweredTicks > 0 && t >= _lastAnsweredTicks && t - _lastAnsweredTicks <= JitterGap.Ticks)
         {
-            b[4] += Math.Abs(ms - _lastAnsweredMs); b[5]++;
+            b[4] += Math.Abs(ms - _lastAnsweredMs);
+            b[5]++;
         }
-        _lastAnsweredTicks = t; _lastAnsweredMs = ms;
+        _lastAnsweredTicks = t;
+        _lastAnsweredMs = ms;
     }
 
     /// <summary>
@@ -174,7 +225,8 @@ public sealed partial class HistoryStore
         {
             if (kv.Key < from || kv.Key > to || kv.Value[2] <= 0) { continue; }
             double[] b = kv.Value;
-            list.Add(new HourReading(Epoch.AddHours(kv.Key), b[0], (int)b[1], (int)b[2], b[1] > 0 ? b[3] : -1, b[5] > 0 ? b[4] / b[5] : -1));
+            list.Add(new HourReading(Epoch.AddHours(kv.Key), b[0], (int)b[1], (int)b[2], b[1] > 0 ? b[3] : -1,
+                b[5] > 0 ? b[4] / b[5] : -1));
         }
         return list;
     }
@@ -258,7 +310,12 @@ public sealed partial class HistoryStore
         }
         lock (state)
         {
-            if (state.Committed > generation) { File.Delete(tmp); return; }      // a later save got there first
+            // a later save got there first
+            if (state.Committed > generation)
+            {
+                File.Delete(tmp);
+                return;
+            }
             if (File.Exists(path)) { File.Replace(tmp, path, path + ".bak"); }
             else { File.Move(tmp, path); }
             state.Committed = generation;
@@ -280,7 +337,10 @@ public sealed partial class HistoryStore
             for (int i = 0; i < 6; i++) { sb.Append(F(d[i], "0")).Append(','); }
             sb.Append(F(d.Length >= 7 ? d[6] : 0, "0"));
             // only days that have probes
-            if (d.Length >= 10 && d[9] > 0) { sb.Append(',').Append(F(d[7], "0.#")).Append(',').Append(F(d[8], "0")).Append(',').Append(F(d[9], "0")); }
+            if (d.Length >= 10 && d[9] > 0)
+            {
+                sb.Append(',').Append(F(d[7], "0.#")).Append(',').Append(F(d[8], "0")).Append(',').Append(F(d[9], "0"));
+            }
             sb.Append(']');
         }
         sb.Append("},\"minutes\":{");
@@ -291,8 +351,16 @@ public sealed partial class HistoryStore
             first = false;
             double[] b = kv.Value;
             sb.Append('"').Append(kv.Key.ToString(Inv)).Append("\":[");
-            for (int i = 0; i < 10; i++) { if (i > 0) { sb.Append(','); } sb.Append(F(b[i], "0")); }
-            if (b.Length >= 14 && b[12] > 0) { sb.Append(',').Append(F(b[10], "0.#")).Append(',').Append(F(b[11], "0")).Append(',').Append(F(b[12], "0")).Append(',').Append(F(b[13], "0.#")); }
+            for (int i = 0; i < 10; i++)
+            {
+                if (i > 0) { sb.Append(','); }
+                sb.Append(F(b[i], "0"));
+            }
+            if (b.Length >= 14 && b[12] > 0)
+            {
+                sb.Append(',').Append(F(b[10], "0.#")).Append(',').Append(F(b[11], "0")).Append(',').Append(F(b[12], "0"))
+                    .Append(',').Append(F(b[13], "0.#"));
+            }
             sb.Append(']');
         }
         sb.Append('}');
@@ -306,7 +374,8 @@ public sealed partial class HistoryStore
                 if (!first) { sb.Append(','); }
                 first = false;
                 double[] b = kv.Value;
-                sb.Append('"').Append(kv.Key.ToString(Inv)).Append("\":[").Append(F(b[0], "0.#")).Append(',').Append(F(b[1], "0")).Append(',').Append(F(b[2], "0"))
+                sb.Append('"').Append(kv.Key.ToString(Inv)).Append("\":[").Append(F(b[0], "0.#")).Append(',').Append(F(b[1], "0"))
+                  .Append(',').Append(F(b[2], "0"))
                   .Append(',').Append(F(b[3], "0.#")).Append(',').Append(F(b[4], "0.#")).Append(',').Append(F(b[5], "0")).Append(']');
             }
             sb.Append('}');
@@ -381,7 +450,10 @@ public sealed partial class HistoryStore
                 hours[k] = b;
             }
         }
-        Days = days; Minutes = mins; Hours = hours; LastClient = last;
+        Days = days;
+        Minutes = mins;
+        Hours = hours;
+        LastClient = last;
         _lastAnsweredTicks = 0;
     }
 
@@ -417,7 +489,10 @@ public sealed partial class HistoryStore
         // the main file is damaged: keep a dated copy, then try the backup from the save before
         try
         {
-            if (Keeping && File.Exists(main)) { File.Copy(main, main + ".damaged-" + _now().ToString("yyyyMMdd-HHmmss", Inv), overwrite: true); }
+            if (Keeping && File.Exists(main))
+            {
+                File.Copy(main, main + ".damaged-" + _now().ToString("yyyyMMdd-HHmmss", Inv), overwrite: true);
+            }
         }
         catch (Exception) { /* the copy is a courtesy; loading goes on without it */ }
         try
@@ -427,7 +502,10 @@ public sealed partial class HistoryStore
         }
         catch (Exception ex)
         {
-            Days = new(StringComparer.OrdinalIgnoreCase); Minutes = []; Hours = []; LastClient = 0;   // the PowerShell kept LastClient
+            Days = new(StringComparer.OrdinalIgnoreCase);
+            Minutes = [];
+            Hours = [];
+            LastClient = 0;   // the PowerShell kept LastClient
             _logError?.Invoke("loading history (damaged; a copy was kept)", ex);
         }
     }
@@ -507,11 +585,23 @@ public sealed partial class HistoryStore
             for (int j = 0; j < 5; j++)
             {
                 if (!Minutes.TryGetValue(end - 1439 + i * 5 + j, out double[]? b)) { continue; }
-                if (b[6] > 0) { cs += b[4]; cn += b[6]; if (b[5] > cm) { cm = b[5]; } }
-                if (b[9] > 0) { rs += b[7]; rn += b[9]; if (b[8] > rm) { rm = b[8]; } }
+                if (b[6] > 0)
+                {
+                    cs += b[4];
+                    cn += b[6];
+                    if (b[5] > cm) { cm = b[5]; }
+                }
+                if (b[9] > 0)
+                {
+                    rs += b[7];
+                    rn += b[9];
+                    if (b[8] > rm) { rm = b[8]; }
+                }
             }
-            o.ClientsMax[i] = cm; o.ClientsAverage[i] = cn > 0 ? cs / cn : -1;
-            o.PeersMax[i] = rm; o.PeersAverage[i] = rn > 0 ? rs / rn : -1;
+            o.ClientsMax[i] = cm;
+            o.ClientsAverage[i] = cn > 0 ? cs / cn : -1;
+            o.PeersMax[i] = rm;
+            o.PeersAverage[i] = rn > 0 ? rs / rn : -1;
         }
         return o;
     }
@@ -530,10 +620,13 @@ public sealed partial class HistoryStore
             for (int j = 0; j < 5; j++)
             {
                 if (!Minutes.TryGetValue(end - 1439 + i * 5 + j, out double[]? b) || b.Length < 14) { continue; }
-                sum += b[10]; ans += b[11]; sent += b[12];
+                sum += b[10];
+                ans += b[11];
+                sent += b[12];
                 if (b[11] > 0 && b[13] > worst) { worst = b[13]; }
             }
-            o.Sent[i] = sent; o.Answered[i] = ans;
+            o.Sent[i] = sent;
+            o.Answered[i] = ans;
             o.Mean[i] = ans > 0 ? sum / ans : -1;
             o.Worst[i] = worst;
             o.Loss[i] = sent > 0 ? (sent - ans) / sent * 100.0 : -1;
@@ -548,7 +641,8 @@ public sealed partial class HistoryStore
         double loss = (day[9] - day[8]) / day[9] * 100.0;
         if (day[8] <= 0) { return "Internet: no answer to any probe (100% loss)"; }
         CultureInfo c = CultureInfo.CurrentCulture;
-        return "Internet: latency " + FrameworkNumber.Format(day[7] / day[8], "N0", c) + " ms on average, loss " + FrameworkNumber.Format(loss, "N1", c) + "%";
+        return "Internet: latency " + FrameworkNumber.Format(day[7] / day[8], "N0", c) + " ms on average, loss "
+            + FrameworkNumber.Format(loss, "N1", c) + "%";
     }
 
     /// <summary>'yyyy-MM-dd' in ASCII digits only.</summary>
@@ -588,7 +682,8 @@ public sealed partial class HistoryStore
                 return (exact && n == 1m, exact && n == 2m, PsJson.ToPsString(v));
             case JsonValueKind.String:
                 string s = v.GetString() ?? "";
-                return (string.Equals(s, "1", StringComparison.OrdinalIgnoreCase), string.Equals(s, "2", StringComparison.OrdinalIgnoreCase), s);
+                return (string.Equals(s, "1", StringComparison.OrdinalIgnoreCase),
+                    string.Equals(s, "2", StringComparison.OrdinalIgnoreCase), s);
             case JsonValueKind.True:
                 return (true, true, "True");      // PowerShell compares a bool with [bool]1 and [bool]2, both true
             case JsonValueKind.Undefined:

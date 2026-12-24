@@ -46,7 +46,10 @@ public static class ScrollAccess
             // A new height asks the question afresh, without the bar: a bar narrows the text, narrower text can be a line longer, and that
             // line alone would keep the bar up. ScrollChanged follows and decides. Only for a height: a viewer as wide as its content
             // changes width with the bar, and would go round for ever.
-            if (managesBar && e.HeightChanged && viewer.ComputedVerticalScrollBarVisibility == Visibility.Visible) { viewer.VerticalScrollBarVisibility = ScrollBarVisibility.Hidden; }
+            if (managesBar && e.HeightChanged && viewer.ComputedVerticalScrollBarVisibility == Visibility.Visible)
+            {
+                viewer.VerticalScrollBarVisibility = ScrollBarVisibility.Hidden;
+            }
             else { Update(viewer, managesBar); }
         };
     }
@@ -106,7 +109,9 @@ public static class ScrollAccess
         // 2: the nearest screen
         if (!NativeMethods.GetMonitorInfo(NativeMethods.MonitorFromRect(ref usable, 2), ref info)) { return area; }
         HiddenTaskbar.Box free = HiddenTaskbar.Clear(info.Monitor, info.Work);
-        return new Rect(area.TopLeft, area.BottomRight - target.TransformFromDevice.Transform(new Vector(info.Work.Right - free.Right, info.Work.Bottom - free.Bottom)));
+        return new Rect(area.TopLeft,
+            area.BottomRight - target.TransformFromDevice.Transform(new Vector(info.Work.Right - free.Right,
+                info.Work.Bottom - free.Bottom)));
     }
 
     /// <summary>
@@ -188,7 +193,8 @@ public static class ScrollAccess
         HiddenBorder border = HiddenBorder.Of(new WindowInteropHelper(window).Handle);
         Point topLeft = target.TransformFromDevice.Transform(new Point(border.Left, border.Top));
         Point bottomRight = target.TransformFromDevice.Transform(new Point(border.Right, border.Bottom));
-        return new Rect(workArea.Left - topLeft.X, workArea.Top - topLeft.Y, workArea.Width + topLeft.X + bottomRight.X, workArea.Height + topLeft.Y + bottomRight.Y);
+        return new Rect(workArea.Left - topLeft.X, workArea.Top - topLeft.Y, workArea.Width + topLeft.X + bottomRight.X,
+            workArea.Height + topLeft.Y + bottomRight.Y);
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -252,7 +258,8 @@ public static class ScrollAccess
     /// fold, unseen. <see cref="ScrollOpenedIntoView"/> says what is shown.
     /// </summary>
     public static readonly DependencyProperty RevealWhenOpenedProperty =
-        DependencyProperty.RegisterAttached("RevealWhenOpened", typeof(bool), typeof(ScrollAccess), new PropertyMetadata(false, OnRevealChanged));
+        DependencyProperty.RegisterAttached("RevealWhenOpened", typeof(bool), typeof(ScrollAccess),
+            new PropertyMetadata(false, OnRevealChanged));
 
     /// <summary>Whether the expander brings itself into view when opened.</summary>
     /// <param name="element">The expander.</param>
@@ -303,9 +310,15 @@ public static class ScrollAccess
         ArgumentNullException.ThrowIfNull(expander);
         if (!expander.IsExpanded || !expander.IsVisible) { return; }
         ScrollViewer? viewer = null;
-        for (DependencyObject? up = System.Windows.Media.VisualTreeHelper.GetParent(expander); up is not null; up = System.Windows.Media.VisualTreeHelper.GetParent(up))
+        for (DependencyObject? up =
+            System.Windows.Media.VisualTreeHelper.GetParent(expander); up is not null; up =
+                System.Windows.Media.VisualTreeHelper.GetParent(up))
         {
-            if (up is ScrollViewer found) { viewer = found; break; }
+            if (up is ScrollViewer found)
+            {
+                viewer = found;
+                break;
+            }
         }
         if (viewer?.Template?.FindName("PART_ScrollContentPresenter", viewer) is not FrameworkElement presenter) { return; }
         viewer.UpdateLayout();   // the text that was just made visible is measured, whatever has or has not run before this
@@ -329,7 +342,13 @@ public static class ScrollAccess
     private static void KeepTheKeyboardInSight(Expander expander, FrameworkElement presenter, double down, double view)
     {
         if (FocusManager.GetFocusedElement(FocusManager.GetFocusScope(expander)) is not FrameworkElement focused) { return; }
-        if (ReferenceEquals(focused, expander) || focused.IsDescendantOf(expander) || !focused.IsDescendantOf(presenter) || !focused.IsVisible) { return; }
+        if (ReferenceEquals(focused, expander)
+            || focused.IsDescendantOf(expander)
+            || !focused.IsDescendantOf(presenter)
+            || !focused.IsVisible)
+        {
+            return;
+        }
         Rect at = focused.TransformToAncestor(presenter).TransformBounds(new Rect(focused.RenderSize));
         at.Offset(0, -down);   // where it will be once the viewer has scrolled
         double shown = Math.Max(0, Math.Min(at.Bottom, view) - Math.Max(at.Top, 0));
@@ -347,7 +366,11 @@ public static class ScrollAccess
         for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(parent); i++)
         {
             DependencyObject child = System.Windows.Media.VisualTreeHelper.GetChild(parent, i);
-            if (child is ToggleButton { Focusable: true, IsEnabled: true, IsVisible: true } found && ReferenceEquals(found.TemplatedParent, expander)) { return found; }
+            if (child is ToggleButton { Focusable: true, IsEnabled: true, IsVisible: true } found
+                && ReferenceEquals(found.TemplatedParent, expander))
+            {
+                return found;
+            }
             if (child is ContentPresenter) { continue; }   // what opened, not the header
             if (HeaderOf(expander, child) is { } deeper) { return deeper; }
         }

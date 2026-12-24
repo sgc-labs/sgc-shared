@@ -30,7 +30,9 @@ public static partial class QualityExport
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
     /// <summary>The daily file's columns in the relay app (with the Tor relay's).</summary>
-    public const string ChappaaiDailyHeader = "date,pc_download_bytes,pc_upload_bytes,tor_in_bytes,tor_out_bytes,most_clients,most_relays,average_latency_ms,loss_percent,outage_minutes";
+    public const string ChappaaiDailyHeader =
+        "date,pc_download_bytes,pc_upload_bytes,tor_in_bytes,tor_out_bytes,most_clients,most_relays,"
+        + "average_latency_ms,loss_percent,outage_minutes";
 
     /// <summary>The daily file's columns in the monitor app (no relay).</summary>
     public const string MalpDailyHeader = "date,pc_download_bytes,pc_upload_bytes,average_latency_ms,loss_percent,outage_minutes";
@@ -60,7 +62,8 @@ public static partial class QualityExport
         ArgumentNullException.ThrowIfNull(outages);
         TimeZoneInfo z = zone ?? TimeZoneInfo.Local;
         // the calendar's last day has no day after it
-        long from = DayStartUtc(day.Date, z).Ticks, to = day.Date == DateTime.MaxValue.Date ? DateTime.MaxValue.Ticks : DayStartUtc(day.Date.AddDays(1), z).Ticks;
+        long from = DayStartUtc(day.Date, z).Ticks,
+            to = day.Date == DateTime.MaxValue.Date ? DateTime.MaxValue.Ticks : DayStartUtc(day.Date.AddDays(1), z).Ticks;
         int n = 0;
         double secs = 0;
         foreach (Outage o in outages)
@@ -84,7 +87,8 @@ public static partial class QualityExport
     /// <param name="relayColumns">True for the relay app's file, with the Tor, clients and relays columns.</param>
     /// <param name="nowUtc">Now, to know which days the outages kept still cover.</param>
     /// <param name="zone">The local time zone; the PC's when left out.</param>
-    public static string DailyCsv(IReadOnlyDictionary<string, double[]> days, IReadOnlyList<Outage> outages, bool relayColumns, DateTime nowUtc, TimeZoneInfo? zone = null)
+    public static string DailyCsv(IReadOnlyDictionary<string, double[]> days, IReadOnlyList<Outage> outages, bool relayColumns,
+        DateTime nowUtc, TimeZoneInfo? zone = null)
     {
         ArgumentNullException.ThrowIfNull(days);
         ArgumentNullException.ThrowIfNull(outages);
@@ -126,9 +130,12 @@ public static partial class QualityExport
         {
             var s = new DateTime(o.StartTicks, DateTimeKind.Utc);
             var e = new DateTime(o.EndTicks, DateTimeKind.Utc);
-            sb.Append(s.ToString("yyyy-MM-ddTHH:mm:ssZ", Inv)).Append(',').Append(Local(s, z).ToString("yyyy-MM-dd HH:mm:ss", Inv)).Append(',')
-              .Append(e.ToString("yyyy-MM-ddTHH:mm:ssZ", Inv)).Append(',').Append(Local(e, z).ToString("yyyy-MM-dd HH:mm:ss", Inv)).Append(',')
-              .Append(F((o.EndTicks - o.StartTicks) / 6e8, "0.#")).Append(',').Append(KindCsv().Replace(Kind(o.Kind), string.Empty)).Append("\r\n");
+            sb.Append(s.ToString("yyyy-MM-ddTHH:mm:ssZ", Inv)).Append(',')
+              .Append(Local(s, z).ToString("yyyy-MM-dd HH:mm:ss", Inv)).Append(',')
+              .Append(e.ToString("yyyy-MM-ddTHH:mm:ssZ", Inv)).Append(',')
+              .Append(Local(e, z).ToString("yyyy-MM-dd HH:mm:ss", Inv)).Append(',')
+              .Append(F((o.EndTicks - o.StartTicks) / 6e8, "0.#")).Append(',')
+              .Append(KindCsv().Replace(Kind(o.Kind), string.Empty)).Append("\r\n");
         }
         return sb.ToString();
     }
@@ -138,7 +145,9 @@ public static partial class QualityExport
     {
         (int n, double secs) = OutagesOn(outages, day, zone);
         if (n == 0) { return string.Empty; }
-        return n == 1 ? "1 outage, " + Minutes(secs) : string.Format(CultureInfo.CurrentCulture, "{0} outages, {1} in all", n, Minutes(secs));
+        return n == 1
+            ? "1 outage, " + Minutes(secs)
+            : string.Format(CultureInfo.CurrentCulture, "{0} outages, {1} in all", n, Minutes(secs));
     }
 
     /// <summary>
@@ -156,7 +165,8 @@ public static partial class QualityExport
         {
             DateTime s = Local(new DateTime(o.StartTicks, DateTimeKind.Utc), z), e = Local(new DateTime(o.EndTicks, DateTimeKind.Utc), z);
             string end = e.Date == s.Date ? e.ToString("HH:mm", au) : e.ToString("ddd d MMM HH:mm", au);
-            lines.Add(s.ToString("ddd d MMM HH:mm", au) + " to " + end + " (" + Minutes((o.EndTicks - o.StartTicks) / 1e7) + "): " + Cause(o.Kind));
+            lines.Add(s.ToString("ddd d MMM HH:mm", au) + " to " + end + " ("
+                + Minutes((o.EndTicks - o.StartTicks) / 1e7) + "): " + Cause(o.Kind));
         }
         return lines;
     }
@@ -166,7 +176,8 @@ public static partial class QualityExport
     /// days measured, with the worst day. 'The last 30 days' is today and the 29 local days before (<see cref="WindowStartUtc"/>); an
     /// outage that began before counts only its minutes inside it.
     /// </summary>
-    public static string ProviderSummary(IReadOnlyDictionary<string, double[]> days, IReadOnlyList<Outage> outages, DateTime nowUtc, TimeZoneInfo? zone = null)
+    public static string ProviderSummary(IReadOnlyDictionary<string, double[]> days, IReadOnlyList<Outage> outages,
+        DateTime nowUtc, TimeZoneInfo? zone = null)
     {
         ArgumentNullException.ThrowIfNull(days);
         ArgumentNullException.ThrowIfNull(outages);
@@ -182,9 +193,14 @@ public static partial class QualityExport
         {
             if (!days.TryGetValue(d.ToString("yyyy-MM-dd", Inv), out double[]? v) || LossPercent(v) is not double loss) { continue; }
             measured++;
-            sum += v[7]; answered += v[8]; sent += v[9];
+            sum += v[7];
+            answered += v[8];
+            sent += v[9];
             double lat = AverageLatency(v) ?? double.PositiveInfinity;
-            if (worst is null || loss > worst.Value.Loss || (loss == worst.Value.Loss && lat > worst.Value.Latency)) { worst = (d, loss, lat); }
+            if (worst is null || loss > worst.Value.Loss || (loss == worst.Value.Loss && lat > worst.Value.Latency))
+            {
+                worst = (d, loss, lat);
+            }
         }
         List<Outage> inside = outages.Where(o => InWindow(o, cut)).ToList();
         if (measured == 0 && inside.Count == 0) { return "Connection quality was not measured in the last 30 days."; }
@@ -195,14 +211,17 @@ public static partial class QualityExport
         {
             double Secs(Outage o) => (o.EndTicks - Math.Max(o.StartTicks, cut)) / 1e7;
             int atRouter = inside.Count(o => o.Kind == "local network"), net = inside.Count - atRouter;
-            sb.Append(inside.Count == 1 ? "1 outage, " : string.Format(c, "{0} outages, ", inside.Count)).Append(Minutes(inside.Sum(Secs))).Append(" in all");
+            sb.Append(inside.Count == 1 ? "1 outage, " : string.Format(c, "{0} outages, ", inside.Count))
+                .Append(Minutes(inside.Sum(Secs)))
+                .Append(" in all");
             var where = new List<string>();
             if (net > 0) { where.Add(string.Format(c, "{0} on the internet side (the router answered, the internet did not)", net)); }
             if (atRouter > 0) { where.Add(string.Format(c, "{0} at the router (it did not answer)", atRouter)); }
             sb.Append("; ").Append(string.Join(", ", where));
             Outage longest = inside.MaxBy(o => o.EndTicks - o.StartTicks)!;
             DateTime ls = Local(new DateTime(longest.StartTicks, DateTimeKind.Utc), z);
-            sb.Append(inside.Count == 1 ? "; it lasted " : "; the longest lasted ").Append(Minutes((longest.EndTicks - longest.StartTicks) / 1e7))
+            sb.Append(inside.Count == 1 ? "; it lasted " : "; the longest lasted ")
+              .Append(Minutes((longest.EndTicks - longest.StartTicks) / 1e7))
               .Append(", from ").Append(ls.ToString("HH:mm", au)).Append(" on ").Append(ls.ToString("ddd d MMM", au)).Append('.');
         }
         if (measured > 0)

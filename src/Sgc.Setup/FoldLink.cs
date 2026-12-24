@@ -59,13 +59,16 @@ internal sealed class FoldLink : Button
 
         // one way to press it, so a screen reader has one way to say it
         public override object? GetPattern(PatternInterface patternInterface) =>
-            patternInterface == PatternInterface.ExpandCollapse ? this : patternInterface == PatternInterface.Invoke ? null : base.GetPattern(patternInterface);
+            patternInterface == PatternInterface.ExpandCollapse ? this
+                : patternInterface == PatternInterface.Invoke ? null
+                : base.GetPattern(patternInterface);
 
         public void Expand() => Turn(true);
 
         public void Collapse() => Turn(false);
 
-        internal void Tell(bool open) => RaisePropertyChangedEvent(ExpandCollapsePatternIdentifiers.ExpandCollapseStateProperty, State(!open), State(open));
+        internal void Tell(bool open) =>
+            RaisePropertyChangedEvent(ExpandCollapsePatternIdentifiers.ExpandCollapseStateProperty, State(!open), State(open));
 
         private void Turn(bool open)
         {

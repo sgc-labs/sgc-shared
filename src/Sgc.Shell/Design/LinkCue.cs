@@ -25,8 +25,10 @@ public static class LinkCue
         DependencyProperty.RegisterAttached("IsUnderlined", typeof(bool), typeof(LinkCue), new PropertyMetadata(false));
 
     /// <summary>Whether <paramref name="element"/>'s words are underlined.</summary>
-    public static bool GetIsUnderlined(DependencyObject element) => (bool)(element ?? throw new ArgumentNullException(nameof(element))).GetValue(IsUnderlinedProperty);
+    public static bool GetIsUnderlined(DependencyObject element) =>
+        (bool)(element ?? throw new ArgumentNullException(nameof(element))).GetValue(IsUnderlinedProperty);
 
     /// <summary>Underlines <paramref name="element"/>'s words, or not.</summary>
-    public static void SetIsUnderlined(DependencyObject element, bool value) => (element ?? throw new ArgumentNullException(nameof(element))).SetValue(IsUnderlinedProperty, value);
+    public static void SetIsUnderlined(DependencyObject element, bool value) =>
+        (element ?? throw new ArgumentNullException(nameof(element))).SetValue(IsUnderlinedProperty, value);
 }

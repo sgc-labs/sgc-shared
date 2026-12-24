@@ -26,8 +26,10 @@ public static class RemovalCue
         DependencyProperty.RegisterAttached("IsOn", typeof(bool), typeof(RemovalCue), new PropertyMetadata(false));
 
     /// <summary>Whether <paramref name="element"/> is a removal button.</summary>
-    public static bool GetIsOn(DependencyObject element) => (bool)(element ?? throw new ArgumentNullException(nameof(element))).GetValue(IsOnProperty);
+    public static bool GetIsOn(DependencyObject element) =>
+        (bool)(element ?? throw new ArgumentNullException(nameof(element))).GetValue(IsOnProperty);
 
     /// <summary>Marks <paramref name="element"/> as a removal button, or not.</summary>
-    public static void SetIsOn(DependencyObject element, bool value) => (element ?? throw new ArgumentNullException(nameof(element))).SetValue(IsOnProperty, value);
+    public static void SetIsOn(DependencyObject element, bool value) =>
+        (element ?? throw new ArgumentNullException(nameof(element))).SetValue(IsOnProperty, value);
 }

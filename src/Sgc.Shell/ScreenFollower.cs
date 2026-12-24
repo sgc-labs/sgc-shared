@@ -51,7 +51,8 @@ internal sealed class ScreenFollower
     private const int EnterSizeMove = 0x0231;
     private const int ExitSizeMove = 0x0232;
 
-    private static readonly DependencyProperty OfProperty = DependencyProperty.RegisterAttached("Follower", typeof(ScreenFollower), typeof(ScreenFollower));
+    private static readonly DependencyProperty OfProperty = DependencyProperty.RegisterAttached("Follower",
+        typeof(ScreenFollower), typeof(ScreenFollower));
 
     private readonly Window _window;
     private double _ownMaxHeight;

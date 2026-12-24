@@ -264,7 +264,11 @@ public sealed class AutoRateUnit
             if (Level < RateUnits.TopLevel)
             {
                 _up += t;
-                if (_up >= UpSeconds - Slack) { Level++; _up = 0; }
+                if (_up >= UpSeconds - Slack)
+                {
+                    Level++;
+                    _up = 0;
+                }
             }
         }
         else if (v < (decimal)DownBelow)
@@ -273,7 +277,12 @@ public sealed class AutoRateUnit
             if (Level > 0)
             {
                 _down += t;
-                if (_down >= DownSeconds - Slack) { Level--; _down = 0; _up = 0; }
+                if (_down >= DownSeconds - Slack)
+                {
+                    Level--;
+                    _down = 0;
+                    _up = 0;
+                }
             }
         }
         else

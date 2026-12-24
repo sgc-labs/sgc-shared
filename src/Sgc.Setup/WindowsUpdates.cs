@@ -87,7 +87,8 @@ public static class WindowsUpdates
     internal static int? Number(object? value) => value switch
     {
         int n => n,
-        string s when int.TryParse(s, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int n) => n,
+        string s when int.TryParse(s, System.Globalization.NumberStyles.None,
+            System.Globalization.CultureInfo.InvariantCulture, out int n) => n,
         _ => null,
     };
 }

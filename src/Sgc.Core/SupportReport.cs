@@ -42,7 +42,8 @@ public static partial class SupportReport
         Line($"Log file from {app}, version {version}");
         Line("Made " + Time(nowUtc));
         Line();
-        Line("This lists what the helper that makes changes on this PC did, in order, and how long each part took. It is made only from a fixed list of words: it holds no names of files, folders, accounts or computers, and no addresses or ports.");
+        Line("This lists what the helper that makes changes on this PC did, in order, and how long each part took. It is made only from a "
+            + "fixed list of words: it holds no names of files, folders, accounts or computers, and no addresses or ports.");
         Line();
         int runs = entries.Count(e => e.Kind is SupportEntryKind.Run or SupportEntryKind.Refused);
         Line(runs == 1 ? "1 entry, newest last." : $"{runs.ToString(CultureInfo.InvariantCulture)} entries, newest last.");
@@ -82,7 +83,9 @@ public static partial class SupportReport
         int i = from;
         SupportEntry? open = null;   // a step that began and has not been said to end
         bool ended = false;
-        for (; i < entries.Count && entries[i].Kind != SupportEntryKind.Run && !(entries[i].Kind == SupportEntryKind.Refused && (ended || !SupportLogFormat.IsBusy(entries[i]))); i++)
+        for (; i < entries.Count
+            && entries[i].Kind != SupportEntryKind.Run
+            && !(entries[i].Kind == SupportEntryKind.Refused && (ended || !SupportLogFormat.IsBusy(entries[i]))); i++)
         {
             SupportEntry e = entries[i];
             switch (e.Kind)
@@ -95,14 +98,21 @@ public static partial class SupportReport
                     break;
                 case SupportEntryKind.Step:
                     open = null;
-                    line($"  {Capital(StepName(e))}: {(e.Error == SupportError.None ? "worked" : "did not work, " + Say(e.Error))}, {Took(e.Millis)}");
+                    line($"  {Capital(StepName(e))}: "
+                        + $"{(e.Error == SupportError.None ? "worked" : "did not work, " + Say(e.Error))}, {Took(e.Millis)}");
                     break;
                 case SupportEntryKind.Undo:
-                    line($"  Putting {StepName(e)} back: {(e.Error == SupportError.None ? "done" : "did not work, " + Say(e.Error))}, {Took(e.Millis)}");
+                    line($"  Putting {StepName(e)} back: "
+                        + $"{(e.Error == SupportError.None ? "done" : "did not work, " + Say(e.Error))}, {Took(e.Millis)}");
                     break;
                 case SupportEntryKind.End:
-                    if (open is { } stuck) { line($"  {Capital(StepName(stuck))}: no result was recorded for it"); open = null; }
-                    line($"  Ended: {Say(e.Outcome)} (exit code {e.ExitCode.ToString(CultureInfo.InvariantCulture)}), {Took(e.Millis)} in all");
+                    if (open is { } stuck)
+                    {
+                        line($"  {Capital(StepName(stuck))}: no result was recorded for it");
+                        open = null;
+                    }
+                    line($"  Ended: {Say(e.Outcome)} (exit code "
+                        + $"{e.ExitCode.ToString(CultureInfo.InvariantCulture)}), {Took(e.Millis)} in all");
                     if (e.Outcome == SupportOutcome.Refused) { line("  Why: " + Say(e.Why)); }
                     ended = true;
                     break;
@@ -130,7 +140,8 @@ public static partial class SupportReport
 
     private static string Time(DateTime at) => at.ToUniversalTime().ToString(DateFormat, CultureInfo.InvariantCulture) + Utc;
 
-    private static string Took(long ms) => ms < 1000 ? $"{ms.ToString(CultureInfo.InvariantCulture)} ms" : $"{(ms / 1000.0).ToString("0.0", CultureInfo.InvariantCulture)} s";
+    private static string Took(long ms) =>
+        ms < 1000 ? $"{ms.ToString(CultureInfo.InvariantCulture)} ms" : $"{(ms / 1000.0).ToString("0.0", CultureInfo.InvariantCulture)} s";
 
     /// <summary>What the person reads for an operation.</summary>
     internal static string Say(SupportOp op) => op switch
@@ -211,7 +222,8 @@ public static partial class SupportReport
         ElevatedWhy.ProgramNotAsBuilt => $"a file {AppIdentity.Name} needs was missing or had been changed.",
         ElevatedWhy.TorBridgeNotConfirmed => "Tor was set up on this PC and the warning about it was not confirmed.",
         ElevatedWhy.OtherProxy => "another program on this PC was set up to share in the same way.",
-        ElevatedWhy.SpeedLimitInTheWay => AppIdentity.Fill("a Windows speed limit named " + AppIdentity.SpeedLimitPlaceholder + " was already there."),
+        ElevatedWhy.SpeedLimitInTheWay => AppIdentity.Fill("a Windows speed limit named "
+            + AppIdentity.SpeedLimitPlaceholder + " was already there."),
         ElevatedWhy.NotThisProxy => $"the sharing on this PC did not look like {AppIdentity.Name}'s.",
         ElevatedWhy.ProxyBusy => "sharing was starting or stopping.",
         ElevatedWhy.FileInUse => $"a file {AppIdentity.Name} needs was in use.",

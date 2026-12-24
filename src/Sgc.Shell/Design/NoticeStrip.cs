@@ -25,12 +25,21 @@ public sealed class NoticeStrip : Decorator
 {
     /// <summary>How much of the strip is out, 0 to 1: what the transition moves.</summary>
     internal static readonly DependencyProperty OutProperty = DependencyProperty.Register(
-        "Out", typeof(double), typeof(NoticeStrip), new FrameworkPropertyMetadata(0.0, FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsArrange));
+        "Out", typeof(double), typeof(NoticeStrip),
+        new FrameworkPropertyMetadata(0.0,
+            FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsArrange));
 
     private readonly NoticeLine _line = new();
     // the words as they were, while the strip goes back
     private readonly Image _last = new() { Stretch = Stretch.Fill, Visibility = Visibility.Collapsed };
-    private readonly Border _progress = new() { Height = 2, Width = 0, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, Visibility = Visibility.Collapsed };
+    private readonly Border _progress = new()
+    {
+        Height = 2,
+        Width = 0,
+        HorizontalAlignment = HorizontalAlignment.Left,
+        VerticalAlignment = VerticalAlignment.Bottom,
+        Visibility = Visibility.Collapsed
+    };
     private INotice? _notice;
 
     /// <summary>An empty strip, which takes no room; <see cref="Follow"/> gives it something to say.</summary>

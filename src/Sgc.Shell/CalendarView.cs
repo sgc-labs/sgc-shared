@@ -35,7 +35,12 @@ public sealed class CalendarView : UserControl
 {
     private readonly Button _previous = new() { Content = "‹", MinWidth = 32, Margin = new Thickness(0, 0, 8, 0) };
     private readonly Button _next = new() { Content = "›", MinWidth = 32, Margin = new Thickness(8, 0, 0, 0) };
-    private readonly TextBlock _title = new() { FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Center };
+    private readonly TextBlock _title = new()
+    {
+        FontWeight = FontWeights.SemiBold,
+        VerticalAlignment = VerticalAlignment.Center,
+        TextAlignment = TextAlignment.Center
+    };
     private readonly Grid _grid = new();
     private readonly WrapPanel _legend = new() { Margin = new Thickness(0, 8, 0, 0) };
     private readonly List<DayCell> _cells = [];
@@ -133,7 +138,8 @@ public sealed class CalendarView : UserControl
     }
 
     /// <summary>Whether the month before can be shown (the history reaches back to it).</summary>
-    public bool CanGoBack => _month is not null && (Earliest is not { } e || new DateOnly(_month.Year, _month.Month, 1) > new DateOnly(e.Year, e.Month, 1));
+    public bool CanGoBack =>
+        _month is not null && (Earliest is not { } e || new DateOnly(_month.Year, _month.Month, 1) > new DateOnly(e.Year, e.Month, 1));
 
     /// <summary>Whether the month after can be shown (it is not past this month).</summary>
     public bool CanGoForward => _month is not null && new DateOnly(_month.Year, _month.Month, 1) < new DateOnly(Today.Year, Today.Month, 1);
@@ -160,16 +166,36 @@ public sealed class CalendarView : UserControl
         bool done = true;
         switch (e.Key)
         {
-            case Key.Left: _ = MoveDay(-1); break;
-            case Key.Right: _ = MoveDay(1); break;
-            case Key.Up: _ = MoveDay(-7); break;
-            case Key.Down: _ = MoveDay(7); break;
-            case Key.Home: _ = MoveTo(new DateOnly(_focusDate.Year, _focusDate.Month, 1)); break;
-            case Key.End: _ = MoveTo(new DateOnly(_focusDate.Year, _focusDate.Month, DateTime.DaysInMonth(_focusDate.Year, _focusDate.Month))); break;
-            case Key.PageUp: Step(-1); break;
-            case Key.PageDown: Step(1); break;
-            case Key.Enter or Key.Space: Select(_focusDate); break;
-            default: done = false; break;
+            case Key.Left:
+                _ = MoveDay(-1);
+                break;
+            case Key.Right:
+                _ = MoveDay(1);
+                break;
+            case Key.Up:
+                _ = MoveDay(-7);
+                break;
+            case Key.Down:
+                _ = MoveDay(7);
+                break;
+            case Key.Home:
+                _ = MoveTo(new DateOnly(_focusDate.Year, _focusDate.Month, 1));
+                break;
+            case Key.End:
+                _ = MoveTo(new DateOnly(_focusDate.Year, _focusDate.Month, DateTime.DaysInMonth(_focusDate.Year, _focusDate.Month)));
+                break;
+            case Key.PageUp:
+                Step(-1);
+                break;
+            case Key.PageDown:
+                Step(1);
+                break;
+            case Key.Enter or Key.Space:
+                Select(_focusDate);
+                break;
+            default:
+                done = false;
+                break;
         }
         e.Handled = done;
     }
@@ -255,7 +281,12 @@ public sealed class CalendarView : UserControl
         _grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         for (int c = 0; c < 7; c++)
         {
-            var name = new TextBlock { Text = m.DayNames[c], HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 4) };
+            var name = new TextBlock
+            {
+                Text = m.DayNames[c],
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(0, 0, 0, 4)
+            };
             SecondaryText.SetDim(name, true);
             Grid.SetColumn(name, c);
             _ = _grid.Children.Add(name);
@@ -294,14 +325,20 @@ public sealed class CalendarView : UserControl
 
     private static DayCell Swatch(HistoryPalette p, int band)
     {
-        return new DayCell(new CalendarDay(default, true, 0, 0, band < 0 ? 1 : 0, 0, string.Empty, Math.Max(band, 0)), p, false) { Width = 18, Height = 18, IsTabStop = false, Focusable = false, IsHitTestVisible = false, Legend = true };
+        return new DayCell(new CalendarDay(default, true, 0, 0, band < 0 ? 1 : 0, 0, string.Empty, Math.Max(band, 0)), p,
+            false) { Width = 18, Height = 18, IsTabStop = false, Focusable = false, IsHitTestVisible = false, Legend = true };
     }
 
     private void AddLegend(FrameworkElement swatch, string words)
     {
         var item = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 16, 4) };
         _ = item.Children.Add(swatch);
-        _ = item.Children.Add(new TextBlock { Text = words, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+        _ = item.Children.Add(new TextBlock
+        {
+            Text = words,
+            Margin = new Thickness(8, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center
+        });
         AutomationProperties.SetName(item, words);
         AutomationProperties.SetName(swatch, words);
         _ = _legend.Children.Add(item);
@@ -348,7 +385,8 @@ public sealed class CalendarView : UserControl
             if (w < 4 || h < 4) { return; }
             Color back = _p.Shade(Day.Band);
             Color ink = _p.TextOn(back);
-            var border = new Pen(new SolidColorBrush(_p.High || _today ? _p.Text : Color.FromArgb(70, _p.Text.R, _p.Text.G, _p.Text.B)), _today ? 2 : 1);
+            var border = new Pen(new SolidColorBrush(_p.High || _today ? _p.Text : Color.FromArgb(70, _p.Text.R, _p.Text.G, _p.Text.B)),
+                _today ? 2 : 1);
             drawingContext.DrawRoundedRectangle(new SolidColorBrush(back), border, new Rect(0.5, 0.5, w - 1, h - 1), 3, 3);
             if (Day.Band > 0)
             {
@@ -358,7 +396,8 @@ public sealed class CalendarView : UserControl
             if (!Legend)
             {
                 double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
-                var number = new FormattedText(Day.Date.Day.ToString(CultureInfo.CurrentCulture), CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
+                var number = new FormattedText(Day.Date.Day.ToString(CultureInfo.CurrentCulture),
+                    CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
                     new Typeface("Segoe UI"), 12, new SolidColorBrush(_p.TextOn(back)), dpi);
                 drawingContext.DrawText(number, new Point(4, 3));
             }
@@ -377,7 +416,8 @@ public sealed class CalendarView : UserControl
             }
             if (IsKeyboardFocused)
             {
-                drawingContext.DrawRoundedRectangle(null, new Pen(new SolidColorBrush(_p.Text), 2) { DashStyle = DashStyles.Dash }, new Rect(2, 2, w - 4, h - 4), 2, 2);
+                drawingContext.DrawRoundedRectangle(null, new Pen(new SolidColorBrush(_p.Text), 2) { DashStyle = DashStyles.Dash },
+                    new Rect(2, 2, w - 4, h - 4), 2, 2);
             }
         }
 
@@ -400,7 +440,8 @@ public sealed class CalendarView : UserControl
 
         protected override string GetClassNameCore() => "CalendarDay";
 
-        public override object? GetPattern(PatternInterface patternInterface) => patternInterface == PatternInterface.Invoke ? this : base.GetPattern(patternInterface);
+        public override object? GetPattern(PatternInterface patternInterface) =>
+            patternInterface == PatternInterface.Invoke ? this : base.GetPattern(patternInterface);
 
         public void Invoke() => owner.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left)
         {

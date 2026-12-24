@@ -41,7 +41,9 @@ public static class MachineFolders
         string windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
         using RegistryKey hklm = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
         string? programData = ReadUnexpanded(hklm, ProfileListKey, "ProgramData");
-        string? commonPrograms = folder == MachineFolder.CommonPrograms ? ReadUnexpanded(hklm, UserShellFoldersKey, "Common Programs") : null;
+        string? commonPrograms = folder == MachineFolder.CommonPrograms
+            ? ReadUnexpanded(hklm, UserShellFoldersKey, "Common Programs")
+            : null;
         return Resolve(folder, programData, commonPrograms, windows);
     }
 

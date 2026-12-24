@@ -19,7 +19,8 @@ namespace System.Runtime.CompilerServices
 {
     internal static class IsExternalInit;
 
-    [AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct | AttributeTargets.Field | AttributeTargets.Property, Inherited = false)]
+    [AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct | AttributeTargets.Field | AttributeTargets.Property,
+        Inherited = false)]
     internal sealed class RequiredMemberAttribute : Attribute;
 
     [AttributeUsage(AttributeTargets.All, AllowMultiple = true, Inherited = false)]
@@ -68,7 +69,8 @@ namespace System
         extension(ArgumentNullException)
         {
             /// <summary>As .NET 6's: throws when <paramref name="argument"/> is null.</summary>
-            public static void ThrowIfNull([NotNull] object? argument, [CallerArgumentExpression(nameof(argument))] string? paramName = null)
+            public static void ThrowIfNull([NotNull] object? argument,
+                [CallerArgumentExpression(nameof(argument))] string? paramName = null)
             {
                 if (argument is null) { throw new ArgumentNullException(paramName); }
             }
@@ -77,20 +79,34 @@ namespace System
         extension(ArgumentException)
         {
             /// <summary>As .NET 8's: throws when <paramref name="argument"/> is null, empty or only white space.</summary>
-            public static void ThrowIfNullOrWhiteSpace([NotNull] string? argument, [CallerArgumentExpression(nameof(argument))] string? paramName = null)
+            public static void ThrowIfNullOrWhiteSpace([NotNull] string? argument,
+                [CallerArgumentExpression(nameof(argument))] string? paramName = null)
             {
                 if (argument is null) { throw new ArgumentNullException(paramName); }
-                if (string.IsNullOrWhiteSpace(argument)) { throw new ArgumentException("The value cannot be an empty string or composed entirely of whitespace.", paramName); }
+                if (string.IsNullOrWhiteSpace(argument))
+                {
+                    throw new ArgumentException("The value cannot be an empty string or composed entirely of whitespace.", paramName);
+                }
             }
         }
 
         extension(Math)
         {
             /// <summary>As .NET Core 2.0's.</summary>
-            public static int Clamp(int value, int min, int max) => min > max ? throw new ArgumentException("min is above max.", nameof(min)) : value < min ? min : value > max ? max : value;
+            public static int Clamp(int value, int min,
+                int max) =>
+                    min > max ? throw new ArgumentException("min is above max.", nameof(min))
+                        : value < min ? min
+                        : value > max ? max
+                        : value;
 
             /// <summary>As .NET Core 2.0's.</summary>
-            public static double Clamp(double value, double min, double max) => min > max ? throw new ArgumentException("min is above max.", nameof(min)) : value < min ? min : value > max ? max : value;
+            public static double Clamp(double value, double min,
+                double max) =>
+                    min > max ? throw new ArgumentException("min is above max.", nameof(min))
+                        : value < min ? min
+                        : value > max ? max
+                        : value;
         }
 
         extension(System.IO.Path)
@@ -130,7 +146,10 @@ namespace System
             /// </summary>
             public string Replace(string oldValue, string? newValue, StringComparison comparisonType)
             {
-                if (comparisonType is not (StringComparison.Ordinal or StringComparison.OrdinalIgnoreCase)) { throw new NotSupportedException("Only ordinal comparisons are supported on .NET Framework 4.8."); }
+                if (comparisonType is not (StringComparison.Ordinal or StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new NotSupportedException("Only ordinal comparisons are supported on .NET Framework 4.8.");
+                }
                 if (oldValue is null) { throw new ArgumentNullException(nameof(oldValue)); }
                 if (oldValue.Length == 0) { throw new ArgumentException("The value cannot be an empty string.", nameof(oldValue)); }
                 int at = text.IndexOf(oldValue, comparisonType);

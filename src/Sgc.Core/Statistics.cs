@@ -87,7 +87,8 @@ public static class Statistics
     {
         ArgumentNullException.ThrowIfNull(readings);
         List<TimedReading> all = readings.ToList();
-        return (Of(all.Where(r => IsBusyHour(r.Local)).Select(r => r.Value)), Of(all.Where(r => !IsBusyHour(r.Local)).Select(r => r.Value)));
+        return (Of(all.Where(r => IsBusyHour(r.Local)).Select(r => r.Value)),
+            Of(all.Where(r => !IsBusyHour(r.Local)).Select(r => r.Value)));
     }
 
     /// <summary>
@@ -109,7 +110,8 @@ public static class Statistics
     {
         ArgumentNullException.ThrowIfNull(format);
         if (busy is null || other is null) { return string.Empty; }
-        return string.Format(CultureInfo.CurrentCulture, "Busy hours ({0} to {1} pm): average {2}; other hours: average {3}", BusyFrom - 12, BusyTo - 12, format(busy.Average), format(other.Average));
+        return string.Format(CultureInfo.CurrentCulture, "Busy hours ({0} to {1} pm): average {2}; other hours: average {3}", BusyFrom - 12,
+            BusyTo - 12, format(busy.Average), format(other.Average));
     }
 
     /// <summary>
@@ -166,6 +168,7 @@ public static class Statistics
         if (stats.Answered == 0) { return "Internet: no answer to any probe (100% loss)"; }
         CultureInfo c = CultureInfo.CurrentCulture;
         string slowest = stats.Worst < 0 ? string.Empty : " (slowest " + Quality.FormatMs(stats.Worst) + ")";
-        return "Internet: latency " + FrameworkNumber.Format(stats.Average, "N0", c) + " ms on average" + slowest + ", loss " + FrameworkNumber.Format(stats.Loss, "N1", c) + "%: " + stats.Level;
+        return "Internet: latency " + FrameworkNumber.Format(stats.Average, "N0", c) + " ms on average" + slowest + ", loss "
+            + FrameworkNumber.Format(stats.Loss, "N1", c) + "%: " + stats.Level;
     }
 }

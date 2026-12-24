@@ -35,12 +35,19 @@ internal readonly record struct HiddenBorder(int Left, int Top, int Right, int B
     /// <param name="window">The window's handle.</param>
     internal static HiddenBorder Of(IntPtr window)
     {
-        if (window == IntPtr.Zero || !NativeMethods.GetWindowRect(window, out NativeRect given) || !InDevicePixels(window, out NativeRect all)
-            || NativeMethods.DwmGetWindowAttribute(window, ExtendedFrameBounds, out NativeRect seen, Marshal.SizeOf<NativeRect>()) != 0) { return default; }
-        bool inside = seen.Left >= all.Left && seen.Top >= all.Top && seen.Right <= all.Right && seen.Bottom <= all.Bottom && seen.Right > seen.Left && seen.Bottom > seen.Top;
+        if (window == IntPtr.Zero
+            || !NativeMethods.GetWindowRect(window, out NativeRect given)
+            || !InDevicePixels(window, out NativeRect all)
+            || NativeMethods.DwmGetWindowAttribute(window, ExtendedFrameBounds, out NativeRect seen, Marshal.SizeOf<NativeRect>()) != 0)
+        {
+            return default;
+        }
+        bool inside = seen.Left >= all.Left && seen.Top >= all.Top && seen.Right <= all.Right && seen.Bottom <= all.Bottom
+            && seen.Right > seen.Left && seen.Bottom > seen.Top;
         if (!inside) { return default; }
         double scale = (double)(given.Right - given.Left) / (all.Right - all.Left);   // 1, except in a program that Windows scales
-        return new HiddenBorder(Scaled(seen.Left - all.Left), Scaled(seen.Top - all.Top), Scaled(all.Right - seen.Right), Scaled(all.Bottom - seen.Bottom));
+        return new HiddenBorder(Scaled(seen.Left - all.Left), Scaled(seen.Top - all.Top), Scaled(all.Right - seen.Right),
+            Scaled(all.Bottom - seen.Bottom));
 
         int Scaled(int pixels) => (int)Math.Round(pixels * scale);
     }

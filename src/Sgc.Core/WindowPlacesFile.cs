@@ -96,7 +96,11 @@ public static class WindowPlacesFile
             foreach (string each in new[] { file, Unfinished(file) })
             {
                 if (!File.Exists(each)) { continue; }
-                if (!VelopackLeftovers.IsRealFile(each)) { log($"window places: {each} is a link, left"); continue; }
+                if (!VelopackLeftovers.IsRealFile(each))
+                {
+                    log($"window places: {each} is a link, left");
+                    continue;
+                }
                 File.Delete(each);
                 log($"window places: removed {each}");
             }
@@ -117,13 +121,22 @@ public static class WindowPlacesFile
     private static void RemoveUpdates(string updates, Action<string> log)
     {
         if (!Directory.Exists(updates)) { return; }
-        if (!VelopackLeftovers.IsRealDirectory(updates)) { log($"updates: {updates} is a link, left"); return; }
+        if (!VelopackLeftovers.IsRealDirectory(updates))
+        {
+            log($"updates: {updates} is a link, left");
+            return;
+        }
         try
         {
             foreach (string room in Directory.GetDirectories(updates))
             {
                 string name = Path.GetFileName(room);
-                if (name.Length != 32 || name.Trim("0123456789abcdef".ToCharArray()).Length != 0 || !VelopackLeftovers.IsRealDirectory(room)) { continue; }
+                if (name.Length != 32
+                    || name.Trim("0123456789abcdef".ToCharArray()).Length != 0
+                    || !VelopackLeftovers.IsRealDirectory(room))
+                {
+                    continue;
+                }
                 try
                 {
                     foreach (string setup in Directory.GetFiles(room, "*Setup-*.exe"))
@@ -134,16 +147,23 @@ public static class WindowPlacesFile
                     }
                     if (Directory.GetFileSystemEntries(room).Length == 0) { Directory.Delete(room, recursive: false); }
                 }
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { log($"updates: {room} left ({e.GetType().Name}: {e.Message})"); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    log($"updates: {room} left ({e.GetType().Name}: {e.Message})");
+                }
             }
             string busy = Path.Combine(updates, UpdateGoingOn);
             if (VelopackLeftovers.IsRealFile(busy)) { File.Delete(busy); }
             if (Directory.GetFileSystemEntries(updates).Length == 0) { Directory.Delete(updates, recursive: false); }
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { log($"updates: not all removed ({e.GetType().Name}: {e.Message})"); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            log($"updates: not all removed ({e.GetType().Name}: {e.Message})");
+        }
     }
 
-    private static string LocalAppData => Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify);
+    private static string LocalAppData =>
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify);
 
     // a pattern, which the net48 build also reads as not null
     private static bool IsProfileFolder(string? folder) => folder is { Length: > 0 } && Path.IsPathFullyQualified(folder);

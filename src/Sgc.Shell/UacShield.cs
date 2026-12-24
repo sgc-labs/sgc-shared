@@ -61,7 +61,11 @@ public static class UacShield
             if (s_read.TryGetValue(pixels, out ImageSource? known)) { return known; }
             ImageSource? read;
             try { read = Read(pixels); }
-            catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or InvalidOperationException or ArgumentException or COMException or Win32Exception) { read = null; }
+            catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or InvalidOperationException
+                or ArgumentException or COMException or Win32Exception)
+            {
+                read = null;
+            }
             s_read[pixels] = read;
             return read;
         }
@@ -78,7 +82,8 @@ public static class UacShield
     /// does. Inherited, so the shield inside the button's label template reads it.
     /// </summary>
     public static readonly DependencyProperty EdgedProperty = DependencyProperty.RegisterAttached(
-        "Edged", typeof(bool), typeof(UacShield), new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.Inherits | FrameworkPropertyMetadataOptions.AffectsRender));
+        "Edged", typeof(bool), typeof(UacShield),
+        new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.Inherits | FrameworkPropertyMetadataOptions.AffectsRender));
 
     /// <summary>Whether the shields inside <paramref name="element"/> wear a keyline.</summary>
     public static bool GetEdged(DependencyObject element)
@@ -185,7 +190,10 @@ public static class UacShield
         if (s_located) { return s_where; }
         s_located = true;
         StockIconInfo info = new() { Size = (uint)Marshal.SizeOf<StockIconInfo>() };
-        if (NativeMethods.SHGetStockIconInfo(StockIdShield, IconLocation, ref info) == 0 && !string.IsNullOrEmpty(info.Path)) { s_where = (info.Path, info.IconIndex); }
+        if (NativeMethods.SHGetStockIconInfo(StockIdShield, IconLocation, ref info) == 0 && !string.IsNullOrEmpty(info.Path))
+        {
+            s_where = (info.Path, info.IconIndex);
+        }
         return s_where;
     }
 
@@ -193,7 +201,11 @@ public static class UacShield
     {
         if (Where() is not { } where) { return null; }
         // the size asked for is in the low word; no small icon is asked for. S_FALSE (1) means the file has no such icon.
-        if (NativeMethods.SHDefExtractIconW(where.File, where.Index, 0, out IntPtr icon, IntPtr.Zero, (uint)pixels) != 0 || icon == IntPtr.Zero) { return null; }
+        if (NativeMethods.SHDefExtractIconW(where.File, where.Index, 0, out IntPtr icon, IntPtr.Zero, (uint)pixels) != 0
+            || icon == IntPtr.Zero)
+        {
+            return null;
+        }
         try
         {
             BitmapSource picture = Imaging.CreateBitmapSourceFromHIcon(icon, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
@@ -250,7 +262,9 @@ public sealed class UacShieldMark : FrameworkElement
 
     /// <summary>The colour of the button's label, inherited from the button: the keyline's colour.</summary>
     public static readonly DependencyProperty ForegroundProperty = TextElement.ForegroundProperty.AddOwner(
-        typeof(UacShieldMark), new FrameworkPropertyMetadata(SystemColors.ControlTextBrush, FrameworkPropertyMetadataOptions.Inherits | FrameworkPropertyMetadataOptions.AffectsRender));
+        typeof(UacShieldMark),
+        new FrameworkPropertyMetadata(SystemColors.ControlTextBrush,
+            FrameworkPropertyMetadataOptions.Inherits | FrameworkPropertyMetadataOptions.AffectsRender));
 
     /// <summary>The colour of the button's label, which the keyline is drawn in.</summary>
     public Brush Foreground

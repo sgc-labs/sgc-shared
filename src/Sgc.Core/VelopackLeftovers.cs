@@ -51,7 +51,8 @@ public static class VelopackLeftovers
                 log("earlier per-user copy: not looked for (this program runs as SYSTEM or as administrator, not as the person)");
                 return [];
             }
-            return RemoveFrom(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify), appId, log);
+            return RemoveFrom(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,
+                Environment.SpecialFolderOption.DoNotVerify), appId, log);
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
@@ -65,7 +66,8 @@ public static class VelopackLeftovers
     /// What cannot be removed is logged and left.
     /// </summary>
     /// <param name="appId">Letters, digits, dot, hyphen and underscore only; not starting with a dot.</param>
-    public static IReadOnlyList<string> RemoveFrom(string localAppData, string appId, Action<string> log) => RemoveFrom(localAppData, appId, log, IsVelopack);
+    public static IReadOnlyList<string> RemoveFrom(string localAppData, string appId, Action<string> log) =>
+        RemoveFrom(localAppData, appId, log, IsVelopack);
 
     /// <summary>Takes the Update.exe version check as <paramref name="isVelopack"/>, since the tests carry no Velopack binary.</summary>
     internal static IReadOnlyList<string> RemoveFrom(string localAppData, string appId, Action<string> log, Func<string, bool> isVelopack)
@@ -98,16 +100,22 @@ public static class VelopackLeftovers
     /// specially.
     /// </summary>
     /// <param name="appId">The app id.</param>
-    internal static bool IsPlainName(string? appId) => appId is { Length: > 0 and <= 100 } && Regex.IsMatch(appId, "^[A-Za-z0-9_-][A-Za-z0-9._-]*$") && appId[appId.Length - 1] != '.';
+    internal static bool IsPlainName(string? appId) =>
+        appId is { Length: > 0 and <= 100 } && Regex.IsMatch(appId, "^[A-Za-z0-9_-][A-Za-z0-9._-]*$") && appId[appId.Length - 1] != '.';
 
     private static void RemoveFolder(string folder, List<string> removed, Action<string> log, Func<string, bool> isVelopack)
     {
         if (!Directory.Exists(folder)) { return; }
-        if (!IsRealDirectory(folder)) { log($"earlier per-user copy: {folder} is a link, left"); return; }
+        if (!IsRealDirectory(folder))
+        {
+            log($"earlier per-user copy: {folder} is a link, left");
+            return;
+        }
         string[] entries = Directory.GetFileSystemEntries(folder);
         string update = Path.Combine(folder, UpdateExe);
         string packages = Path.Combine(folder, Packages);
-        bool onlyOurs = entries.All(e => string.Equals(e, update, StringComparison.OrdinalIgnoreCase) || string.Equals(e, packages, StringComparison.OrdinalIgnoreCase));
+        bool onlyOurs = entries.All(e => string.Equals(e, update, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(e, packages, StringComparison.OrdinalIgnoreCase));
         bool hasUpdate = entries.Any(e => string.Equals(e, update, StringComparison.OrdinalIgnoreCase));
         // Update.exe may already be gone: an earlier run that was cut short leaves the rest to finish now
         if (!onlyOurs || (hasUpdate && (!IsRealFile(update) || !isVelopack(update))))
@@ -121,8 +129,16 @@ public static class VelopackLeftovers
             log($"earlier per-user copy: {packages} is not an empty folder, left");
             return;
         }
-        if (hasUpdate) { File.Delete(update); removed.Add(update); }
-        if (hasPackages) { Directory.Delete(packages, recursive: false); removed.Add(packages); }
+        if (hasUpdate)
+        {
+            File.Delete(update);
+            removed.Add(update);
+        }
+        if (hasPackages)
+        {
+            Directory.Delete(packages, recursive: false);
+            removed.Add(packages);
+        }
         Directory.Delete(folder, recursive: false);   // fails, and so leaves it, if anything came into it meanwhile
         removed.Add(folder);
         log($"earlier per-user copy: removed {folder}");
@@ -131,11 +147,19 @@ public static class VelopackLeftovers
     private static void RemoveLog(string velopack, string name, List<string> removed, Action<string> log)
     {
         if (!Directory.Exists(velopack)) { return; }
-        if (!IsRealDirectory(velopack)) { log($"earlier per-user copy: {velopack} is a link, left"); return; }
+        if (!IsRealDirectory(velopack))
+        {
+            log($"earlier per-user copy: {velopack} is a link, left");
+            return;
+        }
         string file = Path.Combine(velopack, name);
         if (File.Exists(file))
         {
-            if (!IsRealFile(file)) { log($"earlier per-user copy: {file} is a link, left"); return; }
+            if (!IsRealFile(file))
+            {
+                log($"earlier per-user copy: {file} is a link, left");
+                return;
+            }
             File.Delete(file);
             removed.Add(file);
             log($"earlier per-user copy: removed {file}");

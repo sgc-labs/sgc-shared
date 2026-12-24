@@ -97,7 +97,12 @@ public static class WindowCorner
     {
         ArgumentNullException.ThrowIfNull(window);
         IntPtr handle = new WindowInteropHelper(window).Handle;
-        if (window.WindowState != WindowState.Normal || WindowSnap.UsableArea(handle) is not { } area || WindowSnap.SeenFrame(handle) is not { } seen) { return; }
+        if (window.WindowState != WindowState.Normal
+            || WindowSnap.UsableArea(handle) is not { } area
+            || WindowSnap.SeenFrame(handle) is not { } seen)
+        {
+            return;
+        }
         Move(handle, seen, seen.PulledInto(area));
     }
 
@@ -121,12 +126,15 @@ public static class WindowCorner
         if (spot == ScreenSpot.Centre) { return seen.CentredIn(area).PulledInto(area); }
         bool atLeft = spot is ScreenSpot.TopLeft or ScreenSpot.BottomLeft, atTop = spot is ScreenSpot.TopLeft or ScreenSpot.TopRight;
         int width = seen.Right - seen.Left, height = seen.Bottom - seen.Top;
-        PixelRect corner = seen.At(atLeft ? area.Left + gap : area.Right - gap - width, atTop ? area.Top + gap : area.Bottom - gap - height).PulledInto(area);
+        PixelRect corner = seen.At(atLeft ? area.Left + gap : area.Right - gap - width, atTop ? area.Top + gap : area.Bottom - gap - height)
+            .PulledInto(area);
         if (!family.Any(each => AtSide(each) && AtEnd(each))) { return corner; }
         // those against the side first: the order Windows lists them in, the last one used at the front, must not change where the window
         // goes
         PixelRect[] inLine = [.. family.Where(AtSide), .. family.Where(each => AtEnd(each) && !AtSide(each))];
-        return Past(each => AtSide(each) ? corner.At(corner.Left, atTop ? each.Bottom : each.Top - height) : null) ?? Past(each => corner.At(atLeft ? each.Right : each.Left - width, corner.Top)) ?? corner;
+        return Past(each => AtSide(each) ? corner.At(corner.Left, atTop ? each.Bottom : each.Top - height) : null)
+            ?? Past(each => corner.At(atLeft ? each.Right : each.Left - width, corner.Top))
+            ?? corner;
 
         bool AtSide(PixelRect each) => Math.Abs(atLeft ? each.Left - area.Left - gap : area.Right - gap - each.Right) <= near;
         bool AtEnd(PixelRect each) => Math.Abs(atTop ? each.Top - area.Top - gap : area.Bottom - gap - each.Bottom) <= near;
@@ -135,7 +143,8 @@ public static class WindowCorner
         PixelRect? Past(Func<PixelRect, PixelRect?> beyond)
         {
             PixelRect at = corner;
-            while (Array.FindIndex(inLine, each => each.Left < at.Right && each.Right > at.Left && each.Top < at.Bottom && each.Bottom > at.Top) is >= 0 and int met)
+            while (Array.FindIndex(inLine,
+                each => each.Left < at.Right && each.Right > at.Left && each.Top < at.Bottom && each.Bottom > at.Top) is >= 0 and int met)
             {
                 if (beyond(inLine[met]) is not { } next || next != next.PulledInto(area)) { return null; }
                 at = next;
@@ -169,7 +178,8 @@ public static class WindowCorner
         {
             if (window.WindowState != WindowState.Normal || WindowSnap.SeenFrame(handle) is not { } now) { return false; }
             double scale = VisualTreeHelper.GetDpi(window).DpiScaleX;
-            Move(handle, now, Place(now, area, spot, (int)Math.Round(gap * scale), WindowSnap.Neighbours(handle), (int)Math.Round(Near * scale)));
+            Move(handle, now,
+                Place(now, area, spot, (int)Math.Round(gap * scale), WindowSnap.Neighbours(handle), (int)Math.Round(Near * scale)));
             return true;
         }
     }

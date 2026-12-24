@@ -51,9 +51,15 @@ public static partial class TextScale
             {
                 _window.SizeChanged += (_, _) =>
                 {
-                    if (_window.SizeToContent != SizeToContent.Manual && _window.WindowState == WindowState.Normal) { _content = new Size(_window.ActualWidth, _window.ActualHeight); }
+                    if (_window.SizeToContent != SizeToContent.Manual && _window.WindowState == WindowState.Normal)
+                    {
+                        _content = new Size(_window.ActualWidth, _window.ActualHeight);
+                    }
                 };
-                _window.StateChanged += (_, _) => { if (_fitAgain && !_window.Dispatcher.HasShutdownStarted) { _ = _window.Dispatcher.InvokeAsync(FitAgain); } };
+                _window.StateChanged += (_, _) =>
+                {
+                    if (_fitAgain && !_window.Dispatcher.HasShutdownStarted) { _ = _window.Dispatcher.InvokeAsync(FitAgain); }
+                };
             }
             // ScreenFollower knows the window's screen and owns the rule; it calls this now and whenever the screen, its DPI or its usable
             // area changes
@@ -100,7 +106,8 @@ public static partial class TextScale
         /// maximise, when the window still has the size its content gave it.
         /// </summary>
         private bool FitsContent(Size size) => _designedFit != SizeToContent.Manual
-            && (_window.SizeToContent == _designedFit || (_content is { } content && Designed.Is(size.Width, content.Width) && Designed.Is(size.Height, content.Height)));
+            && (_window.SizeToContent == _designedFit
+                || (_content is { } content && Designed.Is(size.Width, content.Width) && Designed.Is(size.Height, content.Height)));
 
         /// <summary>In its normal state again, the window that was as big as its content follows it again.</summary>
         private void FitAgain()
@@ -111,7 +118,8 @@ public static partial class TextScale
         }
 
         /// <summary>The side's size, or NaN when it is the content's to decide.</summary>
-        private double Side(double size, SizeToContent side) => _fitAgain && (_designedFit == side || _designedFit == SizeToContent.WidthAndHeight) ? double.NaN : size;
+        private double Side(double size, SizeToContent side) =>
+            _fitAgain && (_designedFit == side || _designedFit == SizeToContent.WidthAndHeight) ? double.NaN : size;
 
         private void OnChanged(object? sender, PropertyChangedEventArgs e) => ScreenFollower.Of(_window).Refit(force: true);
 
@@ -129,8 +137,10 @@ public static partial class TextScale
             // four before any is set: a minimum above the width or height makes the window raise it by itself.
             double minWidth = _minWidth.At(_window.MinWidth, _appliedAcross, across, v => Math.Min(v, widest), chosen: true);
             double minHeight = _minHeight.At(_window.MinHeight, _applied, growth, v => Math.Min(v, most), chosen: true);
-            double width = _width.At(Side(_window.Width, SizeToContent.Width), _appliedAcross, across, v => Math.Clamp(v, minWidth, Math.Max(minWidth, widest)), chosen: false);
-            double height = _height.At(Side(_window.Height, SizeToContent.Height), _applied, growth, v => Math.Clamp(v, minHeight, Math.Max(minHeight, most)), chosen: false);
+            double width = _width.At(Side(_window.Width, SizeToContent.Width), _appliedAcross, across,
+                v => Math.Clamp(v, minWidth, Math.Max(minWidth, widest)), chosen: false);
+            double height = _height.At(Side(_window.Height, SizeToContent.Height), _applied, growth,
+                v => Math.Clamp(v, minHeight, Math.Max(minHeight, most)), chosen: false);
             // growing, each size is set before its minimum; shrinking, after it (so the old minimum never holds the new size up)
             if (growth > _applied)
             {
@@ -157,8 +167,10 @@ public static partial class TextScale
         {
             if (_window.WindowState != WindowState.Normal) { _fitAgain = FitsContent(now); }   // it was just maximised or minimised
             now = new Size(Side(now.Width, SizeToContent.Width), Side(now.Height, SizeToContent.Height));
-            _width.Note(now.Width, _appliedAcross, chosen: !Designed.Is(now.Width, suggested?.Width) && !_width.CutTo(now.Width, _window.MaxWidth));
-            _height.Note(now.Height, _applied, chosen: !Designed.Is(now.Height, suggested?.Height) && !_height.CutTo(now.Height, _window.MaxHeight));
+            _width.Note(now.Width, _appliedAcross,
+                chosen: !Designed.Is(now.Width, suggested?.Width) && !_width.CutTo(now.Width, _window.MaxWidth));
+            _height.Note(now.Height, _applied,
+                chosen: !Designed.Is(now.Height, suggested?.Height) && !_height.CutTo(now.Height, _window.MaxHeight));
         }
 
         /// <summary>

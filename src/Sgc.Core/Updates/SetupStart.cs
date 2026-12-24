@@ -27,5 +27,7 @@ internal static class SetupStart
 
     /// <summary>True when the setup's own command line has the switch, as a word of its own.</summary>
     internal static bool IsByTheApp(string? commandLine) =>
-        commandLine is not null && Array.Exists(commandLine.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries), a => string.Equals(a, ByTheApp, StringComparison.OrdinalIgnoreCase));
+        commandLine is not null
+        && Array.Exists(commandLine.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries),
+            a => string.Equals(a, ByTheApp, StringComparison.OrdinalIgnoreCase));
 }

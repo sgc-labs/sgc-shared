@@ -95,8 +95,16 @@ public static class LiveRegion
     /// </summary>
     internal static void Send(UIElement element, AutomationEventArgs what)
     {
-        if (what.EventId is null || !AutomationInteropProvider.ClientsAreListening || UIElementAutomationPeer.CreatePeerForElement(element) is not { } peer) { return; }
-        if (new Reach(element).ProviderOf(peer) is { } provider) { AutomationInteropProvider.RaiseAutomationEvent(what.EventId, provider, what); }
+        if (what.EventId is null
+            || !AutomationInteropProvider.ClientsAreListening
+            || UIElementAutomationPeer.CreatePeerForElement(element) is not { } peer)
+        {
+            return;
+        }
+        if (new Reach(element).ProviderOf(peer) is { } provider)
+        {
+            AutomationInteropProvider.RaiseAutomationEvent(what.EventId, provider, what);
+        }
     }
 
     /// <summary>Only a peer may ask WPF for what stands for another peer in Windows.</summary>

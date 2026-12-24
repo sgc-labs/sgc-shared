@@ -126,7 +126,8 @@ public sealed partial class SetupWindow : Window
     public bool MayClose { get; set; } = true;
 
     /// <summary>Where the tick boxes under Options stand; null when the window does not offer them.</summary>
-    public SetupPicks? Picks => _offered ? new([.. _choices.Select(box => box.IsChecked == true)], [.. _additions.Select(box => box.IsChecked == true)]) : null;
+    public SetupPicks? Picks =>
+        _offered ? new([.. _choices.Select(box => box.IsChecked == true)], [.. _additions.Select(box => box.IsChecked == true)]) : null;
 
     /// <summary>
     /// Offers Options on the page before a first install, with nothing added. Null offers nothing, as does an app with no
@@ -295,7 +296,9 @@ public sealed partial class SetupWindow : Window
         ALineSaid.Visibility = Shown(ALine.Text.Length > 0);
         // after a job its facts (the error number) are quieter than the line, as a note is; before one they are read. An install's are
         // sentences, so they are read from the left
-        AFacts.ItemTemplate = (DataTemplate)FindResource(!screen.WithoutShape ? "ADoneFact" : screen.Job == SetupJob.Install ? "AConsentFact" : "AFact");
+        AFacts.ItemTemplate = (DataTemplate)FindResource(!screen.WithoutShape ? "ADoneFact"
+            : screen.Job == SetupJob.Install ? "AConsentFact"
+            : "AFact");
         AFacts.ItemsSource = screen.Page.Facts;
         AHero.More = screen.Page.Facts;
         AStep.Visibility = Shown(screen.ShowsProgress);
@@ -315,7 +318,9 @@ public sealed partial class SetupWindow : Window
             _ = AParagraphs.Children.Add(paragraph);
         }
         _removalMore = null;
-        if (_removalOffered && _facts.Removal is { More.Length: > 0 } removal && screen is { Step: SetupStep.Ready, Job: SetupJob.Remove, Page.LearnMore.Count: > 0 })
+        if (_removalOffered
+            && _facts.Removal is { More.Length: > 0 } removal
+            && screen is { Step: SetupStep.Ready, Job: SetupJob.Remove, Page.LearnMore.Count: > 0 })
         {
             _removalMore = DialogLook.Line(this, "Brand.Style.Text.Secondary", removal.More, 8);
             _removalMore.TextWrapping = TextWrapping.Wrap;
@@ -339,7 +344,10 @@ public sealed partial class SetupWindow : Window
         ActionButton.Shield(ASecondary, screen.Secondary == SetupButton.Go);
         // on the removal question Remove sits where a plain button would, so it wears the quiet danger look, as the confirmation window's
         // removal does
-        ASecondary.SetResourceReference(StyleProperty, screen is { Job: SetupJob.Remove, Secondary: SetupButton.Go } ? "Brand.Style.Button.QuietDanger" : "Brand.Style.Button.Secondary");
+        ASecondary.SetResourceReference(StyleProperty,
+            screen is { Job: SetupJob.Remove, Secondary: SetupButton.Go }
+                ? "Brand.Style.Button.QuietDanger"
+                : "Brand.Style.Button.Secondary");
         Dress(ADanger, screen.Danger, screen, words);
         MayClose = screen.Step != SetupStep.Working;
         if (before?.Step != screen.Step || before.Job != screen.Job) { FocusStart(screen, before?.Step == SetupStep.Working); }

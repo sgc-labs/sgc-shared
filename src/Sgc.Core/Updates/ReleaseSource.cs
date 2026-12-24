@@ -96,17 +96,21 @@ public sealed class ReleaseSource
     }
 
     /// <summary>Where GitHub's API describes a version's release.</summary>
-    internal Uri ReleaseAddress(ReleaseVersion version) => new($"https://{ApiHost}/repos/{Owner}/{Repository}/releases/tags/{Tag(version)}");
+    internal Uri ReleaseAddress(ReleaseVersion version) =>
+        new($"https://{ApiHost}/repos/{Owner}/{Repository}/releases/tags/{Tag(version)}");
 
     /// <summary>Where a version's <see cref="SumsName"/> is downloaded from.</summary>
     internal Uri SumsAddress(ReleaseVersion version) => FileAddress(version, SumsName);
 
     /// <summary>True when <paramref name="name"/> is a setup file this source would name.</summary>
     internal bool IsSetupName(string name) =>
-        name.StartsWith(SetupPrefix, StringComparison.Ordinal) && name.EndsWith(".exe", StringComparison.Ordinal) && name.Length > SetupPrefix.Length + 4
+        name.StartsWith(SetupPrefix, StringComparison.Ordinal)
+        && name.EndsWith(".exe", StringComparison.Ordinal)
+        && name.Length > SetupPrefix.Length + 4
         && ReleaseVersion.TryParse(name[SetupPrefix.Length..^4], out _);
 
-    private Uri FileAddress(ReleaseVersion version, string name) => new($"https://{Host}/{Owner}/{Repository}/releases/download/{Tag(version)}/{name}");
+    private Uri FileAddress(ReleaseVersion version, string name) =>
+        new($"https://{Host}/{Owner}/{Repository}/releases/download/{Tag(version)}/{name}");
 
     private string Plain(string value, string what)
     {

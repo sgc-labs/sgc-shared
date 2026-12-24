@@ -69,7 +69,10 @@ public sealed class TrayMarkLook
                 for (int x = 0; x < map.Size; x++)
                 {
                     char c = map.At(x, y);
-                    if (c != '.' && !palette.ContainsKey(c)) { throw new ArgumentException($"The map has '{c}' and the palette has no colour for it.", nameof(palette)); }
+                    if (c != '.' && !palette.ContainsKey(c))
+                    {
+                        throw new ArgumentException($"The map has '{c}' and the palette has no colour for it.", nameof(palette));
+                    }
                 }
             }
         }

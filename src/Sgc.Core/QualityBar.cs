@@ -56,7 +56,8 @@ public sealed record Footprint(long MemoryBytes, double CpuPercent)
     {
         CultureInfo c = CultureInfo.CurrentCulture;
         string cpu = CpuPercent < 0.1 ? "under 0.1%" : FrameworkNumber.Format(CpuPercent, "N1", c) + "%";
-        return "Idle, a release build uses about " + FrameworkNumber.Format(MemoryBytes / 1048576.0, "N0", c) + " MB of memory (Commit size in Task Manager's Details tab) and " + cpu + " of the processor.";
+        return "Idle, a release build uses about " + FrameworkNumber.Format(MemoryBytes / 1048576.0, "N0", c)
+            + " MB of memory (Commit size in Task Manager's Details tab) and " + cpu + " of the processor.";
     }
 
     /// <summary>

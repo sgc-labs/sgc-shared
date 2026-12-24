@@ -31,7 +31,8 @@ namespace Sgc.Core;
 /// <param name="delay">The wait between looks at the lock; <see cref="Task.Delay(TimeSpan, CancellationToken)"/> when left out (a test
 /// replaces it).</param>
 /// <param name="clock">Starts a clock and gives the time since; a stopwatch when left out (a test replaces it).</param>
-public sealed partial class ElevatedInstallJob(Func<string, IElevatedOperation> operation, Func<bool> keepsSupportLog, TimeSpan? lockWait = null,
+public sealed partial class ElevatedInstallJob(Func<string, IElevatedOperation> operation,
+    Func<bool> keepsSupportLog, TimeSpan? lockWait = null,
     TimeSpan? givesUpAfter = null, Func<TimeSpan, CancellationToken, Task>? delay = null, Func<Func<TimeSpan>>? clock = null)
 {
     /// <summary>The helper's first argument for this. It names no path.</summary>
@@ -110,7 +111,8 @@ public sealed partial class ElevatedInstallJob(Func<string, IElevatedOperation> 
     /// Takes the lock, looking every <see cref="LockLook"/> until <paramref name="wait"/> has passed on <paramref name="waited"/>; null
     /// when it is still held then. The removal waits the same way.
     /// </summary>
-    internal static async Task<IDisposable?> WaitForLockAsync(IElevatedEnvironment env, string folder, TimeSpan wait, Func<TimeSpan> waited, Func<TimeSpan, CancellationToken, Task> delay, CancellationToken cancel)
+    internal static async Task<IDisposable?> WaitForLockAsync(IElevatedEnvironment env, string folder, TimeSpan wait, Func<TimeSpan> waited,
+        Func<TimeSpan, CancellationToken, Task> delay, CancellationToken cancel)
     {
         while (true)
         {
@@ -139,7 +141,8 @@ public static partial class ElevatedEntry
     /// <para>It waits for another helper to finish (<see cref="ElevatedInstallJob.LockWait"/>), then runs the operation to its end. Only a
     /// run still going after <see cref="ElevatedInstallJob.GivesUpAfter"/> is left behind.</para>
     /// </summary>
-    private static async Task<int> RunForInstallAsync(ElevatedInstallJob job, string[] args, IElevatedEnvironment env, CancellationToken cancel)
+    private static async Task<int> RunForInstallAsync(ElevatedInstallJob job, string[] args,
+        IElevatedEnvironment env, CancellationToken cancel)
     {
         string folder;
         try
@@ -147,7 +150,10 @@ public static partial class ElevatedEntry
             string? self = env.SelfPath;
             if (self is null || !Path.IsPathFullyQualified(self) || env.CheckFolder(self) is not null) { return ElevatedHost.Refused; }
             if (!env.IsAdministrator) { return ElevatedHost.Refused; }
-            if (!string.Equals(env.UserSid, ElevatedUninstallJob.LocalSystemSid, StringComparison.OrdinalIgnoreCase)) { return ElevatedHost.Refused; }
+            if (!string.Equals(env.UserSid, ElevatedUninstallJob.LocalSystemSid, StringComparison.OrdinalIgnoreCase))
+            {
+                return ElevatedHost.Refused;
+            }
             folder = Path.GetDirectoryName(self)!;
             env.SetCurrentFolder(folder);
         }
@@ -183,7 +189,8 @@ public static partial class ElevatedEntry
             ElevatedRequest request = new(operation.Name, given, Guid.NewGuid().ToString("D"));
             Func<TimeSpan> took = job.StartClock();
             // The runner tells the app of each step before it begins it: here nobody listens, and nobody can stop the run part-way.
-            Task<ElevatedResult> run = Task.Run(() => ElevatedRunner.RunAsync(operation, request, static _ => Task.CompletedTask, CancellationToken.None, log), CancellationToken.None);
+            Task<ElevatedResult> run = Task.Run(() => ElevatedRunner.RunAsync(operation, request, static _ => Task.CompletedTask,
+                CancellationToken.None, log), CancellationToken.None);
             ElevatedResult result;
             try { result = await run.WaitAsync(job.GivesUpAfter, CancellationToken.None).ConfigureAwait(false); }
             catch (TimeoutException) when (!run.IsCompleted)

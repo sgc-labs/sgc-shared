@@ -135,7 +135,11 @@ public static class ModalOwner
             try
             {
                 // cleared when it had no value of its own: it may have been off only because the window above it was
-                if (ReferenceEquals(local, DependencyProperty.UnsetValue)) { content.ClearValue(UIElement.IsEnabledProperty); } else { content.SetValue(UIElement.IsEnabledProperty, local); }
+                if (ReferenceEquals(local, DependencyProperty.UnsetValue))
+                {
+                    content.ClearValue(UIElement.IsEnabledProperty);
+                }
+                else { content.SetValue(UIElement.IsEnabledProperty, local); }
             }
             finally
             {

@@ -81,10 +81,20 @@ public sealed record SetupChoice
         // a key of the app's own, never one directly under HKEY_CURRENT_USER: an empty one is removed as the choice is saved
         bool blank = parts.Length < 2;
         foreach (string part in parts) { blank |= string.IsNullOrWhiteSpace(part); }
-        if (RunValue is not null && (string.IsNullOrWhiteSpace(RunValue) || !DoneByProgram)) { throw new InvalidOperationException("SetupChoice.RunValue names a value the program writes, or is null."); }
+        if (RunValue is not null && (string.IsNullOrWhiteSpace(RunValue) || !DoneByProgram))
+        {
+            throw new InvalidOperationException("SetupChoice.RunValue names a value the program writes, or is null.");
+        }
         if (Line is null) { throw new InvalidOperationException("SetupChoice.Line may be empty, not null."); }
-        if (blank) { throw new InvalidOperationException("SetupChoice.Key must be a registry key's path under HKEY_CURRENT_USER, of two parts or more, none blank."); }
-        if (string.Equals(OnArguments, OffArguments, StringComparison.Ordinal)) { throw new InvalidOperationException("SetupChoice.OnArguments and OffArguments must differ."); }
+        if (blank)
+        {
+            throw new InvalidOperationException("SetupChoice.Key must be a registry key's path under HKEY_CURRENT_USER, of "
+                + "two parts or more, none blank.");
+        }
+        if (string.Equals(OnArguments, OffArguments, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("SetupChoice.OnArguments and OffArguments must differ.");
+        }
     }
 }
 
@@ -174,7 +184,8 @@ internal static class PersonChoice
         using WindowsIdentity runsAs = WindowsIdentity.GetCurrent();
         bool itself = ProcessToken.OfThisProcess() is { Elevated: false } && runsAs.User is { } own && person.Equals(own);
         return Save(choice, on, restartRequired, itself ? Registry.CurrentUser : null,
-            arguments => UnelevatedShell.ThroughDesktopUnseen(program, arguments), () => In(person, hive => Stands(hive, choice)), SaveWait);
+            arguments => UnelevatedShell.ThroughDesktopUnseen(program, arguments),
+            () => In(person, hive => Stands(hive, choice)), SaveWait);
     }
 
     /// <summary>
@@ -183,7 +194,8 @@ internal static class PersonChoice
     /// <paramref name="read"/> is their choice as it stands, asked until it is <paramref name="on"/> or <paramref name="wait"/> has passed
     /// since the start was asked for.
     /// </summary>
-    internal static ChoiceSave Save(SetupChoice choice, bool on, bool restartRequired, RegistryKey? own, Func<string, ShellStartResult> asThePerson,
+    internal static ChoiceSave Save(SetupChoice choice, bool on, bool restartRequired, RegistryKey? own,
+        Func<string, ShellStartResult> asThePerson,
         Func<bool?> read, TimeSpan wait)
     {
         if (own is not null && (!choice.DoneByProgram || !on))
@@ -254,7 +266,12 @@ internal static class PersonChoice
         // the setup usually runs as the person: then Windows has their account's number at hand, and nothing is looked up
         using (WindowsIdentity runsAs = WindowsIdentity.GetCurrent())
         {
-            if (runsAs.User is { } own && string.Equals(runsAs.Name, string.IsNullOrEmpty(domain) ? name : domain + "\\" + name, StringComparison.OrdinalIgnoreCase)) { return own; }
+            if (runsAs.User is { } own
+                && string.Equals(runsAs.Name, string.IsNullOrEmpty(domain) ? name : domain + "\\" + name,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return own;
+            }
         }
         // With another administrator's password it does not. Take the number from the sign-in Windows holds for that account in this
         // session; a name lookup may miss it (a cloud account's).
@@ -286,11 +303,17 @@ internal static class PersonChoice
                 for (uint i = 0; i < count; i++)
                 {
                     // each entry is a LUID, 8 bytes; one that this account may not read, or that has ended, is passed over
-                    if (LsaGetLogonSessionData(new IntPtr(list.ToInt64() + i * 8L), out IntPtr data) != 0 || data == IntPtr.Zero) { continue; }
+                    if (LsaGetLogonSessionData(new IntPtr(list.ToInt64() + i * 8L), out IntPtr data) != 0 || data == IntPtr.Zero)
+                    {
+                        continue;
+                    }
                     try
                     {
                         LogonData one = Marshal.PtrToStructure<LogonData>(data);
-                        if (one.Session == (uint)session && one.Sid != IntPtr.Zero && Same(one.UserName, name) && Same(one.LogonDomain, domain ?? string.Empty))
+                        if (one.Session == (uint)session
+                            && one.Sid != IntPtr.Zero
+                            && Same(one.UserName, name)
+                            && Same(one.LogonDomain, domain ?? string.Empty))
                         {
                             return new SecurityIdentifier(one.Sid);
                         }
@@ -310,7 +333,8 @@ internal static class PersonChoice
 
     // an LSA_UNICODE_STRING's length is in bytes, and its text need not end in a null
     private static bool Same(LsaText text, string said) =>
-        string.Equals(text.Buffer == IntPtr.Zero ? string.Empty : Marshal.PtrToStringUni(text.Buffer, text.Length / 2), said, StringComparison.OrdinalIgnoreCase);
+        string.Equals(text.Buffer == IntPtr.Zero ? string.Empty : Marshal.PtrToStringUni(text.Buffer, text.Length / 2), said,
+            StringComparison.OrdinalIgnoreCase);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct LsaText
@@ -358,7 +382,8 @@ internal static class PersonChoice
         finally { WTSFreeMemory(text); }
     }
 
-    [DllImport("wtsapi32.dll", EntryPoint = "WTSQuerySessionInformationW", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
+    [DllImport("wtsapi32.dll", EntryPoint = "WTSQuerySessionInformationW", CharSet = CharSet.Unicode,
+        ExactSpelling = true, SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool WTSQuerySessionInformation(IntPtr server, int session, int infoClass, out IntPtr buffer, out int bytes);

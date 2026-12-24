@@ -57,7 +57,8 @@ public static partial class TextScale
 
     /// <summary>Set to a line height to make an element's lines that tall at 100%, and taller when Windows' Text size is bigger.</summary>
     public static readonly DependencyProperty LineHeightProperty =
-        DependencyProperty.RegisterAttached("LineHeight", typeof(double), typeof(TextScale), new PropertyMetadata(0.0, OnLineHeightChanged));
+        DependencyProperty.RegisterAttached("LineHeight", typeof(double), typeof(TextScale),
+            new PropertyMetadata(0.0, OnLineHeightChanged));
 
     /// <summary>
     /// Set to a width for an element that is as wide as some text (a box for a number): wider when Windows' Text size is bigger.
@@ -379,7 +380,8 @@ public static partial class TextScale
             Capped cap = new(shape);
             foreach (DependencyProperty axis in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty })
             {
-                _ = BindingOperations.SetBinding(zoom, axis, new Binding(nameof(Source.Value)) { Source = Source.Instance, Mode = BindingMode.OneWay, Converter = cap });
+                _ = BindingOperations.SetBinding(zoom, axis,
+                    new Binding(nameof(Source.Value)) { Source = Source.Instance, Mode = BindingMode.OneWay, Converter = cap });
             }
             shape.LayoutTransform = zoom;
         }
@@ -399,7 +401,8 @@ public static partial class TextScale
             return limit >= 1 ? Math.Min(factor, limit) : factor;
         }
 
-        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
+        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
+            throw new NotSupportedException();
     }
 
     private static void OnGrowsChanged(DependencyObject element, DependencyPropertyChangedEventArgs e)
@@ -407,7 +410,8 @@ public static partial class TextScale
         if (element is Window window && (bool)e.NewValue) { window.SetValue(GrowerProperty, new Grower(window)); }
     }
 
-    private static readonly DependencyProperty GrowerProperty = DependencyProperty.RegisterAttached("Grower", typeof(Grower), typeof(TextScale));
+    private static readonly DependencyProperty GrowerProperty = DependencyProperty.RegisterAttached("Grower",
+        typeof(Grower), typeof(TextScale));
 
     /// <summary>
     /// The size the person gave a window that grows with the text, as it is at 100% text (<see cref="Placement"/>); null when they left it
@@ -466,7 +470,8 @@ public static partial class TextScale
         public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
             Math.Round((double)value * (double)parameter, 2);
 
-        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
+        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
+            throw new NotSupportedException();
     }
 
     private sealed class Undo(Action undo) : IDisposable

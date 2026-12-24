@@ -29,7 +29,8 @@ public sealed class StatusHero : Control
 {
     /// <summary>How much attention the state asks for.</summary>
     public static readonly DependencyProperty LevelProperty =
-        DependencyProperty.Register(nameof(Level), typeof(SummaryLevel), typeof(StatusHero), new PropertyMetadata(SummaryLevel.Paused, OnChanged));
+        DependencyProperty.Register(nameof(Level), typeof(SummaryLevel), typeof(StatusHero),
+            new PropertyMetadata(SummaryLevel.Paused, OnChanged));
 
     /// <summary>The state in a few words.</summary>
     public static readonly DependencyProperty HeadlineProperty =
@@ -78,7 +79,9 @@ public sealed class StatusHero : Control
         IsEnabledChanged += (_, e) => { if ((bool)e.NewValue && _heldBack) { Open(onlyNews: true); } };
     }
 
-    static StatusHero() => AutomationProperties.LiveSettingProperty.OverrideMetadata(typeof(StatusHero), new FrameworkPropertyMetadata(AutomationLiveSetting.Polite));
+    static StatusHero() =>
+        AutomationProperties.LiveSettingProperty.OverrideMetadata(typeof(StatusHero),
+            new FrameworkPropertyMetadata(AutomationLiveSetting.Polite));
 
     /// <summary>How much attention the state asks for.</summary>
     public SummaryLevel Level
@@ -159,7 +162,8 @@ public sealed class StatusHero : Control
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
         if ((e.Property == LevelProperty || e.Property == CheckingProperty) && !Equals(e.OldValue, e.NewValue)
-            && GetTemplateChild("AFace") is FrameworkElement face && GetTemplateChild("AGhost") is Image ghost && GetTemplateChild("AMarks") is FrameworkElement marks)
+            && GetTemplateChild("AFace") is FrameworkElement face && GetTemplateChild("AGhost") is Image ghost
+            && GetTemplateChild("AMarks") is FrameworkElement marks)
         {
             BrandMotion.Crossfade(face, ghost, marks);
         }
@@ -173,12 +177,19 @@ public sealed class StatusHero : Control
     /// for stillness or when nobody can see it; a moment missed is not played later.
     /// </summary>
     /// <returns>True when it plays.</returns>
-    public bool LockIn() => Level == SummaryLevel.Good && !Checking && GetTemplateChild("AEmblemRing") is System.Windows.Shapes.Shape ring && BrandMotion.LockIn(ring);
+    public bool LockIn() =>
+        Level == SummaryLevel.Good
+        && !Checking
+        && GetTemplateChild("AEmblemRing") is System.Windows.Shapes.Shape ring
+        && BrandMotion.LockIn(ring);
 
     private static void OnChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         StatusHero hero = (StatusHero)d;
-        if (e.Property == LevelProperty || e.Property == CheckingProperty) { hero.Breathes = hero.Level == SummaryLevel.Good && !hero.Checking; }
+        if (e.Property == LevelProperty || e.Property == CheckingProperty)
+        {
+            hero.Breathes = hero.Level == SummaryLevel.Good && !hero.Checking;
+        }
         // not while it is not on screen: a window that is built, or hidden, says nothing
         if (hero._quiet || hero._announcing || !hero.IsVisible) { return; }
         hero.ScheduleAnnouncement();
@@ -199,9 +210,18 @@ public sealed class StatusHero : Control
             // Only a change of what it says, not of a number in it: "Helping 3 people" becoming "Helping 4 people" would be spoken every
             // few seconds. The name still holds the current figure.
             string key = AnnouncementKey();
-            if (key == _announced) { _heldBack = false; return; }   // back to what was last said: no news waits any more
+            // back to what was last said: no news waits any more
+            if (key == _announced)
+            {
+                _heldBack = false;
+                return;
+            }
             // under another window (a run's progress, a question) it waits until that has closed: the two would speak at once
-            if (ModalOwner.IsHeld(_window)) { _heldBack = true; return; }
+            if (ModalOwner.IsHeld(_window))
+            {
+                _heldBack = true;
+                return;
+            }
             _announced = key;
             LiveRegion.Announce(this);
         });
@@ -288,10 +308,12 @@ public sealed class StatusHero : Control
     private string? _announced;
 
     /// <summary>The level, the headline and the line with every number made the same, so a change of count alone is not a change.</summary>
-    private string AnnouncementKey() => (Checking ? CheckingName : Level.ToString()) + "|" + Digits.Replace(Headline, "#") + "|" + Digits.Replace(Line, "#")
+    private string AnnouncementKey() => (Checking ? CheckingName : Level.ToString()) + "|" + Digits.Replace(Headline, "#")
+        + "|" + Digits.Replace(Line, "#")
         + "|" + Digits.Replace(string.Join("|", More ?? []), "#");
 
-    private static readonly System.Text.RegularExpressions.Regex Digits = new("[0-9]+", System.Text.RegularExpressions.RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+    private static readonly System.Text.RegularExpressions.Regex Digits = new("[0-9]+",
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
     private sealed class StatusHeroPeer(StatusHero owner) : FrameworkElementAutomationPeer(owner)
     {
@@ -312,9 +334,11 @@ public sealed class StatusHero : Control
         // not "Checking…. It will be a moment."
         private static string Then(string said, string next) => said + (EndsASentence(said) ? " " : ". ") + next;
 
-        private static bool EndsASentence(string text) => text.EndsWith('.') || text.EndsWith('…') || text.EndsWith('!') || text.EndsWith('?');
+        private static bool EndsASentence(string text) =>
+            text.EndsWith('.') || text.EndsWith('…') || text.EndsWith('!') || text.EndsWith('?');
 
-        protected override string GetItemStatusCore() => owner.Status.Length > 0 ? owner.Status : owner.Checking ? CheckingName : LevelName(owner.Level);
+        protected override string GetItemStatusCore() =>
+            owner.Status.Length > 0 ? owner.Status : owner.Checking ? CheckingName : LevelName(owner.Level);
 
         // not while it is hidden (the base says so) or has no words yet: a screen reader would stop on nothing
         protected override bool IsContentElementCore() => base.IsContentElementCore() && owner.Headline.Length > 0;

@@ -145,7 +145,8 @@ public sealed class AppShell<TWindow> : IDisposable
         _window = _parts.CreateWindow();
         _window.Closing += OnClosing;
         try { _parts.RefreshStartup(); }   // if they chose it, keep it pointing at this program
-        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException) { /* not now: the choice still works as it was */ }
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException
+            or IOException) { /* not now: the choice still works as it was */ }
         try { _tray = _parts.CreateTray(this); }
         catch
         {

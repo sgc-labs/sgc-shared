@@ -49,7 +49,8 @@ internal static class HiddenTaskbar
     /// <param name="hides">The edges where one hides (<see cref="Edges"/>).</param>
     internal static Box Clear(Box screen, Box part, bool[] hides) => new(
         hides[0] ? Math.Max(part.Left, screen.Left + Room) : part.Left, hides[1] ? Math.Max(part.Top, screen.Top + Room) : part.Top,
-        hides[2] ? Math.Min(part.Right, screen.Right - Room) : part.Right, hides[3] ? Math.Min(part.Bottom, screen.Bottom - Room) : part.Bottom);
+        hides[2] ? Math.Min(part.Right, screen.Right - Room) : part.Right,
+        hides[3] ? Math.Min(part.Bottom, screen.Bottom - Room) : part.Bottom);
 
     /// <summary>The usable area of a screen, without that room.</summary>
     /// <param name="screen">The whole screen, in device pixels.</param>

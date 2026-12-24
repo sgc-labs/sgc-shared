@@ -83,8 +83,16 @@ public sealed class StatTile : HeaderedContentControl
                 || DependencyPropertyHelper.GetValueSource(this, IsTabStopProperty).BaseValueSource == BaseValueSource.Local;
         }
         bool cut = _fit is { IsCut: true };
-        if (cut && (ToolTip is null || _ownsToolTip)) { ToolTip = Content?.ToString(); _ownsToolTip = true; }
-        else if (!cut && _ownsToolTip) { ToolTip = null; _ownsToolTip = false; }
+        if (cut && (ToolTip is null || _ownsToolTip))
+        {
+            ToolTip = Content?.ToString();
+            _ownsToolTip = true;
+        }
+        else if (!cut && _ownsToolTip)
+        {
+            ToolTip = null;
+            _ownsToolTip = false;
+        }
         if (_consumerFocus) { return; }
         bool reachable = cut || (IsKeyboardFocused && !losingFocus);
         Focusable = reachable;
@@ -105,7 +113,8 @@ public sealed class StatTile : HeaderedContentControl
         protected override string GetNameCore() =>
             AutomationProperties.GetName(owner) is { Length: > 0 } given
                 ? given
-                : string.Join(", ", new[] { owner.Content?.ToString(), owner.Header?.ToString(), owner.Detail }.Where(s => !string.IsNullOrEmpty(s)));
+                : string.Join(", ",
+                    new[] { owner.Content?.ToString(), owner.Header?.ToString(), owner.Detail }.Where(s => !string.IsNullOrEmpty(s)));
 
         // not while it is hidden (the base says so) or has nothing to say: a screen reader would stop on nothing
         protected override bool IsContentElementCore() => base.IsContentElementCore() && GetNameCore().Length > 0;

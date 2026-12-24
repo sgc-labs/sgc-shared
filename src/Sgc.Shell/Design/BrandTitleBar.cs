@@ -72,13 +72,15 @@ public static class BrandTitleBar
     /// Records every title bar attribute set on this thread, and takes the title bar as colourable on any build, until the returned object
     /// is disposed.
     /// </summary>
-    internal static IDisposable Watch(List<(IntPtr Window, int Attribute, int Value, int Result)> into) => Pretend(FirstBuildWithCaptionColours, into);
+    internal static IDisposable Watch(List<(IntPtr Window, int Attribute, int Value, int Result)> into) =>
+        Pretend(FirstBuildWithCaptionColours, into);
 
     /// <summary>
     /// For tests: acts as Windows 10 22H2 (build 19045), which can darken but not colour a title bar, on this thread until the result is
     /// disposed.
     /// </summary>
-    internal static IDisposable PretendOlderWindows(List<(IntPtr Window, int Attribute, int Value, int Result)>? into = null) => Pretend(19045, into);
+    internal static IDisposable PretendOlderWindows(List<(IntPtr Window, int Attribute, int Value, int Result)>? into = null) =>
+        Pretend(19045, into);
 
     /// <summary>
     /// For the tests: takes this Windows as the given build, and records what is set into <paramref name="into"/>, on this thread, until
@@ -132,7 +134,8 @@ public static class BrandTitleBar
     /// </summary>
     /// <param name="mode">Gives the window's set; high contrast gets Windows' own title bar.</param>
     /// <param name="hideTitle">As in the other overload.</param>
-    public static void Apply(Window window, Func<BrandMode> mode, bool hideTitle = false) => Apply(window, mode, hideTitle, hideTitle ? BarOver.Band : BarOver.Page);
+    public static void Apply(Window window, Func<BrandMode> mode, bool hideTitle = false) =>
+        Apply(window, mode, hideTitle, hideTitle ? BarOver.Band : BarOver.Page);
 
     /// <summary>The same for a title bar over <paramref name="over"/>. The light set leaves the window's edge to Windows.</summary>
     internal static void Apply(Window window, Func<BrandMode> mode, bool hideTitle, BarOver over)
@@ -176,7 +179,8 @@ public static class BrandTitleBar
     private static int NoCaption(IntPtr window, int flags)
     {
         NativeMethods.NonClientOptions options = new() { Flags = flags, Mask = NoCaptionNoIcon };
-        int result = NativeMethods.SetWindowThemeAttribute(window, NonClient, ref options, Marshal.SizeOf<NativeMethods.NonClientOptions>());
+        int result = NativeMethods.SetWindowThemeAttribute(window, NonClient, ref options,
+            Marshal.SizeOf<NativeMethods.NonClientOptions>());
         s_set?.Add((window, AttributeNonClientFlags, flags, result));
         return result;
     }

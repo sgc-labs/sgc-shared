@@ -41,7 +41,8 @@ public static class WindowsElevation
     public static bool AdministratorProtectionOn() => AdministratorProtectionOn(ReadTypeOfAdminApprovalMode());
 
     /// <summary>The rule alone: the policy's value, or null when it is missing or could not be read.</summary>
-    internal static bool AdministratorProtectionOn(int? typeOfAdminApprovalMode) => typeOfAdminApprovalMode == AdminApprovalModeWithAdministratorProtection;
+    internal static bool AdministratorProtectionOn(int? typeOfAdminApprovalMode) =>
+        typeOfAdminApprovalMode == AdminApprovalModeWithAdministratorProtection;
 
     private const int AdminApprovalModeWithAdministratorProtection = 2;   // 1 is the classic admin approval mode
 
@@ -49,7 +50,8 @@ public static class WindowsElevation
     {
         try
         {
-            using RegistryKey? key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System", writable: false);
+            using RegistryKey? key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System",
+                writable: false);
             return key?.GetValue("TypeOfAdminApprovalMode") is int value ? value : null;
         }
         catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or System.IO.IOException)

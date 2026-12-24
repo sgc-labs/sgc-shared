@@ -31,8 +31,10 @@ public sealed class PictureRoom : Panel
     /// <summary>Whether the picture leaves its room to the words, as while Learn more is open.</summary>
     public static readonly DependencyProperty GivesWayProperty = Register(nameof(GivesWay), false);
 
-    private static DependencyProperty Register(string name, object value) => DependencyProperty.Register(name, value.GetType(), typeof(PictureRoom),
-        new FrameworkPropertyMetadata(value, FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsArrange));
+    private static DependencyProperty Register(string name,
+        object value) => DependencyProperty.Register(name, value.GetType(), typeof(PictureRoom),
+        new FrameworkPropertyMetadata(value,
+            FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsArrange));
 
     /// <summary>The highest the picture gets.</summary>
     public double Most

@@ -71,7 +71,11 @@ public sealed partial record NetworkIdentity(string? ProfileName, string? Gatewa
         string hex = MacSeparators().Replace(gateway, string.Empty).ToUpperInvariant();
         if (!Hex12().IsMatch(hex)) { return gateway.Trim().ToUpperInvariant(); }
         var sb = new StringBuilder(17);
-        for (int i = 0; i < 12; i += 2) { if (i > 0) { sb.Append('-'); } sb.Append(hex, i, 2); }
+        for (int i = 0; i < 12; i += 2)
+        {
+            if (i > 0) { sb.Append('-'); }
+            sb.Append(hex, i, 2);
+        }
         return sb.ToString();
     }
 
@@ -100,7 +104,8 @@ public sealed partial class NetworkUsage
 
     /// <summary>The networks seen, the most recently used first (then by name), for the 'Applies to' choice.</summary>
     public IReadOnlyList<KnownNetwork> Networks =>
-        _networks.Select(kv => new KnownNetwork(kv.Key, kv.Value.Name, kv.Value.Days.Keys.DefaultIfEmpty(string.Empty).Max(StringComparer.Ordinal) ?? string.Empty))
+        _networks.Select(kv => new KnownNetwork(kv.Key, kv.Value.Name,
+            kv.Value.Days.Keys.DefaultIfEmpty(string.Empty).Max(StringComparer.Ordinal) ?? string.Empty))
                  .OrderByDescending(n => n.LastDay, StringComparer.Ordinal).ThenBy(n => n.Name, StringComparer.OrdinalIgnoreCase).ToList();
 
     /// <summary>
@@ -111,10 +116,18 @@ public sealed partial class NetworkUsage
     {
         ArgumentNullException.ThrowIfNull(network);
         if (!network.IsKnown) { return; }
-        if (!_networks.TryGetValue(network.Key, out Entry? e)) { e = new Entry(network.Name); _networks[network.Key] = e; }
+        if (!_networks.TryGetValue(network.Key, out Entry? e))
+        {
+            e = new Entry(network.Name);
+            _networks[network.Key] = e;
+        }
         e.Name = network.Name;
         string day = at.ToString("yyyy-MM-dd", Inv);
-        if (!e.Days.TryGetValue(day, out double[]? d)) { d = new double[4]; e.Days[day] = d; }
+        if (!e.Days.TryGetValue(day, out double[]? d))
+        {
+            d = new double[4];
+            e.Days[day] = d;
+        }
         AddTo(d, [download, upload, serviceIn, serviceOut]);
     }
 
@@ -141,7 +154,8 @@ public sealed partial class NetworkUsage
     /// <paramref name="correction"/> applies only if made for this network, in this period, with the service counted the same way.
     /// </summary>
     /// <exception cref="ArgumentException"><paramref name="key"/> is null, empty or blank (blank would mean all networks).</exception>
-    public AllowanceStatus? Status(string key, double limitGB, int resetDay, bool countService, DateTime now, UsageCorrection? correction = null)
+    public AllowanceStatus? Status(string key, double limitGB, int resetDay, bool countService, DateTime now,
+        UsageCorrection? correction = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         AllowanceStatus? s = Allowance.Status(Days(key), limitGB, resetDay, countService, now, correction, key);
@@ -214,14 +228,24 @@ public sealed partial class NetworkUsage
         {
             using JsonDocument doc = JsonDocument.Parse(text);
             JsonElement r = doc.RootElement;
-            if (r.ValueKind != JsonValueKind.Object || !r.TryGetProperty("v", out JsonElement v) || v.ValueKind != JsonValueKind.Number || v.GetRawText() != "1") { throw new InvalidDataException("not a network usage file (version 1)"); }
+            if (r.ValueKind != JsonValueKind.Object
+                || !r.TryGetProperty("v", out JsonElement v)
+                || v.ValueKind != JsonValueKind.Number
+                || v.GetRawText() != "1")
+            {
+                throw new InvalidDataException("not a network usage file (version 1)");
+            }
             if (r.TryGetProperty("networks", out JsonElement all) && all.ValueKind == JsonValueKind.Object)
             {
                 foreach (JsonProperty n in all.EnumerateObject())
                 {
                     string key = n.Name.Trim();
                     if (key.Length == 0 || n.Value.ValueKind != JsonValueKind.Object) { continue; }
-                    string name = n.Value.TryGetProperty("name", out JsonElement nm) && nm.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(nm.GetString()) ? nm.GetString()!.Trim() : key;
+                    string name = n.Value.TryGetProperty("name", out JsonElement nm)
+                        && nm.ValueKind == JsonValueKind.String
+                        && !string.IsNullOrWhiteSpace(nm.GetString())
+                        ? nm.GetString()!.Trim()
+                        : key;
                     var e = new Entry(name);
                     if (n.Value.TryGetProperty("days", out JsonElement days) && days.ValueKind == JsonValueKind.Object)
                     {
@@ -230,7 +254,13 @@ public sealed partial class NetworkUsage
                             if (!IsDay(d.Name) || d.Value.ValueKind != JsonValueKind.Array || d.Value.GetArrayLength() < 4) { continue; }
                             var b = new double[4];
                             bool ok = true;
-                            for (int i = 0; i < 4 && ok; i++) { ok = d.Value[i].ValueKind == JsonValueKind.Number && d.Value[i].TryGetDouble(out b[i]) && double.IsFinite(b[i]) && b[i] >= 0; }
+                            for (int i = 0; i < 4 && ok; i++)
+                            {
+                                ok = d.Value[i].ValueKind == JsonValueKind.Number
+                                    && d.Value[i].TryGetDouble(out b[i])
+                                    && double.IsFinite(b[i])
+                                    && b[i] >= 0;
+                            }
                             if (ok) { AddDay(e, d.Name, b); }
                         }
                     }
@@ -259,7 +289,11 @@ public sealed partial class NetworkUsage
     /// <summary>Adds a day's bytes to a network's, so a day seen twice is counted once with both figures.</summary>
     private static void AddDay(Entry e, string day, double[] bytes)
     {
-        if (!e.Days.TryGetValue(day, out double[]? d)) { e.Days[day] = bytes; return; }
+        if (!e.Days.TryGetValue(day, out double[]? d))
+        {
+            e.Days[day] = bytes;
+            return;
+        }
         AddTo(d, bytes);
     }
 

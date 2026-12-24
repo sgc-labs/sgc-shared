@@ -63,14 +63,20 @@ public static class AppLook
         {
             s_reads = true;
             Func<BrandMode> windows = BrandTheme.Reader;
-            BrandTheme.Reader = () => Theme switch { ThemeChoice.Light => BrandMode.Light, ThemeChoice.Dark => BrandMode.Dark, _ => windows() };
+            BrandTheme.Reader =
+                () => Theme switch { ThemeChoice.Light => BrandMode.Light, ThemeChoice.Dark => BrandMode.Dark, _ => windows() };
         }
 #if NET
 #pragma warning disable WPF0001 // the theme switch the apps themselves use (ThemeMode on the Application)
         // WPF's own controls follow the same choice, in an app that has them follow Windows
         if (Application.Current is { } app && app.CheckAccess() && app.ThemeMode != ThemeMode.None)
         {
-            app.ThemeMode = choice switch { ThemeChoice.Light => ThemeMode.Light, ThemeChoice.Dark => ThemeMode.Dark, _ => ThemeMode.System };
+            app.ThemeMode = choice switch
+            {
+                ThemeChoice.Light => ThemeMode.Light,
+                ThemeChoice.Dark => ThemeMode.Dark,
+                _ => ThemeMode.System
+            };
         }
 #pragma warning restore WPF0001
 #endif

@@ -63,13 +63,16 @@ public sealed class WindowBar : Grid
     /// <summary>The colour of the keyboard's ring in it.</summary>
     public static readonly DependencyProperty RingInkProperty = Colour("RingInk");
 
-    private static DependencyProperty Colour(string name) => DependencyProperty.RegisterAttached(name, typeof(Brush), typeof(WindowBar), new PropertyMetadata(null));
+    private static DependencyProperty Colour(string name) =>
+        DependencyProperty.RegisterAttached(name, typeof(Brush), typeof(WindowBar), new PropertyMetadata(null));
 
     private static readonly DependencyProperty GrowthProperty =
-        DependencyProperty.Register("Growth", typeof(double), typeof(WindowBar), new PropertyMetadata(0.0, static (d, _) => ((WindowBar)d).Grow()));
+        DependencyProperty.Register("Growth", typeof(double), typeof(WindowBar),
+            new PropertyMetadata(0.0, static (d, _) => ((WindowBar)d).Grow()));
 
     private static readonly DependencyProperty EdgeProperty =
-        DependencyProperty.Register("Edge", typeof(Thickness), typeof(WindowBar), new PropertyMetadata(default(Thickness), static (d, _) => ((WindowBar)d).Fit()));
+        DependencyProperty.Register("Edge", typeof(Thickness), typeof(WindowBar),
+            new PropertyMetadata(default(Thickness), static (d, _) => ((WindowBar)d).Fit()));
 
     private readonly Window _window;
     private readonly WindowChrome _chrome;
@@ -99,15 +102,29 @@ public sealed class WindowBar : Grid
         };
 
         SetResourceReference(BackgroundProperty, over == BarOver.Page ? "Brand.TitleBar" : "Brand.TitleBarSky");
-        foreach (GridLength width in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto }) { ColumnDefinitions.Add(new ColumnDefinition { Width = width }); }
+        foreach (GridLength width in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto })
+        {
+            ColumnDefinitions.Add(new ColumnDefinition { Width = width });
+        }
 
         _mark = new Unread { Source = mark() };
-        _tile = new Border { Child = _mark, CornerRadius = new CornerRadius(3), Margin = new Thickness(12, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+        _tile = new Border
+        {
+            Child = _mark,
+            CornerRadius = new CornerRadius(3),
+            Margin = new Thickness(12, 0, 8, 0),
+            VerticalAlignment = VerticalAlignment.Center
+        };
         _tile.SetResourceReference(Border.BackgroundProperty, "Brand.TitleBarTile");
         _tile.SetResourceReference(Border.PaddingProperty, "Brand.TitleBarTileEdge");
         _ = Children.Add(_tile);
 
-        _name = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap };
+        _name = new TextBlock
+        {
+            VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            TextWrapping = TextWrapping.NoWrap
+        };
         _name.SetResourceReference(StyleProperty, "Brand.Style.Text.Caption");
         _ = _name.SetBinding(TextBlock.TextProperty, new Binding(nameof(Window.Title)) { Source = window });
         SetColumn(_name, 1);
@@ -124,7 +141,8 @@ public sealed class WindowBar : Grid
         Put(right, CaptionPart.Close);
 
         TextScale.Follow(this, GrowthProperty);
-        window.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, e) => Scroll(e.OriginalSource as ScrollViewer)));
+        window.AddHandler(ScrollViewer.ScrollChangedEvent,
+            new ScrollChangedEventHandler((_, e) => Scroll(e.OriginalSource as ScrollViewer)));
         window.Activated += (_, _) => Lit();
         window.Deactivated += (_, _) => Lit();
         window.StateChanged += (_, _) => Fit();
@@ -184,7 +202,11 @@ public sealed class WindowBar : Grid
         void Colour() => BrandTitleBar.Apply(_window, () => BrandWindow.Mode, hideTitle: false, _over);
         Colour();
         // Windows' own colour in high contrast, also when it is switched while the window is open
-        IDisposable following = BrandTheme.FollowWhile(null, _ => { Colour(); _mark.Source = _draw(); });
+        IDisposable following = BrandTheme.FollowWhile(null, _ =>
+        {
+            Colour();
+            _mark.Source = _draw();
+        });
         _window.Closed += (_, _) => following.Dispose();
         HwndSource.FromHwnd(new WindowInteropHelper(_window).Handle).AddHook(Watch);   // after the chrome's own, so it is asked first
         if (before is { } size) { PlaceAgain(size); }
@@ -211,7 +233,8 @@ public sealed class WindowBar : Grid
     }
 
     /// <summary>Whether the page under the window's bar is scrolled.</summary>
-    public static bool GetScrolled(DependencyObject window) => (bool)(window ?? throw new ArgumentNullException(nameof(window))).GetValue(ScrolledProperty);
+    public static bool GetScrolled(DependencyObject window) =>
+        (bool)(window ?? throw new ArgumentNullException(nameof(window))).GetValue(ScrolledProperty);
 
     /// <summary>The colour of a title bar button's sign.</summary>
     public static Brush? GetInk(DependencyObject button) => Of(button, InkProperty);
@@ -237,18 +260,23 @@ public sealed class WindowBar : Grid
     /// <summary>The colour of the keyboard's ring in it.</summary>
     public static void SetRingInk(DependencyObject button, Brush? value) => Put(button, RingInkProperty, value);
 
-    private static Brush? Of(DependencyObject button, DependencyProperty colour) => (Brush?)(button ?? throw new ArgumentNullException(nameof(button))).GetValue(colour);
+    private static Brush? Of(DependencyObject button, DependencyProperty colour) =>
+        (Brush?)(button ?? throw new ArgumentNullException(nameof(button))).GetValue(colour);
 
-    private static void Put(DependencyObject button, DependencyProperty colour, Brush? value) => (button ?? throw new ArgumentNullException(nameof(button))).SetValue(colour, value);
+    private static void Put(DependencyObject button, DependencyProperty colour, Brush? value) =>
+        (button ?? throw new ArgumentNullException(nameof(button))).SetValue(colour, value);
 
     /// <summary>Whether the pointer is on a button that Windows itself watches.</summary>
-    public static bool GetPointedAt(DependencyObject button) => (bool)(button ?? throw new ArgumentNullException(nameof(button))).GetValue(PointedAtProperty);
+    public static bool GetPointedAt(DependencyObject button) =>
+        (bool)(button ?? throw new ArgumentNullException(nameof(button))).GetValue(PointedAtProperty);
 
     /// <summary>The window's bar, or null when it has Windows' own.</summary>
-    public static WindowBar? GetBar(DependencyObject window) => (WindowBar?)(window ?? throw new ArgumentNullException(nameof(window))).GetValue(BarProperty);
+    public static WindowBar? GetBar(DependencyObject window) =>
+        (WindowBar?)(window ?? throw new ArgumentNullException(nameof(window))).GetValue(BarProperty);
 
     /// <summary>How far the window reaches beyond its screen now.</summary>
-    public static Thickness GetBeyond(DependencyObject window) => (Thickness)(window ?? throw new ArgumentNullException(nameof(window))).GetValue(BeyondProperty);
+    public static Thickness GetBeyond(DependencyObject window) =>
+        (Thickness)(window ?? throw new ArgumentNullException(nameof(window))).GetValue(BeyondProperty);
 
     /// <summary>How high the bar is: it follows the text size.</summary>
     internal double Tall => Math.Max(Room, (Line * Growth) + RoundLine);
@@ -292,7 +320,11 @@ public sealed class WindowBar : Grid
         Thickness frame = full ? FrameBeyond() : default;
         // a margin is mirrored there, the screen is not
         (int left, int right) = _window.FlowDirection == FlowDirection.RightToLeft ? (2, 0) : (0, 2);
-        _window.SetValue(BeyondProperty, full ? new Thickness(_hides[left] ? 0 : frame.Left, _hides[1] ? 0 : frame.Top, _hides[right] ? 0 : frame.Right, _hides[3] ? 0 : frame.Bottom) : frame);
+        _window.SetValue(BeyondProperty,
+            full
+                ? new Thickness(_hides[left] ? 0 : frame.Left, _hides[1] ? 0 : frame.Top,
+                    _hides[right] ? 0 : frame.Right, _hides[3] ? 0 : frame.Bottom)
+                : frame);
         double above = frame.Top + (full && _hides[1] ? HiddenTaskbar.Room / VisualTreeHelper.GetDpi(_window).DpiScaleY : 0);
         _chrome.CaptionHeight = Math.Max(0, Tall + _window.BorderThickness.Top + above - _chrome.ResizeBorderThickness.Top);
     }
@@ -414,7 +446,8 @@ public sealed class WindowBar : Grid
     {
         uint dpi = (uint)VisualTreeHelper.GetDpi(_window).PixelsPerInchX;
         int padded = NativeMethods.GetSystemMetricsForDpi(PaddedBorder, dpi);
-        double across = (NativeMethods.GetSystemMetricsForDpi(SizeFrameAcross, dpi) + padded) * 96.0 / dpi, down = (NativeMethods.GetSystemMetricsForDpi(SizeFrameDown, dpi) + padded) * 96.0 / dpi;
+        double across = (NativeMethods.GetSystemMetricsForDpi(SizeFrameAcross, dpi) + padded) * 96.0 / dpi,
+            down = (NativeMethods.GetSystemMetricsForDpi(SizeFrameDown, dpi) + padded) * 96.0 / dpi;
         return new Thickness(across, down, across, down);
     }
 

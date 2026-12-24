@@ -80,9 +80,14 @@ public sealed partial class AppPeerRule(string appFolder, string appExeName, str
     {
         ArgumentNullException.ThrowIfNull(pipe);
         if (peers.ServerOf(pipe) is not { } app) { return "the program that made the pipe could not be identified"; }
-        if (!string.Equals(app.UserSid, userSid, StringComparison.OrdinalIgnoreCase)) { return "the pipe was not made by the account that started the helper"; }
+        if (!string.Equals(app.UserSid, userSid, StringComparison.OrdinalIgnoreCase))
+        {
+            return "the pipe was not made by the account that started the helper";
+        }
         string? folder = Path.GetDirectoryName(app.ImagePath);
-        if (folder is null || !string.Equals(Path.TrimEndingDirectorySeparator(folder), Path.TrimEndingDirectorySeparator(appFolder), StringComparison.OrdinalIgnoreCase)
+        if (folder is null
+            || !string.Equals(Path.TrimEndingDirectorySeparator(folder), Path.TrimEndingDirectorySeparator(appFolder),
+                StringComparison.OrdinalIgnoreCase)
             || !string.Equals(Path.GetFileName(app.ImagePath), appExeName, StringComparison.OrdinalIgnoreCase))
         {
             return "the pipe was not made by the app of this install";
@@ -132,7 +137,8 @@ public sealed partial class AppPeerRule(string appFolder, string appExeName, str
         uint nameLength = MostName, domainLength = MostName;
         // false for a SID Windows has no account for (ERROR_NONE_MAPPED), and for a group's, an alias's, a computer's or a deleted
         // account's
-        return AccountLookup.LookupAccountSidW(null, binary, name, ref nameLength, domain, ref domainLength, out int use) && use == SidTypeUser;
+        return AccountLookup.LookupAccountSidW(null, binary, name, ref nameLength, domain, ref domainLength, out int use)
+            && use == SidTypeUser;
     }
 
     /// <summary>
@@ -159,7 +165,10 @@ public sealed partial class AppPeerRule(string appFolder, string appExeName, str
         if (!HasUserSidShape(sid)) { return false; }
         try
         {
-            return TimeLimit.TryRun(() => sessionAccounts().Any(account => string.Equals(account, sid, StringComparison.OrdinalIgnoreCase)), within, CancellationToken.None, out bool found) && found;
+            return TimeLimit.TryRun(() => sessionAccounts()
+                .Any(account => string.Equals(account, sid, StringComparison.OrdinalIgnoreCase)), within,
+                    CancellationToken.None, out bool found)
+                && found;
         }
         catch (Exception e) when (e is not OutOfMemoryException) { return false; }   // the sessions could not be read: not known
     }
@@ -231,7 +240,8 @@ public sealed partial class AppPeerRule(string appFolder, string appExeName, str
         [DllImport("advapi32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static extern bool LookupAccountSidW(string? systemName, byte[] sid, [Out] char[] name, ref uint nameLength, [Out] char[] domain, ref uint domainLength, out int use);
+        internal static extern bool LookupAccountSidW(string? systemName, byte[] sid, [Out] char[] name, ref uint nameLength,
+            [Out] char[] domain, ref uint domainLength, out int use);
     }
 
     /// <summary>
@@ -239,7 +249,8 @@ public sealed partial class AppPeerRule(string appFolder, string appExeName, str
     /// <see cref="IsRealUser(string?)"/>. The app asks it of its own account before Windows' approval prompt, so an account the helper
     /// would refuse is told so without a prompt for nothing.
     /// </summary>
-    public static bool HasUserSidShape([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? sid) => sid is not null && UserSidShape().IsMatch(sid);
+    public static bool HasUserSidShape([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? sid) =>
+        sid is not null && UserSidShape().IsMatch(sid);
 
     [GeneratedRegex(@"^S-1-5-21(-[0-9]{1,10}){4}\z", RegexOptions.CultureInvariant)]
     private static partial Regex UserSidShape();
@@ -280,7 +291,8 @@ public sealed class WindowsPipePeers : IPipePeers
         if (process.IsInvalid || parent.IsInvalid) { return false; }
         // Opened by id here and again in ClientOf; both are one process only if the id was not reused in between (see
         // ElevatedLauncher.IsTheHelper). The parent's id cannot be reused: the caller holds that process open.
-        return NativeMethods.NtQueryInformationProcess(process, 0, out NativeMethods.ProcessBasicInformation basic, Marshal.SizeOf<NativeMethods.ProcessBasicInformation>(), out _) == 0
+        return NativeMethods.NtQueryInformationProcess(process, 0, out NativeMethods.ProcessBasicInformation basic,
+            Marshal.SizeOf<NativeMethods.ProcessBasicInformation>(), out _) == 0
             && NativeMethods.GetProcessTimes(parent, out long parentBegan, out _, out _, out _)
             && NativeMethods.GetProcessTimes(process, out long began, out _, out _, out _)
             && IsChild(basic.ParentId, began, parentId, parentBegan);
@@ -290,7 +302,8 @@ public sealed class WindowsPipePeers : IPipePeers
     /// True when <paramref name="namedParent"/> is <paramref name="parentId"/> and the parent began no later. Windows keeps only the
     /// parent's id and reuses ids once a process is gone, so the parent must also be the older process.
     /// </summary>
-    internal static bool IsChild(long namedParent, long began, int parentId, long parentBegan) => namedParent == parentId && parentBegan <= began;
+    internal static bool IsChild(long namedParent, long began, int parentId, long parentBegan) =>
+        namedParent == parentId && parentBegan <= began;
 
     private static ElevatedPeer? Describe(uint pid, bool needUser)
     {
@@ -341,12 +354,14 @@ public sealed class WindowsPipePeers : IPipePeers
 
         [DllImport("ntdll.dll", ExactSpelling = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-        internal static extern int NtQueryInformationProcess(SafeProcessHandle process, int kind, out ProcessBasicInformation information, int size, out int returned);
+        internal static extern int NtQueryInformationProcess(SafeProcessHandle process, int kind,
+            out ProcessBasicInformation information, int size, out int returned);
 
         [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static extern bool GetProcessTimes(SafeProcessHandle process, out long began, out long ended, out long kernel, out long user);
+        internal static extern bool GetProcessTimes(SafeProcessHandle process, out long began, out long ended,
+            out long kernel, out long user);
 
         [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]

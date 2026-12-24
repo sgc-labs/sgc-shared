@@ -25,7 +25,9 @@ public sealed class ButtonRow : Panel
     /// <summary>The space between the buttons, across and down.</summary>
     public static readonly DependencyProperty GapProperty =
         DependencyProperty.Register(nameof(Gap), typeof(double), typeof(ButtonRow),
-            new FrameworkPropertyMetadata(8.0, FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsArrange), v => v is double d && d >= 0);
+            new FrameworkPropertyMetadata(8.0,
+                FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsArrange),
+                    v => v is double d && d >= 0);
 
     /// <summary>The space between the buttons, across and down.</summary>
     public double Gap
@@ -36,7 +38,8 @@ public sealed class ButtonRow : Panel
 
     /// <summary>Each line in the middle instead of at the end, as in a notice.</summary>
     public static readonly DependencyProperty CentredProperty =
-        DependencyProperty.Register(nameof(Centred), typeof(bool), typeof(ButtonRow), new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsArrange));
+        DependencyProperty.Register(nameof(Centred), typeof(bool), typeof(ButtonRow),
+            new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsArrange));
 
     /// <summary>Each line in the middle instead of at the end, as in a notice.</summary>
     public bool Centred
@@ -49,7 +52,9 @@ public sealed class ButtonRow : Panel
     /// Lines right under each other, for words and links; under a line of links there are 4, so their outlines keep 8 between them.
     /// </summary>
     public static readonly DependencyProperty ClosedUpProperty =
-        DependencyProperty.Register(nameof(ClosedUp), typeof(bool), typeof(ButtonRow), new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsArrange));
+        DependencyProperty.Register(nameof(ClosedUp), typeof(bool), typeof(ButtonRow),
+            new FrameworkPropertyMetadata(false,
+                FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsArrange));
 
     /// <summary>
     /// Lines right under each other, for words and links; under a line of links there are 4, so their outlines keep 8 between them.

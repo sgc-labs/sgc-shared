@@ -95,7 +95,8 @@ public sealed class StartWithWindows
     /// whose keys cannot be opened are skipped, and no registry link is followed. Never throws.
     /// </summary>
     /// <returns>The number of accounts the value was removed from.</returns>
-    public static int RemoveFromLoadedAccounts(string valueName, string exePath, RegistryKey users, string keyPath = RunKeyPath, string approvedKeyPath = ApprovedKeyPath)
+    public static int RemoveFromLoadedAccounts(string valueName, string exePath, RegistryKey users, string keyPath = RunKeyPath,
+        string approvedKeyPath = ApprovedKeyPath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(valueName);
         ArgumentNullException.ThrowIfNull(users);
@@ -114,14 +115,21 @@ public sealed class StartWithWindows
             try
             {
                 using RegistryKey? run = UnlinkedKeys.Open(users, account + @"\" + keyPath);
-                if (run is null || run.GetValueKind(valueName) is not (RegistryValueKind.String or RegistryValueKind.ExpandString)) { continue; }
-                if (!StartsProgram(run.GetValue(valueName, null, RegistryValueOptions.DoNotExpandEnvironmentNames) as string, target)) { continue; }
+                if (run is null || run.GetValueKind(valueName) is not (RegistryValueKind.String or RegistryValueKind.ExpandString))
+                {
+                    continue;
+                }
+                if (!StartsProgram(run.GetValue(valueName, null, RegistryValueOptions.DoNotExpandEnvironmentNames) as string, target))
+                {
+                    continue;
+                }
                 run.DeleteValue(valueName, throwOnMissingValue: false);
                 removed++;
                 using RegistryKey? approved = UnlinkedKeys.Open(users, account + @"\" + approvedKeyPath);
                 if (IsWindowsSwitch(approved, valueName)) { approved!.DeleteValue(valueName, throwOnMissingValue: false); }
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException)
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException
+                or System.Security.SecurityException or ArgumentException)
             {
                 // GetValueKind throws IOException for a value that is not there; a hive being unloaded or a key the system may not write:
                 // passed over
@@ -142,7 +150,11 @@ public sealed class StartWithWindows
     private static bool IsWindowsSwitch(RegistryKey? approved, string valueName)
     {
         if (approved is null) { return false; }
-        try { return approved.GetValueKind(valueName) == RegistryValueKind.Binary && approved.GetValue(valueName) is byte[] { Length: SwitchLength }; }
+        try
+        {
+            return approved.GetValueKind(valueName) == RegistryValueKind.Binary
+                && approved.GetValue(valueName) is byte[] { Length: SwitchLength };
+        }
         catch (IOException) { return false; }   // not there
     }
 

@@ -40,7 +40,11 @@ public sealed class ChoiceButton : Button
     // The room round the menu's card that its shadow is drawn in (Brand.Style.ContextMenu): the popup is that much larger than the card.
     private const double ShadowSide = 12, ShadowTop = 8, ShadowBottom = 16;
 
-    private readonly TextBlock _words = new() { TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock _words = new()
+    {
+        TextTrimming = TextTrimming.CharacterEllipsis,
+        VerticalAlignment = VerticalAlignment.Center
+    };
     private readonly ContextMenu _menu = new();
     private string _label = "";
     private bool _byMouse, _closes;
@@ -76,7 +80,8 @@ public sealed class ChoiceButton : Button
         _menu.CustomPopupPlacementCallback = Places;
         _menu.Opened += (_, _) => Changed(ExpandCollapseState.Collapsed, ExpandCollapseState.Expanded);
         _menu.Closed += (_, _) => Changed(ExpandCollapseState.Expanded, ExpandCollapseState.Collapsed);
-        _menu.AddHandler(Mouse.PreviewMouseDownOutsideCapturedElementEvent, new MouseButtonEventHandler((_, e) => _closedBy = e.Timestamp), handledEventsToo: true);
+        _menu.AddHandler(Mouse.PreviewMouseDownOutsideCapturedElementEvent,
+            new MouseButtonEventHandler((_, e) => _closedBy = e.Timestamp), handledEventsToo: true);
         _menu.PreviewKeyDown += (_, e) => e.Handled = InTheMenu(e.Key);
         ContextMenu = _menu;
 
@@ -259,7 +264,8 @@ public sealed class ChoiceButton : Button
     }
 
     private void Changed(ExpandCollapseState was, ExpandCollapseState now) =>
-        UIElementAutomationPeer.FromElement(this)?.RaisePropertyChangedEvent(ExpandCollapsePatternIdentifiers.ExpandCollapseStateProperty, was, now);
+        UIElementAutomationPeer.FromElement(this)?.RaisePropertyChangedEvent(ExpandCollapsePatternIdentifiers.ExpandCollapseStateProperty,
+            was, now);
 
     private void Rename() => AutomationProperties.SetName(this, _label + ", " + _words.Text);
 
@@ -296,7 +302,8 @@ public sealed class ChoiceButton : Button
         // WPF gives the tooltip as the help text: here that would be the name's own words a second time
         protected override string GetHelpTextCore() => owner.OwnsToolTip ? AutomationProperties.GetHelpText(owner) : base.GetHelpTextCore();
 
-        public override object? GetPattern(PatternInterface patternInterface) => patternInterface == PatternInterface.ExpandCollapse ? this : base.GetPattern(patternInterface);
+        public override object? GetPattern(PatternInterface patternInterface) =>
+            patternInterface == PatternInterface.ExpandCollapse ? this : base.GetPattern(patternInterface);
 
         public ExpandCollapseState ExpandCollapseState => owner._menu.IsOpen ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed;
 

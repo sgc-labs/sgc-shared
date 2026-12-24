@@ -54,7 +54,8 @@ internal static class ReleaseWeb
     /// very address.
     /// </summary>
     /// <param name="files">True where a redirect may also lead to GitHub's hosts for files.</param>
-    internal static async Task<(HttpResponseMessage? Response, bool Missing)> GetAsync(HttpMessageInvoker http, Uri address, string userAgent, bool files, CancellationToken cancel)
+    internal static async Task<(HttpResponseMessage? Response, bool Missing)> GetAsync(HttpMessageInvoker http, Uri address,
+        string userAgent, bool files, CancellationToken cancel)
     {
         Uri at = address;
         for (int hop = 0; hop <= MaxRedirects; hop++)
@@ -83,14 +84,16 @@ internal static class ReleaseWeb
     /// <see cref="GetAsync"/>.
     /// </summary>
     /// <param name="limit">The longest the whole request, redirects and body, may take.</param>
-    internal static async Task<(byte[]? Bytes, bool Missing)> GetSmallAsync(HttpMessageInvoker http, Uri address, string userAgent, bool files, int most, TimeSpan limit, CancellationToken cancel)
+    internal static async Task<(byte[]? Bytes, bool Missing)> GetSmallAsync(HttpMessageInvoker http, Uri address, string userAgent,
+        bool files, int most, TimeSpan limit, CancellationToken cancel)
     {
         ArgumentNullException.ThrowIfNull(http);
         using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         timeout.CancelAfter(limit);
         try
         {
-            (HttpResponseMessage? response, bool missing) = await GetAsync(http, address, userAgent, files, timeout.Token).ConfigureAwait(false);
+            (HttpResponseMessage? response, bool missing) = await GetAsync(http, address, userAgent, files, timeout.Token)
+                .ConfigureAwait(false);
             using HttpResponseMessage? whole = response;
             if (response is null || response.Content.Headers.ContentLength > most) { return (null, missing); }
             using Stream body = await response.Content.ReadAsStreamAsync(timeout.Token).ConfigureAwait(false);
@@ -115,9 +118,11 @@ internal static class ReleaseWeb
     /// What a request that got no whole answer throws: offline, a name not found, a refused certificate, a time limit, an odd address.
     /// </summary>
     internal static bool IsNoAnswer(Exception e) =>
-        e is HttpRequestException or IOException or OperationCanceledException or InvalidOperationException or UriFormatException or NotSupportedException;
+        e is HttpRequestException or IOException or OperationCanceledException or InvalidOperationException
+            or UriFormatException or NotSupportedException;
 
-    private static bool IsRedirect(HttpStatusCode code) => code is HttpStatusCode.MovedPermanently or HttpStatusCode.Found or HttpStatusCode.SeeOther
+    private static bool IsRedirect(HttpStatusCode code) => code is HttpStatusCode.MovedPermanently
+        or HttpStatusCode.Found or HttpStatusCode.SeeOther
         or HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect;
 
     /// <summary>

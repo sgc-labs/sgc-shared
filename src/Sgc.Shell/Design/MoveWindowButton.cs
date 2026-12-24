@@ -65,7 +65,8 @@ public sealed class MoveWindowButton : Button
         _menu.PlacementTarget = this;
         _menu.Placement = PlacementMode.Custom;
         _menu.CustomPopupPlacementCallback = UnderOrAbove;
-        _menu.AddHandler(Mouse.PreviewMouseDownOutsideCapturedElementEvent, new MouseButtonEventHandler((_, e) => _closedBy = e.Timestamp), handledEventsToo: true);
+        _menu.AddHandler(Mouse.PreviewMouseDownOutsideCapturedElementEvent,
+            new MouseButtonEventHandler((_, e) => _closedBy = e.Timestamp), handledEventsToo: true);
         _menu.UseLayoutRounding = true;   // its pictures are drawn in whole pixels, so they must begin on one
         _menu.PreviewKeyDown += (_, e) =>
         {
@@ -73,9 +74,15 @@ public sealed class MoveWindowButton : Button
             {
                 // WPF's own menu goes round its rows with Tab; here Tab leaves it. Esc does too, also in a menu that Windows did not give
                 // the mouse to, which WPF's own leaves open.
-                case Key.Tab or Key.Escape: _menu.IsOpen = false; break;
-                case Key.Home: _ = ((MenuItem)_menu.Items[0]!).Focus(); break;   // WPF's menus do not know these two
-                case Key.End: _ = ((MenuItem)_menu.Items[^1]!).Focus(); break;
+                case Key.Tab or Key.Escape:
+                    _menu.IsOpen = false;
+                    break;
+                case Key.Home:
+                    _ = ((MenuItem)_menu.Items[0]!).Focus();
+                    break;   // WPF's menus do not know these two
+                case Key.End:
+                    _ = ((MenuItem)_menu.Items[^1]!).Focus();
+                    break;
                 default: return;
             }
             e.Handled = true;
@@ -220,9 +227,12 @@ public sealed class MoveWindowButton : Button
         {
             base.OnPropertyChanged(e);
             if (e.Property != IsOpenProperty) { return; }
-            (ExpandCollapseState was, ExpandCollapseState now) = (bool)e.NewValue ? (ExpandCollapseState.Collapsed, ExpandCollapseState.Expanded) : (ExpandCollapseState.Expanded, ExpandCollapseState.Collapsed);
+            (ExpandCollapseState was, ExpandCollapseState now) = (bool)e.NewValue
+                ? (ExpandCollapseState.Collapsed, ExpandCollapseState.Expanded)
+                : (ExpandCollapseState.Expanded, ExpandCollapseState.Collapsed);
             s_heard?.Invoke(now.ToString());
-            UIElementAutomationPeer.FromElement(owner)?.RaisePropertyChangedEvent(ExpandCollapsePatternIdentifiers.ExpandCollapseStateProperty, was, now);
+            UIElementAutomationPeer.FromElement(owner)?.RaisePropertyChangedEvent(
+                ExpandCollapsePatternIdentifiers.ExpandCollapseStateProperty, was, now);
         }
     }
 
@@ -233,7 +243,8 @@ public sealed class MoveWindowButton : Button
         // WPF gives the tooltip when there is none: here that is the name again.
         protected override string GetHelpTextCore() => AutomationProperties.GetHelpText(Owner);
 
-        public override object? GetPattern(PatternInterface patternInterface) => patternInterface == PatternInterface.ExpandCollapse ? this : base.GetPattern(patternInterface);
+        public override object? GetPattern(PatternInterface patternInterface) =>
+            patternInterface == PatternInterface.ExpandCollapse ? this : base.GetPattern(patternInterface);
 
         public ExpandCollapseState ExpandCollapseState => owner._menu.IsOpen ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed;
 

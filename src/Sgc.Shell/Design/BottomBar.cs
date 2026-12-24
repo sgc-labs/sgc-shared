@@ -25,15 +25,18 @@ public sealed class BottomBar : Control
 {
     /// <summary>The figure as it is read, such as "1,284"; empty for no figure.</summary>
     public static readonly DependencyProperty FigureProperty =
-        DependencyProperty.Register(nameof(Figure), typeof(string), typeof(BottomBar), new PropertyMetadata(string.Empty, OnWords, BrandParts.Words));
+        DependencyProperty.Register(nameof(Figure), typeof(string), typeof(BottomBar),
+            new PropertyMetadata(string.Empty, OnWords, BrandParts.Words));
 
     /// <summary>What the figure counts, such as "connections today".</summary>
     public static readonly DependencyProperty FigureWordsProperty =
-        DependencyProperty.Register(nameof(FigureWords), typeof(string), typeof(BottomBar), new PropertyMetadata(string.Empty, OnWords, BrandParts.Words));
+        DependencyProperty.Register(nameof(FigureWords), typeof(string), typeof(BottomBar),
+            new PropertyMetadata(string.Empty, OnWords, BrandParts.Words));
 
     /// <summary>What pressing the figure does, for a screen reader.</summary>
     public static readonly DependencyProperty FigureHelpProperty =
-        DependencyProperty.Register(nameof(FigureHelp), typeof(string), typeof(BottomBar), new PropertyMetadata(string.Empty, OnWords, BrandParts.Words));
+        DependencyProperty.Register(nameof(FigureHelp), typeof(string), typeof(BottomBar),
+            new PropertyMetadata(string.Empty, OnWords, BrandParts.Words));
 
     /// <summary>Whether the bar holds Settings.</summary>
     public static readonly DependencyProperty HasSettingsProperty =
@@ -125,7 +128,11 @@ public sealed class BottomBar : Control
 
     private void Put()
     {
-        if (_figure is null || _settings is null || _about is null || _number is null || _words is null || _keep is null || _keepNumber is null) { return; }
+        if (_figure is null || _settings is null || _about is null || _number is null || _words is null
+            || _keep is null || _keepNumber is null)
+        {
+            return;
+        }
         _number.Text = Figure + " ";
         // the room of the last figure: with large text a wide one takes two lines
         if (Figure.Length > 0) { _keepNumber.Text = _number.Text; }
@@ -133,7 +140,10 @@ public sealed class BottomBar : Control
         _words.Text = _keep.Text = FigureWords.Replace(' ', (char)0xA0);
         AutomationProperties.SetName(_figure, Figure + " " + FigureWords);
         AutomationProperties.SetHelpText(_figure, FigureHelp);
-        if (_shield is not null) { _shield.Visibility = SettingsAsks && UacShield.Picture is not null ? Visibility.Visible : Visibility.Collapsed; }
+        if (_shield is not null)
+        {
+            _shield.Visibility = SettingsAsks && UacShield.Picture is not null ? Visibility.Visible : Visibility.Collapsed;
+        }
         BrandParts.Show((_figure, Figure.Length > 0), (_settings, HasSettings), (_about, true));
     }
 }

@@ -34,7 +34,10 @@ public sealed class PersonalValues
         {
             throw new ArgumentException("The key must be an app's own, such as Software\\Maker\\App.", nameof(keyPath));
         }
-        if (names.Length == 0 || names.Any(string.IsNullOrWhiteSpace)) { throw new ArgumentException("Every value needs a name.", nameof(names)); }
+        if (names.Length == 0 || names.Any(string.IsNullOrWhiteSpace))
+        {
+            throw new ArgumentException("Every value needs a name.", nameof(names));
+        }
         (KeyPath, _names) = (keyPath, [.. names]);
     }
 
@@ -75,12 +78,17 @@ public sealed class PersonalValues
                     }
                 }
                 if (any) { removed++; }
-                if (UnlinkedKeys.DeleteIfEmpty(users, account + @"\" + KeyPath)) { _ = UnlinkedKeys.DeleteIfEmpty(users, account + @"\" + KeyPath[..KeyPath.LastIndexOf('\\')]); }
+                if (UnlinkedKeys.DeleteIfEmpty(users, account + @"\" + KeyPath))
+                {
+                    _ = UnlinkedKeys.DeleteIfEmpty(users, account + @"\" + KeyPath[..KeyPath.LastIndexOf('\\')]);
+                }
             }
             catch (Exception e) when (Refused(e)) { /* a hive being unloaded or a key the system may not write: passed over */ }
         }
         return removed;
     }
 
-    private static bool Refused(Exception e) => e is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException or InvalidOperationException;
+    private static bool Refused(Exception e) =>
+        e is IOException or UnauthorizedAccessException or System.Security.SecurityException
+            or ArgumentException or InvalidOperationException;
 }

@@ -25,7 +25,8 @@ namespace Sgc.Core;
 /// <param name="Tip">Hover text: 'November 2026: 123 GB', plus the share of the allowance when one is set.</param>
 /// <param name="FirstDay">The first recorded day when the history began part way through the period; otherwise null.</param>
 /// <param name="Corrected">True for the current period when the allowance's correction is in its figure.</param>
-public sealed record MonthBar(DateTime Start, DateTime End, double Bytes, bool HasData, bool Partial, string Label, string Tip, DateTime? FirstDay = null, bool Corrected = false)
+public sealed record MonthBar(DateTime Start, DateTime End, double Bytes, bool HasData, bool Partial, string Label, string Tip,
+    DateTime? FirstDay = null, bool Corrected = false)
 {
     /// <summary>True unless the history began part way through the period (<see cref="FirstDay"/>).</summary>
     public bool Complete => FirstDay is null;
@@ -74,7 +75,8 @@ public sealed record MonthChart(IReadOnlyList<MonthBar> Bars, double ScaleGB, st
     /// <param name="resetDay">The allowance's reset day.</param>
     /// <param name="correction">The allowance's correction, if one was made; put in the current bar only when it applies.</param>
     /// <param name="networkKey">The key of the network <paramref name="days"/> are for; null or '' for all networks.</param>
-    public static MonthChart Build(IReadOnlyDictionary<string, double[]> days, bool countService, DateTime now, double limitGB, int resetDay, UsageCorrection? correction = null, string? networkKey = null)
+    public static MonthChart Build(IReadOnlyDictionary<string, double[]> days, bool countService, DateTime now, double limitGB,
+        int resetDay, UsageCorrection? correction = null, string? networkKey = null)
     {
         ArgumentNullException.ThrowIfNull(days);
         bool limited = limitGB > 0 && !double.IsInfinity(limitGB);   // NaN is not above 0; as Allowance.Status
@@ -98,15 +100,19 @@ public sealed record MonthChart(IReadOnlyList<MonthBar> Bars, double ScaleGB, st
             if (corrected) { bytes = correction!.Apply(bytes); }
             DateTime? first = !corrected && began is DateTime b && b > start.Date && b <= last.Date ? b : null;
             string label = day == 1 ? start.ToString("MMM", au) : start.ToString("d MMM", au);
-            string name = day == 1 ? start.ToString("MMMM yyyy", au) : start.ToString("d MMM", au) + " to " + end.AddDays(-1).ToString("d MMM yyyy", au);
-            string tip = name + (first is DateTime f ? " (from " + f.ToString("d MMM", au) + ")" : string.Empty) + (partial ? " so far: " : ": ");
+            string name = day == 1
+                ? start.ToString("MMMM yyyy", au)
+                : start.ToString("d MMM", au) + " to " + end.AddDays(-1).ToString("d MMM yyyy", au);
+            string tip = name + (first is DateTime f ? " (from " + f.ToString("d MMM", au) + ")" : string.Empty)
+                + (partial ? " so far: " : ": ");
             if (!has && !corrected) { tip += "nothing recorded"; }
             else
             {
                 tip += Formats.FormatTotal(bytes);
                 if (limited)
                 {
-                    tip += string.Format(CultureInfo.CurrentCulture, " ({0}% of the {1} GB allowance)", Allowance.PercentOf(bytes, limitGB * 1e9), Formats.FormatAmount(limitGB));
+                    tip += string.Format(CultureInfo.CurrentCulture, " ({0}% of the {1} GB allowance)",
+                        Allowance.PercentOf(bytes, limitGB * 1e9), Formats.FormatAmount(limitGB));
                 }
                 if (corrected) { tip += ", corrected to your provider's count on " + correction!.SetAt.ToString("d MMM", au); }
             }
@@ -119,7 +125,9 @@ public sealed record MonthChart(IReadOnlyList<MonthBar> Bars, double ScaleGB, st
         if (busiest is null) { summary = "Chart, last 12 months: nothing recorded yet"; }
         else
         {
-            string when = day == 1 ? busiest.Start.ToString("MMMM yyyy", au) : "the period from " + busiest.Start.ToString("d MMM yyyy", au);
+            string when = day == 1
+                ? busiest.Start.ToString("MMMM yyyy", au)
+                : "the period from " + busiest.Start.ToString("d MMM yyyy", au);
             summary = "Chart, last 12 months: busiest " + when + ", " + Formats.FormatTotal(busiest.Bytes);
         }
         if (limited) { summary += "; allowance " + Formats.FormatAmount(limitGB) + " GB"; }
@@ -132,7 +140,11 @@ public sealed record MonthChart(IReadOnlyList<MonthBar> Bars, double ScaleGB, st
         DateTime? first = null;
         foreach (KeyValuePair<string, double[]> kv in days)
         {
-            if (kv.Value is not { Length: >= 4 } || !DateTime.TryParseExact(kv.Key, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime d)) { continue; }
+            if (kv.Value is not { Length: >= 4 }
+                || !DateTime.TryParseExact(kv.Key, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime d))
+            {
+                continue;
+            }
             if (first is null || d < first) { first = d; }
         }
         return first;

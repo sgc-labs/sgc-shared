@@ -102,7 +102,8 @@ public static partial class BrandMotion
     /// <paramref name="owner"/> should not move (<see cref="Moves"/>). <paramref name="done"/> runs when it is there, unless a newer change
     /// of the same property came first.
     /// </summary>
-    internal static void Go(FrameworkElement owner, DependencyObject target, DependencyProperty property, double to, TimeSpan duration, KeySpline ease, double? from = null, Action? done = null)
+    internal static void Go(FrameworkElement owner, DependencyObject target, DependencyProperty property, double to, TimeSpan duration,
+        KeySpline ease, double? from = null, Action? done = null)
     {
         int turn = NextTurn(target, property);
         if (!Moves(owner))
@@ -164,10 +165,12 @@ public static partial class BrandMotion
         DependencyProperty.RegisterAttached("Lit", typeof(bool), typeof(BrandMotion), new PropertyMetadata(false, OnLit));
 
     /// <summary>Whether the plate is lit.</summary>
-    public static bool GetLit(DependencyObject element) => (bool)(element ?? throw new ArgumentNullException(nameof(element))).GetValue(LitProperty);
+    public static bool GetLit(DependencyObject element) =>
+        (bool)(element ?? throw new ArgumentNullException(nameof(element))).GetValue(LitProperty);
 
     /// <summary>Lights or dims the plate.</summary>
-    public static void SetLit(DependencyObject element, bool value) => (element ?? throw new ArgumentNullException(nameof(element))).SetValue(LitProperty, value);
+    public static void SetLit(DependencyObject element, bool value) =>
+        (element ?? throw new ArgumentNullException(nameof(element))).SetValue(LitProperty, value);
 
     private static void OnLit(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -186,31 +189,40 @@ public static partial class BrandMotion
     /// <summary>A button's edge while it is pressed; none for the resting edge.</summary>
     public static readonly DependencyProperty PressEdgeProperty = RegisterBrush("PressEdge");
 
-    private static DependencyProperty RegisterBrush(string name) => DependencyProperty.RegisterAttached(name, typeof(Brush), typeof(BrandMotion), new PropertyMetadata(null));
+    private static DependencyProperty RegisterBrush(string name) =>
+        DependencyProperty.RegisterAttached(name, typeof(Brush), typeof(BrandMotion), new PropertyMetadata(null));
 
     /// <summary>The hover fill.</summary>
-    public static Brush? GetHoverFill(DependencyObject element) => (Brush?)(element ?? throw new ArgumentNullException(nameof(element))).GetValue(HoverFillProperty);
+    public static Brush? GetHoverFill(DependencyObject element) =>
+        (Brush?)(element ?? throw new ArgumentNullException(nameof(element))).GetValue(HoverFillProperty);
 
     /// <summary>Sets the hover fill.</summary>
-    public static void SetHoverFill(DependencyObject element, Brush? value) => (element ?? throw new ArgumentNullException(nameof(element))).SetValue(HoverFillProperty, value);
+    public static void SetHoverFill(DependencyObject element, Brush? value) =>
+        (element ?? throw new ArgumentNullException(nameof(element))).SetValue(HoverFillProperty, value);
 
     /// <summary>The hover edge.</summary>
-    public static Brush? GetHoverEdge(DependencyObject element) => (Brush?)(element ?? throw new ArgumentNullException(nameof(element))).GetValue(HoverEdgeProperty);
+    public static Brush? GetHoverEdge(DependencyObject element) =>
+        (Brush?)(element ?? throw new ArgumentNullException(nameof(element))).GetValue(HoverEdgeProperty);
 
     /// <summary>Sets the hover edge.</summary>
-    public static void SetHoverEdge(DependencyObject element, Brush? value) => (element ?? throw new ArgumentNullException(nameof(element))).SetValue(HoverEdgeProperty, value);
+    public static void SetHoverEdge(DependencyObject element, Brush? value) =>
+        (element ?? throw new ArgumentNullException(nameof(element))).SetValue(HoverEdgeProperty, value);
 
     /// <summary>The press fill.</summary>
-    public static Brush? GetPressFill(DependencyObject element) => (Brush?)(element ?? throw new ArgumentNullException(nameof(element))).GetValue(PressFillProperty);
+    public static Brush? GetPressFill(DependencyObject element) =>
+        (Brush?)(element ?? throw new ArgumentNullException(nameof(element))).GetValue(PressFillProperty);
 
     /// <summary>Sets the press fill.</summary>
-    public static void SetPressFill(DependencyObject element, Brush? value) => (element ?? throw new ArgumentNullException(nameof(element))).SetValue(PressFillProperty, value);
+    public static void SetPressFill(DependencyObject element, Brush? value) =>
+        (element ?? throw new ArgumentNullException(nameof(element))).SetValue(PressFillProperty, value);
 
     /// <summary>The press edge.</summary>
-    public static Brush? GetPressEdge(DependencyObject element) => (Brush?)(element ?? throw new ArgumentNullException(nameof(element))).GetValue(PressEdgeProperty);
+    public static Brush? GetPressEdge(DependencyObject element) =>
+        (Brush?)(element ?? throw new ArgumentNullException(nameof(element))).GetValue(PressEdgeProperty);
 
     /// <summary>Sets the press edge.</summary>
-    public static void SetPressEdge(DependencyObject element, Brush? value) => (element ?? throw new ArgumentNullException(nameof(element))).SetValue(PressEdgeProperty, value);
+    public static void SetPressEdge(DependencyObject element, Brush? value) =>
+        (element ?? throw new ArgumentNullException(nameof(element))).SetValue(PressEdgeProperty, value);
 
     // ---- the switch (section 9.2): the knob slides, and the track's colour changes with it ----
 
@@ -221,14 +233,19 @@ public static partial class BrandMotion
         DependencyProperty.RegisterAttached("SlideX", typeof(double), typeof(BrandMotion), new PropertyMetadata(0.0, OnSlideX));
 
     /// <summary>The knob's place.</summary>
-    public static double GetSlideX(DependencyObject element) => (double)(element ?? throw new ArgumentNullException(nameof(element))).GetValue(SlideXProperty);
+    public static double GetSlideX(DependencyObject element) =>
+        (double)(element ?? throw new ArgumentNullException(nameof(element))).GetValue(SlideXProperty);
 
     /// <summary>Moves the knob.</summary>
-    public static void SetSlideX(DependencyObject element, double value) => (element ?? throw new ArgumentNullException(nameof(element))).SetValue(SlideXProperty, value);
+    public static void SetSlideX(DependencyObject element, double value) =>
+        (element ?? throw new ArgumentNullException(nameof(element))).SetValue(SlideXProperty, value);
 
     private static void OnSlideX(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is FrameworkElement knob) { Go(knob, Own<TranslateTransform>(knob), TranslateTransform.XProperty, (double)e.NewValue, Fast, EaseMove); }
+        if (d is FrameworkElement knob)
+        {
+            Go(knob, Own<TranslateTransform>(knob), TranslateTransform.XProperty, (double)e.NewValue, Fast, EaseMove);
+        }
     }
 
     /// <summary>
@@ -238,10 +255,12 @@ public static partial class BrandMotion
         DependencyProperty.RegisterAttached("Switched", typeof(bool), typeof(BrandMotion), new PropertyMetadata(false, OnSwitched));
 
     /// <summary>Whether the track is on.</summary>
-    public static bool GetSwitched(DependencyObject element) => (bool)(element ?? throw new ArgumentNullException(nameof(element))).GetValue(SwitchedProperty);
+    public static bool GetSwitched(DependencyObject element) =>
+        (bool)(element ?? throw new ArgumentNullException(nameof(element))).GetValue(SwitchedProperty);
 
     /// <summary>Turns the track on or off.</summary>
-    public static void SetSwitched(DependencyObject element, bool value) => (element ?? throw new ArgumentNullException(nameof(element))).SetValue(SwitchedProperty, value);
+    public static void SetSwitched(DependencyObject element, bool value) =>
+        (element ?? throw new ArgumentNullException(nameof(element))).SetValue(SwitchedProperty, value);
 
     private static void OnSwitched(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -261,10 +280,12 @@ public static partial class BrandMotion
         DependencyProperty.RegisterAttached("Unfolded", typeof(bool), typeof(BrandMotion), new PropertyMetadata(false, OnUnfolded));
 
     /// <summary>Whether it is open.</summary>
-    public static bool GetUnfolded(DependencyObject element) => (bool)(element ?? throw new ArgumentNullException(nameof(element))).GetValue(UnfoldedProperty);
+    public static bool GetUnfolded(DependencyObject element) =>
+        (bool)(element ?? throw new ArgumentNullException(nameof(element))).GetValue(UnfoldedProperty);
 
     /// <summary>Opens or closes it.</summary>
-    public static void SetUnfolded(DependencyObject element, bool value) => (element ?? throw new ArgumentNullException(nameof(element))).SetValue(UnfoldedProperty, value);
+    public static void SetUnfolded(DependencyObject element, bool value) =>
+        (element ?? throw new ArgumentNullException(nameof(element))).SetValue(UnfoldedProperty, value);
 
     private static void OnUnfolded(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -293,16 +314,19 @@ public static partial class BrandMotion
         DependencyProperty.RegisterAttached("Turned", typeof(bool), typeof(BrandMotion), new PropertyMetadata(false, OnTurned));
 
     /// <summary>Whether the chevron is turned over.</summary>
-    public static bool GetTurned(DependencyObject element) => (bool)(element ?? throw new ArgumentNullException(nameof(element))).GetValue(TurnedProperty);
+    public static bool GetTurned(DependencyObject element) =>
+        (bool)(element ?? throw new ArgumentNullException(nameof(element))).GetValue(TurnedProperty);
 
     /// <summary>Turns the chevron.</summary>
-    public static void SetTurned(DependencyObject element, bool value) => (element ?? throw new ArgumentNullException(nameof(element))).SetValue(TurnedProperty, value);
+    public static void SetTurned(DependencyObject element, bool value) =>
+        (element ?? throw new ArgumentNullException(nameof(element))).SetValue(TurnedProperty, value);
 
     private static void OnTurned(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is not FrameworkElement chevron) { return; }
         bool open = (bool)e.NewValue;
-        Go(chevron, Own<RotateTransform>(chevron), RotateTransform.AngleProperty, open ? 180 : 0, open ? Normal : Fast, open ? EaseEnter : EaseExit);
+        Go(chevron, Own<RotateTransform>(chevron), RotateTransform.AngleProperty, open ? 180 : 0,
+            open ? Normal : Fast, open ? EaseEnter : EaseExit);
     }
 
     // ---- the progress bar (section 9.2): the fill eases to each new value ----
@@ -315,16 +339,20 @@ public static partial class BrandMotion
         DependencyProperty.RegisterAttached("Reach", typeof(double), typeof(BrandMotion), new PropertyMetadata(0.0, OnReach));
 
     /// <summary>The value it reaches for.</summary>
-    public static double GetReach(DependencyObject element) => (double)(element ?? throw new ArgumentNullException(nameof(element))).GetValue(ReachProperty);
+    public static double GetReach(DependencyObject element) =>
+        (double)(element ?? throw new ArgumentNullException(nameof(element))).GetValue(ReachProperty);
 
     /// <summary>Sets the value it reaches for.</summary>
-    public static void SetReach(DependencyObject element, double value) => (element ?? throw new ArgumentNullException(nameof(element))).SetValue(ReachProperty, value);
+    public static void SetReach(DependencyObject element, double value) =>
+        (element ?? throw new ArgumentNullException(nameof(element))).SetValue(ReachProperty, value);
 
     /// <summary>How far the fill has gone now, as a part of the whole (0 to 1): what the transition moves.</summary>
     internal static readonly DependencyProperty ReachedProperty =
-        DependencyProperty.RegisterAttached("Reached", typeof(double), typeof(BrandMotion), new PropertyMetadata(0.0, (d, _) => Size((FrameworkElement)d)));
+        DependencyProperty.RegisterAttached("Reached", typeof(double), typeof(BrandMotion),
+            new PropertyMetadata(0.0, (d, _) => Size((FrameworkElement)d)));
 
-    private static readonly DependencyProperty FollowsProperty = DependencyProperty.RegisterAttached("Follows", typeof(bool), typeof(BrandMotion), new PropertyMetadata(false));
+    private static readonly DependencyProperty FollowsProperty = DependencyProperty.RegisterAttached("Follows", typeof(bool),
+        typeof(BrandMotion), new PropertyMetadata(false));
 
     private static void OnReach(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -357,7 +385,10 @@ public static partial class BrandMotion
 
     private static void Size(FrameworkElement fill)
     {
-        if (VisualTreeHelper.GetParent(fill) is FrameworkElement track) { fill.Width = (double)fill.GetValue(ReachedProperty) * track.ActualWidth; }
+        if (VisualTreeHelper.GetParent(fill) is FrameworkElement track)
+        {
+            fill.Width = (double)fill.GetValue(ReachedProperty) * track.ActualWidth;
+        }
     }
 
     // ---- dialogs (section 9.2): the page fades in and rises as the window opens ----
@@ -370,10 +401,12 @@ public static partial class BrandMotion
         DependencyProperty.RegisterAttached("Enters", typeof(bool), typeof(BrandMotion), new PropertyMetadata(false, OnEnters));
 
     /// <summary>Whether the page enters.</summary>
-    public static bool GetEnters(DependencyObject element) => (bool)(element ?? throw new ArgumentNullException(nameof(element))).GetValue(EntersProperty);
+    public static bool GetEnters(DependencyObject element) =>
+        (bool)(element ?? throw new ArgumentNullException(nameof(element))).GetValue(EntersProperty);
 
     /// <summary>Makes the page enter as its window opens.</summary>
-    public static void SetEnters(DependencyObject element, bool value) => (element ?? throw new ArgumentNullException(nameof(element))).SetValue(EntersProperty, value);
+    public static void SetEnters(DependencyObject element, bool value) =>
+        (element ?? throw new ArgumentNullException(nameof(element))).SetValue(EntersProperty, value);
 
     private static void OnEnters(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -423,7 +456,12 @@ public static partial class BrandMotion
     /// </summary>
     internal static RenderTargetBitmap? PictureOf(FrameworkElement face)
     {
-        if (face.ActualWidth <= 0 || face.ActualHeight <= 0 || PresentationSource.FromVisual(face) is not { CompositionTarget: { } target, RootVisual: { } root }) { return null; }
+        if (face.ActualWidth <= 0
+            || face.ActualHeight <= 0
+            || PresentationSource.FromVisual(face) is not { CompositionTarget: { } target, RootVisual: { } root })
+        {
+            return null;
+        }
         // drawn at the screen's own pixels, through every zoom on the way, so the picture is as sharp as what it covers
         Rect onScreen = face.TransformToAncestor(root).TransformBounds(new Rect(0, 0, face.ActualWidth, face.ActualHeight));
         double scale = onScreen.Width / face.ActualWidth * target.TransformToDevice.M11;
@@ -431,7 +469,8 @@ public static partial class BrandMotion
         DrawingVisual drawing = new();
         using (DrawingContext context = drawing.RenderOpen())
         {
-            context.DrawRectangle(new VisualBrush(face) { Stretch = System.Windows.Media.Stretch.Fill }, null, new Rect(0, 0, width, height));
+            context.DrawRectangle(new VisualBrush(face) { Stretch = System.Windows.Media.Stretch.Fill }, null,
+                new Rect(0, 0, width, height));
         }
         RenderTargetBitmap picture = new(width, height, 96, 96, PixelFormats.Pbgra32);
         picture.Render(drawing);

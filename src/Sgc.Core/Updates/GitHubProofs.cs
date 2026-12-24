@@ -37,21 +37,30 @@ internal sealed class GitHubProofs(ReleaseSource source) : IReleaseProofs
 
     /// <inheritdoc />
     /// <remarks>Runs on its own thread, as <see cref="ReleaseFeed.ReadAsync(CancellationToken)"/> does.</remarks>
-    public Task<ReleaseProof> ForAsync(ReleaseVersion version, CancellationToken cancel) => Task.Run(() => ForAsync(version, ReleaseWeb.Http, Limit, cancel), cancel);
+    public Task<ReleaseProof> ForAsync(ReleaseVersion version, CancellationToken cancel) =>
+        Task.Run(() => ForAsync(version, ReleaseWeb.Http, Limit, cancel), cancel);
 
     /// <summary>The same, with what sends the requests and the time limit given (for the tests).</summary>
     internal async Task<ReleaseProof> ForAsync(ReleaseVersion version, HttpMessageInvoker http, TimeSpan limit, CancellationToken cancel)
     {
-        (byte[]? answer, bool noRelease) = await ReleaseWeb.GetSmallAsync(http, source.ReleaseAddress(version), source.UserAgent, files: false, MaxAnswer, limit, cancel).ConfigureAwait(false);
+        (byte[]? answer,
+            bool noRelease) = await ReleaseWeb.GetSmallAsync(http, source.ReleaseAddress(version), source.UserAgent,
+                files: false, MaxAnswer, limit, cancel)
+            .ConfigureAwait(false);
         ProvenSetup? setup = answer is null ? null : FromAnswer(version, answer);
         if (setup is null && answer is not null) { return ReleaseProof.Unproven; }
-        (byte[]? sums, bool noSums) = await ReleaseWeb.GetSmallAsync(http, source.SumsAddress(version), source.UserAgent, files: true, MaxSums, limit, cancel).ConfigureAwait(false);
+        (byte[]? sums,
+            bool noSums) = await ReleaseWeb.GetSmallAsync(http, source.SumsAddress(version), source.UserAgent,
+                files: true, MaxSums, limit, cancel)
+            .ConfigureAwait(false);
         if (setup is null)
         {
             if (noRelease && noSums) { return ReleaseProof.NotPublished; }
             return noSums || (noRelease && sums is null) ? ReleaseProof.Unsure : ReleaseProof.Unproven;
         }
-        return sums is not null && FromSums(source.SetupName(version), sums) is { } listed && setup.Sha256.SequenceEqual(listed) ? new(true, setup) : ReleaseProof.Unproven;
+        return sums is not null && FromSums(source.SetupName(version), sums) is { } listed && setup.Sha256.SequenceEqual(listed)
+            ? new(true, setup)
+            : ReleaseProof.Unproven;
     }
 
     /// <summary>The setup file as the API's answer for the release describes it; null when anything about it is not as expected.</summary>
@@ -70,8 +79,10 @@ internal sealed class GitHubProofs(ReleaseSource source) : IReleaseProofs
                 setup = asset;
             }
             const string kind = "sha256:";
-            return setup is { } file && Text(file, "state") == "uploaded" && file.GetProperty("size").TryGetInt64(out long size) && size is > 0 and <= ProvenSetup.MostBytes
-                && Text(file, "digest") is { } digest && digest.StartsWith(kind, StringComparison.Ordinal) && Hash(digest.AsSpan(kind.Length)) is { } hash
+            return setup is { } file && Text(file, "state") == "uploaded" && file.GetProperty("size").TryGetInt64(out long size)
+                && size is > 0 and <= ProvenSetup.MostBytes
+                && Text(file, "digest") is { } digest && digest.StartsWith(kind, StringComparison.Ordinal)
+                && Hash(digest.AsSpan(kind.Length)) is { } hash
                 ? new ProvenSetup(version, size, hash)
                 : null;
         }
@@ -90,7 +101,13 @@ internal sealed class GitHubProofs(ReleaseSource source) : IReleaseProofs
         {
             string line = whole.EndsWith('\r') ? whole[..^1] : whole;
             if (line.Length != nameStart + name.Length || !line.EndsWith(name, StringComparison.Ordinal)) { continue; }
-            if (found is not null || line[hashEnd] != ' ' || line[hashEnd + 1] is not (' ' or '*') || Hash(line.AsSpan(0, hashEnd)) is not { } hash) { return null; }
+            if (found is not null
+                || line[hashEnd] != ' '
+                || line[hashEnd + 1] is not (' ' or '*')
+                || Hash(line.AsSpan(0, hashEnd)) is not { } hash)
+            {
+                return null;
+            }
             found = hash;
         }
         return found;
@@ -101,6 +118,10 @@ internal sealed class GitHubProofs(ReleaseSource source) : IReleaseProofs
     private static byte[]? Hash(ReadOnlySpan<char> hex)
     {
         byte[] hash = new byte[32];
-        return hex.Length == 64 && Convert.FromHexString(hex, hash, out _, out int written) == OperationStatus.Done && written == hash.Length ? hash : null;
+        return hex.Length == 64
+            && Convert.FromHexString(hex, hash, out _, out int written) == OperationStatus.Done
+            && written == hash.Length
+            ? hash
+            : null;
     }
 }

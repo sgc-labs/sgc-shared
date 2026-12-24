@@ -38,7 +38,8 @@ public sealed class ReleaseVersion : IComparable<ReleaseVersion>, IEquatable<Rel
         Minor = minor;
         Patch = patch;
         _label = label;
-        Text = string.Create(CultureInfo.InvariantCulture, $"{major}.{minor}.{patch}") + (label.Length == 0 ? string.Empty : "-" + string.Join('.', label));
+        Text = string.Create(CultureInfo.InvariantCulture, $"{major}.{minor}.{patch}")
+            + (label.Length == 0 ? string.Empty : "-" + string.Join('.', label));
     }
 
     /// <summary>The first number.</summary>

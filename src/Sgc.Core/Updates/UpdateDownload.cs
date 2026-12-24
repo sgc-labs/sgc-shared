@@ -51,7 +51,8 @@ internal static class UpdateDownload
     /// <param name="progress">Told how many bytes have arrived.</param>
     /// <param name="cancel">Ends it, and is thrown.</param>
     internal static async Task<(DownloadEnd End, UpdateFile? File)> RunAsync(
-        HttpMessageInvoker http, ReleaseSource source, ProvenSetup setup, UpdateFolder folder, Action<long> progress, DownloadLimits limits, CancellationToken cancel)
+        HttpMessageInvoker http, ReleaseSource source, ProvenSetup setup, UpdateFolder folder, Action<long> progress,
+        DownloadLimits limits, CancellationToken cancel)
     {
         UpdateFile file;
         try { file = folder.NewFile(setup); }
@@ -70,7 +71,8 @@ internal static class UpdateDownload
         }
     }
 
-    private static async Task<DownloadEnd> FillAsync(HttpMessageInvoker http, ReleaseSource source, UpdateFile file, Action<long> progress, DownloadLimits limits, CancellationToken cancel)
+    private static async Task<DownloadEnd> FillAsync(HttpMessageInvoker http, ReleaseSource source, UpdateFile file, Action<long> progress,
+        DownloadLimits limits, CancellationToken cancel)
     {
         long size = file.Setup.Size;
         if (OnDisk(file.Reserve) is { } noRoom) { return noRoom; }
@@ -80,7 +82,9 @@ internal static class UpdateDownload
         {
             whole.CancelAfter(limits.Whole);
             quiet.CancelAfter(limits.Silence);
-            using HttpResponseMessage? response = (await ReleaseWeb.GetAsync(http, source.SetupAddress(file.Setup.Version), source.UserAgent, files: true, quiet.Token).ConfigureAwait(false)).Response;
+            using HttpResponseMessage? response = (await ReleaseWeb.GetAsync(http, source.SetupAddress(file.Setup.Version),
+                source.UserAgent, files: true, quiet.Token)
+                .ConfigureAwait(false)).Response;
             if (response is null) { return DownloadEnd.Stopped; }
             if (response.Content.Headers.ContentLength is { } said && said != size) { return DownloadEnd.FailedCheck; }
             using Stream body = await response.Content.ReadAsStreamAsync(quiet.Token).ConfigureAwait(false);

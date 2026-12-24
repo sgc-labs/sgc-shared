@@ -26,8 +26,10 @@ public static class InputError
         DependencyProperty.RegisterAttached("HasError", typeof(bool), typeof(InputError), new PropertyMetadata(false));
 
     /// <summary>Whether <paramref name="element"/> holds something that cannot be used.</summary>
-    public static bool GetHasError(DependencyObject element) => (bool)(element ?? throw new ArgumentNullException(nameof(element))).GetValue(HasErrorProperty);
+    public static bool GetHasError(DependencyObject element) =>
+        (bool)(element ?? throw new ArgumentNullException(nameof(element))).GetValue(HasErrorProperty);
 
     /// <summary>Marks <paramref name="element"/> as holding something that cannot be used, or not.</summary>
-    public static void SetHasError(DependencyObject element, bool value) => (element ?? throw new ArgumentNullException(nameof(element))).SetValue(HasErrorProperty, value);
+    public static void SetHasError(DependencyObject element, bool value) =>
+        (element ?? throw new ArgumentNullException(nameof(element))).SetValue(HasErrorProperty, value);
 }

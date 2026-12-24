@@ -133,12 +133,18 @@ public static class Placement
         MoveTo(handle, made.CentredIn(area));
         if (place.Size is { } size) { TextScale.Reopen(window, size); }
         ToItsPlace(handle, place, area);
-        if (place.Maximized && window.ResizeMode is ResizeMode.CanResize or ResizeMode.CanResizeWithGrip) { window.WindowState = WindowState.Maximized; }
+        if (place.Maximized && window.ResizeMode is ResizeMode.CanResize or ResizeMode.CanResizeWithGrip)
+        {
+            window.WindowState = WindowState.Maximized;
+        }
     }
 
     private static void ToItsPlace(IntPtr handle, Place place, PixelRect area)
     {
-        if (NativeMethods.GetWindowRect(handle, out PixelRect now)) { MoveTo(handle, now.At(place.Bounds.Left, place.Bounds.Top).PulledInto(WithBorders(area, HiddenBorder.Of(handle)))); }
+        if (NativeMethods.GetWindowRect(handle, out PixelRect now))
+        {
+            MoveTo(handle, now.At(place.Bounds.Left, place.Bounds.Top).PulledInto(WithBorders(area, HiddenBorder.Of(handle))));
+        }
     }
 
     /// <summary>
@@ -146,14 +152,18 @@ public static class Placement
     /// </summary>
     internal static void PutBack(Window window)
     {
-        if (window.WindowState != WindowState.Normal || GetRemembers(window) is not { } key || Store?.Find(key) is not { } place) { return; }
+        if (window.WindowState != WindowState.Normal || GetRemembers(window) is not { } key || Store?.Find(key) is not { } place)
+        {
+            return;
+        }
         if ((s_testScreens ?? UsableAreaOf)(place.Bounds) is { } area) { ToItsPlace(new WindowInteropHelper(window).Handle, place, area); }
     }
 
     /// <summary>
     /// The area made larger by a window's invisible borders: where its own rectangle may be while all a person sees of it is in the area.
     /// </summary>
-    private static PixelRect WithBorders(PixelRect area, HiddenBorder border) => new(area.Left - border.Left, area.Top - border.Top, area.Right + border.Right, area.Bottom + border.Bottom);
+    private static PixelRect WithBorders(PixelRect area, HiddenBorder border) =>
+        new(area.Left - border.Left, area.Top - border.Top, area.Right + border.Right, area.Bottom + border.Bottom);
 
     /// <summary>
     /// Saves the window and those it owns: Windows takes them away without their being asked to close first (Settings left open when the
@@ -168,7 +178,8 @@ public static class Placement
     private static void Save(Window window)
     {
         if (GetRemembers(window) is not { } key || Store is not { Stopped: false } store || BoundsOf(window) is not { } bounds) { return; }
-        bool maximized = window.WindowState == WindowState.Maximized || (window.WindowState == WindowState.Minimized && ScreenFollower.Of(window).WasMaximised);
+        bool maximized = window.WindowState == WindowState.Maximized
+            || (window.WindowState == WindowState.Minimized && ScreenFollower.Of(window).WasMaximised);
         store.Keep(key, new Place(bounds, TextScale.ChosenSize(window), maximized));
     }
 
@@ -181,12 +192,16 @@ public static class Placement
     {
         IntPtr handle = new WindowInteropHelper(window).Handle;
         if (handle == IntPtr.Zero) { return null; }
-        if (window.WindowState == WindowState.Normal) { return NativeMethods.GetWindowRect(handle, out PixelRect now) && now.IsSane ? now : null; }
+        if (window.WindowState == WindowState.Normal)
+        {
+            return NativeMethods.GetWindowRect(handle, out PixelRect now) && now.IsSane ? now : null;
+        }
         Rect before = window.RestoreBounds;
         if (before.IsEmpty || PresentationSource.FromVisual(window)?.CompositionTarget is not { } target) { return null; }
         Point topLeft = target.TransformToDevice.Transform(before.TopLeft);
         Point bottomRight = target.TransformToDevice.Transform(before.BottomRight);
-        PixelRect found = new((int)Math.Round(topLeft.X), (int)Math.Round(topLeft.Y), (int)Math.Round(bottomRight.X), (int)Math.Round(bottomRight.Y));
+        PixelRect found = new((int)Math.Round(topLeft.X), (int)Math.Round(topLeft.Y), (int)Math.Round(bottomRight.X),
+            (int)Math.Round(bottomRight.Y));
         return found.IsSane ? found : null;
     }
 
@@ -248,7 +263,8 @@ public static class Placement
         internal PixelRect At(int left, int top) => new(left, top, left + (Right - Left), top + (Bottom - Top));
 
         /// <summary>The same size with its middle at the middle of <paramref name="area"/>.</summary>
-        internal PixelRect CentredIn(PixelRect area) => At((area.Left + area.Right - (Right - Left)) / 2, (area.Top + area.Bottom - (Bottom - Top)) / 2);
+        internal PixelRect CentredIn(PixelRect area) =>
+            At((area.Left + area.Right - (Right - Left)) / 2, (area.Top + area.Bottom - (Bottom - Top)) / 2);
 
         /// <summary>
         /// Moved so that all of it is in <paramref name="area"/>, or so that it begins at the area's top left when it is bigger.
@@ -418,11 +434,16 @@ public static class Placement
                 {
                     JsonElement place = each.Value;
                     PixelRect bounds = new(
-                        place.GetProperty("left").GetInt32(), place.GetProperty("top").GetInt32(), place.GetProperty("right").GetInt32(), place.GetProperty("bottom").GetInt32());
-                    if (bounds.IsSane) { places[each.Name] = new Place(bounds, SizeIn(place), place.GetProperty("maximized").GetBoolean()); }
+                        place.GetProperty("left").GetInt32(), place.GetProperty("top").GetInt32(), place.GetProperty("right").GetInt32(),
+                        place.GetProperty("bottom").GetInt32());
+                    if (bounds.IsSane)
+                    {
+                        places[each.Name] = new Place(bounds, SizeIn(place), place.GetProperty("maximized").GetBoolean());
+                    }
                 }
             }
-            catch (Exception e) when (e is JsonException or InvalidOperationException or KeyNotFoundException or FormatException or IOException or UnauthorizedAccessException)
+            catch (Exception e) when (e is JsonException or InvalidOperationException or KeyNotFoundException or FormatException
+                or IOException or UnauthorizedAccessException)
             {
                 places.Clear();
             }
@@ -431,7 +452,10 @@ public static class Placement
 
         private static Size? SizeIn(JsonElement place)
         {
-            if (!place.TryGetProperty("width", out JsonElement width) || !place.TryGetProperty("height", out JsonElement height)) { return null; }
+            if (!place.TryGetProperty("width", out JsonElement width) || !place.TryGetProperty("height", out JsonElement height))
+            {
+                return null;
+            }
             (double w, double h) = (width.GetDouble(), height.GetDouble());
             return w is > 0 and < 100_000 && h is > 0 and < 100_000 ? new Size(w, h) : null;
         }

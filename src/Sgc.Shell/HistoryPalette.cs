@@ -79,7 +79,8 @@ public sealed class HistoryPalette
     {
         if (high)
         {
-            return new HistoryPalette(false, true, SystemColors.WindowColor, SystemColors.WindowTextColor, SystemColors.HighlightColor, SystemColors.WindowTextColor, SystemColors.WindowTextColor);
+            return new HistoryPalette(false, true, SystemColors.WindowColor, SystemColors.WindowTextColor, SystemColors.HighlightColor,
+                SystemColors.WindowTextColor, SystemColors.WindowTextColor);
         }
         bool dark = text is Color t && t.A > 0 && Luminance(t) > 0.5;
         Set own = dark ? s_dark.Value : s_light.Value, other = dark ? s_light.Value : s_dark.Value;

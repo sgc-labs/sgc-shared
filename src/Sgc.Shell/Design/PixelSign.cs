@@ -25,10 +25,14 @@ namespace Sgc.Shell.Design;
 internal abstract class PixelSign : FrameworkElement
 {
     private static readonly DependencyProperty InkProperty =
-        TextElement.ForegroundProperty.AddOwner(typeof(PixelSign), new FrameworkPropertyMetadata(Brushes.Black, FrameworkPropertyMetadataOptions.Inherits | FrameworkPropertyMetadataOptions.AffectsRender));
+        TextElement.ForegroundProperty.AddOwner(typeof(PixelSign),
+            new FrameworkPropertyMetadata(Brushes.Black,
+                FrameworkPropertyMetadataOptions.Inherits | FrameworkPropertyMetadataOptions.AffectsRender));
 
     private static readonly DependencyProperty GrowthProperty =
-        DependencyProperty.Register("Growth", typeof(double), typeof(PixelSign), new FrameworkPropertyMetadata(1.0, FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsRender));
+        DependencyProperty.Register("Growth", typeof(double), typeof(PixelSign),
+            new FrameworkPropertyMetadata(1.0,
+                FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsRender));
 
     private readonly double _width, _height;
 
@@ -42,7 +46,8 @@ internal abstract class PixelSign : FrameworkElement
 
     /// <summary>A length of the drawing in whole pixels, one at least.</summary>
     protected double Pixels(double length) =>
-        Math.Max(1, Math.Round(length * Dpi * Math.Min((double)GetValue(GrowthProperty), WindowBar.MostGrowth), MidpointRounding.AwayFromZero));
+        Math.Max(1,
+            Math.Round(length * Dpi * Math.Min((double)GetValue(GrowthProperty), WindowBar.MostGrowth), MidpointRounding.AwayFromZero));
 
     /// <inheritdoc />
     protected override AutomationPeer? OnCreateAutomationPeer() => null;
@@ -64,7 +69,8 @@ internal abstract class PixelSign : FrameworkElement
         ArgumentNullException.ThrowIfNull(drawingContext);
         double dpi = Dpi, width = Pixels(_width), height = Pixels(_height);
         // from here on one unit is one pixel, and the drawing starts at nought
-        drawingContext.PushTransform(new MatrixTransform(1 / dpi, 0, 0, 1 / dpi, Math.Round(((ActualWidth * dpi) - width) / 2) / dpi, Math.Round(((ActualHeight * dpi) - height) / 2) / dpi));
+        drawingContext.PushTransform(new MatrixTransform(1 / dpi, 0, 0, 1 / dpi, Math.Round(((ActualWidth * dpi) - width) / 2) / dpi,
+            Math.Round(((ActualHeight * dpi) - height) / 2) / dpi));
         Draw(drawingContext, (Brush)GetValue(InkProperty), width, height, Math.Max(1, Math.Floor(dpi)));
         drawingContext.Pop();
     }

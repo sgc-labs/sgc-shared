@@ -46,26 +46,34 @@ internal sealed class ReleaseFeed(ReleaseSource source)
 
     private readonly ReleaseSource _source = source ?? throw new ArgumentNullException(nameof(source));
 
-    private readonly Regex _linkShape = Shape($"^https://github[.]com/(?i:{Regex.Escape(source.Owner)}/{Regex.Escape(source.Repository)})/releases/tag/{Regex.Escape(source.TagPrefix)}(?<v>[^/?#]+)\\z");
+    private readonly Regex _linkShape =
+        Shape($"^https://github[.]com/(?i:{Regex.Escape(source.Owner)}/{Regex.Escape(source.Repository)})"
+            + $"/releases/tag/{Regex.Escape(source.TagPrefix)}(?<v>[^/?#]+)\\z");
 
-    private readonly Regex _idShape = Shape($"^tag:github[.]com,2008:Repository/[0-9]{{1,15}}/{Regex.Escape(source.TagPrefix)}(?<v>[^/?#]+)\\z");
+    private readonly Regex _idShape =
+        Shape($"^tag:github[.]com,2008:Repository/[0-9]{{1,15}}/{Regex.Escape(source.TagPrefix)}(?<v>[^/?#]+)\\z");
 
-    private static Regex Shape(string pattern) => new(pattern, RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture | RegexOptions.NonBacktracking);
+    private static Regex Shape(string pattern) =>
+        new(pattern, RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture | RegexOptions.NonBacktracking);
 
     /// <summary>The versions the feed lists, or null if it cannot be read or lists none.</summary>
     /// <remarks>
     /// Runs on its own thread: the first request looks up this PC's proxy settings, which can take seconds and would freeze the window.
     /// </remarks>
     /// <param name="cancel">Ends the request. A requested cancel is thrown, not returned as null.</param>
-    internal Task<ReleaseList?> ReadAsync(CancellationToken cancel = default) => Task.Run(() => ReadAsync(ReleaseWeb.Http, Limit, cancel), cancel);
+    internal Task<ReleaseList?> ReadAsync(CancellationToken cancel = default) =>
+        Task.Run(() => ReadAsync(ReleaseWeb.Http, Limit, cancel), cancel);
 
     /// <summary>
     /// The rule of <see cref="ReadAsync(CancellationToken)"/>, with what sends the requests and the time limit given (for the tests).
     /// </summary>
     internal async Task<ReleaseList?> ReadAsync(HttpMessageInvoker http, TimeSpan limit, CancellationToken cancel)
     {
-        (byte[]? page, _) = await ReleaseWeb.GetSmallAsync(http, _source.Feed, _source.UserAgent, files: false, MaxBytes, limit, cancel).ConfigureAwait(false);
-        return page is null ? null : await Task.Run(() => Read(Encoding.UTF8.GetString(page)), CancellationToken.None).ConfigureAwait(false);
+        (byte[]? page, _) = await ReleaseWeb.GetSmallAsync(http, _source.Feed, _source.UserAgent, files: false, MaxBytes, limit, cancel)
+            .ConfigureAwait(false);
+        return page is null
+            ? null
+            : await Task.Run(() => Read(Encoding.UTF8.GetString(page)), CancellationToken.None).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -94,7 +102,10 @@ internal sealed class ReleaseFeed(ReleaseSource source)
             int entries = 0;
             while (xml.Read())
             {
-                if (xml.NodeType != XmlNodeType.Element || xml.Depth != 1 || xml.LocalName != "entry" || xml.NamespaceURI != Atom) { continue; }
+                if (xml.NodeType != XmlNodeType.Element || xml.Depth != 1 || xml.LocalName != "entry" || xml.NamespaceURI != Atom)
+                {
+                    continue;
+                }
                 if (++entries > MaxEntries) { break; }
                 if (ReadEntry(xml, out bool gone) is { } found) { _ = (gone ? withdrawn : versions).Add(found); }
             }
@@ -119,7 +130,11 @@ internal sealed class ReleaseFeed(ReleaseSource source)
         xml.Read();
         while (!xml.EOF && xml.Depth > depth)
         {
-            if (xml.NodeType != XmlNodeType.Element) { xml.Read(); continue; }
+            if (xml.NodeType != XmlNodeType.Element)
+            {
+                xml.Read();
+                continue;
+            }
             if (xml.NamespaceURI == Atom && xml.LocalName is "id" or "title")
             {
                 bool isId = xml.LocalName == "id";

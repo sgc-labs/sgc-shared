@@ -39,9 +39,12 @@ public static class ElevatedPipe
         PipeSecurity security = new();
         security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
         security.AddAccessRule(new PipeAccessRule(user, PipeAccessRights.ReadWrite, AccessControlType.Allow));
-        security.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null), PipeAccessRights.FullControl, AccessControlType.Allow));
-        security.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.NetworkSid, null), PipeAccessRights.FullControl, AccessControlType.Deny));
-        return NamedPipeServerStreamAcl.Create(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.FirstPipeInstance, 4096, 4096, security);
+        security.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null),
+            PipeAccessRights.FullControl, AccessControlType.Allow));
+        security.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.NetworkSid, null),
+            PipeAccessRights.FullControl, AccessControlType.Deny));
+        return NamedPipeServerStreamAcl.Create(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte,
+            PipeOptions.Asynchronous | PipeOptions.FirstPipeInstance, 4096, 4096, security);
     }
 
     /// <summary>
@@ -51,7 +54,8 @@ public static class ElevatedPipe
     public static NamedPipeClientStream CreateClient(string name)
     {
         RequireName(name);
-        return new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous, System.Security.Principal.TokenImpersonationLevel.Anonymous);
+        return new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous,
+            System.Security.Principal.TokenImpersonationLevel.Anonymous);
     }
 
     /// <summary>Writes one line (a message from <see cref="ElevatedMessage"/>) and a newline.</summary>
@@ -86,6 +90,9 @@ public static class ElevatedPipe
     private static void RequireName(string name)
     {
         ArgumentNullException.ThrowIfNull(name);
-        if (name.Length != 32 || !Guid.TryParseExact(name, "N", out _)) { throw new ArgumentException("A pipe name is a GUID in the form 32 hex digits.", nameof(name)); }
+        if (name.Length != 32 || !Guid.TryParseExact(name, "N", out _))
+        {
+            throw new ArgumentException("A pipe name is a GUID in the form 32 hex digits.", nameof(name));
+        }
     }
 }

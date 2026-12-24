@@ -69,7 +69,10 @@ public static partial class ElevatedMessage
     public static string ToLine(ElevatedProgress progress)
     {
         ArgumentNullException.ThrowIfNull(progress);
-        if (progress.Of is < 1 or > MostSteps || progress.Step < 1 || progress.Step > progress.Of || !Sentence(progress.Say)) { throw new ArgumentException("Not a progress message the app would accept."); }
+        if (progress.Of is < 1 or > MostSteps || progress.Step < 1 || progress.Step > progress.Of || !Sentence(progress.Say))
+        {
+            throw new ArgumentException("Not a progress message the app would accept.");
+        }
         return Line(new Dictionary<string, object?> { ["step"] = progress.Step, ["of"] = progress.Of, ["say"] = progress.Say });
     }
 
@@ -77,10 +80,22 @@ public static partial class ElevatedMessage
     public static string ToLine(ElevatedResult result)
     {
         ArgumentNullException.ThrowIfNull(result);
-        if (!result.Done && (result.Reason is null || !Sentence(result.Reason))) { throw new ArgumentException("A failed result needs a plain sentence as its reason."); }
-        if (result.Done && result.Why != ElevatedWhy.None) { throw new ArgumentException("A result that worked has no reason for refusing."); }
-        if (result.Why != ElevatedWhy.None && ElevatedReasons.NameOf(result.Why).Length == 0) { throw new ArgumentException("Not a reason on the list."); }
-        if (result.Why != ElevatedWhy.None && !result.Undone) { throw new ArgumentException("A named refusal says nothing was changed, so everything must have been put back."); }
+        if (!result.Done && (result.Reason is null || !Sentence(result.Reason)))
+        {
+            throw new ArgumentException("A failed result needs a plain sentence as its reason.");
+        }
+        if (result.Done && result.Why != ElevatedWhy.None)
+        {
+            throw new ArgumentException("A result that worked has no reason for refusing.");
+        }
+        if (result.Why != ElevatedWhy.None && ElevatedReasons.NameOf(result.Why).Length == 0)
+        {
+            throw new ArgumentException("Not a reason on the list.");
+        }
+        if (result.Why != ElevatedWhy.None && !result.Undone)
+        {
+            throw new ArgumentException("A named refusal says nothing was changed, so everything must have been put back.");
+        }
         Dictionary<string, object?> fields = new() { ["done"] = result.Done };
         if (!result.Done)
         {
@@ -97,14 +112,34 @@ public static partial class ElevatedMessage
         request = null;
         if (!Open(line, out JsonElement root, out why)) { return false; }
         if (!OnlyKeys(root, ["op", "args", "id"], out why)) { return false; }
-        if (!Text(root, "op", out string? op) || !OpName().IsMatch(op!)) { why = "op is not a name"; return false; }
-        if (!allowed.Contains(op!)) { why = "op is not one the helper does"; return false; }
-        if (!Text(root, "id", out string? id) || !Guid.TryParseExact(id, "D", out _)) { why = "id is not a GUID"; return false; }
-        if (!root.TryGetProperty("args", out JsonElement args) || args.ValueKind != JsonValueKind.Object) { why = "args is not an object"; return false; }
+        if (!Text(root, "op", out string? op) || !OpName().IsMatch(op!))
+        {
+            why = "op is not a name";
+            return false;
+        }
+        if (!allowed.Contains(op!))
+        {
+            why = "op is not one the helper does";
+            return false;
+        }
+        if (!Text(root, "id", out string? id) || !Guid.TryParseExact(id, "D", out _))
+        {
+            why = "id is not a GUID";
+            return false;
+        }
+        if (!root.TryGetProperty("args", out JsonElement args) || args.ValueKind != JsonValueKind.Object)
+        {
+            why = "args is not an object";
+            return false;
+        }
         Dictionary<string, JsonElement> map = [];
         foreach (JsonProperty p in args.EnumerateObject())
         {
-            if (map.Count >= MostArgs || !ArgName().IsMatch(p.Name)) { why = "args has too many or oddly named entries"; return false; }
+            if (map.Count >= MostArgs || !ArgName().IsMatch(p.Name))
+            {
+                why = "args has too many or oddly named entries";
+                return false;
+            }
             map[p.Name] = p.Value.Clone();
         }
         request = new ElevatedRequest(op!, map, id!);
@@ -117,7 +152,10 @@ public static partial class ElevatedMessage
     {
         progress = null;
         if (!Open(line, out JsonElement root, out _) || !OnlyKeys(root, ["step", "of", "say"], out _)) { return false; }
-        if (!Whole(root, "step", out int step) || !Whole(root, "of", out int of) || of is < 1 or > MostSteps || step < 1 || step > of) { return false; }
+        if (!Whole(root, "step", out int step) || !Whole(root, "of", out int of) || of is < 1 or > MostSteps || step < 1 || step > of)
+        {
+            return false;
+        }
         if (!Text(root, "say", out string? say) || !Sentence(say!)) { return false; }
         progress = new ElevatedProgress(step, of, say!);
         return true;
@@ -128,15 +166,24 @@ public static partial class ElevatedMessage
     {
         result = null;
         if (!Open(line, out JsonElement root, out _)) { return false; }
-        if (!root.TryGetProperty("done", out JsonElement done) || done.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) { return false; }
+        if (!root.TryGetProperty("done", out JsonElement done) || done.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+        {
+            return false;
+        }
         if (done.GetBoolean())
         {
             if (!OnlyKeys(root, ["done"], out _)) { return false; }
             result = new ElevatedResult(true, null, false);
             return true;
         }
-        if (!OnlyKeys(root, ["done", "reason", "undone", "why"], out _) || !Text(root, "reason", out string? reason) || !Sentence(reason!)) { return false; }
-        if (!root.TryGetProperty("undone", out JsonElement undone) || undone.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) { return false; }
+        if (!OnlyKeys(root, ["done", "reason", "undone", "why"], out _) || !Text(root, "reason", out string? reason) || !Sentence(reason!))
+        {
+            return false;
+        }
+        if (!root.TryGetProperty("undone", out JsonElement undone) || undone.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+        {
+            return false;
+        }
         ElevatedWhy why = ElevatedWhy.None;
         if (root.TryGetProperty("why", out _))
         {
@@ -161,13 +208,29 @@ public static partial class ElevatedMessage
     {
         root = default;
         why = "not a message";
-        if (string.IsNullOrEmpty(line) || System.Text.Encoding.UTF8.GetByteCount(line) > MostBytes) { why = "empty or over 64 KB"; return false; }
-        if (line.Any(char.IsControl)) { why = "has a control character (a message is one line)"; return false; }
+        if (string.IsNullOrEmpty(line) || System.Text.Encoding.UTF8.GetByteCount(line) > MostBytes)
+        {
+            why = "empty or over 64 KB";
+            return false;
+        }
+        if (line.Any(char.IsControl))
+        {
+            why = "has a control character (a message is one line)";
+            return false;
+        }
         try
         {
             using JsonDocument doc = JsonDocument.Parse(line, new JsonDocumentOptions { MaxDepth = 8, AllowDuplicateProperties = false });
-            if (doc.RootElement.ValueKind != JsonValueKind.Object) { why = "not an object"; return false; }
-            if (!AllTextReadable(doc.RootElement)) { why = "has text that is not valid"; return false; }
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                why = "not an object";
+                return false;
+            }
+            if (!AllTextReadable(doc.RootElement))
+            {
+                why = "has text that is not valid";
+                return false;
+            }
             root = doc.RootElement.Clone();
             return true;
         }
@@ -218,7 +281,11 @@ public static partial class ElevatedMessage
         why = string.Empty;
         foreach (JsonProperty p in root.EnumerateObject())
         {
-            if (!keys.Contains(p.Name, StringComparer.Ordinal)) { why = "has a field that is not expected"; return false; }
+            if (!keys.Contains(p.Name, StringComparer.Ordinal))
+            {
+                why = "has a field that is not expected";
+                return false;
+            }
         }
         return true;
     }

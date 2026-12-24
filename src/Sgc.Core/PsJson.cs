@@ -34,7 +34,11 @@ internal static class PsJson
         JsonDocument doc = JsonDocument.Parse(text);
         try
         {
-            if (doc.RootElement.ValueKind == JsonValueKind.Null) { doc.Dispose(); return null; }
+            if (doc.RootElement.ValueKind == JsonValueKind.Null)
+            {
+                doc.Dispose();
+                return null;
+            }
             Check(doc.RootElement);
             return doc;
         }
@@ -57,7 +61,8 @@ internal static class PsJson
                     if (p.Name.Length == 0) { throw new JsonException("Cannot process an empty property name."); }
                     if (seen.TryGetValue(p.Name, out string? first) && !string.Equals(first, p.Name, StringComparison.Ordinal))
                     {
-                        throw new JsonException($"Cannot convert the JSON string because a dictionary that was converted from the string contains the duplicated keys '{first}' and '{p.Name}'.");
+                        throw new JsonException("Cannot convert the JSON string because a dictionary that was converted from the string "
+                            + $"contains the duplicated keys '{first}' and '{p.Name}'.");
                     }
                     seen[p.Name] = p.Name;
                     Check(p.Value);

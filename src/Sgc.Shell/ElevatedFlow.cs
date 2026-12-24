@@ -34,7 +34,9 @@ public static class ElevatedFlow
     /// and "It did not finish" when omitted.</param>
     /// <returns>What the run came to, as soon as it has ended. The app's windows stay held until the person closes the progress
     /// window.</returns>
-    public static async Task<ElevatedOutcome> RunAsync(Window? owner, Func<Action<ElevatedProgress>, CancellationToken, Task<ElevatedOutcome>> run, CancellationToken cancel, string? appName = null, Action<ElevatedFix>? onFix = null, ProgressHeadlines? headlines = null)
+    public static async Task<ElevatedOutcome> RunAsync(Window? owner,
+        Func<Action<ElevatedProgress>, CancellationToken, Task<ElevatedOutcome>> run, CancellationToken cancel, string? appName = null,
+        Action<ElevatedFix>? onFix = null, ProgressHeadlines? headlines = null)
     {
         ArgumentNullException.ThrowIfNull(run);
         ProgressWindow? window = null;
@@ -63,7 +65,9 @@ public static class ElevatedFlow
         {
             // A window that could not be made or shown means the helper was never asked, so nothing was changed. Once it was asked, a run
             // that threw (the pipe broke, say) may have changed things: only "try again" is true.
-            ElevatedResult result = asked ? new ElevatedResult(false, DidNotFinish, Undone: false) : new ElevatedResult(false, ElevatedRunner.CouldNotGoAhead, Undone: true);
+            ElevatedResult result = asked
+                ? new ElevatedResult(false, DidNotFinish, Undone: false)
+                : new ElevatedResult(false, ElevatedRunner.CouldNotGoAhead, Undone: true);
             ElevatedOutcome failed = new(result, Declined: false);
             if (window is { IsVisible: true }) { Finish(window, failed, onFix, held); }
             else { CloseNow(window, held); }

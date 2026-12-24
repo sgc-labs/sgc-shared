@@ -83,7 +83,10 @@ public sealed class DayChart : Control
         List<DayCount> days = [];
         if (known.Count > 0)
         {
-            for (DateTime day = known.Keys.Min(); day <= last; day = day.AddDays(1)) { days.Add(known.TryGetValue(day, out DayCount one) ? one : new DayCount(day, 0, 0)); }
+            for (DateTime day = known.Keys.Min(); day <= last; day = day.AddDays(1))
+            {
+                days.Add(known.TryGetValue(day, out DayCount one) ? one : new DayCount(day, 0, 0));
+            }
         }
         _days = days;
         Fill();
@@ -129,7 +132,8 @@ public sealed class DayChart : Control
         return when + ", " + (day.Counted ? $"{Connections(day)}, {Formats.FormatTotal(day.Bytes)} data used" : "nothing counted");
     }
 
-    private static string Connections(DayCount day) => day.Connections.ToString("N0", CultureInfo.CurrentCulture) + (day.Connections == 1 ? " connection" : " connections");
+    private static string Connections(DayCount day) =>
+        day.Connections.ToString("N0", CultureInfo.CurrentCulture) + (day.Connections == 1 ? " connection" : " connections");
 
     private static string Date(DateTime day) => day.ToString("d MMM", CultureInfo.CurrentCulture);
 
@@ -153,7 +157,10 @@ public sealed class DayChart : Control
             _connections.Show([.. _days.Select(d => d.Counted ? (double?)d.Connections : null)], connections);
             _data.Show([.. _days.Select(d => d.Counted ? (double?)d.Bytes : null)], data);
             DayCount most = _days.Aggregate((a, b) => b.Connections > a.Connections ? b : a);
-            AutomationProperties.SetHelpText(_list, most.Connections > 0 ? $"Most {(most.Day == _days[_days.Count - 1].Day ? "today" : "on " + Date(most.Day))}, {Connections(most)}." : string.Empty);
+            AutomationProperties.SetHelpText(_list,
+                most.Connections > 0
+                    ? $"Most {(most.Day == _days[_days.Count - 1].Day ? "today" : "on " + Date(most.Day))}, {Connections(most)}."
+                    : string.Empty);
         }
 
         int at = _days.Count - 1;
@@ -230,14 +237,22 @@ public sealed class DayChart : Control
     private void FocusMoved(bool here)
     {
         // the ring is for the keyboard: a press with the mouse marks the day, and that is enough
-        if (_focus is not null) { _focus.Visibility = here && InputManager.Current.MostRecentInputDevice is not MouseDevice ? Visibility.Visible : Visibility.Hidden; }
+        if (_focus is not null)
+        {
+            _focus.Visibility = here && InputManager.Current.MostRecentInputDevice is not MouseDevice
+                ? Visibility.Visible
+                : Visibility.Hidden;
+        }
         Say();
     }
 
     // a screen reader can put the keyboard on a day without choosing it
     private void Reached(IInputElement on)
     {
-        if (_filling || on is not ListBoxItem item || _list!.Items.IndexOf(item) is not (>= 0 and int at) || at == _list.SelectedIndex) { return; }
+        if (_filling || on is not ListBoxItem item || _list!.Items.IndexOf(item) is not (>= 0 and int at) || at == _list.SelectedIndex)
+        {
+            return;
+        }
         _pointed = -1;
         _list.SelectedIndex = at;
     }

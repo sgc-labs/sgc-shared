@@ -127,7 +127,11 @@ public static class UnelevatedShell
         int backslashes = 0;
         foreach (char c in argument)
         {
-            if (c == '\\') { backslashes++; continue; }
+            if (c == '\\')
+            {
+                backslashes++;
+                continue;
+            }
             if (c == '"') { quoted.Append('\\', backslashes * 2 + 1).Append('"'); }
             else { quoted.Append('\\', backslashes).Append(c); }
             backslashes = 0;
@@ -158,7 +162,10 @@ public static class UnelevatedShell
         ArgumentNullException.ThrowIfNull(arguments);
         ArgumentNullException.ThrowIfNull(desktop);
         ArgumentNullException.ThrowIfNull(plain);
-        if (unseen && !elevated) { throw new ArgumentException("A start with no window goes through the desktop's shell.", nameof(unseen)); }
+        if (unseen && !elevated)
+        {
+            throw new ArgumentException("A start with no window goes through the desktop's shell.", nameof(unseen));
+        }
         string folder = DirectoryFor(target, directory);
         Request request = new();
         Thread worker = new(() => request.Finish(Run(target, arguments, folder, elevated, desktop, plain, request, unseen)))
@@ -172,17 +179,21 @@ public static class UnelevatedShell
         {
             // Windows could not make the thread (Microsoft Learn, "Thread.Start": OutOfMemoryException), so nothing was started
             _ = request.Abandon();
-            return new ShellStartResult(ShellStartOutcome.Refused, $"did not start {target}: no thread to start it on: {e.GetType().Name}: {e.Message}");
+            return new ShellStartResult(ShellStartOutcome.Refused,
+                $"did not start {target}: no thread to start it on: {e.GetType().Name}: {e.Message}");
         }
         if (request.Done.Wait(wait)) { return request.Done.Result; }
         // too late: a start not yet handed over never will be; one that was may still happen
         return request.Abandon()
-            ? new ShellStartResult(ShellStartOutcome.NoAnswer, $"nothing was started for {target}: no answer within {wait.TotalSeconds:0} seconds")
-            : new ShellStartResult(ShellStartOutcome.TimedOut, $"{target} was handed over, with no answer within {wait.TotalSeconds:0} seconds; it may still start");
+            ? new ShellStartResult(ShellStartOutcome.NoAnswer,
+                $"nothing was started for {target}: no answer within {wait.TotalSeconds:0} seconds")
+            : new ShellStartResult(ShellStartOutcome.TimedOut,
+                $"{target} was handed over, with no answer within {wait.TotalSeconds:0} seconds; it may still start");
     }
 
     // on the worker
-    private static ShellStartResult Run(string target, string arguments, string folder, bool elevated, IDesktopShell desktop, Action<string, string, string> plain,
+    private static ShellStartResult Run(string target, string arguments, string folder, bool elevated, IDesktopShell desktop,
+        Action<string, string, string> plain,
         Request request, bool unseen)
     {
         try
@@ -193,7 +204,10 @@ public static class UnelevatedShell
                 plain(target, arguments, folder);
                 return new ShellStartResult(ShellStartOutcome.Started, $"started {target} as this process (not elevated)");
             }
-            if (desktop.Find() is not { } shell) { return new ShellStartResult(ShellStartOutcome.NoDesktopShell, $"did not start {target}: no desktop shell to start it"); }
+            if (desktop.Find() is not { } shell)
+            {
+                return new ShellStartResult(ShellStartOutcome.NoDesktopShell, $"did not start {target}: no desktop shell to start it");
+            }
             try
             {
                 if (!unseen) { desktop.AllowForeground(shell); }
@@ -213,10 +227,12 @@ public static class UnelevatedShell
 #pragma warning restore CA1031
     }
 
-    private static ShellStartResult Late(string target) => new(ShellStartOutcome.NoAnswer, $"did not start {target}: the caller had stopped waiting");
+    private static ShellStartResult Late(string target) =>
+        new(ShellStartOutcome.NoAnswer, $"did not start {target}: the caller had stopped waiting");
 
     // an ordinary shell start, with this process's own token: only when that token is not elevated
-    private static void PlainStart(string target, string arguments, string folder) => Process.Start(PlainInfo(target, arguments, folder))?.Dispose();
+    private static void PlainStart(string target, string arguments, string folder) =>
+        Process.Start(PlainInfo(target, arguments, folder))?.Dispose();
 
     /// <summary>
     /// The ordinary start. It names no verb, so it is the file type's default one, as in <see cref="DesktopShell.Execute"/>.
@@ -285,11 +301,15 @@ internal sealed class DesktopShell : IDesktopShell
             found = windows.FindWindowSW(ref location, ref root, SwcDesktop, out _, SwfoNeedDispatch);
             if (found is not IServiceProvider services) { return null; }
             Guid service = SidSTopLevelBrowser, browserId = typeof(IShellBrowser).GUID;
-            if (services.QueryService(ref service, ref browserId, out browser) < 0 || browser is not IShellBrowser shellBrowser) { return null; }
+            if (services.QueryService(ref service, ref browserId, out browser) < 0 || browser is not IShellBrowser shellBrowser)
+            {
+                return null;
+            }
             if (shellBrowser.QueryActiveShellView(out view) < 0 || view is not IShellView shellView) { return null; }
             Guid dispatch = IidIDispatch;
             if (shellView.GetItemObject(SvgioBackground, ref dispatch, out background) < 0 || background is null) { return null; }
-            return background.GetType().InvokeMember("Application", BindingFlags.GetProperty, null, background, null, CultureInfo.InvariantCulture);
+            return background.GetType()
+                .InvokeMember("Application", BindingFlags.GetProperty, null, background, null, CultureInfo.InvariantCulture);
         }
         finally
         {
@@ -312,7 +332,11 @@ internal sealed class DesktopShell : IDesktopShell
     /// </summary>
     internal static void ThrowUnlessStarted(int hresult)
     {
-        if (hresult != 0) { throw new InvalidOperationException(string.Format(CultureInfo.InvariantCulture, "the shell did not start it (0x{0:X8})", hresult)); }
+        if (hresult != 0)
+        {
+            throw new InvalidOperationException(string.Format(CultureInfo.InvariantCulture,
+                "the shell did not start it (0x{0:X8})", hresult));
+        }
     }
 
     /// <inheritdoc />
@@ -368,7 +392,8 @@ internal sealed class DesktopShell : IDesktopShell
 
         [PreserveSig]
         int ShellExecute([MarshalAs(UnmanagedType.BStr)] string file, [MarshalAs(UnmanagedType.Struct)] object arguments,
-            [MarshalAs(UnmanagedType.Struct)] object directory, [MarshalAs(UnmanagedType.Struct)] object operation, [MarshalAs(UnmanagedType.Struct)] object show);
+            [MarshalAs(UnmanagedType.Struct)] object directory, [MarshalAs(UnmanagedType.Struct)] object operation,
+            [MarshalAs(UnmanagedType.Struct)] object show);
     }
 
     // exdisp.h: IShellWindows (dual). Only FindWindowSW is called; the slots before it hold its place in the table.
@@ -385,7 +410,8 @@ internal sealed class DesktopShell : IDesktopShell
         void OnActivated();
 
         [return: MarshalAs(UnmanagedType.IDispatch)]
-        object? FindWindowSW([MarshalAs(UnmanagedType.Struct)] ref object? pvarLoc, [MarshalAs(UnmanagedType.Struct)] ref object? pvarLocRoot, int swClass,
+        object? FindWindowSW([MarshalAs(UnmanagedType.Struct)] ref object? pvarLoc,
+            [MarshalAs(UnmanagedType.Struct)] ref object? pvarLocRoot, int swClass,
             out int phwnd, int swfwOptions);
     }
 

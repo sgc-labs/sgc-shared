@@ -65,7 +65,8 @@ public static class BrandContrast
         new("TitleBarInactive", "TitleBarSky", Text, "the same over the picture"),
         new("OnTitleBarButton", "TitleBarButtonHover", Text, "a title bar button and its keyboard ring, hovered", "TitleBar"),
         new("OnTitleBarButton", "TitleBarButtonHover", Text, "the same over the picture, hovered", "TitleBarSky"),
-        new("OnTitleBarButton", "TitleBarButtonPressed", Text, "a title bar button and its keyboard ring, pressed or with its menu open", "TitleBar"),
+        new("OnTitleBarButton", "TitleBarButtonPressed", Text,
+            "a title bar button and its keyboard ring, pressed or with its menu open", "TitleBar"),
         new("OnTitleBarButton", "TitleBarButtonPressed", Text, "the same over the picture, pressed or with its menu open", "TitleBarSky"),
         new("OnTitleBarClose", "HeaderCloseHover", Text, "Close in the title bar, hovered"),
         new("OnTitleBarClose", "HeaderClosePressed", Text, "Close in the title bar, pressed"),
@@ -105,7 +106,8 @@ public static class BrandContrast
         new("KnobOff", "Well", Shape, "switch knob when off, in a sunken area"),
         new("KnobOff", "Card", Shape, "switch knob when off, on a card"),
         new("Blue", "Window", Shape, "the working emblem's ring on the window"),
-        new("PictureRingDark", "PictureSky", Shape, "the picture's dark ring on its sky (the lit one is a gradient in dark: RingPictureTests measures it as drawn)"),
+        new("PictureRingDark", "PictureSky", Shape,
+            "the picture's dark ring on its sky (the lit one is a gradient in dark: RingPictureTests measures it as drawn)"),
         new("PictureRingDark", "Window", Shape, "the picture's dark ring on the near ground"),
         new("ChartUse", "Card", Shape, "the history charts' bars on a card"),
         new("ChartUse", "Window", Shape, "the history charts' bars on the window"),
@@ -122,15 +124,20 @@ public static class BrandContrast
     /// </summary>
     public static IReadOnlyDictionary<string, string> UncheckedLines { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        ["Border"] = "the edge of a card, a stat tile, the footer bar, a divider, a menu separator and the hero's disc, which are decoration (the cards also differ by their "
+        ["Border"] = "the edge of a card, a stat tile, the footer bar, a divider, a menu separator and the hero's disc, which are "
+            + "decoration (the cards also differ by their "
             + "surface and shadow, and what they hold is told by its words). A stat tile whose figure is "
-            + "cut takes the keyboard, but only to show the whole figure in a tooltip; pressing it does nothing, and while it has the keyboard the focus ring "
+            + "cut takes the keyboard, but only to show the whole figure in a tooltip; pressing it does nothing, and while it "
+            + "has the keyboard the focus ring "
             + "(Focus, checked on the window and on a card) marks it",
         ["TitleBarLine"] = "the line under the title bar while the page under it is scrolled, which is decoration: the scroll bar tells it",
-        ["BorderDisabled"] = "the edge of a button or number box that is off, which WCAG exempts (Windows' disabled colour in high contrast, as its text)",
+        ["BorderDisabled"] =
+            "the edge of a button or number box that is off, which WCAG exempts (Windows' disabled colour in high contrast, as its text)",
         ["Hairline"] = "the line under the small band, which is decoration",
         ["Ring"] = "clear in the light and dark sets; Windows' text colour in high contrast, whose pairs are Windows' own",
-        ["RingDisabled"] = "the edge of a quiet button that is off, which WCAG exempts: clear in the light and dark sets, Windows' disabled colour in high contrast",
+        ["RingDisabled"] =
+            "the edge of a quiet button that is off, which WCAG exempts: clear in the light and dark sets, Windows' "
+            + "disabled colour in high contrast",
         ["TextDisabled"] = "the edge of a disabled switch and of a disabled edged button on the band, which WCAG exempts",
     };
 

@@ -24,7 +24,8 @@ public static class MotionPreference
     /// wire or drawn in software for nothing.
     /// </summary>
     public static bool PrefersStill() =>
-        s_forced ?? (s_held || !SystemParameters.ClientAreaAnimation || SystemParameters.IsRemoteSession || (RenderCapability.Tier >> 16) == 0);
+        s_forced
+        ?? (s_held || !SystemParameters.ClientAreaAnimation || SystemParameters.IsRemoteSession || (RenderCapability.Tier >> 16) == 0);
 
     [ThreadStatic]
     private static bool? s_forced;

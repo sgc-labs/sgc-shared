@@ -98,7 +98,11 @@ public sealed class TrayIconKeeper : IDisposable
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
-            if (!_told) { _told = true; _failed(e); }
+            if (!_told)
+            {
+                _told = true;
+                _failed(e);
+            }
         }
         if (IsThere)
         {
@@ -109,7 +113,11 @@ public sealed class TrayIconKeeper : IDisposable
         long since = _missingSince ??= Clock.GetTimestamp();
         bool longGone = Clock.GetElapsedTime(since) >= Patience;
         Again(longGone ? Later : Soon);
-        if (longGone && !_saidMissing) { _saidMissing = true; Missing?.Invoke(); }
+        if (longGone && !_saidMissing)
+        {
+            _saidMissing = true;
+            Missing?.Invoke();
+        }
     }
 
     /// <summary>Stops trying. The icon stays the app's to take away.</summary>
@@ -130,6 +138,7 @@ public sealed class TrayIconKeeper : IDisposable
 
         [DllImport("user32.dll")]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-        internal static extern nint SendMessageTimeoutW(nint window, uint message, nint w, nint l, uint how, uint milliseconds, out nint result);
+        internal static extern nint SendMessageTimeoutW(nint window, uint message, nint w, nint l, uint how,
+            uint milliseconds, out nint result);
     }
 }

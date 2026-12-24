@@ -41,7 +41,8 @@ public static class AdminOnly
     private const int GenericAll = 0x10000000, GenericWrite = 0x40000000, MaximumAllowed = 0x02000000;
 
     // What may change the thing itself or what is inside it.
-    private const int TargetMask = WriteData | AppendData | WriteExtendedAttributes | WriteAttributes | DeleteRight | DeleteChild | WriteDac | WriteOwner | GenericAll | GenericWrite | MaximumAllowed;
+    private const int TargetMask = WriteData | AppendData | WriteExtendedAttributes | WriteAttributes | DeleteRight | DeleteChild | WriteDac
+        | WriteOwner | GenericAll | GenericWrite | MaximumAllowed;
 
     // A folder above only has to keep its own permissions and what is in it in place, so on it no other account may have:
     // - DeleteChild: deletes or renames anything in it, whatever the permissions of that thing;
@@ -265,7 +266,10 @@ public static class AdminOnly
     {
         ArgumentNullException.ThrowIfNull(driveType);
         string? root = Path.GetPathRoot(fullPath);
-        if (root is not { Length: 3 } || !char.IsAsciiLetter(root[0]) || root[1] != ':') { return $"{fullPath} is not on a drive; refused."; }
+        if (root is not { Length: 3 } || !char.IsAsciiLetter(root[0]) || root[1] != ':')
+        {
+            return $"{fullPath} is not on a drive; refused.";
+        }
         DriveType type = driveType(root);
         return type == DriveType.Fixed ? null : $"{fullPath} is not on a fixed drive ({type}); refused.";
     }
@@ -341,7 +345,10 @@ public static class AdminOnly
     internal static bool NamedLocally(string sid)
     {
         string[] parts = sid.Split('-');
-        if (parts.Length < 4 || parts[0] != "S" || parts[1] != "1" || !parts.Skip(2).All(p => p.Length > 0 && p.All(char.IsAsciiDigit))) { return false; }
+        if (parts.Length < 4 || parts[0] != "S" || parts[1] != "1" || !parts.Skip(2).All(p => p.Length > 0 && p.All(char.IsAsciiDigit)))
+        {
+            return false;
+        }
         string authority = parts[2];
         int count = parts.Length - 3;   // the numbers after the authority
         return authority switch

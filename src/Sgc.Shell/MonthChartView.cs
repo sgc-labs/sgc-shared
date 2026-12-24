@@ -32,7 +32,9 @@ public sealed class MonthChartView : FrameworkElement
     /// The text colour; inherited from the window, so the chart follows its theme (see <see cref="HistoryPalette.Resolve"/>).
     /// </summary>
     public static readonly DependencyProperty ForegroundProperty =
-        TextElement.ForegroundProperty.AddOwner(typeof(MonthChartView), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender | FrameworkPropertyMetadataOptions.Inherits));
+        TextElement.ForegroundProperty.AddOwner(typeof(MonthChartView),
+            new FrameworkPropertyMetadata(null,
+                FrameworkPropertyMetadataOptions.AffectsRender | FrameworkPropertyMetadataOptions.Inherits));
 
     private const double LabelBand = 20;
     private const double ScaleWidth = 70;
@@ -138,7 +140,10 @@ public sealed class MonthChartView : FrameworkElement
                 drawingContext.DrawRoundedRectangle(new SolidColorBrush(fill), pen, new Rect(x, baseline - bh, barW, bh), 1.5, 1.5);
             }
             else if (bar.HasData) { drawingContext.DrawRectangle(use, null, new Rect(x, baseline - 1, barW, 1)); }
-            if (i == _hover) { drawingContext.DrawRectangle(null, new Pen(text, 1.5), new Rect(left + i * slot + 1, top, slot - 2, span + 1)); }
+            if (i == _hover)
+            {
+                drawingContext.DrawRectangle(null, new Pen(text, 1.5), new Rect(left + i * slot + 1, top, slot - 2, span + 1));
+            }
             // a label under every bar when they fit, else every other one; the running period is always named
             if (slot >= 34 || (chart.Bars.Count - 1 - i) % 2 == 0)
             {

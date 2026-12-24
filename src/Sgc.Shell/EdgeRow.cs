@@ -25,7 +25,9 @@ public sealed class EdgeRow : Panel
     /// <summary>The space between the children, across and down (in a list, 4 down).</summary>
     public static readonly DependencyProperty GapProperty =
         DependencyProperty.Register(nameof(Gap), typeof(double), typeof(EdgeRow),
-            new FrameworkPropertyMetadata(8.0, FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsArrange), v => v is double d && d >= 0);
+            new FrameworkPropertyMetadata(8.0,
+                FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsArrange),
+                    v => v is double d && d >= 0);
 
     /// <summary>The space between the children, across and down (in a list, 4 down).</summary>
     public double Gap
@@ -40,7 +42,8 @@ public sealed class EdgeRow : Panel
     /// </summary>
     internal static readonly DependencyProperty StackedProperty =
         DependencyProperty.Register("Stacked", typeof(bool), typeof(EdgeRow),
-            new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsArrange));
+            new FrameworkPropertyMetadata(false,
+                FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsArrange));
 
     /// <summary>
     /// A stacked row of a list that another row follows keeps <see cref="ListStep"/> clear below it, or the next name would read as the end
@@ -48,7 +51,8 @@ public sealed class EdgeRow : Panel
     /// </summary>
     internal static readonly DependencyProperty FollowedProperty =
         DependencyProperty.Register("Followed", typeof(bool), typeof(EdgeRow),
-            new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsArrange));
+            new FrameworkPropertyMetadata(false,
+                FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsArrange));
 
     /// <summary>The extra space under a stacked row that another follows (Brand.Space.2).</summary>
     internal const double ListStep = 8;
@@ -68,14 +72,20 @@ public sealed class EdgeRow : Panel
     {
         UIElement[] shown = [.. Shown];
         foreach (UIElement child in InternalChildren) { child.Measure(new Size(double.PositiveInfinity, availableSize.Height)); }
-        if (shown.Length == 0) { _stacked = false; _lines = []; return new Size(0, 0); }
+        if (shown.Length == 0)
+        {
+            _stacked = false;
+            _lines = [];
+            return new Size(0, 0);
+        }
 
         UIElement first = shown[0];
         UIElement[] rest = [.. shown.Skip(1)];
         double gap = Gap;
         double down = Down;
         double across = first.DesiredSize.Width + rest.Sum(c => gap + c.DesiredSize.Width);
-        _stacked = !double.IsInfinity(availableSize.Width) && (across > availableSize.Width + 0.01 || (rest.Length > 0 && (bool)GetValue(StackedProperty)));
+        _stacked = !double.IsInfinity(availableSize.Width)
+            && (across > availableSize.Width + 0.01 || (rest.Length > 0 && (bool)GetValue(StackedProperty)));
         if (!_stacked)
         {
             _lines = [[.. shown]];
@@ -116,7 +126,10 @@ public sealed class EdgeRow : Panel
     /// <inheritdoc />
     protected override Size ArrangeOverride(Size finalSize)
     {
-        foreach (UIElement child in InternalChildren.Cast<UIElement>().Where(c => c.Visibility == Visibility.Collapsed)) { child.Arrange(new Rect(0, 0, 0, 0)); }
+        foreach (UIElement child in InternalChildren.Cast<UIElement>().Where(c => c.Visibility == Visibility.Collapsed))
+        {
+            child.Arrange(new Rect(0, 0, 0, 0));
+        }
         if (_lines.Count == 0) { return finalSize; }
         double gap = Gap;
         if (!_stacked)
@@ -130,7 +143,8 @@ public sealed class EdgeRow : Panel
             {
                 UIElement child = all[i];
                 right -= child.DesiredSize.Width;
-                child.Arrange(new Rect(right, (rowHeight - child.DesiredSize.Height) / 2, child.DesiredSize.Width, child.DesiredSize.Height));
+                child.Arrange(new Rect(right, (rowHeight - child.DesiredSize.Height) / 2,
+                    child.DesiredSize.Width, child.DesiredSize.Height));
                 right -= gap;
             }
             return finalSize;

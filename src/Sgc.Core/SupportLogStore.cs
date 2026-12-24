@@ -71,13 +71,29 @@ public sealed class SupportLogStore : ISupportStore
         SafeNode? folder = null, file = null;
         try
         {
-            if (string.IsNullOrEmpty(helperFolder) || !Path.IsPathFullyQualified(helperFolder) || check(helperFolder) is not null) { return null; }
+            if (string.IsNullOrEmpty(helperFolder) || !Path.IsPathFullyQualified(helperFolder) || check(helperFolder) is not null)
+            {
+                return null;
+            }
             SafeFs.EnablePrivileges();
             using SafeNode root = SafeFs.OpenRoot(helperFolder, directory: true);
-            folder = create ? OpenOrCreate(root, FolderName, directory: true, FolderSddl, SafeAccess.None) : SafeFs.OpenChild(root, FolderName, directory: true, SafeAccess.None);
-            if (check(Path.Combine(helperFolder, FolderName)) is not null) { folder.Dispose(); return null; }
-            file = create ? OpenOrCreate(folder, FileName, directory: false, FileSddl, SafeAccess.ReadWrite) : SafeFs.OpenChild(folder, FileName, directory: false, SafeAccess.ReadWrite);
-            if (check(PathFor(helperFolder)) is not null) { file.Dispose(); folder.Dispose(); return null; }
+            folder = create
+                ? OpenOrCreate(root, FolderName, directory: true, FolderSddl, SafeAccess.None)
+                : SafeFs.OpenChild(root, FolderName, directory: true, SafeAccess.None);
+            if (check(Path.Combine(helperFolder, FolderName)) is not null)
+            {
+                folder.Dispose();
+                return null;
+            }
+            file = create
+                ? OpenOrCreate(folder, FileName, directory: false, FileSddl, SafeAccess.ReadWrite)
+                : SafeFs.OpenChild(folder, FileName, directory: false, SafeAccess.ReadWrite);
+            if (check(PathFor(helperFolder)) is not null)
+            {
+                file.Dispose();
+                folder.Dispose();
+                return null;
+            }
             return new SupportLogStore(folder, file);
         }
         catch (Exception)
@@ -100,7 +116,10 @@ public sealed class SupportLogStore : ISupportStore
         check ??= AdminOnly.CheckChain;
         try
         {
-            if (string.IsNullOrEmpty(helperFolder) || !Path.IsPathFullyQualified(helperFolder) || check(PathFor(helperFolder)) is not null) { return null; }
+            if (string.IsNullOrEmpty(helperFolder) || !Path.IsPathFullyQualified(helperFolder) || check(PathFor(helperFolder)) is not null)
+            {
+                return null;
+            }
             using SafeNode root = SafeFs.OpenRoot(helperFolder, directory: true);
             using SafeNode folder = SafeFs.OpenChild(root, FolderName, directory: true);
             using SafeNode file = SafeFs.OpenChild(folder, FileName, directory: false, SafeAccess.Read);
@@ -122,7 +141,10 @@ public sealed class SupportLogStore : ISupportStore
     public static void Delete(string helperFolder, Func<string, string?>? check = null)
     {
         check ??= AdminOnly.CheckChain;
-        if (string.IsNullOrEmpty(helperFolder) || !Path.IsPathFullyQualified(helperFolder)) { throw new ArgumentException("Not a full path.", nameof(helperFolder)); }
+        if (string.IsNullOrEmpty(helperFolder) || !Path.IsPathFullyQualified(helperFolder))
+        {
+            throw new ArgumentException("Not a full path.", nameof(helperFolder));
+        }
         if (check(helperFolder) is { } reason) { throw new UnsafePathException($"Refusing {helperFolder}: {reason}"); }
         try
         {
@@ -164,11 +186,14 @@ public sealed class SupportLogStore : ISupportStore
         for (int attempt = 0; attempt < GuardTries; attempt++)
         {
             try { return OpenOrCreate(folder, GuardName, directory: false, HelperLock.FileSddl, SafeAccess.ReadWrite, exclusive: true); }
-            catch (IOException e) when (e is not UnsafePathException && e.InnerException is System.ComponentModel.Win32Exception { NativeErrorCode: SharingViolation or FileExists or AlreadyExists })
+            catch (IOException e) when (e is not UnsafePathException
+                && e.InnerException is System.ComponentModel.Win32Exception { NativeErrorCode: SharingViolation
+                    or FileExists or AlreadyExists })
             {
                 Thread.Sleep(GuardWait);   // another writer is adding its line (or made the guard at this moment): a few milliseconds
             }
-            catch (IOException e) when (e is not UnsafePathException && e.InnerException is System.ComponentModel.Win32Exception { NativeErrorCode: HelperLock.StillHeld })
+            catch (IOException e) when (e is not UnsafePathException
+                && e.InnerException is System.ComponentModel.Win32Exception { NativeErrorCode: HelperLock.StillHeld })
             {
                 return null;   // the open has waited its second already
             }
@@ -188,25 +213,32 @@ public sealed class SupportLogStore : ISupportStore
     /// the look and the make (two helpers starting at once) is opened, and the caller checks it as one found. An unshared
     /// (<paramref name="exclusive"/>) open is left to the caller, which tries again: the other process holds it.
     /// </summary>
-    internal static SafeNode OpenOrCreate(SafeNode parent, string name, bool directory, string? sddl, SafeAccess access, bool exclusive = false) =>
+    internal static SafeNode OpenOrCreate(SafeNode parent, string name, bool directory, string? sddl,
+        SafeAccess access, bool exclusive = false) =>
         OpenOrCreate(parent, name, directory, sddl, access, exclusive, beforeMake: null);
 
     /// <param name="beforeMake">A test's seam: runs after the child was not found and before it is made, where another process can make
     /// it.</param>
-    internal static SafeNode OpenOrCreate(SafeNode parent, string name, bool directory, string? sddl, SafeAccess access, bool exclusive, Action? beforeMake)
+    internal static SafeNode OpenOrCreate(SafeNode parent, string name, bool directory, string? sddl, SafeAccess access,
+        bool exclusive, Action? beforeMake)
     {
         try
         {
             return SafeFs.OpenChild(parent, name, directory, access, exclusive);
         }
-        catch (Exception e) when (e is not UnsafePathException && e is IOException { InnerException: System.ComponentModel.Win32Exception { NativeErrorCode: ErrorFileNotFound or ErrorPathNotFound } })
+        catch (Exception e) when (e is not UnsafePathException
+            && e is IOException { InnerException: System.ComponentModel.Win32Exception { NativeErrorCode: ErrorFileNotFound
+                or ErrorPathNotFound } })
         {
             beforeMake?.Invoke();
             try
             {
                 return SafeFs.CreateChild(parent, name, directory, sddl is null ? null : SafeFs.FromSddl(sddl), exclusive);
             }
-            catch (Exception made) when (!exclusive && made is not UnsafePathException && made is IOException { InnerException: System.ComponentModel.Win32Exception { NativeErrorCode: FileExists or AlreadyExists } })
+            catch (Exception made) when (!exclusive
+                && made is not UnsafePathException
+                && made is IOException { InnerException: System.ComponentModel.Win32Exception { NativeErrorCode: FileExists
+                    or AlreadyExists } })
             {
                 return SafeFs.OpenChild(parent, name, directory, access);   // made at the same moment by another process: found
             }

@@ -33,7 +33,8 @@ public sealed class TrayState : Separator
 
     /// <summary>The state in the words of the main window.</summary>
     public static readonly DependencyProperty WordsProperty =
-        DependencyProperty.Register(nameof(Words), typeof(string), typeof(TrayState), new PropertyMetadata(string.Empty, null, BrandParts.Words));
+        DependencyProperty.Register(nameof(Words), typeof(string), typeof(TrayState),
+            new PropertyMetadata(string.Empty, null, BrandParts.Words));
 
     /// <summary>Which shape stands before the words.</summary>
     public SummaryLevel Level

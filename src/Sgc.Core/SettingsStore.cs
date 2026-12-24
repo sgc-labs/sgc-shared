@@ -26,7 +26,8 @@ public sealed class SettingsStore
     /// What <see cref="Unreadable"/> says when the file could not be read at the start: the defaults are in use, and a save changes
     /// nothing.
     /// </summary>
-    public const string StandardInUse = "Your saved settings could not be read, so the standard ones are in use. Changes are not being saved.";
+    public const string StandardInUse =
+        "Your saved settings could not be read, so the standard ones are in use. Changes are not being saved.";
 
     /// <summary>
     /// What <see cref="Unreadable"/> says when the file stopped being readable after the settings in use were read from it or saved to it.
@@ -60,12 +61,18 @@ public sealed class SettingsStore
     /// <param name="fileOnlyKeys">Settings with no control in the app, changed only by editing the file, so what is on disk wins at each
     /// save.</param>
     /// <param name="logError">Told where and why when a read or a save fails. Windows' own words go here, never on show.</param>
-    public SettingsStore(string path, IEnumerable<KeyValuePair<string, object>> defaults, IEnumerable<string>? fileOnlyKeys = null, Action<string, Exception>? logError = null)
+    public SettingsStore(string path, IEnumerable<KeyValuePair<string, object>> defaults, IEnumerable<string>? fileOnlyKeys = null,
+        Action<string, Exception>? logError = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
         ArgumentNullException.ThrowIfNull(defaults);
         Path = path;
-        foreach (KeyValuePair<string, object> kv in defaults) { this[kv.Key] = kv.Value; _defaults[kv.Key] = kv.Value; _inFile[kv.Key] = kv.Value; }
+        foreach (KeyValuePair<string, object> kv in defaults)
+        {
+            this[kv.Key] = kv.Value;
+            _defaults[kv.Key] = kv.Value;
+            _inFile[kv.Key] = kv.Value;
+        }
         // only declared settings are read from the file, file-only ones included
         _fileOnlyKeys = fileOnlyKeys?.Where(_defaults.ContainsKey).ToArray() ?? [];
         _logError = logError;
@@ -161,7 +168,11 @@ public sealed class SettingsStore
     /// </summary>
     public void SyncFileOnlyKeys()
     {
-        if (_loadProblem is not null && File.Exists(Path) && !IsEmpty()) { Unreadable = _loadProblem; return; }
+        if (_loadProblem is not null && File.Exists(Path) && !IsEmpty())
+        {
+            Unreadable = _loadProblem;
+            return;
+        }
         try
         {
             ReadInto(_fileOnlyKeys, out _);
@@ -210,7 +221,8 @@ public sealed class SettingsStore
         if (Unreadable.Length == 0) { return ""; }
         // what the person changed while the file could not be read is newer than what it holds; a file-only setting is only changed in the
         // file
-        KeyValuePair<string, object?>[] changed = [.. _values.Where(v => !Equals(v.Value, _inFile.GetValueOrDefault(v.Key)) && !_fileOnlyKeys.Contains(v.Key, StringComparer.OrdinalIgnoreCase))];
+        KeyValuePair<string, object?>[] changed = [.. _values.Where(v => !Equals(v.Value, _inFile.GetValueOrDefault(v.Key))
+            && !_fileOnlyKeys.Contains(v.Key, StringComparer.OrdinalIgnoreCase))];
         KeyValuePair<string, object?>[] before = [.. _values];
         bool read = false;
         try
@@ -240,13 +252,18 @@ public sealed class SettingsStore
         }
 
         // The file cannot be read, or holds none of the settings; or it is gone or empty, so there is nothing to keep
-        string saved = _known || _order.Any(k => !Equals(this[k], _defaults.GetValueOrDefault(k))) ? "Your settings are saved." : "Standard settings saved.";
+        string saved = _known || _order.Any(k => !Equals(this[k], _defaults.GetValueOrDefault(k)))
+            ? "Your settings are saved."
+            : "Standard settings saved.";
         string kept = "";
         try
         {
             string tmp = WriteBeside();   // first, so that a full disk leaves the old file where it is
             FileInfo old = new(Path);   // what it says is read once: a file that comes back after this look is not overwritten
-            if (old is { Exists: true, Length: > 0 }) { kept = (_known ? " The" : " Your") + " old file is kept as " + PutAside(tmp) + "."; }
+            if (old is { Exists: true, Length: > 0 })
+            {
+                kept = (_known ? " The" : " Your") + " old file is kept as " + PutAside(tmp) + ".";
+            }
             else if (old.Exists) { TakeThePlace(tmp); }
             else { File.Move(tmp, Path); }
         }
@@ -275,12 +292,17 @@ public sealed class SettingsStore
     /// </summary>
     private string PutAside(string tmp)
     {
-        string[] names = [.. Enumerable.Range(1, MostKept).Select(i => System.IO.Path.GetFileNameWithoutExtension(Path) + "-unreadable" + (i == 1 ? "" : "-" + i.ToString(CultureInfo.InvariantCulture)) + System.IO.Path.GetExtension(Path))];
+        string[] names = [.. Enumerable.Range(1, MostKept)
+            .Select(i => System.IO.Path.GetFileNameWithoutExtension(Path) + "-unreadable"
+                + (i == 1 ? "" : "-" + i.ToString(CultureInfo.InvariantCulture)) + System.IO.Path.GetExtension(Path))];
         string dir = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(Path))!;
         string? free = names.FirstOrDefault(n => !System.IO.Path.Exists(System.IO.Path.Combine(dir, n)));
         // a kept file's time is when it was put aside; a folder with one of the names is not ours to replace, so when all three are folders
         // the move fails
-        string name = free ?? names.Where(n => File.Exists(System.IO.Path.Combine(dir, n))).MinBy(n => File.GetLastWriteTimeUtc(System.IO.Path.Combine(dir, n))) ?? names[0];
+        string name = free
+            ?? names.Where(n => File.Exists(System.IO.Path.Combine(dir, n)))
+                .MinBy(n => File.GetLastWriteTimeUtc(System.IO.Path.Combine(dir, n)))
+            ?? names[0];
         string aside = System.IO.Path.Combine(dir, name);
         string oldest = aside + ".tmp";   // the oldest waits here until the new file is in
         // left by a stop in the middle, and maybe read-only
@@ -379,7 +401,10 @@ public sealed class SettingsStore
     {
         using JsonDocument? raw = ReadFile(out there);
         // so that a save does not replace it
-        if (raw is not null && raw.RootElement.ValueKind != JsonValueKind.Object) { throw new JsonException("The settings file holds no settings."); }
+        if (raw is not null && raw.RootElement.ValueKind != JsonValueKind.Object)
+        {
+            throw new JsonException("The settings file holds no settings.");
+        }
         Unreadable = "";
         if (raw is null) { return 0; }
         int had = 0;
@@ -401,11 +426,19 @@ public sealed class SettingsStore
         CultureInfo inv = CultureInfo.InvariantCulture;
         switch (value)
         {
-            case null: sb.Append("null"); break;
-            case bool b: sb.Append(b ? "true" : "false"); break;
+            case null:
+                sb.Append("null");
+                break;
+            case bool b:
+                sb.Append(b ? "true" : "false");
+                break;
             // NaN and infinities are not JSON: null reads back as the default
-            case double d: sb.Append(double.IsFinite(d) ? d.ToString("R", inv) : "null"); break;
-            case float f: sb.Append(float.IsFinite(f) ? f.ToString("R", inv) : "null"); break;
+            case double d:
+                sb.Append(double.IsFinite(d) ? d.ToString("R", inv) : "null");
+                break;
+            case float f:
+                sb.Append(float.IsFinite(f) ? f.ToString("R", inv) : "null");
+                break;
             case sbyte or byte or short or ushort or int or uint or long or ulong or decimal:
                 sb.Append(((IFormattable)value).ToString(null, inv));
                 break;
@@ -424,13 +457,27 @@ public sealed class SettingsStore
         {
             switch (c)
             {
-                case '"': sb.Append("\\\""); break;
-                case '\\': sb.Append("\\\\"); break;
-                case '\b': sb.Append("\\b"); break;
-                case '\f': sb.Append("\\f"); break;
-                case '\n': sb.Append("\\n"); break;
-                case '\r': sb.Append("\\r"); break;
-                case '\t': sb.Append("\\t"); break;
+                case '"':
+                    sb.Append("\\\"");
+                    break;
+                case '\\':
+                    sb.Append("\\\\");
+                    break;
+                case '\b':
+                    sb.Append("\\b");
+                    break;
+                case '\f':
+                    sb.Append("\\f");
+                    break;
+                case '\n':
+                    sb.Append("\\n");
+                    break;
+                case '\r':
+                    sb.Append("\\r");
+                    break;
+                case '\t':
+                    sb.Append("\\t");
+                    break;
                 default:
                     if (c < ' ' || c is '<' or '>' or '&' or '\'' or '\u0085' || c == (char)0x2028 || c == (char)0x2029)
                     {

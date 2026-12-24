@@ -295,7 +295,10 @@ public static partial class BrandMotion
     {
         // On an unlock or reconnect, also ask Windows (outside the lock) about the other flag: if the end of a lock or disconnect was never
         // reported, every breath would stay still until restart.
-        SessionNow? now = e.Reason is SessionSwitchReason.SessionUnlock or SessionSwitchReason.ConsoleConnect or SessionSwitchReason.RemoteConnect ? SessionReader() : null;
+        SessionNow? now = e.Reason is SessionSwitchReason.SessionUnlock or SessionSwitchReason.ConsoleConnect
+            or SessionSwitchReason.RemoteConnect
+            ? SessionReader()
+            : null;
         FrameworkElement[] tell;
         (FrameworkElement Element, Action Changed)[] others;
         lock (s_session)
@@ -303,17 +306,27 @@ public static partial class BrandMotion
             bool was = Away;
             switch (e.Reason)
             {
-                case SessionSwitchReason.SessionLock: s_locked = true; break;
-                case SessionSwitchReason.SessionUnlock: (s_locked, s_disconnected) = (false, now?.Disconnected ?? s_disconnected); break;
-                case SessionSwitchReason.ConsoleDisconnect or SessionSwitchReason.RemoteDisconnect: s_disconnected = true; break;
+                case SessionSwitchReason.SessionLock:
+                    s_locked = true;
+                    break;
+                case SessionSwitchReason.SessionUnlock:
+                    (s_locked, s_disconnected) = (false, now?.Disconnected ?? s_disconnected);
+                    break;
+                case SessionSwitchReason.ConsoleDisconnect or SessionSwitchReason.RemoteDisconnect:
+                    s_disconnected = true;
+                    break;
                 // on a screen again, and locked until Windows says it is not
-                case SessionSwitchReason.ConsoleConnect or SessionSwitchReason.RemoteConnect: (s_disconnected, s_locked) = (false, now?.Locked ?? s_locked); break;
+                case SessionSwitchReason.ConsoleConnect or SessionSwitchReason.RemoteConnect:
+                    (s_disconnected, s_locked) = (false, now?.Locked ?? s_locked);
+                    break;
                 default: return;   // someone logging on or off, a remote control session: not this one being seen or not
             }
             if (Away == was) { return; }
             tell = Live();
             _ = s_seen.RemoveAll(w => !w.Element.TryGetTarget(out _));
-            others = [.. s_seen.Select(w => (w.Element.TryGetTarget(out FrameworkElement? e) ? e : null, w.Changed)).Where(w => w.Item1 is not null).Select(w => (w.Item1!, w.Changed))];
+            others = [.. s_seen.Select(w => (w.Element.TryGetTarget(out FrameworkElement? e) ? e : null, w.Changed))
+                .Where(w => w.Item1 is not null)
+                .Select(w => (w.Item1!, w.Changed))];
         }
         foreach (FrameworkElement element in tell)
         {
@@ -350,7 +363,10 @@ public static partial class BrandMotion
     {
         try
         {
-            if (!NativeMethods.WTSQuerySessionInformationW(IntPtr.Zero, CurrentSession, SessionInfoEx, out IntPtr buffer, out int bytes)) { return null; }
+            if (!NativeMethods.WTSQuerySessionInformationW(IntPtr.Zero, CurrentSession, SessionInfoEx, out IntPtr buffer, out int bytes))
+            {
+                return null;
+            }
             try
             {
                 if (buffer == IntPtr.Zero || bytes is < RecordLength or > 4096) { return null; }
@@ -390,7 +406,8 @@ public static partial class BrandMotion
     /// The 32-bit number at <paramref name="at"/>, least significant byte first, as Windows writes it (the same on .NET 11 and .NET
     /// Framework 4.8).
     /// </summary>
-    private static int Int32At(byte[] record, int at) => record[at] | (record[at + 1] << 8) | (record[at + 2] << 16) | (record[at + 3] << 24);
+    private static int Int32At(byte[] record, int at) =>
+        record[at] | (record[at + 1] << 8) | (record[at + 2] << 16) | (record[at + 3] << 24);
 
     /// <summary>For the tests: lets go of the session and follows it again from the start, so what is read first can be tested.</summary>
     internal static void WatchSessionAgain()
@@ -419,7 +436,8 @@ public static partial class BrandMotion
         [DllImport("wtsapi32.dll", ExactSpelling = true, SetLastError = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static extern bool WTSQuerySessionInformationW(IntPtr server, int sessionId, int infoClass, out IntPtr buffer, out int bytes);
+        internal static extern bool WTSQuerySessionInformationW(IntPtr server, int sessionId, int infoClass,
+            out IntPtr buffer, out int bytes);
 
         [DllImport("wtsapi32.dll", ExactSpelling = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]

@@ -124,7 +124,8 @@ public sealed class UpdateFolder
         while (true)
         {
             try { return hold(); }
-            catch (IOException e) when (cancel.IsCancellationRequested || (!SafeFs.IsNotThere(e) && clock.GetElapsedTime(start) < HoldLimit))
+            catch (IOException e) when (cancel.IsCancellationRequested
+                || (!SafeFs.IsNotThere(e) && clock.GetElapsedTime(start) < HoldLimit))
             {
                 await Task.Delay(HoldPause, clock, cancel).ConfigureAwait(false);   // ends at once when cancelled
             }
@@ -166,14 +167,20 @@ public sealed class UpdateFolder
     {
         foreach (SafeEntry entry in SafeFs.ListChildren(updates))
         {
-            if (!entry.IsDirectory || entry.IsLink || !Regex.IsMatch(entry.Name, "^[0-9a-f]{32}\\z", RegexOptions.CultureInvariant)) { continue; }
+            if (!entry.IsDirectory || entry.IsLink || !Regex.IsMatch(entry.Name, "^[0-9a-f]{32}\\z", RegexOptions.CultureInvariant))
+            {
+                continue;
+            }
             try
             {
                 using (SafeNode room = SafeFs.OpenChild(updates, entry.Name, directory: true))
                 {
                     foreach (SafeEntry file in SafeFs.ListChildren(room))
                     {
-                        if (!file.IsDirectory && !file.IsLink && _source.IsSetupName(file.Name)) { SafeFs.DeleteChild(room, file.Name, evenRunning: false); }
+                        if (!file.IsDirectory && !file.IsLink && _source.IsSetupName(file.Name))
+                        {
+                            SafeFs.DeleteChild(room, file.Name, evenRunning: false);
+                        }
                     }
                 }
                 SafeFs.DeleteChild(updates, entry.Name);
@@ -238,7 +245,9 @@ internal sealed class UpdateFile : IDisposable
             // the way Windows will find it: by the whole path, whose drive letter can lead elsewhere
             using SafeNode opened = SafeFs.OpenRoot(_path, directory: false);
             if (opened.FileId != held.FileId) { return null; }
-            return string.Equals(SafeFs.RealPath(held), _path, StringComparison.OrdinalIgnoreCase) && SafeFs.ListChildren(_room).Count == 1 ? _path : null;
+            return string.Equals(SafeFs.RealPath(held), _path, StringComparison.OrdinalIgnoreCase) && SafeFs.ListChildren(_room).Count == 1
+                ? _path
+                : null;
         }
         catch (Exception e) when (UpdateFolder.IsRefused(e)) { return null; }
     }
@@ -263,7 +272,8 @@ internal sealed class UpdateFile : IDisposable
         _updates.Dispose();
     }
 
-    private SafeNode Writing() => _file is { } file && !_closed ? file : throw new InvalidOperationException("The file is not being written.");
+    private SafeNode Writing() =>
+        _file is { } file && !_closed ? file : throw new InvalidOperationException("The file is not being written.");
 
     private bool Matches(SafeNode held, CancellationToken cancel)
     {

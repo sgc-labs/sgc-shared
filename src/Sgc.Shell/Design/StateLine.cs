@@ -39,42 +39,51 @@ public sealed class StateLine : Control
 
     /// <summary>The state in a few words.</summary>
     public static readonly DependencyProperty HeadlineProperty =
-        DependencyProperty.Register(nameof(Headline), typeof(string), typeof(StateLine), new PropertyMetadata(string.Empty, null, BrandParts.Words));
+        DependencyProperty.Register(nameof(Headline), typeof(string), typeof(StateLine),
+            new PropertyMetadata(string.Empty, null, BrandParts.Words));
 
     /// <summary>One short line under the headline; empty for none.</summary>
     public static readonly DependencyProperty LineProperty =
-        DependencyProperty.Register(nameof(Line), typeof(string), typeof(StateLine), new PropertyMetadata(string.Empty, OnWords, BrandParts.Words));
+        DependencyProperty.Register(nameof(Line), typeof(string), typeof(StateLine),
+            new PropertyMetadata(string.Empty, OnWords, BrandParts.Words));
 
     /// <summary>What a screen reader hears in place of <see cref="Line"/>; empty for the line itself.</summary>
     public static readonly DependencyProperty SpokenLineProperty =
-        DependencyProperty.Register(nameof(SpokenLine), typeof(string), typeof(StateLine), new PropertyMetadata(string.Empty, null, BrandParts.Words));
+        DependencyProperty.Register(nameof(SpokenLine), typeof(string), typeof(StateLine),
+            new PropertyMetadata(string.Empty, null, BrandParts.Words));
 
     /// <summary>What a screen reader hears as the state; empty for the words of <see cref="Level"/>.</summary>
     public static readonly DependencyProperty StatusProperty =
-        DependencyProperty.Register(nameof(Status), typeof(string), typeof(StateLine), new PropertyMetadata(string.Empty, null, BrandParts.Words));
+        DependencyProperty.Register(nameof(Status), typeof(string), typeof(StateLine),
+            new PropertyMetadata(string.Empty, null, BrandParts.Words));
 
     /// <summary>The words of a link that puts something right, before "Learn more"; empty for none.</summary>
     public static readonly DependencyProperty FixProperty =
-        DependencyProperty.Register(nameof(Fix), typeof(string), typeof(StateLine), new PropertyMetadata(string.Empty, OnWords, BrandParts.Words));
+        DependencyProperty.Register(nameof(Fix), typeof(string), typeof(StateLine),
+            new PropertyMetadata(string.Empty, OnWords, BrandParts.Words));
 
     /// <summary>What that link does, for a screen reader, where its words do not say it.</summary>
     public static readonly DependencyProperty FixHelpProperty =
-        DependencyProperty.Register(nameof(FixHelp), typeof(string), typeof(StateLine), new PropertyMetadata(string.Empty, OnWords, BrandParts.Words));
+        DependencyProperty.Register(nameof(FixHelp), typeof(string), typeof(StateLine),
+            new PropertyMetadata(string.Empty, OnWords, BrandParts.Words));
 
     /// <summary>What there is to learn more about, as in "Learn more about sharing"; empty for no "Learn more".</summary>
     public static readonly DependencyProperty AboutProperty =
-        DependencyProperty.Register(nameof(About), typeof(string), typeof(StateLine), new PropertyMetadata(string.Empty, OnWords, BrandParts.Words));
+        DependencyProperty.Register(nameof(About), typeof(string), typeof(StateLine),
+            new PropertyMetadata(string.Empty, OnWords, BrandParts.Words));
 
     /// <summary>
     /// The text "Learn more" opens in place; empty where the window opens something else (<see cref="MorePressed"/>). It closes when it
     /// becomes empty.
     /// </summary>
     public static readonly DependencyProperty DetailsProperty =
-        DependencyProperty.Register(nameof(Details), typeof(string), typeof(StateLine), new PropertyMetadata(string.Empty, OnWords, BrandParts.Words));
+        DependencyProperty.Register(nameof(Details), typeof(string), typeof(StateLine),
+            new PropertyMetadata(string.Empty, OnWords, BrandParts.Words));
 
     /// <summary>Whether the text is on show. A window's picture gives way to it meanwhile.</summary>
     public static readonly DependencyProperty IsOpenProperty =
-        DependencyProperty.Register(nameof(IsOpen), typeof(bool), typeof(StateLine), new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.BindsTwoWayByDefault, OnWords));
+        DependencyProperty.Register(nameof(IsOpen), typeof(bool), typeof(StateLine),
+            new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.BindsTwoWayByDefault, OnWords));
 
     /// <summary>Set while the window has no button to start on: the keyboard then stops on the statement.</summary>
     public static readonly DependencyProperty AloneProperty =
@@ -295,7 +304,11 @@ public sealed class StateLine : Control
         char[] words = line.ToCharArray();
         for (int i = words.Length - 1, kept = 0; i > 0 && kept < 2; i--)
         {
-            if (words[i] == ' ') { words[i] = NoBreak; kept++; }
+            if (words[i] == ' ')
+            {
+                words[i] = NoBreak;
+                kept++;
+            }
         }
         return new string(words);
     }
@@ -317,11 +330,16 @@ internal sealed class LearnMoreLink : Button
             if (value == _open) { return; }
             bool? before = _open;
             _open = value;
-            if (UIElementAutomationPeer.FromElement(this) is { } peer) { peer.RaisePropertyChangedEvent(ExpandCollapsePatternIdentifiers.ExpandCollapseStateProperty, StateOf(before), StateOf(value)); }
+            if (UIElementAutomationPeer.FromElement(this) is { } peer)
+            {
+                peer.RaisePropertyChangedEvent(ExpandCollapsePatternIdentifiers.ExpandCollapseStateProperty,
+                    StateOf(before), StateOf(value));
+            }
         }
     }
 
-    private static ExpandCollapseState StateOf(bool? open) => open switch { true => ExpandCollapseState.Expanded, false => ExpandCollapseState.Collapsed, null => ExpandCollapseState.LeafNode };
+    private static ExpandCollapseState StateOf(bool? open) =>
+        open switch { true => ExpandCollapseState.Expanded, false => ExpandCollapseState.Collapsed, null => ExpandCollapseState.LeafNode };
 
     /// <inheritdoc />
     protected override AutomationPeer OnCreateAutomationPeer() => new Peer(this);

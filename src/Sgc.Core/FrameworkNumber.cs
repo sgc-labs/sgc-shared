@@ -43,7 +43,11 @@ internal static class FrameworkNumber
     /// </summary>
     public static bool TryParseDouble(string? text, NumberStyles styles, out double value)
     {
-        if (!double.TryParse(text, styles, CultureInfo.InvariantCulture, out value)) { value = 0; return false; }
+        if (!double.TryParse(text, styles, CultureInfo.InvariantCulture, out value))
+        {
+            value = 0;
+            return false;
+        }
         if (double.IsFinite(value)) { return true; }
         if (text!.Trim() is "NaN" or "Infinity" or "-Infinity") { return true; }
         value = 0;

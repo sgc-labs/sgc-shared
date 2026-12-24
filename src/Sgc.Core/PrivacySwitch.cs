@@ -49,7 +49,11 @@ public static class PrivacySwitch
             // read, and see why it failed: File.Exists also says no to a file this account may not look at
             using JsonDocument? doc = PsJson.Parse(File.ReadAllText(settingsPath));
             if (doc is null || doc.RootElement.ValueKind != JsonValueKind.Object) { return false; }
-            if (!PsJson.Properties(doc.RootElement).TryGetValue(SettingName, out JsonElement value) || value.ValueKind == JsonValueKind.Null) { return Default; }
+            if (!PsJson.Properties(doc.RootElement).TryGetValue(SettingName, out JsonElement value)
+                || value.ValueKind == JsonValueKind.Null)
+            {
+                return Default;
+            }
             return SettingsStore.ConvertValue(Default, Default, value) is not false;
         }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)

@@ -57,10 +57,12 @@ public static class ElevatedHost
     /// <param name="log">The support log, or null.</param>
     /// <param name="busy">True when another helper holds the <see cref="HelperLock"/>: the request is answered with
     /// <see cref="ElevatedWhy.Busy"/>, and nothing is done.</param>
-    public static Task<int> RunAsync(string pipeName, IReadOnlyDictionary<string, IElevatedOperation> operations, string expectedOp, IElevatedPeerRule rule, CancellationToken cancel, ISupportLog? log = null, bool busy = false) =>
+    public static Task<int> RunAsync(string pipeName, IReadOnlyDictionary<string, IElevatedOperation> operations, string expectedOp,
+        IElevatedPeerRule rule, CancellationToken cancel, ISupportLog? log = null, bool busy = false) =>
         RunAsync(pipeName, operations, expectedOp, rule, TalkWithin, cancel, log, busy);
 
-    internal static async Task<int> RunAsync(string pipeName, IReadOnlyDictionary<string, IElevatedOperation> operations, string expectedOp, IElevatedPeerRule rule, TimeSpan talkWithin, CancellationToken cancel, ISupportLog? log = null, bool busy = false)
+    internal static async Task<int> RunAsync(string pipeName, IReadOnlyDictionary<string, IElevatedOperation> operations, string expectedOp,
+        IElevatedPeerRule rule, TimeSpan talkWithin, CancellationToken cancel, ISupportLog? log = null, bool busy = false)
     {
         ArgumentNullException.ThrowIfNull(operations);
         ArgumentNullException.ThrowIfNull(expectedOp);
@@ -100,22 +102,29 @@ public static class ElevatedHost
                 line = await ElevatedPipe.ReadLineAsync(pipe, limit.Token).ConfigureAwait(false);
             }
             HashSet<string> allowed = [.. operations.Keys];
-            if (!ElevatedMessage.TryReadRequest(line, allowed, out ElevatedRequest? request, out _) || request!.Op != expectedOp || !NamesOnlyTheApp(request, rule))
+            if (!ElevatedMessage.TryReadRequest(line, allowed, out ElevatedRequest? request, out _)
+                || request!.Op != expectedOp
+                || !NamesOnlyTheApp(request, rule))
             {
                 refusedAlready = true;
                 log.Refused(line is null ? SupportRefusal.NoRequest : SupportRefusal.RequestNotUnderstood);
-                await Say(pipe, new ElevatedResult(false, ElevatedRunner.NotUnderstood, Undone: true), talkWithin, cancel).ConfigureAwait(false);
+                await Say(pipe, new ElevatedResult(false, ElevatedRunner.NotUnderstood, Undone: true), talkWithin, cancel)
+                    .ConfigureAwait(false);
                 return Refused;
             }
             if (busy)
             {
                 refusedAlready = true;
                 log.Refused(SupportRefusal.Busy);
-                await Say(pipe, new ElevatedResult(false, ElevatedReasons.Say(ElevatedWhy.Busy), Undone: true, ElevatedWhy.Busy), talkWithin, cancel).ConfigureAwait(false);
+                await Say(pipe,
+                    new ElevatedResult(false, ElevatedReasons.Say(ElevatedWhy.Busy), Undone: true, ElevatedWhy.Busy), talkWithin, cancel)
+                    .ConfigureAwait(false);
                 return Refused;   // nothing was begun: another helper is at work on the same proxy
             }
             started = true;
-            result = await ElevatedRunner.RunAsync(operations[request.Op], request, progress => Say(pipe, ElevatedMessage.ToLine(progress), talkWithin, cancel), cancel, log).ConfigureAwait(false);
+            result = await ElevatedRunner.RunAsync(operations[request.Op], request,
+                progress => Say(pipe, ElevatedMessage.ToLine(progress), talkWithin, cancel), cancel, log)
+                .ConfigureAwait(false);
             // before the app is told: a pipe that closes now must not lose it
             log.RunEnded(SupportVocabulary.OutcomeOf(result), SupportVocabulary.WhyOf(result), result.Done ? Worked : Failed, took.Elapsed);
             await Say(pipe, result, talkWithin, cancel).ConfigureAwait(false);
@@ -139,7 +148,8 @@ public static class ElevatedHost
     /// </summary>
     private static bool NamesOnlyTheApp(ElevatedRequest request, IElevatedPeerRule rule) =>
         !request.Args.TryGetValue("userSid", out System.Text.Json.JsonElement named)
-        || (named.ValueKind == System.Text.Json.JsonValueKind.String && string.Equals(named.GetString(), rule.UserSid, StringComparison.OrdinalIgnoreCase));
+        || (named.ValueKind == System.Text.Json.JsonValueKind.String
+            && string.Equals(named.GetString(), rule.UserSid, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// Parses exactly <c>--pipe &lt;name&gt; --op &lt;operation&gt;</c>, in that order. The name must be of
@@ -166,11 +176,17 @@ public static class ElevatedHost
         else if (args.Length != 4) { return false; }
         if (args[0] != "--pipe" || args[2] != "--op") { return false; }
         if (args[1].Length != 32 || !Guid.TryParseExact(args[1], "N", out _)) { return false; }
-        if (args[3].Length is 0 or > 40 || !char.IsAsciiLetterLower(args[3][0]) || !args[3].All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-')) { return false; }
+        if (args[3].Length is 0 or > 40
+            || !char.IsAsciiLetterLower(args[3][0])
+            || !args[3].All(c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-'))
+        {
+            return false;
+        }
         (pipeName, operation) = (args[1], args[3]);
         return true;
     }
-    private static Task Say(Stream pipe, ElevatedResult result, TimeSpan within, CancellationToken cancel) => Say(pipe, ElevatedMessage.ToLine(result), within, cancel);
+    private static Task Say(Stream pipe, ElevatedResult result, TimeSpan within, CancellationToken cancel) =>
+        Say(pipe, ElevatedMessage.ToLine(result), within, cancel);
 
     /// <summary>
     /// Writes one line within <see cref="TalkWithin"/>: an app that stops reading is the same as one that closed the pipe.
@@ -180,6 +196,9 @@ public static class ElevatedHost
         using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         limit.CancelAfter(within);
         try { await ElevatedPipe.WriteLineAsync(pipe, line, limit.Token).ConfigureAwait(false); }
-        catch (OperationCanceledException) when (!cancel.IsCancellationRequested) { throw new IOException("The app did not read what the helper sent."); }
+        catch (OperationCanceledException) when (!cancel.IsCancellationRequested)
+        {
+            throw new IOException("The app did not read what the helper sent.");
+        }
     }
 }

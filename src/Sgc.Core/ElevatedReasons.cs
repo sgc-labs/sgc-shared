@@ -216,48 +216,70 @@ public static class ElevatedReasons
         (ElevatedWhy.ProxyExists, "proxy-exists", "Sharing is already on this PC, so nothing was changed.",
             "Sharing is already on this PC. Nothing was changed."),
         // Only for files the app cannot show are its own. Uninstalling leaves files it does not recognise, so it is not advised
-        (ElevatedWhy.FolderInTheWay, "folder-in-the-way", "{app}'s folder holds files it did not recognise, so nothing was changed. Ask whoever looks after this PC to check\u00A0it.",
+        (ElevatedWhy.FolderInTheWay, "folder-in-the-way",
+            "{app}'s folder holds files it did not recognise, so nothing was changed. Ask whoever looks after this PC to check\u00A0it.",
             "Nothing was changed. Ask whoever looks after this PC to check the SGC Labs folder."),
-        (ElevatedWhy.NameInUse, "name-in-use", "Something else on this PC already uses the name {app} needs, so nothing was changed. Ask whoever looks after this PC to check\u00A0it.",
+        (ElevatedWhy.NameInUse, "name-in-use",
+            "Something else on this PC already uses the name {app} needs, so nothing was changed. Ask whoever looks "
+                + "after this PC to check\u00A0it.",
             "Nothing was changed. Something else uses the name {app} needs."),
-        (ElevatedWhy.FolderNotSafe, "folder-not-safe", "{app} could not make sure its folder is safe, so nothing was changed. Ask whoever looks after this PC to check\u00A0it.",
+        (ElevatedWhy.FolderNotSafe, "folder-not-safe",
+            "{app} could not make sure its folder is safe, so nothing was changed. Ask whoever looks after this PC to check\u00A0it.",
             "Nothing was changed. Ask whoever looks after this PC to check the SGC Labs folder."),
-        (ElevatedWhy.ProgramNotAsBuilt, "program-not-as-built", "A file {app} needs is missing or has been changed, so nothing was changed. Open the download page and install {app} again.",
+        (ElevatedWhy.ProgramNotAsBuilt, "program-not-as-built",
+            "A file {app} needs is missing or has been changed, so nothing was changed. Open the download page and install {app} again.",
             "Nothing was changed. Install {app} again."),
-        (ElevatedWhy.TorBridgeNotConfirmed, "tor-bridge-not-confirmed", "{app}'s warning about Tor on this PC was not shown, so nothing was changed. Press Start sharing again to see it.",
+        (ElevatedWhy.TorBridgeNotConfirmed, "tor-bridge-not-confirmed",
+            "{app}'s warning about Tor on this PC was not shown, so nothing was changed. Press Start sharing again to see it.",
             "Nothing was changed. Press Start sharing again to see the warning."),
-        (ElevatedWhy.OtherProxy, "other-proxy", "Another program on this PC is set up to share its internet connection this way, so nothing was changed. Ask whoever looks after this PC to check\u00A0it.",
+        (ElevatedWhy.OtherProxy, "other-proxy",
+            "Another program on this PC is set up to share its internet connection this way, so nothing was changed. Ask whoever looks "
+                + "after this PC to check\u00A0it.",
             "Nothing was changed. Another program is set up to share this way."),
         (ElevatedWhy.SpeedLimitInTheWay, "speed-limit-in-the-way", "A speed limit named {limit} is in the way, so nothing was changed.",
             "A speed limit named {limit} is in the way. Nothing was changed."),
         (ElevatedWhy.NotThisProxy, "not-this-proxy", "{app} did not recognise the sharing on this PC, so nothing was changed.",
             "{app} did not recognise the sharing on this PC. Nothing was changed."),
-        (ElevatedWhy.ProxyBusy, "proxy-busy", "Sharing is starting or stopping, so nothing was changed. Wait a minute, then try\u00A0again.",
+        (ElevatedWhy.ProxyBusy, "proxy-busy",
+            "Sharing is starting or stopping, so nothing was changed. Wait a minute, then try\u00A0again.",
             "Nothing was changed. Wait a minute, then try\u00A0again."),
         (ElevatedWhy.NoProxy, "no-proxy", "Sharing is not on this PC, so nothing was changed.",
             "Sharing is not on this PC. Nothing was changed."),
-        (ElevatedWhy.ListsMissing, "lists-missing", "{app}'s list of countries is missing or cannot be used, so nothing was changed. Open the download page and install {app} again.",
+        (ElevatedWhy.ListsMissing, "lists-missing",
+            "{app}'s list of countries is missing or cannot be used, so nothing was changed. Open the download "
+                + "page and install {app} again.",
             "Nothing was changed. Install {app} again."),
-        (ElevatedWhy.Busy, "busy", "Another change to {app} is being made right now, so nothing was changed. Wait for it to finish, then try\u00A0again.",
+        (ElevatedWhy.Busy, "busy",
+            "Another change to {app} is being made right now, so nothing was changed. Wait for it to finish, then try\u00A0again.",
             "Nothing was changed. Wait for the other change, then try\u00A0again."),
         // Met with sharing on or off, hence "if it is on". Start sharing is what writes damaged settings again
-        (ElevatedWhy.SettingsNotUsable, "settings-not-usable", "{app}'s saved settings could not be read, so nothing was changed. Stop sharing if it is on, then press Start sharing.",
+        (ElevatedWhy.SettingsNotUsable, "settings-not-usable",
+            "{app}'s saved settings could not be read, so nothing was changed. Stop sharing if it is on, then press Start sharing.",
             "Nothing was changed. Stop sharing if it is on, then start it."),
-        (ElevatedWhy.CouldNotCheckPc, "could-not-check-pc", "Some programs could not be checked for Tor or other sharing, so nothing was changed. Restart the PC; if it happens again, save a log file from About.",
+        (ElevatedWhy.CouldNotCheckPc, "could-not-check-pc",
+            "Some programs could not be checked for Tor or other sharing, so nothing was changed. Restart the PC; if it happens "
+                + "again, save a log file from About.",
             "Nothing was changed. Restart the PC, then try\u00A0again."),
         // No "Press Start sharing again": an app that asks again says so itself
-        (ElevatedWhy.TorBridgeFound, "tor-bridge-found", "Tor was found on this PC, set up to give people whose internet is censored a private way into Tor, so nothing was changed.",
+        (ElevatedWhy.TorBridgeFound, "tor-bridge-found",
+            "Tor was found on this PC, set up to give people whose internet is censored a private way into Tor, so nothing was changed.",
             "Tor is on this PC. Nothing was changed."),
-        (ElevatedWhy.TorFoundNotChecked, "tor-found-not-checked", "Tor is on this PC and could not be fully checked, so nothing was changed.",
+        (ElevatedWhy.TorFoundNotChecked, "tor-found-not-checked",
+            "Tor is on this PC and could not be fully checked, so nothing was changed.",
             "Tor is on this PC. Nothing was changed."),
         // renamed, never deleted: it can hold another account's files
-        (ElevatedWhy.SharedFolderBlocks, "shared-folder-blocks", "{app} could not make sure the SGC Labs folder is safe, so nothing was changed. Ask whoever looks after this PC to check it. Once they have renamed it, in ProgramData, try\u00A0again.",
+        (ElevatedWhy.SharedFolderBlocks, "shared-folder-blocks",
+            "{app} could not make sure the SGC Labs folder is safe, so nothing was changed. Ask whoever looks after this PC to check it. "
+                + "Once they have renamed it, in ProgramData, try\u00A0again.",
             "Nothing was changed. Ask whoever looks after this PC to check the SGC Labs folder."),
         // The sentence names the button the launcher always gives it (ElevatedFix.FirewallSettings), as the install-again ones do
-        (ElevatedWhy.FirewallNotRunning, "firewall-not-running", "Windows Firewall is turned off, so nothing was changed. Open firewall settings, turn it on, then try\u00A0again.",
+        (ElevatedWhy.FirewallNotRunning, "firewall-not-running",
+            "Windows Firewall is turned off, so nothing was changed. Open firewall settings, turn it on, then try\u00A0again.",
             "Nothing was changed. Turn on Windows Firewall, then try\u00A0again."),
         // No button: a restart starts the service, and one that was disabled is for whoever looks after the PC
-        (ElevatedWhy.FirewallServiceStopped, "firewall-service-stopped", "Windows Firewall is not running, so nothing was changed. Restart the PC, then try\u00A0again. If it happens again, ask whoever looks after this PC.",
+        (ElevatedWhy.FirewallServiceStopped, "firewall-service-stopped",
+            "Windows Firewall is not running, so nothing was changed. Restart the PC, then try\u00A0again. If it happens again, "
+                + "ask whoever looks after this PC.",
             "Nothing was changed. Restart the PC, then try\u00A0again."),
         // For a Tor relay. "Restore folder protection", "Start the relay", "Restart the relay" and "Switch the relay on" are the app's own
         // buttons
@@ -265,59 +287,86 @@ public static class ElevatedReasons
             "No Tor relay was found on this PC. Nothing was changed."),
         // This one, relay-settings-not-read, relay-paused, relay-files-not-opened, the three of the firewall, relay-no-figures-yet and
         // relay-download-not-taken keep the reason on show; who to ask, or to wait, is behind Learn more
-        (ElevatedWhy.RelayNotRecognised, "relay-not-recognised", "The Tor relay on this PC is set up in a way {app} does not recognise, so nothing was changed. Ask whoever set it up to check\u00A0it.",
+        (ElevatedWhy.RelayNotRecognised, "relay-not-recognised",
+            "The Tor relay on this PC is set up in a way {app} does not recognise, so nothing was changed. Ask "
+                + "whoever set it up to check\u00A0it.",
             "Nothing was changed. {app} did not recognise the relay on this PC."),
-        (ElevatedWhy.RelayNotProtected, "relay-not-protected", "The relay's files can be changed without administrator approval, so nothing was changed. Press Restore folder protection, then try\u00A0again.",
+        (ElevatedWhy.RelayNotProtected, "relay-not-protected",
+            "The relay's files can be changed without administrator approval, so nothing was changed. Press Restore folder "
+                + "protection, then try\u00A0again.",
             "Nothing was changed. Press Restore folder protection, then try\u00A0again."),
-        (ElevatedWhy.RelaySettingsNotRead, "relay-settings-not-read", "{app} could not read the relay's settings file, so nothing was changed. Ask whoever set up the relay to check\u00A0it.",
+        (ElevatedWhy.RelaySettingsNotRead, "relay-settings-not-read",
+            "{app} could not read the relay's settings file, so nothing was changed. Ask whoever set up the relay to check\u00A0it.",
             "Nothing was changed. The relay's settings file could not be read."),
-        (ElevatedWhy.RelayBusy, "relay-busy", "The relay is starting or stopping, so nothing was changed. Wait a minute, then try\u00A0again.",
+        (ElevatedWhy.RelayBusy, "relay-busy",
+            "The relay is starting or stopping, so nothing was changed. Wait a minute, then try\u00A0again.",
             "Nothing was changed. Wait a minute, then try\u00A0again."),
-        (ElevatedWhy.RelayNotRunning, "relay-not-running", "The relay is not running, so nothing was changed. Press Start the relay, then try\u00A0again.",
+        (ElevatedWhy.RelayNotRunning, "relay-not-running",
+            "The relay is not running, so nothing was changed. Press Start the relay, then try\u00A0again.",
             "Nothing was changed. Press Start the relay, then try\u00A0again."),
-        (ElevatedWhy.RelaySwitchedOff, "relay-switched-off", "The relay is switched off in Windows, so nothing was changed. Press Switch the relay on, then try\u00A0again.",
+        (ElevatedWhy.RelaySwitchedOff, "relay-switched-off",
+            "The relay is switched off in Windows, so nothing was changed. Press Switch the relay on, then try\u00A0again.",
             "Nothing was changed. Press Switch the relay on, then try\u00A0again."),
-        (ElevatedWhy.RelayPaused, "relay-paused", "The relay is taking no connections. This can happen when it has used up its data limit. Nothing was changed. Try\u00A0again later.",
+        (ElevatedWhy.RelayPaused, "relay-paused",
+            "The relay is taking no connections. This can happen when it has used up its data limit. Nothing was "
+                + "changed. Try\u00A0again later.",
             "Nothing was changed. The relay is not taking connections now."),
         // These four have no next step of their own: the line is the whole sentence, so there is no Learn more
         (ElevatedWhy.RelayNeedsRestart, "relay-needs-restart", "This change needs a restart of the relay, so nothing was changed.",
             "This change needs a restart of the relay. Nothing was changed."),
-        (ElevatedWhy.RelaySettingsNotAccepted, "relay-settings-not-accepted", "Tor did not accept the new settings, so nothing was changed.",
+        (ElevatedWhy.RelaySettingsNotAccepted, "relay-settings-not-accepted",
+            "Tor did not accept the new settings, so nothing was changed.",
             "Tor did not accept the new settings. Nothing was changed."),
         (ElevatedWhy.RelayPortTaken, "relay-port-taken", "That port cannot be used, so nothing was changed.",
             "That port cannot be used. Nothing was changed."),
-        (ElevatedWhy.RelayFoldersNotProtected, "relay-folders-not-protected", "The relay's folders could not be protected, so nothing was changed.",
+        (ElevatedWhy.RelayFoldersNotProtected, "relay-folders-not-protected",
+            "The relay's folders could not be protected, so nothing was changed.",
             "The relay's folders could not be protected. Nothing was changed."),
-        (ElevatedWhy.RelayFilesNotOpened, "relay-files-not-opened", "Another program may be using the relay's files, so nothing was changed. Try\u00A0again later.",
+        (ElevatedWhy.RelayFilesNotOpened, "relay-files-not-opened",
+            "Another program may be using the relay's files, so nothing was changed. Try\u00A0again later.",
             "Nothing was changed. The relay's files may be in use."),
-        (ElevatedWhy.RelayNeedsWindowsRestart, "relay-needs-windows-restart", "Windows has to restart first, so nothing was changed. Restart the PC, then try\u00A0again.",
+        (ElevatedWhy.RelayNeedsWindowsRestart, "relay-needs-windows-restart",
+            "Windows has to restart first, so nothing was changed. Restart the PC, then try\u00A0again.",
             "Nothing was changed. Restart the PC, then try\u00A0again."),
-        (ElevatedWhy.RelayFirewallManaged, "relay-firewall-managed", "Your organisation controls Windows Firewall on this PC, so nothing was changed. Ask whoever looks after this PC to let the relay through.",
+        (ElevatedWhy.RelayFirewallManaged, "relay-firewall-managed",
+            "Your organisation controls Windows Firewall on this PC, so nothing was changed. Ask whoever looks after "
+                + "this PC to let the relay through.",
             "Nothing was changed. Your organisation controls Windows Firewall."),
-        (ElevatedWhy.RelayFirewallBlocksAll, "relay-firewall-blocks-all", "Windows Firewall blocks all incoming connections, so nothing was changed. Open firewall settings, turn that off, then try\u00A0again.",
+        (ElevatedWhy.RelayFirewallBlocksAll, "relay-firewall-blocks-all",
+            "Windows Firewall blocks all incoming connections, so nothing was changed. Open firewall settings, turn "
+                + "that off, then try\u00A0again.",
             "Nothing was changed. Windows Firewall blocks all incoming connections."),
-        (ElevatedWhy.RelayFirewallRuleInTheWay, "relay-firewall-rule-in-the-way", "Another rule in Windows Firewall is in the way, so nothing was changed. Ask whoever looks after this PC to check\u00A0it.",
+        (ElevatedWhy.RelayFirewallRuleInTheWay, "relay-firewall-rule-in-the-way",
+            "Another rule in Windows Firewall is in the way, so nothing was changed. Ask whoever looks after this PC to check\u00A0it.",
             "Nothing was changed. Another Windows Firewall rule is in the way."),
-        (ElevatedWhy.RelayNoFiguresYet, "relay-no-figures-yet", "The relay has no figures yet, so nothing was changed. It has them once it has run for a day. Try\u00A0again later.",
+        (ElevatedWhy.RelayNoFiguresYet, "relay-no-figures-yet",
+            "The relay has no figures yet, so nothing was changed. It has them once it has run for a day. Try\u00A0again later.",
             "Nothing was changed. The relay has no figures yet."),
-        (ElevatedWhy.RelayNoBridgeLineYet, "relay-no-bridge-line-yet", "The relay has no bridge line yet, so nothing was changed. Press Restart the relay, then try\u00A0again.",
+        (ElevatedWhy.RelayNoBridgeLineYet, "relay-no-bridge-line-yet",
+            "The relay has no bridge line yet, so nothing was changed. Press Restart the relay, then try\u00A0again.",
             "Nothing was changed. Press Restart the relay, then try\u00A0again."),
-        (ElevatedWhy.RelayDownloadNotTaken, "relay-download-not-taken", "The new Tor could not be checked, so nothing was changed. Try\u00A0again later.",
+        (ElevatedWhy.RelayDownloadNotTaken, "relay-download-not-taken",
+            "The new Tor could not be checked, so nothing was changed. Try\u00A0again later.",
             "Nothing was changed. The new Tor could not be checked."),
         // "may": Windows says that the file is held, not by whom
-        (ElevatedWhy.FileInUse, "file-in-use", "Another program may be using a file {app} needs, so nothing was changed. Wait a minute, then try\u00A0again.",
+        (ElevatedWhy.FileInUse, "file-in-use",
+            "Another program may be using a file {app} needs, so nothing was changed. Wait a minute, then try\u00A0again.",
             "Nothing was changed. Wait a minute, then try\u00A0again."),
-        (ElevatedWhy.AnotherAccountHasSettings, "another-account-has-settings", "Another Windows account has {app}'s settings, so nothing was changed. Sign in to that account to open them.",
+        (ElevatedWhy.AnotherAccountHasSettings, "another-account-has-settings",
+            "Another Windows account has {app}'s settings, so nothing was changed. Sign in to that account to open them.",
             "Nothing was changed. Sign in to the account that has the settings."),
         // No path can be named: a sentence with a backslash is refused (ElevatedMessage.IsSentence). "Remove the bridge" is the app's own
         // button
-        (ElevatedWhy.RelayOtherTor, "relay-other-tor", "Another Tor is already on this PC, so nothing was changed. {app} leaves it as it is.",
+        (ElevatedWhy.RelayOtherTor, "relay-other-tor",
+            "Another Tor is already on this PC, so nothing was changed. {app} leaves it as it is.",
             "Another Tor is already on this PC. Nothing was changed."),
         (ElevatedWhy.RelayBridgeAlready, "relay-bridge-already", "This PC has a bridge already, so nothing was changed.",
             "This PC has a bridge already. Nothing was changed."),
-        (ElevatedWhy.RelayOldBridgeLeft, "relay-old-bridge-left", "An old bridge is left on this PC, so nothing was changed. Press Remove the bridge, then try\u00A0again.",
+        (ElevatedWhy.RelayOldBridgeLeft, "relay-old-bridge-left",
+            "An old bridge is left on this PC, so nothing was changed. Press Remove the bridge, then try\u00A0again.",
             "Nothing was changed. Press Remove the bridge, then try\u00A0again."),
-        (ElevatedWhy.RelayFolderTaken, "relay-folder-taken", "Something else is in the bridge's folder, so nothing was changed. Ask whoever looks after this PC to check\u00A0it.",
+        (ElevatedWhy.RelayFolderTaken, "relay-folder-taken",
+            "Something else is in the bridge's folder, so nothing was changed. Ask whoever looks after this PC to check\u00A0it.",
             "Nothing was changed. Something else is in the bridge's folder."),
     ];
 
@@ -335,18 +384,21 @@ public static class ElevatedReasons
     /// The refusals the person can put right on Windows Firewall's own page. Their sentences name the "Open firewall settings" button,
     /// which <see cref="ElevatedLauncher"/> always gives them (<see cref="ElevatedFix.FirewallSettings"/>).
     /// </summary>
-    public static bool FixedInFirewallSettings(ElevatedWhy why) => why is ElevatedWhy.FirewallNotRunning or ElevatedWhy.RelayFirewallBlocksAll;
+    public static bool FixedInFirewallSettings(ElevatedWhy why) =>
+        why is ElevatedWhy.FirewallNotRunning or ElevatedWhy.RelayFirewallBlocksAll;
 
     /// <summary>
     /// The refusals for a Tor on this PC that the person was not warned about or did not say yes to. An app that asks again picks its
     /// warning by the kind, and for <see cref="ElevatedWhy.TorBridgeNotConfirmed"/>, which does not say what was found, looks again itself.
     /// </summary>
-    public static bool FoundTor(ElevatedWhy why) => why is ElevatedWhy.TorBridgeNotConfirmed or ElevatedWhy.TorBridgeFound or ElevatedWhy.TorFoundNotChecked;
+    public static bool FoundTor(ElevatedWhy why) =>
+        why is ElevatedWhy.TorBridgeNotConfirmed or ElevatedWhy.TorBridgeFound or ElevatedWhy.TorFoundNotChecked;
 
     /// <summary>
     /// The refusals whose line asks for the SGC Labs folder to be checked. It may use <see cref="MostWordsAskingForTheFolder"/> words.
     /// </summary>
-    public static bool AsksForTheFolder(ElevatedWhy why) => why is ElevatedWhy.FolderInTheWay or ElevatedWhy.FolderNotSafe or ElevatedWhy.SharedFolderBlocks;
+    public static bool AsksForTheFolder(ElevatedWhy why) =>
+        why is ElevatedWhy.FolderInTheWay or ElevatedWhy.FolderNotSafe or ElevatedWhy.SharedFolderBlocks;
 
     /// <summary>
     /// The most words of the line on show for a refusal that <see cref="AsksForTheFolder"/>: two past

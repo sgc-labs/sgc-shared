@@ -80,6 +80,9 @@ public sealed class ScrolledBand : FrameworkElement
         }
         if (viewer.Template?.FindName("PART_VerticalScrollBar", viewer) is not ScrollBar bar) { return; }
         _ = bar.ApplyTemplate();   // it has none before it is first needed
-        if (bar.Template?.FindName("ATrack", bar) is UIElement track) { track.Clip = foot > 0 ? new RectangleGeometry(new Rect(-Far, foot, 2 * Far, Far)) : null; }
+        if (bar.Template?.FindName("ATrack", bar) is UIElement track)
+        {
+            track.Clip = foot > 0 ? new RectangleGeometry(new Rect(-Far, foot, 2 * Far, Far)) : null;
+        }
     }
 }

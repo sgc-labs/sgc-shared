@@ -41,7 +41,8 @@ public sealed record SetupRemoval
 
     internal void Check()
     {
-        if (string.IsNullOrWhiteSpace(Label) || string.IsNullOrWhiteSpace(Line) || KeptLine is null || More is null || Working is null || string.IsNullOrWhiteSpace(Variable))
+        if (string.IsNullOrWhiteSpace(Label) || string.IsNullOrWhiteSpace(Line) || KeptLine is null || More is null || Working is null
+            || string.IsNullOrWhiteSpace(Variable))
         {
             throw new InvalidOperationException("SetupRemoval has a blank part.");
         }

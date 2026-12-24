@@ -34,7 +34,13 @@ public sealed class ProbeRun
         Lost = Sent - ok.Count;
         LossPercent = Sent == 0 ? 0 : 100.0 * Lost / Sent;
         RatedLoss = Lost == 1 && Sent >= OneLostFrom ? Math.Min(LossPercent, 1.0) : LossPercent;
-        if (ok.Count == 0) { Median = -1; Slowest = -1; Jitter = -1; return; }
+        if (ok.Count == 0)
+        {
+            Median = -1;
+            Slowest = -1;
+            Jitter = -1;
+            return;
+        }
         List<double> sorted = ok.Order().ToList();
         Median = sorted.Count % 2 == 1 ? sorted[sorted.Count / 2] : (sorted[sorted.Count / 2 - 1] + sorted[sorted.Count / 2]) / 2;
         Slowest = sorted[^1];

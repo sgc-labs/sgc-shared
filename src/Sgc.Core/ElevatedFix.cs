@@ -98,7 +98,8 @@ public sealed record ElevatedFix
     public ShellStartResult OpenAsThePerson() => Kind switch
     {
         ElevatedFixKind.GetInstaller or ElevatedFixKind.OpenFirewallSettings => UnelevatedShell.Open(Target),
-        ElevatedFixKind.OpenInstalledCopy => throw new InvalidOperationException("The installed copy is opened by handing over to it, not by the shell."),
+        ElevatedFixKind.OpenInstalledCopy =>
+            throw new InvalidOperationException("The installed copy is opened by handing over to it, not by the shell."),
         _ => throw new UnreachableException(),
     };
 }
