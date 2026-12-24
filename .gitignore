@@ -7,11 +7,7 @@
 !/.gitattributes
 !/.editorconfig
 !/docs/
-!/templates/
-!/templates/**
 !/docs/
-!/templates/
-!/templates/****
 !/.github/
 !/.github/**
 !/LICENSE

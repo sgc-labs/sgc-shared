@@ -147,8 +147,8 @@ public static partial class AssetOwnershipRules
             if (git.ExitCode != 0 || output.Length == 0) { return null; }
             return output.Split('\0', StringSplitOptions.RemoveEmptyEntries)
                 .Where(f => TextFiles.Contains(System.IO.Path.GetExtension(f), StringComparer.OrdinalIgnoreCase))
-                .Where(f => !f.StartsWith("templates/", StringComparison.Ordinal)
-                    && !f.Split('/').Take(f.Count(c => c == '/')).Any(d => SkippedFolders.Contains(d, StringComparer.OrdinalIgnoreCase)))
+                .Where(f => !f.Split('/').Take(f.Count(c => c == '/'))
+                    .Any(d => SkippedFolders.Contains(d, StringComparer.OrdinalIgnoreCase)))
                 .Select(f => System.IO.Path.Combine(Repo.Root, f.Replace('/', System.IO.Path.DirectorySeparatorChar)))
                 .Where(File.Exists)
                 .ToList();

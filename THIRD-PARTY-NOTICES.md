@@ -4,13 +4,12 @@
 # Third-party notices
 
 The shared library is free software under the GNU General Public License, version 3 or later: see [LICENSE](LICENSE). Two of its
-parts carry third-party code into the apps built on it, and the tray-app template names a third-party package:
+parts carry third-party code into the apps built on it:
 
 | Part | Third-party code | Licence |
 |---|---|---|
 | `Sgc.Setup` (the setup window) | `WixToolset.BootstrapperApplicationApi` 7.0.1, from the WiX Toolset: its `WixToolset.BootstrapperApplicationApi.dll` and `mbanative.dll` run beside an app's setup window, each a file of its own | Microsoft Reciprocal License (MS-RL); source at https://github.com/wixtoolset/wix/tree/v7.0.1 |
 | `Sgc.Launcher` (the elevated launcher, `sgc-launcher.exe`) | Built with Go 1.27.5: Go's runtime and part of its standard library, and no other module | BSD-3-Clause, Copyright 2009 The Go Authors |
-| `templates/tray-app` (the start of a new app) | NuGet package `H.NotifyIcon.Wpf` 2.4.1 (the tray icon), which brings `H.NotifyIcon` and `H.GeneratedIcons.System.Drawing` 2.4.1. None of it is kept in this repository: an app made from the template downloads and ships it | MIT; source at https://github.com/HavenDV/H.NotifyIcon |
 
 `Sgc.Core` and `Sgc.Shell` contain no third-party code and bring no third-party package. The test projects use xunit, coverlet and the
 .NET test SDK, which are used to build and test and are not shipped.
