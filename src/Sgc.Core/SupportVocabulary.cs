@@ -325,6 +325,12 @@ public enum SupportOutcome
 
     /// <summary>A check refused to go ahead, for a reason on the closed list (<see cref="ElevatedWhy"/>, kept with the run's end); nothing was changed. New at the end: the numbers of the others never change.</summary>
     Refused,
+
+    /// <summary>The run was stopped before anything was changed. New at the end.</summary>
+    StoppedInChecks,
+
+    /// <summary>The run did not finish; every change was put back but the repairs a step keeps on purpose (<see cref="ElevatedStep.Keeps"/>). New at the end.</summary>
+    PutBackButRepairs,
 }
 
 /// <summary>Why the helper did nothing at all (it never ran an operation).</summary>
@@ -353,6 +359,9 @@ public enum SupportRefusal
 
     /// <summary>Something nobody foresaw.</summary>
     Unexpected,
+
+    /// <summary>The helper ran as another account than the app, which may not open the app's pipe. New at the end.</summary>
+    AnotherAccount,
 }
 
 /// <summary>
@@ -514,6 +523,8 @@ public static class SupportVocabulary
         [ElevatedRunner.Stopped] = SupportOutcome.Stopped,
         [ElevatedRunner.StoppedNotAllPutBack] = SupportOutcome.StoppedNotAllPutBack,
         [ElevatedRunner.CouldNotFinish] = SupportOutcome.CouldNotFinish,
+        [ElevatedRunner.StoppedInChecks] = SupportOutcome.StoppedInChecks,
+        [ElevatedRunner.PutBackButRepairs] = SupportOutcome.PutBackButRepairs,
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     /// <summary>Every sentence a step may have and still be named in the log (for the tests that keep this list whole).</summary>

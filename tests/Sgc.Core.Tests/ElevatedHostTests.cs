@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
 using System.IO.Pipes;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text.Json;
 
 namespace Sgc.Core.Tests;
@@ -44,6 +46,27 @@ public sealed class ElevatedHostTests
         Assert.True(ElevatedMessage.TryReadResult(done, out ElevatedResult? r));
         Assert.True(r!.Done);
         Assert.Equal(["do 1", "do 2"], log);
+    }
+
+    [Fact]
+    public async Task APipeThatIsNotOpenToThisAccountMeansAnotherAccountApproved()
+    {
+        // The app's pipe lets in the app's account and SYSTEM. A helper another administrator approved meets it as this one does: open to SYSTEM alone.
+        List<string> ran = [];
+        MemoryStore store = new();
+        using SupportLogFile log = new(store, () => new DateTime(2026, 12, 24, 1, 0, 0, DateTimeKind.Utc));
+        string name = ElevatedPipe.NewName();
+        PipeSecurity security = new();
+        security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+        security.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null), PipeAccessRights.FullControl, AccessControlType.Allow));
+        await using NamedPipeServerStream server = NamedPipeServerStreamAcl.Create(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.FirstPipeInstance, 4096, 4096, security);
+        using CancellationTokenSource limit = new(Wait);
+        int code = await ElevatedHost.RunAsync(name, new Dictionary<string, IElevatedOperation> { ["fake-op"] = new Op("fake-op", ran) }, "fake-op", new AnyPeerRule(), limit.Token, log);
+        Assert.Equal(ElevatedHost.AnotherAccount, code);
+        Assert.Equal("refused 2026-12-24T01:00Z AnotherAccount\n", store.Text);
+        Assert.Empty(ran);
+        Assert.False(server.IsConnected);
+        Assert.DoesNotContain(code, new[] { ElevatedHost.Worked, ElevatedHost.Failed, ElevatedHost.Refused, 3 });   // 3 is the launcher's own
     }
 
     [Fact]

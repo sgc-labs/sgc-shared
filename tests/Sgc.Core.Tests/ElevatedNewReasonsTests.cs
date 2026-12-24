@@ -52,6 +52,8 @@ public sealed class ElevatedNewReasonsTests
         { ElevatedWhy.RelayNoFiguresYet, 38, "relay-no-figures-yet" },
         { ElevatedWhy.RelayNoBridgeLineYet, 39, "relay-no-bridge-line-yet" },
         { ElevatedWhy.RelayDownloadNotTaken, 40, "relay-download-not-taken" },
+        { ElevatedWhy.FileInUse, 41, "file-in-use" },
+        { ElevatedWhy.AnotherAccountHasSettings, 42, "another-account-has-settings" },
     };
 
     [Theory]
@@ -68,9 +70,21 @@ public sealed class ElevatedNewReasonsTests
     public void TheLastReasonIsTheEndOfTheListAndEveryOneHasItsSentence()
     {
         Assert.Equal(0, (int)ElevatedWhy.None);
-        Assert.Equal(ElevatedWhy.RelayDownloadNotTaken, Enum.GetValues<ElevatedWhy>().Max());   // nothing after it yet: the next one goes after it
+        Assert.Equal(ElevatedWhy.AnotherAccountHasSettings, Enum.GetValues<ElevatedWhy>().Max());   // nothing after it yet: the next one goes after it
         Assert.Equal(Enum.GetValues<ElevatedWhy>().Length - 1, ElevatedReasons.All.Count);   // every value but None has its sentence
         Assert.Equal([.. Enum.GetValues<ElevatedWhy>().Skip(1)], ElevatedReasons.All.Order());
+    }
+
+    [Fact]
+    public void ThePageNamesEveryReasonAndTheNumbersOfTheRelays()
+    {
+        string line = File.ReadAllLines(Path.Combine(RepoRoot.Library, "docs", "elevated-helper.md")).Single(l => l.StartsWith("When a check that only looks refuses, ", StringComparison.Ordinal));
+        string names = line[line.IndexOf("Names: ", StringComparison.Ordinal)..];
+        Assert.DoesNotContain(ElevatedReasons.All.Select(ElevatedReasons.NameOf), n => !names.Contains($"`{n}`", StringComparison.Ordinal));
+        ElevatedWhy[] relay = [.. ElevatedReasons.All.Where(w => ElevatedReasons.NameOf(w).StartsWith("relay-", StringComparison.Ordinal))];
+        Assert.Equal(20, relay.Length);   // the page says it in a word
+        Assert.Contains("Twenty more, for Chappa'ai's Tor relay:", names, StringComparison.Ordinal);
+        Assert.Contains($"the relay's twenty {(int)relay.Min()} to {(int)relay.Max()}, and the last two {(int)relay.Max() + 1} and {(int)ElevatedReasons.All.Max()} (", names, StringComparison.Ordinal);
     }
 
     /// <summary>The twenty for a Tor relay: the whole sentence, the line on show, and what the troubleshooting record says.</summary>

@@ -98,11 +98,12 @@ public sealed class ElevatedProgressModelTests
             { ElevatedLauncher.NotProtectedButInstalled, true, ElevatedWhy.None },
             { ElevatedLauncher.UnsupportedAccount, true, ElevatedWhy.None },
             { ElevatedLauncher.RefusedAfterApproval, true, ElevatedWhy.None },
+            { ElevatedLauncher.ApprovedByAnother, true, ElevatedWhy.None },
             { ElevatedLauncher.DidNotStart, true, ElevatedWhy.None },
-            { ElevatedLauncher.NoAnswer, true, ElevatedWhy.None },
+            { ElevatedLauncher.CouldNotStart, true, ElevatedWhy.None },
             { "It did not finish. Press the same button to try again; " + ElevatedRunner.TroubleshootingAdvice, false, ElevatedWhy.None },   // ElevatedFlow.DidNotFinish (Sgc.Shell)
         };
-        foreach (ElevatedWhy why in ElevatedReasons.All.Where(w => !NoNextStep.ContainsKey(w) && !RelayReasonOnShow.ContainsKey(w))) { all.Add(ElevatedReasons.Say(why), true, why); }
+        foreach (ElevatedWhy why in ElevatedReasons.All.Where(w => !NoNextStep.ContainsKey(w) && !ReasonOnShow.ContainsKey(w))) { all.Add(ElevatedReasons.Say(why), true, why); }
         return all;
     }
 
@@ -111,8 +112,6 @@ public sealed class ElevatedProgressModelTests
     {
         [ElevatedWhy.ProxyExists] = "Sharing is already on this PC.",
         [ElevatedWhy.NoProxy] = "Sharing is not on this PC.",
-        [ElevatedWhy.NameInUse] = "Something else already uses the name Sample App needs.",
-        [ElevatedWhy.OtherProxy] = "Another program already shares this way.",
         [ElevatedWhy.SpeedLimitInTheWay] = "A speed limit named SgcLabs-SampleProxy is in the way.",
         [ElevatedWhy.NotThisProxy] = "Sample App did not recognise the sharing on this PC.",
         [ElevatedWhy.TorBridgeFound] = "Tor is on this PC.",
@@ -124,9 +123,11 @@ public sealed class ElevatedProgressModelTests
         [ElevatedWhy.RelayFoldersNotProtected] = "The relay's folders could not be protected.",
     };
 
-    /// <summary>The refusals for a relay whose reason is on show after "Nothing was changed.": they have only someone to ask, or to wait, which is behind Learn more.</summary>
-    public static readonly IReadOnlyDictionary<ElevatedWhy, string> RelayReasonOnShow = new Dictionary<ElevatedWhy, string>
+    /// <summary>The refusals whose reason is on show after "Nothing was changed.": they have only someone to ask, or to wait, which is behind Learn more.</summary>
+    public static readonly IReadOnlyDictionary<ElevatedWhy, string> ReasonOnShow = new Dictionary<ElevatedWhy, string>
     {
+        [ElevatedWhy.NameInUse] = "Something else uses the name Sample App needs.",
+        [ElevatedWhy.OtherProxy] = "Another program is set up to share this way.",
         [ElevatedWhy.RelayNotRecognised] = "Sample App did not recognise the relay on this PC.",
         [ElevatedWhy.RelaySettingsNotRead] = "The relay's settings file could not be read.",
         [ElevatedWhy.RelayPaused] = "The relay is not taking connections now.",
@@ -139,9 +140,9 @@ public sealed class ElevatedProgressModelTests
     };
 
     [Fact]
-    public void ARefusalForARelayWithNothingToPressKeepsItsReasonOnShow()
+    public void ARefusalWithNothingToPressKeepsItsReasonOnShow()
     {
-        foreach ((ElevatedWhy why, string reason) in RelayReasonOnShow)
+        foreach ((ElevatedWhy why, string reason) in ReasonOnShow)
         {
             ElevatedProgressModel m = new();
             m.End(new ElevatedResult(false, ElevatedReasons.Say(why), Undone: true, why));
@@ -185,7 +186,7 @@ public sealed class ElevatedProgressModelTests
     }
 
     /// <summary>The words that tell a person what to do.</summary>
-    private static readonly string[] NextSteps = ["try again", "press ", "install", "open ", "ask ", "sign in", "remove sharing", "check ", "wait", "look at", "stop sharing", "restart the pc"];
+    private static readonly string[] NextSteps = ["try again", "press ", "install", "open ", "ask ", "sign in", "stop sharing if", "check ", "wait", "look at", "restart the pc"];
 
     private static bool SaysWhatToDo(string text) => NextSteps.Any(s => text.Replace('\u00A0', ' ').Contains(s, StringComparison.OrdinalIgnoreCase));   // "try again." keeps a no-break space (#202)
 
@@ -220,8 +221,8 @@ public sealed class ElevatedProgressModelTests
         }
         Assert.Equal("It may be only part done. Press the same button to try\u00A0again.", OnShow(ElevatedRunner.NotAllPutBack, false));
         Assert.Equal("Nothing was changed. Press the same button to try\u00A0again.", OnShow(ElevatedRunner.CouldNotGoAhead, true));
-        Assert.Equal("Nothing was changed. Press the same button to try\u00A0again.", OnShow(ElevatedLauncher.NoAnswer, true));
-        Assert.Equal("It may be only part done. Check Sample App, then try\u00A0again.", OnShow(ElevatedLauncher.LostTouch, false));
+        Assert.Equal("Nothing was changed. Press the same button to try\u00A0again.", OnShow(ElevatedLauncher.CouldNotStart, true));
+        Assert.Equal("It may be only part done. Check whether Sample App shows the change.", OnShow(ElevatedLauncher.LostTouch, false));
         Assert.Equal("Nothing was changed. Install Sample App again.", OnShow(ElevatedReasons.Say(ElevatedWhy.ProgramNotAsBuilt), true, ElevatedWhy.ProgramNotAsBuilt));
         Assert.Equal("Nothing was changed. Install Sample App again.", OnShow(ElevatedReasons.Say(ElevatedWhy.ListsMissing), true, ElevatedWhy.ListsMissing));
         Assert.Equal("Nothing was changed. This change cannot be made with Windows' Administrator protection on.", OnShow(ElevatedLauncher.AdministratorProtection, true));
@@ -232,6 +233,7 @@ public sealed class ElevatedProgressModelTests
     [Theory]
     [InlineData(ElevatedRunner.CouldNotFinish)]   // press the same button again
     [InlineData(ElevatedRunner.PutBack)]          // press the same button to try again
+    [InlineData(ElevatedRunner.PutBackButRepairs)]
     public void TheReasonsWithinThirteenWordsAreOnShowWholeWithTheirNextStep(string reason)
     {
         ElevatedProgressModel m = new();
@@ -269,7 +271,10 @@ public sealed class ElevatedProgressModelTests
         Assert.EndsWith(".", ElevatedProgressModel.DoneSentence, StringComparison.Ordinal);
         ElevatedProgressModel m = new();
         m.End(new ElevatedResult(false, null, false));
-        Assert.EndsWith(".", m.Say, StringComparison.Ordinal);   // no reason given: the launcher's own sentence
+        Assert.Equal(ElevatedLauncher.LostTouch, m.Say);   // no reason given: how far it got is not known
+        ElevatedProgressModel undone = new();
+        undone.End(new ElevatedResult(false, null, true));
+        Assert.Equal(ElevatedRunner.CouldNotGoAhead, undone.Say);
     }
 
     [Fact]
@@ -310,10 +315,12 @@ public sealed class ElevatedProgressModelTests
     [Theory]
     [InlineData(ElevatedRunner.NotAllPutBack, false, 13, "It may be only part done. Press the same button to try\u00A0again.")]          // a long reason: the progress window's short line
     [InlineData(ElevatedRunner.CouldNotGoAhead, true, 13, "Nothing was changed. Press the same button to try\u00A0again.")]
-    [InlineData(ElevatedLauncher.LostTouch, false, 13, "It may be only part done. Check Sample App, then try\u00A0again.")]
+    [InlineData(ElevatedLauncher.LostTouch, false, 13, "It may be only part done. Check whether Sample App shows the change.")]
     [InlineData(ElevatedLauncher.LostTouch, false, 8, ElevatedProgressModel.PartDoneLine)]                  // a place with less room: what is true of the PC alone
     [InlineData(ElevatedRunner.PutBack, true, 13, ElevatedRunner.PutBack)]                                   // thirteen words or fewer: the reason itself
     [InlineData(ElevatedRunner.PutBack, true, 8, ElevatedProgressModel.NothingChangedLine)]                  // eleven words: a place with less room shows what is true of the PC
+    [InlineData(ElevatedRunner.PutBackButRepairs, false, 13, ElevatedRunner.PutBackButRepairs)]
+    [InlineData(ElevatedRunner.PutBackButRepairs, false, 8, ElevatedProgressModel.PartDoneLine)]            // never "Nothing was changed.": the repairs were
     [InlineData("It did not work.", false, 8, "It did not work.")]
     [InlineData("   ", true, 13, ElevatedProgressModel.NothingChangedLine)]                                  // spaces are no reason
     [InlineData("   ", false, 8, ElevatedProgressModel.PartDoneLine)]

@@ -30,7 +30,7 @@ public enum ElevatedWhy
     /// <summary>Something else on this PC already uses the name the proxy's record of what happens needs.</summary>
     NameInUse,
 
-    /// <summary>The proxy's folder (or one above it) is not one only administrators can change.</summary>
+    /// <summary>The proxy's folder (or one above it) is not one only administrators can change, or that could not be checked: a wrong owner, a link, or permissions Windows would not show.</summary>
     FolderNotSafe,
 
     /// <summary>The proxy's program that comes with the app is missing, unreadable, or not the one this version was built with.</summary>
@@ -51,7 +51,7 @@ public enum ElevatedWhy
     /// <summary>What is on this PC is not the proxy this app sets up, so it is left alone.</summary>
     NotThisProxy,
 
-    /// <summary>The proxy is starting or stopping.</summary>
+    /// <summary>The proxy is starting or stopping. Never for a file that is held: that is <see cref="FileInUse"/>.</summary>
     ProxyBusy,
 
     /// <summary>No proxy is set up on this PC.</summary>
@@ -81,7 +81,7 @@ public enum ElevatedWhy
     /// </summary>
     TorFoundNotChecked,
 
-    /// <summary>When sharing is set up, the folder above the proxy's is there with things in it and other accounts can change it: an administrator deleting it clears the way.</summary>
+    /// <summary>When sharing is set up, the folder above the proxy's is there with things in it, and it alone fails the check of <see cref="FolderNotSafe"/>.</summary>
     SharedFolderBlocks,
 
     /// <summary>
@@ -98,7 +98,7 @@ public enum ElevatedWhy
     /// </summary>
     FirewallServiceStopped,
 
-    /// <summary>There is no Tor relay on this PC to change. New at the end, with the nineteen after it: only an app that looks after a relay gives them.</summary>
+    /// <summary>There is no Tor relay on this PC to change. The first of twenty that only an app that looks after a relay gives.</summary>
     RelayNotFound,
 
     /// <summary>The Tor relay on this PC is not set up in a way the app knows, so it is not touched.</summary>
@@ -157,6 +157,12 @@ public enum ElevatedWhy
 
     /// <summary>The Tor that was downloaded is not whole, not signed by the Tor Project, or older than one this PC had.</summary>
     RelayDownloadNotTaken,
+
+    /// <summary>A file the app needs was held open, by another program or by the app's own. New at the end.</summary>
+    FileInUse,
+
+    /// <summary>The numbers and settings are open to another account on this PC, and one account at a time has them. New at the end.</summary>
+    AnotherAccountHasSettings,
 }
 
 /// <summary>
@@ -178,21 +184,21 @@ public static class ElevatedReasons
         // Only for files the app cannot show are its own: it clears its own leftovers itself, and uninstalling leaves files it does not recognise, so it is not advised
         (ElevatedWhy.FolderInTheWay, "folder-in-the-way", "{app}'s folder holds files it did not recognise, so nothing was changed. Ask whoever looks after this PC to check it.",
             "Nothing was changed. Ask whoever looks after this PC to check the SGC Labs folder."),
-        (ElevatedWhy.NameInUse, "name-in-use", "Something else on this PC already uses the name {app} needs, so nothing was changed.",
-            "Something else already uses the name {app} needs. Nothing was changed."),
-        (ElevatedWhy.FolderNotSafe, "folder-not-safe", "Other people or programs on this PC can change {app}'s folder, so nothing was changed. Ask whoever looks after this PC to check it.",
+        (ElevatedWhy.NameInUse, "name-in-use", "Something else on this PC already uses the name {app} needs, so nothing was changed. Ask whoever looks after this PC to check it.",
+            "Nothing was changed. Something else uses the name {app} needs."),
+        (ElevatedWhy.FolderNotSafe, "folder-not-safe", "{app} could not make sure its folder is safe, so nothing was changed. Ask whoever looks after this PC to check it.",
             "Nothing was changed. Ask whoever looks after this PC to check the SGC Labs folder."),
         (ElevatedWhy.ProgramNotAsBuilt, "program-not-as-built", "A file {app} needs is missing or has been changed, so nothing was changed. Open the download page and install {app} again.",
             "Nothing was changed. Install {app} again."),
         (ElevatedWhy.TorBridgeNotConfirmed, "tor-bridge-not-confirmed", "{app}'s warning about Tor on this PC was not shown, so nothing was changed. Press Start sharing again to see it.",
             "Nothing was changed. Press Start sharing again to see the warning."),
-        (ElevatedWhy.OtherProxy, "other-proxy", "Another program on this PC already shares its internet connection this way, so nothing was changed.",
-            "Another program already shares this way. Nothing was changed."),
+        (ElevatedWhy.OtherProxy, "other-proxy", "Another program on this PC is set up to share its internet connection this way, so nothing was changed. Ask whoever looks after this PC to check it.",
+            "Nothing was changed. Another program is set up to share this way."),
         (ElevatedWhy.SpeedLimitInTheWay, "speed-limit-in-the-way", "A speed limit named {limit} is in the way, so nothing was changed.",
             "A speed limit named {limit} is in the way. Nothing was changed."),
         (ElevatedWhy.NotThisProxy, "not-this-proxy", "{app} did not recognise the sharing on this PC, so nothing was changed.",
             "{app} did not recognise the sharing on this PC. Nothing was changed."),
-        (ElevatedWhy.ProxyBusy, "proxy-busy", "{app} is starting or stopping, so nothing was changed. Wait a minute, then try\u00A0again.",
+        (ElevatedWhy.ProxyBusy, "proxy-busy", "Sharing is starting or stopping, so nothing was changed. Wait a minute, then try\u00A0again.",
             "Nothing was changed. Wait a minute, then try\u00A0again."),
         (ElevatedWhy.NoProxy, "no-proxy", "Sharing is not on this PC, so nothing was changed.",
             "Sharing is not on this PC. Nothing was changed."),
@@ -200,8 +206,9 @@ public static class ElevatedReasons
             "Nothing was changed. Install {app} again."),
         (ElevatedWhy.Busy, "busy", "Another change to {app} is being made right now, so nothing was changed. Wait for it to finish, then try\u00A0again.",
             "Nothing was changed. Wait for the other change, then try\u00A0again."),
-        (ElevatedWhy.SettingsNotUsable, "settings-not-usable", "{app}'s saved settings could not be read, so nothing was changed. Stop sharing, then start it again.",
-            "Nothing was changed. Stop sharing, then start it again."),
+        // Start sharing is what writes damaged settings again. Met there and on a press of Settings, with sharing on or off: hence "if it is on"
+        (ElevatedWhy.SettingsNotUsable, "settings-not-usable", "{app}'s saved settings could not be read, so nothing was changed. Stop sharing if it is on, then press Start sharing.",
+            "Nothing was changed. Stop sharing if it is on, then start it."),
         (ElevatedWhy.CouldNotCheckPc, "could-not-check-pc", "Some programs could not be checked for Tor or other sharing, so nothing was changed. Restart the PC; if it happens again, save a log file from About.",
             "Nothing was changed. Restart the PC, then try\u00A0again."),
         // What happened, and no "Press Start sharing again": an app that asks again says so itself, and one that does not says what to do in its own words
@@ -209,7 +216,7 @@ public static class ElevatedReasons
             "Tor is on this PC. Nothing was changed."),
         (ElevatedWhy.TorFoundNotChecked, "tor-found-not-checked", "Tor is on this PC and could not be fully checked, so nothing was changed.",
             "Tor is on this PC. Nothing was changed."),
-        (ElevatedWhy.SharedFolderBlocks, "shared-folder-blocks", "Other people or programs on this PC can change the SGC Labs folder, so nothing was changed. Ask whoever looks after this PC to check it.",
+        (ElevatedWhy.SharedFolderBlocks, "shared-folder-blocks", "{app} could not make sure the SGC Labs folder is safe, so nothing was changed. Ask whoever looks after this PC to check it.",
             "Nothing was changed. Ask whoever looks after this PC to check the SGC Labs folder."),
         // The sentence names the button the launcher always gives it (ElevatedFix.FirewallSettings), as the install-again ones do
         (ElevatedWhy.FirewallNotRunning, "firewall-not-running", "Windows Firewall is turned off, so nothing was changed. Open firewall settings, turn it on, then try\u00A0again.",
@@ -260,6 +267,11 @@ public static class ElevatedReasons
             "Nothing was changed. Press Restart the relay, then try\u00A0again."),
         (ElevatedWhy.RelayDownloadNotTaken, "relay-download-not-taken", "The new Tor could not be checked, so nothing was changed. Try\u00A0again later.",
             "Nothing was changed. The new Tor could not be checked."),
+        // "may": Windows says that the file is held, not by whom
+        (ElevatedWhy.FileInUse, "file-in-use", "Another program may be using a file {app} needs, so nothing was changed. Wait a minute, then try\u00A0again.",
+            "Nothing was changed. Wait a minute, then try\u00A0again."),
+        (ElevatedWhy.AnotherAccountHasSettings, "another-account-has-settings", "Another Windows account has {app}'s settings, so nothing was changed. Sign in to that account to open them.",
+            "Nothing was changed. Sign in to the account that has the settings."),
     ];
 
     /// <summary>Every reason that has a sentence (all but <see cref="ElevatedWhy.None"/>).</summary>

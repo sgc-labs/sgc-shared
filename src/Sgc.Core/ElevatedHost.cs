@@ -31,6 +31,9 @@ public static class ElevatedHost
     /// <summary>Exit codes: the request was refused before anything was done, or the pipe never carried one.</summary>
     public const int Refused = 2;
 
+    /// <summary>Exit codes: Windows would not let the helper open the pipe, which is open to the app's account and SYSTEM only: another administrator's account approved the prompt. Not 3, which is the launcher's own (src\Sgc.Launcher, cannotStart).</summary>
+    public const int AnotherAccount = 4;
+
     private static readonly TimeSpan ConnectWithin = TimeSpan.FromSeconds(10);
 
     /// <summary>How long the app has to send its request once connected, and to take each message the helper sends: an app that does neither must not keep an elevated process waiting.</summary>
@@ -63,6 +66,11 @@ public static class ElevatedHost
         {
             log.Refused(SupportRefusal.NoOneListening);
             return Refused;   // nobody is listening: there is no one to tell
+        }
+        catch (UnauthorizedAccessException)
+        {
+            log.Refused(SupportRefusal.AnotherAccount);
+            return AnotherAccount;   // the app cannot be told over the pipe, so the exit code says it
         }
         if (rule.Problem(pipe) is not null)
         {

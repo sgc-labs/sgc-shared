@@ -126,7 +126,7 @@ public sealed class ElevatedProgressModel
         }
         else
         {
-            Say = result.Reason ?? ElevatedLauncher.NoAnswer;   // the bar stays where it stopped
+            Say = result.Reason ?? (result.Undone ? ElevatedRunner.CouldNotGoAhead : ElevatedLauncher.LostTouch);   // the bar stays where it stopped
             if (result.Undone && result.Why != ElevatedWhy.None && Say == ElevatedReasons.Say(result.Why))
             {
                 // A refusal in the library's own words, short or long: its line always has the next step or the reason.
@@ -157,14 +157,15 @@ public sealed class ElevatedProgressModel
         if (reason.EndsWith(" " + TryAgain + "; " + ElevatedRunner.TroubleshootingAdvice, StringComparison.Ordinal)) { return consequence + " " + TryAgainLine; }
         return reason switch
         {
-            ElevatedLauncher.LostTouch => consequence + $" Check {AppIdentity.Name}, then try\u00A0again.",   // no-break space: see TryAgainLine
+            ElevatedLauncher.LostTouch => consequence + $" Check whether {AppIdentity.Name} shows the change.",
             ElevatedLauncher.NeedsAdministrator => consequence + " Sign in to an administrator account, then try\u00A0again.",
             ElevatedLauncher.AdministratorProtection => consequence + " This change cannot be made with Windows' Administrator protection on.",
             ElevatedLauncher.NotProtected => consequence + " Install the app with its installer first.",
             ElevatedLauncher.NotProtectedButInstalled => consequence + " Open the installed copy instead.",
             ElevatedLauncher.UnsupportedAccount => consequence + " Sign in to a local or Microsoft account.",
             ElevatedLauncher.RefusedAfterApproval => consequence + " The app could not make this change.",
-            ElevatedLauncher.DidNotStart or ElevatedLauncher.NoAnswer => consequence + " " + TryAgainLine,
+            ElevatedLauncher.ApprovedByAnother => consequence + " Press the same button, then use your own account.",
+            ElevatedLauncher.DidNotStart or ElevatedLauncher.CouldNotStart => consequence + " " + TryAgainLine,
             ElevatedLauncher.NotTheHelper => NotTheHelperLine,   // another program answered: never the calm line, the cause stays on show
             _ => null,
         };

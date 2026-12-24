@@ -449,7 +449,7 @@ public sealed class ElevatedLauncherTests
         ImpostorStarter starter = new(answerAfterRequest: true, giveUpMs: 1000) { StartedProcessId = null };
         FakePeers peers = new(client: file is null ? null : new ElevatedPeer(string.Empty, file), clientPid: 999, started: (999, 999));
         ElevatedOutcome o = await ElevatedLauncher.RunAsync(Launcher, "fake-op", NoArgs, starter, _ => { }, CancellationToken.None, checkFolder: _ => null, peers: peers, canApproveItself: () => true, administratorProtection: () => false);
-        Assert.Equal(ElevatedLauncher.NoAnswer, o.Result.Reason);
+        Assert.Equal(ElevatedLauncher.DidNotStart, o.Result.Reason);
         Assert.False(o.Declined);
         try { Assert.Null(await starter.Heard!); } catch (Exception e) when (e is TimeoutException or IOException or OperationCanceledException) { }   // the pipe may be gone before it could connect
     }
@@ -592,8 +592,8 @@ public sealed class ElevatedLauncherTests
     [Fact]
     public void EveryLauncherSentenceIsPlainHasANextStepAndFitsTheMessageRules()
     {
-        string[] sentences = [ElevatedLauncher.NotProtected, ElevatedLauncher.NotProtectedButInstalled, ElevatedLauncher.NeedsAdministrator, ElevatedLauncher.AdministratorProtection, ElevatedLauncher.UnsupportedAccount, ElevatedLauncher.RefusedAfterApproval, ElevatedLauncher.DidNotStart, ElevatedLauncher.NoAnswer, ElevatedLauncher.NotTheHelper, ElevatedLauncher.LostTouch,
-            ElevatedRunner.PutBack, ElevatedRunner.NotAllPutBack, ElevatedRunner.Stopped, ElevatedRunner.StoppedNotAllPutBack, ElevatedRunner.CouldNotGoAhead, ElevatedRunner.CouldNotFinish, ElevatedRunner.NotUnderstood];
+        string[] sentences = [ElevatedLauncher.NotProtected, ElevatedLauncher.NotProtectedButInstalled, ElevatedLauncher.NeedsAdministrator, ElevatedLauncher.AdministratorProtection, ElevatedLauncher.UnsupportedAccount, ElevatedLauncher.RefusedAfterApproval, ElevatedLauncher.ApprovedByAnother, ElevatedLauncher.DidNotStart, ElevatedLauncher.CouldNotStart, ElevatedLauncher.NotTheHelper, ElevatedLauncher.LostTouch,
+            ElevatedRunner.PutBack, ElevatedRunner.PutBackButRepairs, ElevatedRunner.NotAllPutBack, ElevatedRunner.Stopped, ElevatedRunner.StoppedInChecks, ElevatedRunner.StoppedNotAllPutBack, ElevatedRunner.CouldNotGoAhead, ElevatedRunner.CouldNotFinish, ElevatedRunner.NotUnderstood];
         foreach (string s in sentences)
         {
             Assert.True(ElevatedMessage.IsSentence(s), s);   // one plain sentence the app would accept: short, no control characters, no path
@@ -612,11 +612,11 @@ public sealed class ElevatedLauncherTests
         {
             Assert.DoesNotContain(never, ElevatedLauncher.AdministratorProtection.Replace('\u00A0', ' '), StringComparison.OrdinalIgnoreCase);   // a no-break space (#202) is read as a space
         }
-        foreach (string s in new[] { ElevatedLauncher.NoAnswer, ElevatedLauncher.NotTheHelper, ElevatedLauncher.DidNotStart, ElevatedRunner.PutBack, ElevatedRunner.CouldNotGoAhead, ElevatedRunner.NotAllPutBack, ElevatedRunner.StoppedNotAllPutBack }) { Assert.True(s.EndsWith(" " + ElevatedProgressModel.TryAgainLine, StringComparison.Ordinal) || s.Contains(ElevatedProgressModel.TryAgain + "; ", StringComparison.Ordinal), s); }   // the window offers only Close: the line names the button
+        foreach (string s in new[] { ElevatedLauncher.CouldNotStart, ElevatedLauncher.NotTheHelper, ElevatedLauncher.DidNotStart, ElevatedRunner.PutBack, ElevatedRunner.PutBackButRepairs, ElevatedRunner.CouldNotGoAhead, ElevatedRunner.NotAllPutBack, ElevatedRunner.StoppedNotAllPutBack }) { Assert.True(s.EndsWith(" " + ElevatedProgressModel.TryAgainLine, StringComparison.Ordinal) || s.Contains(ElevatedProgressModel.TryAgain + "; ", StringComparison.Ordinal), s); }   // the window offers only Close: the line names the button
         // a line shown in the window never ends on "again." alone: "try again." at the end of a sentence is held together by a no-break space (#202)
-        string[] shown = [ElevatedRunner.NotUnderstood, ElevatedRunner.CouldNotGoAhead, ElevatedRunner.PutBack, ElevatedRunner.NotAllPutBack, ElevatedRunner.Stopped, ElevatedRunner.StoppedNotAllPutBack, ElevatedRunner.CouldNotFinish,
+        string[] shown = [ElevatedRunner.NotUnderstood, ElevatedRunner.CouldNotGoAhead, ElevatedRunner.PutBack, ElevatedRunner.PutBackButRepairs, ElevatedRunner.NotAllPutBack, ElevatedRunner.Stopped, ElevatedRunner.StoppedInChecks, ElevatedRunner.StoppedNotAllPutBack, ElevatedRunner.CouldNotFinish,
             ElevatedLauncher.NeedsAdministrator, ElevatedLauncher.AdministratorProtection, ElevatedLauncher.NotProtected, ElevatedLauncher.NotProtectedButInstalled, ElevatedLauncher.UnsupportedAccount,
-            ElevatedLauncher.RefusedAfterApproval, ElevatedLauncher.DidNotStart, ElevatedLauncher.NoAnswer, ElevatedLauncher.NotTheHelper, ElevatedLauncher.LostTouch, ElevatedProgressModel.NotTheHelperLine,
+            ElevatedLauncher.RefusedAfterApproval, ElevatedLauncher.ApprovedByAnother, ElevatedLauncher.DidNotStart, ElevatedLauncher.CouldNotStart, ElevatedLauncher.NotTheHelper, ElevatedLauncher.LostTouch, ElevatedProgressModel.NotTheHelperLine,
             .. Enum.GetValues<ElevatedWhy>().Where(w => w != ElevatedWhy.None).SelectMany(w => new[] { ElevatedReasons.Say(w), ElevatedReasons.OnShow(w) })];
         foreach (string s in shown) { Assert.False(s.EndsWith(" try again.", StringComparison.Ordinal), s); }
         Assert.DoesNotContain("again", ElevatedLauncher.RefusedAfterApproval, StringComparison.OrdinalIgnoreCase);   // the same account would be refused the same way
@@ -643,7 +643,7 @@ public sealed class ElevatedLauncherTests
         SilentStarter starter = new();
         ElevatedOutcome o = await ElevatedLauncher.RunAsync("helper.exe", "fake-op", NoArgs, starter, _ => { }, CancellationToken.None, checkFolder: _ => null, canApproveItself: () => true, administratorProtection: () => false, peers: HelperPeers, silentWithin: TimeSpan.FromSeconds(3));
         Assert.False(o.Result.Done);
-        Assert.Equal(ElevatedLauncher.NoAnswer, o.Result.Reason);
+        Assert.Equal(ElevatedLauncher.DidNotStart, o.Result.Reason);
     }
 
     /// <summary>Connects, takes the request, and says nothing more until the test is over.</summary>
@@ -679,7 +679,6 @@ public sealed class ElevatedLauncherTests
     }
 
     [Theory]
-    [InlineData(2)]      // the file is not there
     [InlineData(5)]      // it cannot be opened
     [InlineData(1260)]   // this PC's settings do not let it start
     public async Task AHelperWindowsCannotStartIsSaidInASentence(int error)
@@ -687,8 +686,66 @@ public sealed class ElevatedLauncherTests
         ElevatedOutcome outcome = await ElevatedLauncher.RunAsync("helper.exe", "count", new Dictionary<string, JsonElement>(), new CannotStartStarter(error), _ => { }, CancellationToken.None,
             _ => null, canApproveItself: () => true, administratorProtection: () => false);
         Assert.False(outcome.Declined);
-        Assert.Equal(ElevatedLauncher.NoAnswer, outcome.Result!.Reason);
+        Assert.Equal(ElevatedLauncher.CouldNotStart, outcome.Result!.Reason);   // Windows may have asked nobody: nothing is said of a permission
         Assert.True(outcome.Result.Undone);
+    }
+
+    [Theory]
+    [InlineData(2, false)]   // the file is not there
+    [InlineData(3, false)]   // nor its folder
+    [InlineData(2, true)]    // Windows missed something else: the file is there
+    public async Task AHelperThatIsGoneWhenWindowsStartsItIsAFileThatIsMissing(int error, bool there)
+    {
+        using TestFolder folder = new();
+        string exe = error == 3 ? folder.Combine(@"gone\helper.exe") : there ? folder.MakeFile("helper.exe") : folder.Combine("helper.exe");
+        ElevatedFix download = new(ElevatedFixKind.GetInstaller, "https://example.test/releases");
+        ElevatedOutcome o = await ElevatedLauncher.RunAsync(exe, "count", NoArgs, new CannotStartStarter(error), _ => { }, CancellationToken.None,
+            _ => null, canApproveItself: () => true, administratorProtection: () => false, installAgain: download);
+        if (there)
+        {
+            Assert.Equal((ElevatedLauncher.CouldNotStart, ElevatedWhy.None, null), (o.Result.Reason, o.Result.Why, o.Fix));
+            return;
+        }
+        Assert.Equal((ElevatedWhy.ProgramNotAsBuilt, ElevatedReasons.Say(ElevatedWhy.ProgramNotAsBuilt), true), (o.Result.Why, o.Result.Reason, o.Result.Undone));
+        Assert.Same(download, o.Fix);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AHelperThatIsNotInItsFolderIsNotCalledAFolderThatIsNotSafe(bool button)
+    {
+        // an installed copy whose helper an antivirus took: "a folder such as Downloads" is untrue of it, and so is the way out that sentence gives
+        using TestFolder folder = new();
+        ElevatedFix? download = button ? new(ElevatedFixKind.GetInstaller, "https://example.test/releases") : null;
+        CannotStartStarter starter = new(2);
+        ElevatedOutcome o = await ElevatedLauncher.RunAsync(folder.Combine("helper.exe"), "count", NoArgs, starter, _ => { }, CancellationToken.None, installAgain: download);   // the real check of the folder
+        Assert.Equal((ElevatedWhy.ProgramNotAsBuilt, ElevatedReasons.Say(ElevatedWhy.ProgramNotAsBuilt), true, false), (o.Result.Why, o.Result.Reason, o.Result.Undone, o.Declined));
+        Assert.Same(download, o.Fix);
+        Assert.Equal(0, starter.Asked);
+        // a stray copy with no helper, beside an installed one: opening the installed copy is what helps, as for any other stray copy
+        ElevatedFix installed = new(ElevatedFixKind.OpenInstalledCopy, @"C:\Program Files\App\App.exe");
+        ElevatedOutcome stray = await ElevatedLauncher.RunAsync(folder.Combine("helper.exe"), "count", NoArgs, starter, _ => { }, CancellationToken.None, findFix: _ => installed, installAgain: download);
+        Assert.Equal((ElevatedLauncher.NotProtectedButInstalled, ElevatedWhy.None), (stray.Result.Reason, stray.Result.Why));
+        Assert.Same(installed, stray.Fix);
+        // one that is there is judged by its folder, as before
+        ElevatedOutcome there = await ElevatedLauncher.RunAsync(folder.MakeFile("helper.exe"), "count", NoArgs, starter, _ => { }, CancellationToken.None, installAgain: download);
+        Assert.Equal((ElevatedLauncher.NotProtected, null), (there.Result.Reason, there.Fix));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ALauncherWhoseHelperIsGoneSaysAFileIsMissing(bool helperThere)
+    {
+        // an antivirus that took X.Helper.exe and left X.exe: the check before the prompt passes, and pressing again would end the same way each time
+        using TestFolder folder = new();
+        string launcher = folder.MakeFile("X.exe");
+        if (helperThere) { folder.MakeFile("X.Helper.exe"); }
+        ElevatedFix download = new(ElevatedFixKind.GetInstaller, "https://example.test/releases");
+        ElevatedOutcome o = await ElevatedLauncher.RunAsync(launcher, "fake-op", NoArgs, new EndsAtOnceStarter(3), _ => { }, CancellationToken.None, checkFolder: _ => null, peers: HelperPeers,
+            canApproveItself: () => true, administratorProtection: () => false, installAgain: download);
+        Assert.Equal(helperThere ? (ElevatedLauncher.DidNotStart, ElevatedWhy.None, null) : (ElevatedReasons.Say(ElevatedWhy.ProgramNotAsBuilt), ElevatedWhy.ProgramNotAsBuilt, download), (o.Result.Reason, o.Result.Why, o.Fix));
     }
 
     [Fact]
@@ -719,6 +776,7 @@ public sealed class ElevatedLauncherTests
 
     [Theory]
     [InlineData(ElevatedHost.Refused, ElevatedLauncher.RefusedAfterApproval)]
+    [InlineData(ElevatedHost.AnotherAccount, ElevatedLauncher.ApprovedByAnother)]
     [InlineData(3, ElevatedLauncher.DidNotStart)]          // the launcher could not start the helper (src/Sgc.Launcher, cannotStart)
     [InlineData(ElevatedHost.Worked, ElevatedLauncher.DidNotStart)]
     [InlineData(-1, ElevatedLauncher.DidNotStart)]         // the code could not be read

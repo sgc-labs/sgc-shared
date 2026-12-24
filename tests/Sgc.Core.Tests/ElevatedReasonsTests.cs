@@ -99,6 +99,39 @@ public sealed class ElevatedReasonsTests
         Assert.Contains("Sample App's warning about Tor on this PC was not shown", ElevatedReasons.Say(ElevatedWhy.TorBridgeNotConfirmed), StringComparison.Ordinal);
     }
 
+    /// <summary>The words that say more than the check behind them knows, or name a step that is not there when the sentence is.</summary>
+    [Fact]
+    public void ARefusalForSharingSaysOnlyWhatItsCheckKnowsAndAStepThatIsThere()
+    {
+        // a wrong owner, a link and permissions Windows would not show give the same refusal as a folder others can change
+        foreach (ElevatedWhy why in new[] { ElevatedWhy.FolderNotSafe, ElevatedWhy.SharedFolderBlocks })
+        {
+            Assert.Contains("could not make sure", ElevatedReasons.Say(why), StringComparison.Ordinal);
+            Assert.Contains("was not safe, or could not be checked", SupportReport.Say(why), StringComparison.Ordinal);
+            foreach (string text in new[] { ElevatedReasons.Say(why), SupportReport.Say(why) }) { Assert.DoesNotContain("other people", text, StringComparison.OrdinalIgnoreCase); }
+        }
+        // the app is open in front of the person: it is sharing that starts or stops, and a held file is neither
+        Assert.Equal("Sharing is starting or stopping, so nothing was changed. Wait a minute, then try\u00A0again.", ElevatedReasons.Say(ElevatedWhy.ProxyBusy));
+        Assert.Equal("sharing was starting or stopping (proxy-busy).", SupportReport.Say(ElevatedWhy.ProxyBusy));
+        Assert.Equal("Another program may be using a file Sample App needs, so nothing was changed. Wait a minute, then try\u00A0again.", ElevatedReasons.Say(ElevatedWhy.FileInUse));
+        Assert.Equal("Nothing was changed. Wait a minute, then try\u00A0again.", ElevatedReasons.OnShow(ElevatedWhy.FileInUse));
+        Assert.Equal("a file Sample App needs was in use (file-in-use).", SupportReport.Say(ElevatedWhy.FileInUse));
+        // met by a press of Start sharing, with sharing off and no Stop sharing to press, and by a press of Settings, with sharing on
+        Assert.Equal("Sample App's saved settings could not be read, so nothing was changed. Stop sharing if it is on, then press Start sharing.", ElevatedReasons.Say(ElevatedWhy.SettingsNotUsable));
+        Assert.Equal("Nothing was changed. Stop sharing if it is on, then start it.", ElevatedReasons.OnShow(ElevatedWhy.SettingsNotUsable));
+        foreach (string text in ElevatedReasons.All.SelectMany(w => new[] { ElevatedReasons.Say(w), ElevatedReasons.OnShow(w) }))
+        {
+            Assert.DoesNotContain("Stop sharing", text.Replace("Stop sharing if it is on", string.Empty, StringComparison.Ordinal), StringComparison.OrdinalIgnoreCase);
+        }
+        // the other program's sharing may be stopped or switched off: what is seen is that it is set up
+        Assert.Equal("Another program on this PC is set up to share its internet connection this way, so nothing was changed. Ask whoever looks after this PC to check it.", ElevatedReasons.Say(ElevatedWhy.OtherProxy));
+        Assert.Equal("another program on this PC was set up to share in the same way (other-proxy).", SupportReport.Say(ElevatedWhy.OtherProxy));
+        // pressing the same button again cannot work on this account
+        Assert.Equal("Another Windows account has Sample App's settings, so nothing was changed. Sign in to that account to open them.", ElevatedReasons.Say(ElevatedWhy.AnotherAccountHasSettings));
+        Assert.Equal("Nothing was changed. Sign in to the account that has the settings.", ElevatedReasons.OnShow(ElevatedWhy.AnotherAccountHasSettings));
+        Assert.Equal("another account on this PC had Sample App's settings (another-account-has-settings).", SupportReport.Say(ElevatedWhy.AnotherAccountHasSettings));
+    }
+
     [Fact]
     public void ThePcThatCouldNotBeCheckedHasAReasonOfItsOwnThatClaimsNothingItDoesNotKnow()
     {
@@ -215,7 +248,7 @@ public sealed class ElevatedReasonsTests
     [Fact]
     public void TheSharedFolderSentenceAsksForHelpAndDeletesNothing()
     {
-        Assert.Equal("Other people or programs on this PC can change the SGC Labs folder, so nothing was changed. Ask whoever looks after this PC to check it.",
+        Assert.Equal("Sample App could not make sure the SGC Labs folder is safe, so nothing was changed. Ask whoever looks after this PC to check it.",
             ElevatedReasons.Say(ElevatedWhy.SharedFolderBlocks));
         Assert.Equal("Nothing was changed. Ask whoever looks after this PC to check the SGC Labs folder.", ElevatedReasons.OnShow(ElevatedWhy.SharedFolderBlocks));   // the same person as the full sentence
         Assert.Equal(ElevatedReasons.MostWordsAskingForTheFolder, ElevatedProgressModel.Words(ElevatedReasons.OnShow(ElevatedWhy.SharedFolderBlocks)));   // two past the window's budget, for the folder lines only
@@ -373,7 +406,7 @@ public sealed class ElevatedReasonsTests
     [Fact]
     public void EveryFailureSentenceTheRunnerGivesIsAPlainSentenceWithANextStep()
     {
-        foreach (string sentence in new[] { ElevatedRunner.PutBack, ElevatedRunner.NotAllPutBack, ElevatedRunner.StoppedNotAllPutBack, ElevatedRunner.CouldNotGoAhead, ElevatedRunner.CouldNotFinish })
+        foreach (string sentence in new[] { ElevatedRunner.PutBack, ElevatedRunner.PutBackButRepairs, ElevatedRunner.NotAllPutBack, ElevatedRunner.StoppedNotAllPutBack, ElevatedRunner.CouldNotGoAhead, ElevatedRunner.CouldNotFinish })
         {
             Assert.True(ElevatedMessage.IsSentence(sentence), sentence);
             Assert.Matches("(?i)(try again|press the same button|save a log file)", sentence);   // each tells the person what to do next

@@ -117,6 +117,58 @@ public sealed class ElevatedRunnerTests
         Assert.Equal(ElevatedRunner.Stopped, r.Reason);
     }
 
+    [Theory]
+    [InlineData(1)]   // before the first step
+    [InlineData(2)]   // after a step that only looked
+    public async Task ARunStoppedBeforeItChangedAnythingSaysNothingWasChanged(int closesAt)
+    {
+        List<string> log = [];
+        int sent = 0;
+        ElevatedStep check = new("Checking", _ => { log.Add("look"); return Task.CompletedTask; }, Checks: true);
+        (ElevatedResult r, _) = await Run(new Fake(_ => [check, Step("One", log)]), report: _ => ++sent == closesAt ? throw new IOException("pipe closed") : Task.CompletedTask);
+        Assert.Equal(Enumerable.Repeat("look", closesAt - 1), log);
+        Assert.Equal((ElevatedRunner.StoppedInChecks, true), (r.Reason, r.Undone));
+        Assert.Equal(SupportOutcome.StoppedInChecks, SupportVocabulary.OutcomeOf(r));
+        Assert.Equal("it was stopped before anything was changed", SupportReport.Say(SupportOutcome.StoppedInChecks));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ARunThatKeptARepairNeverSaysThatEverythingWasUndone(bool stopped)
+    {
+        List<string> log = [];
+        using CancellationTokenSource cancel = new();
+        ElevatedStep repairs = Step("One", log) with { Keeps = true };
+        ElevatedStep second = stopped
+            ? new("Two", _ => { log.Add("do Two"); cancel.Cancel(); return Task.CompletedTask; }, _ => { log.Add("undo Two"); return Task.CompletedTask; })
+            : Step("Two", log, failDo: true);
+        (ElevatedResult r, _) = await Run(new Fake(_ => [repairs, second, Step("Three", log)]), cancel: cancel.Token);
+        Assert.Equal(["do One", "do Two", "undo Two", "undo One"], log);   // its undo still runs: it keeps only what it repaired
+        Assert.Equal((ElevatedRunner.PutBackButRepairs, false), (r.Reason, r.Undone));   // not undone whole, so no place says "Nothing was changed."
+        Assert.Equal(SupportOutcome.PutBackButRepairs, SupportVocabulary.OutcomeOf(r));
+        Assert.Equal("it did not finish, and everything but repairs was undone", SupportReport.Say(SupportOutcome.PutBackButRepairs));
+    }
+
+    [Fact]
+    public async Task AStepThatWouldKeepARepairAndWasNotBegunChangesNoSentence()
+    {
+        List<string> log = [];
+        ElevatedStep check = new("Checking", _ => throw new ElevatedRefusal(ElevatedWhy.Busy), Checks: true);
+        (ElevatedResult refused, _) = await Run(new Fake(_ => [check, Step("One", log) with { Keeps = true }]));
+        Assert.Equal((ElevatedWhy.Busy, true), (refused.Why, refused.Undone));
+        (ElevatedResult failed, _) = await Run(new Fake(_ => [Step("One", log, failDo: true), Step("Two", log) with { Keeps = true }]));
+        Assert.Equal((ElevatedRunner.PutBack, true), (failed.Reason, failed.Undone));
+        // a check that repairs as well: its refusal must not say that nothing was changed
+        (ElevatedResult mixed, _) = await Run(new Fake(_ => [check with { Keeps = true }]));
+        Assert.Equal((ElevatedRunner.PutBackButRepairs, ElevatedWhy.None, false), (mixed.Reason, mixed.Why, mixed.Undone));
+        // an undo that failed, or a step that cannot be undone, is still the graver news
+        (ElevatedResult left, _) = await Run(new Fake(_ => [Step("One", log, failUndo: true) with { Keeps = true }, Step("Two", log, failDo: true)]));
+        Assert.Equal(ElevatedRunner.NotAllPutBack, left.Reason);
+        (ElevatedResult gone, _) = await Run(new Fake(_ => [Step("One", log) with { Keeps = true }, new("Removing", _ => throw new IOException("x"), Irreversible: true)]));
+        Assert.Equal(ElevatedRunner.CouldNotFinish, gone.Reason);
+    }
+
     [Fact]
     public async Task AStepsOwnIoFailureIsAFailureNotAStop()
     {

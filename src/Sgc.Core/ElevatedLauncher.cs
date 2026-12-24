@@ -254,18 +254,22 @@ public static class ElevatedLauncher
     /// <summary>Said when, after Windows' approval, the part of the app that makes changes refused before it was asked anything (it ended with <see cref="ElevatedHost.Refused"/>).</summary>
     public const string RefusedAfterApproval = "Windows gave permission, but the app could not make this change, so nothing was changed.";
 
-    /// <summary>Said when, after approval, the helper ended before being asked anything for another reason (the launcher could not start it, or it stopped).</summary>
-    /// <remarks>This sentence and the three below end "try again." with a no-break space between the two words, so the window never ends a line on one word alone (sgc-labs/sgc-shared#202).</remarks>
+    /// <summary>Said when, after approval, the helper ran as another account and could not reach the app (it ended with <see cref="ElevatedHost.AnotherAccount"/>): Windows can be set to ask an administrator for a name and password, and took another administrator's.
+    /// Or administrator protection was switched and the PC not restarted since, so Windows ran the helper as an account of its own though the person used theirs: hence the restart.</summary>
+    public const string ApprovedByAnother = "Windows was given permission with another account, so nothing was changed. Press the same button, then use your own account. If you did, restart the PC.";
+
+    /// <summary>Said when, after approval, the helper ended before being asked anything for another reason (the launcher could not start it, or it stopped), or was not heard from before its first step.</summary>
+    /// <remarks>This sentence and the ones below end "try again." with a no-break space between the two words, so the window never ends a line on one word alone (sgc-labs/sgc-shared#202).</remarks>
     public const string DidNotStart = "Windows gave permission, but the change did not start, so nothing was changed. Press the same button to try\u00A0again.";
 
-    /// <summary>Said when the part of the app that makes changes did not connect or answer.</summary>
-    public const string NoAnswer = "Windows' permission step did not finish, so nothing was changed. Press the same button to try\u00A0again.";
+    /// <summary>Said when Windows did not start the part of the app that makes changes, and its file was not found to be missing.</summary>
+    public const string CouldNotStart = "Windows could not start the change, so nothing was changed. Press the same button to try\u00A0again.";
 
     /// <summary>Said when something other than the app's own helper connected to the pipe.</summary>
     public const string NotTheHelper = "Windows' permission step went wrong, so nothing was changed. Press the same button to try\u00A0again.";
 
     /// <summary>Said when the helper stopped answering after it had begun: what it changed before then is not known.</summary>
-    public const string LostTouch = "The change stopped part-way and the app could not tell how far it got. Look at the app's state, then try\u00A0again.";
+    public const string LostTouch = "The change stopped part-way and the app could not tell how far it got. Check whether the app shows the change. If it does not, press the same button to try\u00A0again.";
 
     private static readonly TimeSpan ConnectWithin = TimeSpan.FromSeconds(30);
 
@@ -310,12 +314,14 @@ public static class ElevatedLauncher
             Func<bool> approves = canApproveItself ?? WindowsElevation.CanApproveItself;
             Func<bool> shadowAccount = administratorProtection ?? WindowsElevation.AdministratorProtectionOn;
             Func<string?> who = userSid ?? CurrentUserSid;
-            (bool protectedFolder, bool mayApprove, bool protectionOn, bool accountHandled, ElevatedFix? fix) = await Task.Run(() =>
+            (bool protectedFolder, bool helperGone, bool mayApprove, bool protectionOn, bool accountHandled, ElevatedFix? fix) = await Task.Run(() =>
             {
                 bool isProtected = check(helperExe) is null;
                 ElevatedFix? found = isProtected ? null : findFix?.Invoke(helperExe);
-                return (isProtected, approves(), shadowAccount(), AppPeerRule.HasUserSidShape(who()), found?.Kind is ElevatedFixKind.OpenInstalledCopy or ElevatedFixKind.GetInstaller ? found : null);
+                bool gone = !isProtected && found?.Kind != ElevatedFixKind.OpenInstalledCopy && IsGone(helperExe);   // a file that is not there fails the check too, and that is no folder open to others; an installed copy to open is the better way out
+                return (isProtected, gone, approves(), shadowAccount(), AppPeerRule.HasUserSidShape(who()), found?.Kind is ElevatedFixKind.OpenInstalledCopy or ElevatedFixKind.GetInstaller ? found : null);
             }, CancellationToken.None).ConfigureAwait(false);
+            if (helperGone) { return HelperGone with { Fix = installAgain ?? fix }; }
             if (!protectedFolder) { return Failed(fix?.Kind == ElevatedFixKind.OpenInstalledCopy ? NotProtectedButInstalled : NotProtected) with { Fix = fix }; }
             if (!mayApprove) { return Failed(NeedsAdministrator); }
             // Under administrator protection the helper would run as another account and refuse: no prompt, so nobody types a password for a change that cannot happen.
@@ -344,10 +350,10 @@ public static class ElevatedLauncher
         cancel.ThrowIfCancellationRequested();   // given up during the checks: Windows is not asked for a run nobody waits for
         bool approved;
         try { approved = await starter.StartAsync(helperExe, name, operation, cancel).ConfigureAwait(false); }
-        catch (Win32Exception) { return Failed(NoAnswer); }   // Windows could not start the helper (its file is gone, or cannot be opened): nothing ran
+        catch (Win32Exception e) { return e.NativeErrorCode is FileNotFound or PathNotFound && IsGone(helperExe) ? HelperGone : Failed(CouldNotStart); }   // nothing ran
         if (!approved) { return new ElevatedOutcome(new ElevatedResult(false, NothingChanged, Undone: true), Declined: true); }
         progress(ElevatedProgress.Approved);   // Windows' question was answered yes (the start returns only then): the window stops pointing to where the question might be
-        if (starter.StartedProcessId is not { } startedId) { return Failed(NoAnswer); }   // who may connect is not known, so nobody is answered: the pipe is closed and a helper finds no one there
+        if (starter.StartedProcessId is not { } startedId) { return Failed(DidNotStart); }   // who may connect is not known, so nobody is answered: the pipe is closed and a helper finds no one there
         bool began = false;   // once a step has been announced the helper may have changed things, so "nothing was changed" is no longer known
         try
         {
@@ -362,7 +368,9 @@ public static class ElevatedLauncher
                 try { await connected.ConfigureAwait(false); }
                 catch (Exception e) when (e is OperationCanceledException or IOException) { }
                 cancel.ThrowIfCancellationRequested();
-                return Failed(await exited.ConfigureAwait(false) == ElevatedHost.Refused ? RefusedAfterApproval : DidNotStart);
+                int code = await exited.ConfigureAwait(false);
+                if (code == LauncherCannotStart && IsGone(BehindLauncher(helperExe))) { return HelperGone; }   // the launcher is there and the program it starts is not
+                return Failed(code switch { ElevatedHost.Refused => RefusedAfterApproval, ElevatedHost.AnotherAccount => ApprovedByAnother, _ => DidNotStart });
             }
             await connected.ConfigureAwait(false);
             // Another program of this person's could have opened the pipe before the helper did: a request goes only to the helper itself.
@@ -419,7 +427,23 @@ public static class ElevatedLauncher
 
     /// <summary>The helper went quiet or sent something that is not its own: nothing is claimed about what it changed once it had begun.</summary>
     private static ElevatedOutcome Lost(bool began) =>
-        began ? new ElevatedOutcome(new ElevatedResult(false, LostTouch, Undone: false), Declined: false) : Failed(NoAnswer);
+        began ? new ElevatedOutcome(new ElevatedResult(false, LostTouch, Undone: false), Declined: false) : Failed(DidNotStart);
+
+    private const int FileNotFound = 2, PathNotFound = 3;   // ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND
+
+    private const int LauncherCannotStart = 3;   // src\Sgc.Launcher, cannotStart: an exit code, no error of Windows'
+
+    /// <summary>The helper's own file is not in its folder: an antivirus may have taken it. The refusal for a file of the app's that is missing, so installing again is what it says to do.</summary>
+    private static ElevatedOutcome HelperGone => new(new ElevatedResult(false, ElevatedReasons.Say(ElevatedWhy.ProgramNotAsBuilt), Undone: true, ElevatedWhy.ProgramNotAsBuilt), Declined: false);
+
+    /// <summary>True only when Windows says the file, or its folder, is not there: one that cannot be looked at is not called missing.</summary>
+    private static bool IsGone(string file)
+    {
+        if (!Path.IsPathFullyQualified(file)) { return false; }
+        try { _ = File.GetAttributes(file); return false; }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { return true; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    }
 
     private static string? CurrentUserSid()
     {
