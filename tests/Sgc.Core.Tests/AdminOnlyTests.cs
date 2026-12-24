@@ -293,9 +293,9 @@ public sealed class AdminOnlyTests
     private static byte[] WithoutDelete(byte[] descriptor)
     {
         RawSecurityDescriptor security = new(descriptor, 0);
-        foreach (GenericAce ace in security.DiscretionaryAcl ?? new RawAcl(2, 0))
+        foreach (KnownAce ace in (security.DiscretionaryAcl ?? new RawAcl(2, 0)).OfType<KnownAce>())
         {
-            if (ace is KnownAce known) { known.AccessMask &= ~0x10000; }
+            ace.AccessMask &= ~0x10000;
         }
         byte[] without = new byte[security.BinaryLength];
         security.GetBinaryForm(without, 0);

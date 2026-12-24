@@ -42,9 +42,8 @@ public sealed class ElevatedReasonsTests
     [Fact]
     public void EverySentenceSaysNothingWasChangedAndUsesNoJargon()
     {
-        foreach (ElevatedWhy why in ElevatedReasons.All)
+        foreach (string sentence in ElevatedReasons.All.Select(ElevatedReasons.Say))
         {
-            string sentence = ElevatedReasons.Say(why);
             Assert.Contains("nothing was changed", sentence, StringComparison.OrdinalIgnoreCase);
             foreach (string jargon in new[] { "service", "exception", "SID", "ACL", "registry", "sc.exe", "pipe", "elevat" })
             {

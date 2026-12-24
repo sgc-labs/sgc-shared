@@ -425,12 +425,9 @@ public static class Looks
     public static IEnumerable<DependencyObject> Walk(DependencyObject root)
     {
         yield return root;
-        foreach (object child in LogicalTreeHelper.GetChildren(root))
+        foreach (DependencyObject child in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>())
         {
-            if (child is DependencyObject d)
-            {
-                foreach (DependencyObject inner in Walk(d)) { yield return inner; }
-            }
+            foreach (DependencyObject inner in Walk(child)) { yield return inner; }
         }
     }
 

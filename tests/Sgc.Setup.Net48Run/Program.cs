@@ -456,12 +456,10 @@ internal static class Program
                 last = offered.Screen.Step + " " + offered.Screen.Primary + " \"" + offered.Screen.Page.Headline + "\"";
                 setup.Press(SetupButton.Cancel);
             }
-            if (choice is not null && point == "done" && Application.Current.Windows.OfType<SetupWindow>().FirstOrDefault() is { } finished)
+            if (choice is not null && point == "done" && Application.Current.Windows.OfType<SetupWindow>().FirstOrDefault() is { } finished
+                && ((FrameworkElement)finished.FindName("ANotSaved")).Visibility == Visibility.Visible)
             {
-                if (((FrameworkElement)finished.FindName("ANotSaved")).Visibility == Visibility.Visible)
-                {
-                    told = ((TextBlock)finished.FindName("ANotSavedLine")).Text.Split('\n').Length;
-                }
+                told = ((TextBlock)finished.FindName("ANotSavedLine")).Text.Split('\n').Length;
             }
             if ((refuseElevation || reads || places || choice is not null || removal is not null) && point == "done")
             {
