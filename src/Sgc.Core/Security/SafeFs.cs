@@ -468,7 +468,7 @@ public static partial class SafeFs
     /// <paramref name="replace"/>, and is never followed if it is a link. The file is the one at that name now: for one just written, use the other
     /// <see cref="RenameChild(SafeNode, SafeNode, string, string, bool)"/>.
     /// </summary>
-    /// <exception cref="IOException">Nothing was renamed: the file is missing, in use (a running program cannot be renamed), or the new name is taken and <paramref name="replace"/> is false.</exception>
+    /// <exception cref="IOException">Nothing was renamed: the file is missing, held by another program, or the new name is taken by a running program or while <paramref name="replace"/> is false.</exception>
     /// <exception cref="RenameNotConfirmedException">It was renamed, but what is at the new name could not be confirmed.</exception>
     public static void RenameChild(SafeNode parent, string from, string to, bool replace)
     {
