@@ -96,10 +96,13 @@ internal sealed class StandInEngine(bool installed, string? otherVersion = null)
         return pump;
     }
 
+    private bool _planned;
+
     public void Detect() => Detect(IntPtr.Zero);
 
     public void Detect(IntPtr hwndParent) => Later(s =>
     {
+        _planned = false;   // a second try plans anew
         bool cancel = false;
         if (DetectFails)
         {
@@ -120,6 +123,7 @@ internal sealed class StandInEngine(bool installed, string? otherVersion = null)
 #pragma warning restore CA2201
         }
         Planned = action;
+        _planned = true;
         Later(s =>
         {
             _ = PlanHold?.Wait(TimeSpan.FromSeconds(30));
@@ -338,7 +342,7 @@ internal sealed class StandInEngine(bool installed, string? otherVersion = null)
     public void SetVariableString(string name, string value, bool formatted)
     {
         // an addition is set before the plan reads the variables, and is never a formatted string
-        if (Planned is not null || formatted) { throw new InvalidOperationException("set too late, or formatted: " + name); }
+        if (_planned || formatted) { throw new InvalidOperationException("set too late, or formatted: " + name); }
         Variables[name] = value;
     }
 

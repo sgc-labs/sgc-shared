@@ -58,8 +58,20 @@ public sealed partial class SetupWindow : Window
         if (facts.Options is { } options)
         {
             AOptions.Content = options.Button;
-            foreach (SetupChoice choice in options.Choices) { _choices.Add(Tick(choice.Label, choice.Line)); }
-            foreach (SetupAddition addition in options.Additions) { _additions.Add(Tick(addition.Label, addition.Line)); }
+            foreach (SetupChoice choice in options.Choices) { _choices.Add(Tick(ATicks, choice.Label, choice.Line, out _)); }
+            foreach (SetupAddition addition in options.Additions) { _additions.Add(Tick(ATicks, addition.Label, addition.Line, out _)); }
+        }
+        if (facts.Removal is { } removal)
+        {
+            _removal = Tick(ARemoval, removal.Label, removal.Line, out _removalLine);
+            _removalKept = new TextBlock();
+            _removalKept.SetResourceReference(StyleProperty, "Brand.Style.Text.Secondary");
+            // both lines keep their room, so the box stays under the pointer when it is turned over
+            Panel words = (Panel)_removalLine!.Parent;
+            words.Children.Remove(_removalLine);
+            _ = words.Children.Add(new Grid { Children = { _removalLine, _removalKept } });
+            _removal.Checked += (_, _) => SayRemoval();
+            _removal.Unchecked += (_, _) => SayRemoval();
         }
         Loaded += (_, _) =>
         {
@@ -131,6 +143,39 @@ public sealed partial class SetupWindow : Window
         ShowOptions();
     }
 
+    /// <summary>Whether what the Remove page asks about is to go too; null when it was not asked.</summary>
+    public bool? RemovalPicked => _removalOffered ? _removal!.IsChecked == true : null;
+
+    /// <summary>Asks on the Remove page about what the app made (<see cref="SetupFacts.Removal"/>), or does not. Call it before the page is shown.</summary>
+    /// <param name="kept">What the page says while the box is not ticked; null when the thing is not on this PC.</param>
+    /// <param name="ticked">How the box stands: ticked, unless the person decided otherwise in an earlier try.</param>
+    public void OfferRemoval(string? kept, bool ticked = true)
+    {
+        _removalOffered = !string.IsNullOrWhiteSpace(kept) && _removal is not null;
+        if (_removal is not { } box) { return; }
+        _removalKept!.Text = kept ?? string.Empty;
+        box.IsChecked = ticked;
+        _ = box.ApplyTemplate();   // drawn as it stands, not seen ticking itself (DESIGN_SYSTEM.md section 9.2)
+        SayRemoval();
+        ShowOptions();
+    }
+
+    private CheckBox? _removal;
+    private TextBlock? _removalLine, _removalKept, _removalMore;
+    private bool _removalOffered;
+
+    private void SayRemoval()
+    {
+        if (_removal is not { } box || _facts.Removal is not { } removal) { return; }
+        bool goes = box.IsChecked == true;
+        _removalLine!.Visibility = Kept(goes);
+        _removalKept!.Visibility = Kept(!goes);
+        AutomationProperties.SetHelpText(box, goes ? removal.Line : _removalKept.Text);
+        if (_removalMore is { } more) { more.Visibility = Kept(goes); }
+
+        static Visibility Kept(bool on) => on ? Visibility.Visible : Visibility.Hidden;
+    }
+
     /// <summary>Says on the last page what could not be saved, and where to set it instead: one line for each.</summary>
     /// <param name="lines">The <see cref="SetupChoice.NotSaved"/> of each choice that was not saved.</param>
     public void SayNotSaved(IReadOnlyList<string> lines)
@@ -187,10 +232,11 @@ public sealed partial class SetupWindow : Window
 
     private static Visibility Shown(bool on) => on ? Visibility.Visible : Visibility.Collapsed;
 
-    // a tick box under Options: its words, and one short line under them when there is more to say
-    private CheckBox Tick(string label, string line)
+    // a tick box: its words, and one short line under them when there is more to say
+    private static CheckBox Tick(Panel into, string label, string line, out TextBlock? under)
     {
         StackPanel words = new();
+        under = null;
         TextBlock said = new() { Text = label };
         said.SetResourceReference(StyleProperty, "Brand.Style.Text.Body");
         _ = words.Children.Add(said);
@@ -199,6 +245,7 @@ public sealed partial class SetupWindow : Window
             TextBlock more = new() { Text = line };
             more.SetResourceReference(StyleProperty, "Brand.Style.Text.Secondary");
             _ = words.Children.Add(more);
+            under = more;
         }
         // the box's name and help text say these lines, so they are heard once and a point on them finds the box
         Sgc.Shell.Design.SaidByStatement heard = new() { Child = words };
@@ -207,7 +254,7 @@ public sealed partial class SetupWindow : Window
         heard.SaidBy = box;
         AutomationProperties.SetName(box, label);
         AutomationProperties.SetHelpText(box, line);
-        _ = ATicks.Children.Add(box);
+        _ = into.Children.Add(box);
         return box;
     }
 
@@ -220,6 +267,7 @@ public sealed partial class SetupWindow : Window
         ALicence.Visibility = Shown(pages && _facts.LicencePage.Length > 0);
         APrivacy.Visibility = Shown(pages && _facts.PrivacyPage.Length > 0);
         if (AOptions.Visibility != Visibility.Visible) { AOptions.IsOpen = false; }
+        ARemoval.Visibility = Shown(_removalOffered && _screen is { Step: SetupStep.Ready, Job: SetupJob.Remove });
         ALinks.Visibility = Shown(ALinks.Children.Cast<UIElement>().Any(link => link.Visibility == Visibility.Visible));
         bool say = _notSaved.Count > 0 && _screen is { Step: SetupStep.Done };
         ANotSaved.Visibility = Shown(say);
@@ -263,6 +311,14 @@ public sealed partial class SetupWindow : Window
             TextBlock paragraph = DialogLook.Line(this, "Brand.Style.Text.Secondary", screen.Page.LearnMore[i], i == 0 ? 0 : 8);
             paragraph.TextWrapping = TextWrapping.Wrap;
             _ = AParagraphs.Children.Add(paragraph);
+        }
+        _removalMore = null;
+        if (_removalOffered && _facts.Removal is { More.Length: > 0 } removal && screen is { Step: SetupStep.Ready, Job: SetupJob.Remove, Page.LearnMore.Count: > 0 })
+        {
+            _removalMore = DialogLook.Line(this, "Brand.Style.Text.Secondary", removal.More, 8);
+            _removalMore.TextWrapping = TextWrapping.Wrap;
+            _ = AParagraphs.Children.Add(_removalMore);
+            SayRemoval();
         }
         if (before?.Page != screen.Page)
         {

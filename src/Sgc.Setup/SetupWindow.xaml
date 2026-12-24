@@ -72,6 +72,8 @@
                     <d:SaidByStatement x:Name="ASaid">
                         <ItemsControl x:Name="AFacts" Focusable="False" />
                     </d:SaidByStatement>
+                    <!-- on the Remove page only (SetupRemoval) -->
+                    <StackPanel x:Name="ARemoval" Margin="0,16,0,0" Visibility="Collapsed" />
                     <!-- on the last page when a choice under Options could not be saved: where to set it instead. The statement's name says it too -->
                     <d:SaidByStatement x:Name="ANotSaved" Margin="0,16,0,0" Visibility="Collapsed">
                         <StackPanel>

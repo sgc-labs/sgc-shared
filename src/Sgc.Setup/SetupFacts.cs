@@ -274,4 +274,12 @@ public sealed record SetupFacts(string AppName, Func<ImageSource> Mark, SetupWor
 
     /// <summary>What the person may turn off or add before a first install, under one "Options" link; null for an app with nothing of the kind.</summary>
     public SetupOptions? Options { get; init; }
+
+    /// <summary>What the Remove page asks about beside the app itself; null for an app with nothing of the kind.</summary>
+    public SetupRemoval? Removal { get; init; }
+
+    /// <summary>
+    /// Looks whether a removal nobody was asked about left something running that it should have stopped; null when it did not. Asked once it has ended well.
+    /// </summary>
+    public Func<SetupLeft?>? LeftByRemoval { get; init; }
 }

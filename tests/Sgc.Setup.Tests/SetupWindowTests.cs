@@ -229,6 +229,65 @@ public sealed class SetupWindowTests
         finally { w.MayClose = true; w.Close(); }
     });
 
+    /// <summary>
+    /// What the app made and may go with it (<see cref="SetupRemoval"/>) is asked on the Remove page itself, ticked, and only there; what stands under the box, in Learn more
+    /// and in the box's help text goes with the tick. The keyboard still starts on Cancel.
+    /// </summary>
+    [Fact]
+    public void TheRemovePageAsksWhatElseGoesAndSaysWhatFollows() => Sta.Run(() =>
+    {
+        SetupRemoval asked = SampleSetup.Removal with { Line = string.Join(" ", Enumerable.Repeat(SampleSetup.Removal.Line, 3)) };   // more lines than the other
+        SetupWords said = Words with { Remove = Words.Remove with { LearnMore = ["You can install Sample App again later."] } };
+        SetupWindow w = new(SampleSetup.Facts with { Words = said, Removal = asked });
+        try
+        {
+            w.OfferRemoval(SampleSetup.Kept);
+            foreach ((SetupStep step, SetupJob job, SetupRefusal refusal) in SampleSetup.Screens)
+            {
+                w.Present(SetupScreens.For(step, job, refusal, said));
+                Assert.Equal(step == SetupStep.Ready && job == SetupJob.Remove, w.ARemoval.Visibility == Visibility.Visible);
+            }
+            w.OfferRemoval(SampleSetup.Kept);
+            w.Present(SetupScreens.For(SetupStep.Ready, SetupJob.Remove, SetupRefusal.None, said));
+            Looks.ShowOutOfSight(w);
+            w.AMore.IsOpen = true;
+            Looks.Settle(w);
+            CheckBox box = Assert.IsType<CheckBox>(Assert.Single(w.ARemoval.Children));
+            TextBlock more = Assert.IsType<TextBlock>(w.AParagraphs.Children[w.AParagraphs.Children.Count - 1]);
+            Assert.Equal((true, asked.Label, asked.Line), (w.RemovalPicked, AutomationProperties.GetName(box), AutomationProperties.GetHelpText(box)));
+            Assert.Equal((asked.More, true), (more.Text, more.IsVisible));
+            Assert.True(FocusManager.GetFocusedElement(w) == w.APrimary);
+            Assert.True(w.APrimary.IsCancel);
+
+            Point stood = box.TranslatePoint(default, w);
+            box.IsChecked = false;
+            Looks.Settle(w);
+            Assert.Equal(stood, box.TranslatePoint(default, w));   // a second click finds it where the first did
+            Assert.Equal((false, SampleSetup.Kept, false), (w.RemovalPicked, AutomationProperties.GetHelpText(box), more.IsVisible));
+            Assert.Equal([asked.Label, SampleSetup.Kept], Tree.Descendants<TextBlock>(w.ARemoval).Where(t => t.IsVisible && t.Text.Length > 0).Select(t => t.Text));
+
+            w.OfferRemoval("Its files stay.", ticked: false);
+            Assert.Equal("Its files stay.", AutomationProperties.GetHelpText(box));   // as it is now, not as it was when setup opened
+            w.OfferRemoval(null);
+            w.Present(SetupScreens.For(SetupStep.Ready, SetupJob.Remove, SetupRefusal.None, said));
+            Looks.Settle(w);
+            Assert.Null(w.RemovalPicked);
+            Assert.False(w.ARemoval.IsVisible);
+            Assert.DoesNotContain(Tree.Descendants<TextBlock>(w.AParagraphs), t => t.Text == asked.More);
+            w.OfferRemoval(SampleSetup.Kept);
+            Assert.True(w.RemovalPicked);   // asked anew, it stands ticked again
+        }
+        finally { w.MayClose = true; w.Close(); }
+        SetupWindow none = new(SampleSetup.Facts);
+        none.OfferRemoval(SampleSetup.Kept);   // an app with nothing of the kind
+        Assert.Null(none.RemovalPicked);
+        none.Close();
+        foreach (SetupRemoval bad in new[] { asked with { Label = " " }, asked with { Line = "" }, asked with { KeptLine = null! }, asked with { Variable = "" } })
+        {
+            Assert.Throws<InvalidOperationException>(bad.Check);
+        }
+    });
+
     /// <summary>What a link opens stands under the row while it is open, one at a time, and a screen reader hears which it is; the new page starts with both closed.</summary>
     [Fact]
     public void OneLinkIsOpenAtATimeAndSaysSo() => Sta.Run(() =>
@@ -1129,6 +1188,29 @@ public sealed class SetupWindowTests
                         Save(Looks.Picture(choice, 1.5, Colors.Magenta), System.IO.Path.Combine(folder, name + "-150.png"));
                     }
                     finally { choice.MayClose = true; choice.Close(); }
+                }
+                // SetupFacts.Removal: the Remove page with its box, ticked and not, and with Learn more open at the largest text
+                foreach ((bool goes, int size) in new[] { (true, 100), (false, 100), (true, 225) })
+                {
+                    using IDisposable text = TextScale.Force(size);
+                    SetupWindow removal = new(SampleSetup.Facts with { Removal = SampleSetup.Removal });
+                    try
+                    {
+                        removal.OfferRemoval(SampleSetup.Kept);
+                        removal.Present(SetupScreens.For(SetupStep.Ready, SetupJob.Remove, SetupRefusal.None, Words));
+                        ((CheckBox)removal.ARemoval.Children[0]).IsChecked = goes;
+                        removal.AMore.IsOpen = size > 100;
+                        Looks.ShowOutOfSight(removal);
+                        if (high) { ContrastStandIn.Set(removal.Resources, on: true); }
+                        Looks.Settle(removal);
+                        BitmapSource at100 = Looks.Picture(removal, 1, Colors.Magenta);
+                        Assert.Equal(0, new Looks.Pixels(at100).Count(Colors.Magenta));
+                        if (folder is null) { continue; }
+                        string name = "setup-ready-remove-" + Slug(mode) + (goes ? "-too" : "-kept") + (size == 100 ? "" : "-text" + size.ToString(CultureInfo.InvariantCulture));
+                        Save(at100, System.IO.Path.Combine(folder, name + ".png"));
+                        Save(Looks.Picture(removal, 1.5, Colors.Magenta), System.IO.Path.Combine(folder, name + "-150.png"));
+                    }
+                    finally { removal.MayClose = true; removal.Close(); }
                 }
             }
         }

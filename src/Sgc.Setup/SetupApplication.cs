@@ -61,6 +61,7 @@ public sealed class SetupApplication : BootstrapperApplication
     private string _ourVersion = string.Empty;
     private volatile SetupJob _job;
     private IReadOnlyList<bool>? _shown;   // the choices as the Options showed them; null when none were offered
+    private bool? _removeToo;   // SetupFacts.Removal: what the person decided on the Remove page; null when nobody was asked
     private SetupPicks? _wanted;   // SetupFacts.Choice: as the page showed it, and as it stood when the person said go
     private SetupJob _decidedJob;   // the job detection decided on, before any button changed it
     private volatile int _exit = Undecided;
@@ -74,6 +75,7 @@ public sealed class SetupApplication : BootstrapperApplication
         SetupScreens.CheckEarlier(facts);
         SetupScreens.CheckMidJobWords(facts.Words);   // a missing page would otherwise fail later, on the window's thread, and leave the progress page on show
         facts.Options?.Check();
+        facts.Removal?.Check();
         facts.CheckPages();
         _facts = facts;
         EndApp = path => EnderFor(facts, new Sgc.Core.WindowsProcessTable()).EndRunning(path, TimeSpan.FromSeconds(10));
@@ -502,13 +504,14 @@ public sealed class SetupApplication : BootstrapperApplication
         StartedByApp byTheApp = _byTheApp && !unseen ? SetupFlow.ByTheApp(found, ProgramThere(ProgramFile)) : StartedByApp.Ask;
         if (byTheApp == StartedByApp.OpenTheApp) { AlreadyInstalled(); return; }
         if (unseen || byTheApp == StartedByApp.Update) { Begin(); }
-        else if (again) { Begin(_wanted); }   // the person said go before: the same job is started again with what they chose
+        else if (again && (_job != SetupJob.Remove || _facts.Removal is null)) { Begin(_wanted, _removeToo); }   // the person said go before: the same job is started again with what they chose
         else
         {
             _shown = StandingChoices();
             OnWindow(w =>
             {
                 w.Offer(_shown);
+                w.OfferRemoval(WhatMayStay(), again ? _removeToo != false : true);   // asked again after a failure: what they chose may be what failed
                 w.Present(SetupScreens.For(SetupStep.Ready, _job, SetupRefusal.None, _facts.Words));
                 Fault?.Invoke("ready");
             });
@@ -669,8 +672,23 @@ public sealed class SetupApplication : BootstrapperApplication
         _ = Task.Run(() => Guarded(() => engine.Detect()));
     }
 
-    // wanted: the tick boxes of SetupFacts.Options as they stood when the person said go; kept only by the go that starts the job
-    private void Begin(SetupPicks? wanted = null)
+    // A look that fails never stops a removal: nothing is asked then, and the thing stays.
+    private string? WhatMayStay()
+    {
+        if (_job != SetupJob.Remove || _facts.Removal is not { } removal) { return null; }
+#pragma warning disable CA1031   // whatever the app's look does wrong
+        try { return removal.KeptLine(); }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            TryLog("could not look for what may go with the app, so it is not asked about and stays: " + e);
+            return null;
+        }
+#pragma warning restore CA1031
+    }
+
+    // wanted: the tick boxes of SetupFacts.Options as they stood when the person said go; kept only by the go that starts the job. removeToo: what they decided on
+    // the Remove page, no when it had nothing to ask; null when nobody was there to say go
+    private void Begin(SetupPicks? wanted = null, bool? removeToo = null)
     {
         lock (_gate)
         {
@@ -678,6 +696,7 @@ public sealed class SetupApplication : BootstrapperApplication
             if (_over.Task.IsCompleted || _exit != Undecided) { TryLog("the run was ended first: nothing is started"); return; }
             _started = true;
             _wanted = wanted;
+            _removeToo = removeToo;
         }
         OnWindow(w =>
         {
@@ -685,6 +704,11 @@ public sealed class SetupApplication : BootstrapperApplication
             Fault?.Invoke("working");
         });
         SetAdditions(wanted);
+        if (_job == SetupJob.Remove && _facts.Removal is { } removal && removeToo is { } goes)
+        {
+            engine.SetVariableString(removal.Variable, goes ? "1" : "0", false);
+            TryLog($"to be removed too: {removal.Variable} {(goes ? "yes" : "no")}");
+        }
         engine.Plan(SetupFlow.ActionFor(_job), BundleScope.Default);
     }
 
@@ -773,7 +797,7 @@ public sealed class SetupApplication : BootstrapperApplication
     protected override void OnExecuteBegin(ExecuteBeginEventArgs args)
     {
         base.OnExecuteBegin(args);
-        OnWindow(w => w.Step(_facts.Words.Working[_job].Line));
+        OnWindow(w => w.Step(_removeToo == true && _facts.Removal is { Working.Length: > 0 } removal ? removal.Working : _facts.Words.Working[_job].Line));
     }
 
     /// <summary>
@@ -922,6 +946,11 @@ public sealed class SetupApplication : BootstrapperApplication
             {
                 RemovePlaces(places, TryLog);
             }
+            if (_started && !_noScreens && !cancelled && status >= 0 && _job == SetupJob.Remove && _removeToo is null && _command?.Relation is not RelationType.Upgrade && Left() is { } left)
+            {
+                TryLog("left by the removal: " + left.Said);
+                lock (_gate) { if (_exit == 0) { _exit = left.ExitCode; } }
+            }
             // saved before the last page is shown, so that closing it cannot end the setup with the choice unsaved, and so that the page can say when it was not
             if (_started && !_noScreens && !cancelled && status >= 0 && _job != SetupJob.Remove && ToSave() is { Count: > 0 } saves)
             {
@@ -958,6 +987,14 @@ public sealed class SetupApplication : BootstrapperApplication
         });
     }
 
+    private SetupLeft? Left()
+    {
+#pragma warning disable CA1031   // whatever the app's look does wrong: the removal itself went well
+        try { return _facts.LeftByRemoval?.Invoke(); }
+        catch (Exception e) when (e is not OutOfMemoryException) { TryLog("could not look for what the removal left: " + e); return null; }
+#pragma warning restore CA1031
+    }
+
     /// <summary>For the tests: a link pressed, on the window's thread.</summary>
     internal void PressLink(SetupLink link) => OpenPage(link);
 
@@ -968,12 +1005,14 @@ public sealed class SetupApplication : BootstrapperApplication
         {
             case SetupButton.Go:
                 SetupPicks? wanted = _window?.Picks;
-                Guarded(() => Begin(wanted));   // Burn refusing the plan ends the run, never leaves it on Working
+                bool removeToo = _window?.RemovalPicked == true;
+                Guarded(() => Begin(wanted, removeToo));   // Burn refusing the plan ends the run, never leaves it on Working
                 break;
             case SetupButton.TryAgain: Guarded(TryAgain); break;
             case SetupButton.AskRemove:
                 LookAgain();
                 _job = SetupJob.Remove;
+                _window?.OfferRemoval(WhatMayStay());
                 _window?.Present(SetupScreens.For(SetupStep.Ready, _job, SetupRefusal.None, _facts.Words));
                 break;
             case SetupButton.Cancel: CancelOrClose(); break;

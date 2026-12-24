@@ -451,6 +451,38 @@ public sealed class Net48RunTests
     }
 
     /// <summary>
+    /// What the app made and its removal may take too (<see cref="SetupRemoval"/>): asked on the Remove page only while it is there, ticked, however the person came to
+    /// that page; what they decided reaches the bundle before the plan, a no as well. With nobody to ask nothing is set, so the MSI can tell. A look that fails asks
+    /// nothing and leaves it. What a removal nobody was asked about left running is looked for once, after a removal that went well, and changes the code the setup ends
+    /// with, but never for a newer version's setup that takes the old one away.
+    /// </summary>
+    [Theory]
+    [InlineData("Uninstall Full installed --removal there --press", 0, "goes set 1 looked 0")]
+    [InlineData("Uninstall Full installed --removal there --keep --press", 0, "stays set 0 looked 0")]
+    [InlineData("Uninstall Full installed --removal gone --press", 0, "hidden set 0 looked 0")]
+    [InlineData("Uninstall Full installed --removal fails --press", 0, "hidden set 0 looked 0")]
+    [InlineData("Repair Full installed --ask-remove --removal there --press", 0, "goes set 1 looked 0")]
+    [InlineData("Uninstall Full installed --removal there --press --job-ends failed --try-again", 0, "goes set 1 looked 0 asked ++")]   // asked again, as what they chose may be what failed
+    [InlineData("Uninstall Full installed --removal there --keep --press --job-ends failed --try-again", 0, "stays set 0 looked 0 asked +-")]
+    [InlineData("Uninstall None installed --removal there", 0, "hidden unset looked 1")]
+    [InlineData("Uninstall Passive installed --removal there", 0, "hidden unset looked 1")]
+    [InlineData("Uninstall None installed --removal there --left", 1061, "hidden unset looked 1")]
+    [InlineData("Uninstall Passive installed --removal there --left", 1061, "hidden unset looked 1")]
+    [InlineData("Uninstall None installed --removal there --left --upgrade", 0, "hidden unset looked 0")]
+    [InlineData("Install Full older --removal there --left --press", 0, "hidden unset looked 0")]
+    [InlineData("Install None older --removal there --left", 0, "hidden unset looked 0")]
+    [InlineData("Repair Full installed --removal there --left --press", 0, "hidden unset looked 0")]
+    [InlineData("Repair None installed --removal there --left", 0, "hidden unset looked 0")]
+    public async Task WhatTheAppMadeIsAskedAboutOnTheRemovePageAloneAndTheMsiIsTold(string how, int ends, string removal)
+    {
+        (int code, string output, string errors) = await Run(TimeSpan.FromMinutes(2), ["--setup", .. how.Split(' ')]);
+        Assert.True(code == 0, $"the setup did not quit ({code}): {output}{errors}");
+        Assert.StartsWith("quit " + ends.ToString(System.Globalization.CultureInfo.InvariantCulture) + " ", output.Trim(), StringComparison.Ordinal);
+        Assert.EndsWith(" removal " + removal, output.Trim(), StringComparison.Ordinal);
+        Assert.Equal(ends != 0, errors.Contains("left by the removal: the sample thing still runs", StringComparison.Ordinal));
+    }
+
+    /// <summary>
     /// Where the person left the app's windows (<c>Sgc.Shell.Placement</c>) is deleted once a removal has ended well, whatever is shown meanwhile, and only
     /// then: an update, which has Burn take the earlier version off with that version's own setup, keeps it, and so does every removal that did not end in one.
     /// </summary>

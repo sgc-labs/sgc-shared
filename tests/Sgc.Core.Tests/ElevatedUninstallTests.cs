@@ -192,6 +192,72 @@ public sealed class ElevatedUninstallTests
         Assert.Empty(asked);   // the app's own allowlist (and its pipe) is not what runs: only the job's one operation
     }
 
+    private const string StepName = "remove-sample";
+
+    private static readonly string[] Step = [ElevatedUninstallJob.Argument, StepName];
+
+    private static ElevatedUninstallJob WithStep(Func<IElevatedOperation> make, List<string>? removal = null, TimeSpan? whole = null, params ElevatedWhy[] nothing) =>
+        new(_ => new Op(removal ?? []), () => true, lockWait: TimeSpan.Zero) { Steps = [new(StepName, _ => make(), TimeSpan.FromMilliseconds(1), whole ?? TimeSpan.FromMinutes(1)) { NothingToDo = nothing }] };
+
+    private sealed class Refuses(ElevatedWhy why) : IElevatedOperation
+    {
+        public string Name => "fake-refusal";
+
+        public IReadOnlyList<ElevatedStep> Plan(IReadOnlyDictionary<string, JsonElement> args) => [new ElevatedStep("Looking", _ => throw new ElevatedRefusal(why), Checks: true)];
+    }
+
+    /// <summary>A step before the removal is a run of its own, whose result the installer gets: 0 for done and for nothing to do, 1 for anything else.</summary>
+    [Fact]
+    public async Task AStepsResultIsTheHelpersExitCodeAndTheRemovalItselfIsNotRunWithIt()
+    {
+        List<string> log = [], removal = [];
+        Env env = new();
+        Assert.Equal(ElevatedHost.Worked, await RunAsync(Step, env, WithStep(() => new Op(log), removal)));
+        Assert.Equal(["plan 0", "do"], log);
+        Assert.Empty(removal);
+        Assert.Equal((1, 1), (env.LocksTaken, env.LocksReleased));
+        Assert.Empty(env.LockFilesRemoved);   // the removal comes after it, and takes them
+        Assert.Equal(ElevatedHost.Failed, await RunAsync(Step, new Env(), WithStep(() => new Op([], _ => throw new IOException("held")))));
+        Assert.Equal(ElevatedHost.Failed, await RunAsync(Step, new Env(), WithStep(() => throw new InvalidOperationException("cannot be made"))));
+    }
+
+    [Theory]
+    [InlineData(ElevatedWhy.RelayNotFound, ElevatedHost.Worked)]
+    [InlineData(ElevatedWhy.RelayNotRecognised, ElevatedHost.Failed)]
+    public async Task ARefusalCountsAsDoneOnlyWhereItMeansThatNothingWasThere(ElevatedWhy why, int code) =>
+        Assert.Equal(code, await RunAsync(Step, new Env(), WithStep(() => new Refuses(why), nothing: ElevatedWhy.RelayNotFound)));
+
+    [Fact]
+    public async Task AStepThatFindsAnotherHelperAtWorkOrRunsOutOfTimeHasNotWorked()
+    {
+        List<string> log = [];
+        Assert.Equal(ElevatedHost.Failed, await RunAsync(Step, new Env { Busy = true }, WithStep(() => new Op(log))));
+        Assert.Empty(log);
+        Env env = new();
+        Assert.Equal(ElevatedHost.Failed, await RunAsync(Step, env, WithStep(() => new Op(log, ct => Task.Delay(Timeout.Infinite, CancellationToken.None)), whole: TimeSpan.FromMilliseconds(50))));
+        Assert.Equal((1, 0), (env.LocksTaken, env.LocksReleased));   // the run has it until the helper ends
+    }
+
+    [Fact]
+    public async Task AStepIsRefusedToAnyoneButTheSystemAndUnderAnyOtherArgument()
+    {
+        List<string> log = [];
+        ElevatedUninstallJob job = WithStep(() => new Op(log));
+        foreach (Env env in new[] { new Env { Problem = "others can change it" }, new Env { IsAdministrator = false }, new Env { UserSid = "S-1-5-19" }, new Env { UserSid = Me }, new Env { SelfPath = null } })
+        {
+            Assert.Equal(ElevatedHost.Refused, await RunAsync(Step, env, job));
+            Assert.Equal(0, env.LocksTaken);
+        }
+        foreach (string[] args in new string[][] { [.. Step, "x"], [Step[0], StepName + "x"], [Step[0], "Remove-Sample"], [Step[0], ""], [StepName], [StepName, Step[0]] }) { Assert.Equal(ElevatedHost.Refused, await RunAsync(args, new Env(), job)); }
+        Assert.Equal(ElevatedHost.Refused, await RunAsync(Step, new Env(), Job(log: log)));   // a helper with no such step
+        Assert.Empty(log);
+        foreach (string bad in new[] { "", "-a", "--op", "A", "a b", "a1" })
+        {
+            Assert.ThrowsAny<ArgumentException>(() => new ElevatedUninstallStep(bad, _ => new Op([]), TimeSpan.Zero, TimeSpan.FromSeconds(1)));
+        }
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ElevatedUninstallStep(StepName, _ => new Op([]), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1)));
+    }
+
     [Fact]
     public async Task WhateverTheOperationDoesTheHelperEndsWithExitCodeZero()
     {

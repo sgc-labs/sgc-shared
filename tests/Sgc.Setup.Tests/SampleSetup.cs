@@ -135,6 +135,19 @@ internal static class SampleSetup
     // the same app, offering those
     public static readonly SetupFacts OptionsFacts = Facts with { Options = Options };
 
+    public const string Kept = "Your sample stays.";
+
+    // something the app made on this PC that its removal may take too (SetupRemoval); no test looks for it on this one
+    public static readonly SetupRemoval Removal = new()
+    {
+        Label = "Remove my sample too",
+        Line = "It cannot be brought back.",
+        KeptLine = () => Kept,
+        More = "Your sample does not come back with it.",
+        Working = "Removing your sample",
+        Variable = "RemoveSample",
+    };
+
     /// <summary>Every screen the window can show: each step of each job, and every refusal.</summary>
     public static IReadOnlyList<(SetupStep Step, SetupJob Job, SetupRefusal Refusal)> Screens { get; } = AllScreens();
 

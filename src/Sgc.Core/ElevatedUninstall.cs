@@ -106,6 +106,9 @@ public sealed class ElevatedUninstallJob(Func<Func<TimeSpan, CancellationToken, 
     /// <summary>The helper's one argument for this: nothing follows it, and it names no path.</summary>
     public const string Argument = "--remove-for-uninstall";
 
+    /// <summary>What Windows Installer may have the helper do before the removal itself, each by its name after <see cref="Argument"/>; none when left out.</summary>
+    public IReadOnlyList<ElevatedUninstallStep> Steps { get; init; } = [];
+
     /// <summary>The account Windows Installer's service runs as: the one account other than an administrator that may start this mode.</summary>
     public const string LocalSystemSid = "S-1-5-18";
 
@@ -124,6 +127,45 @@ public sealed class ElevatedUninstallJob(Func<Func<TimeSpan, CancellationToken, 
         try { return TimeLimit.TryRun(keepsSupportLog, ElevatedInstallJob.LogChoiceWithin, CancellationToken.None, out bool keeps) && keeps; }
         catch (Exception) { return false; }   // not known: nothing is written on a guess
     }
+}
+
+/// <summary>
+/// Something a removal does first, in a run of the helper of its own. Unlike the removal's, its exit code says how it went, so the MSI can stop there
+/// (<c>Return="check"</c>) or have Windows Installer log it (<c>Return="ignore"</c>).
+/// </summary>
+public sealed record ElevatedUninstallStep
+{
+    /// <summary>Makes a step.</summary>
+    /// <param name="name">What follows <see cref="ElevatedUninstallJob.Argument"/> on the helper's command line for it: small letters and hyphens.</param>
+    /// <param name="operation">Makes the operation to run, given the wait it must use between its looks.</param>
+    /// <param name="waits">How long the operation's own waits may add up to before one of them fails.</param>
+    /// <param name="whole">How long the whole run may take before the helper ends, wherever the operation is then: longer than <paramref name="waits"/>, and than the operation takes to put things back.</param>
+    public ElevatedUninstallStep(string name, Func<Func<TimeSpan, CancellationToken, Task>, IElevatedOperation> operation, TimeSpan waits, TimeSpan whole)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        if (name[0] == '-' || name.AsSpan().ContainsAnyExcept(Letters)) { throw new ArgumentException("A step's name is small letters and hyphens.", nameof(name)); }
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(waits, whole);
+        (Name, _operation, Waits, Whole) = (name, operation, waits, whole);
+    }
+
+    private static readonly System.Buffers.SearchValues<char> Letters = System.Buffers.SearchValues.Create("abcdefghijklmnopqrstuvwxyz-");
+
+    private readonly Func<Func<TimeSpan, CancellationToken, Task>, IElevatedOperation> _operation;
+
+    /// <summary>What follows the removal's argument for it.</summary>
+    public string Name { get; }
+
+    /// <summary>How long the operation's waits may add up to.</summary>
+    public TimeSpan Waits { get; }
+
+    /// <summary>How long the whole run may take.</summary>
+    public TimeSpan Whole { get; }
+
+    /// <summary>Refusals that mean there was nothing to do, so the step is done.</summary>
+    public IReadOnlyList<ElevatedWhy> NothingToDo { get; init; } = [];
+
+    /// <summary>Makes the operation, bounded by <paramref name="deadline"/>.</summary>
+    internal IElevatedOperation Operation(UninstallDeadline deadline) => _operation(deadline.Delay);
 }
 
 /// <summary>A wait that gives up: an operation that waits through this cannot go on past the time it was given.</summary>
@@ -166,22 +208,7 @@ public static partial class ElevatedEntry
     /// </summary>
     private static async Task<int> RunForUninstallAsync(ElevatedUninstallJob job, string appExeName, IElevatedEnvironment env, CancellationToken cancel)
     {
-        string folder;
-        try
-        {
-            string? self = env.SelfPath;
-            if (self is null || !Path.IsPathFullyQualified(self) || env.CheckFolder(self) is not null) { return ElevatedHost.Refused; }
-            if (!env.IsAdministrator) { return ElevatedHost.Refused; }
-            string? user = env.UserSid;
-            if (user is null || !(string.Equals(user, ElevatedUninstallJob.LocalSystemSid, StringComparison.OrdinalIgnoreCase) || env.IsRealUser(user))) { return ElevatedHost.Refused; }
-            folder = Path.GetDirectoryName(self)!;
-            env.SetCurrentFolder(folder);
-        }
-        catch (Exception)
-        {
-            return ElevatedHost.Refused;
-        }
-
+        if (FolderForUninstall(env) is not { } folder) { return ElevatedHost.Refused; }
         ISupportLog log = NoSupportLog.Instance;
         IDisposable? held = null;
         bool leftBehind = false;
@@ -243,6 +270,72 @@ public static partial class ElevatedEntry
                         // the removal of the app goes on whatever is left
                     }
                 }
+            }
+        }
+    }
+
+    private static string? FolderForUninstall(IElevatedEnvironment env, bool systemOnly = false)
+    {
+        try
+        {
+            string? self = env.SelfPath;
+            if (self is null || !Path.IsPathFullyQualified(self) || env.CheckFolder(self) is not null) { return null; }
+            if (!env.IsAdministrator) { return null; }
+            string? user = env.UserSid;
+            if (user is null || !(string.Equals(user, ElevatedUninstallJob.LocalSystemSid, StringComparison.OrdinalIgnoreCase) || (!systemOnly && env.IsRealUser(user)))) { return null; }
+            string folder = Path.GetDirectoryName(self)!;
+            env.SetCurrentFolder(folder);
+            return folder;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Runs an <see cref="ElevatedUninstallStep"/>, after the removal's own checks and under its lock.</summary>
+    private static async Task<int> RunUninstallStepAsync(ElevatedUninstallJob job, ElevatedUninstallStep step, IElevatedEnvironment env, CancellationToken cancel)
+    {
+        // A program with a person's administrator rights could do for good what they were never asked.
+        if (FolderForUninstall(env, systemOnly: true) is not { } folder) { return ElevatedHost.Refused; }
+        ISupportLog log = NoSupportLog.Instance;
+        IDisposable? held = null;
+        bool leftBehind = false;
+        try
+        {
+            log = job.KeepsSupportLog() ? env.OpenExistingSupportLog(folder) : NoSupportLog.Instance;
+            held = await job.TakeLockAsync(env, folder, cancel).ConfigureAwait(false);
+            if (held is null)
+            {
+                log.Refused(SupportRefusal.Busy);
+                return ElevatedHost.Failed;
+            }
+            Task wholeRun = Task.Delay(step.Whole, CancellationToken.None);
+            Stopwatch took = Stopwatch.StartNew();
+            IElevatedOperation operation = step.Operation(new UninstallDeadline(step.Waits));
+            ElevatedRequest request = new(operation.Name, new Dictionary<string, JsonElement>(), Guid.NewGuid().ToString("D"));
+            Task<ElevatedResult> run = Task.Run(() => ElevatedRunner.RunAsync(operation, request, _ => Task.CompletedTask, cancel, log), CancellationToken.None);
+            if (await Task.WhenAny(run, wholeRun).ConfigureAwait(false) != run && !run.IsCompleted)
+            {
+                leftBehind = true;   // the run has the lock and the log until this process ends
+                return ElevatedHost.Failed;
+            }
+            ElevatedResult result = await run.ConfigureAwait(false);
+            int code = result.Done || step.NothingToDo.Contains(result.Why) ? ElevatedHost.Worked : ElevatedHost.Failed;
+            log.RunEnded(SupportVocabulary.OutcomeOf(result), SupportVocabulary.WhyOf(result), code, took.Elapsed);
+            return code;
+        }
+        catch (Exception)
+        {
+            log.Refused(SupportRefusal.Unexpected);
+            return ElevatedHost.Failed;
+        }
+        finally
+        {
+            if (!leftBehind)
+            {
+                held?.Dispose();
+                (log as IDisposable)?.Dispose();
             }
         }
     }

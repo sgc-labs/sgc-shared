@@ -178,7 +178,7 @@ public static partial class ElevatedEntry
         RunAsync(args, allowlist, appExeName, uninstall, null, environment, cancel);
 
     /// <summary>Runs the helper for its command line, or for one of the two command lines Windows Installer passes: at removal, and once the app is installed or updated.</summary>
-    /// <param name="args"><c>--pipe &lt;name&gt; --op &lt;operation&gt;</c>, or <see cref="ElevatedUninstallJob.Argument"/> alone, or <see cref="ElevatedInstallJob.Argument"/> alone or followed by one SID.</param>
+    /// <param name="args"><c>--pipe &lt;name&gt; --op &lt;operation&gt;</c>, or <see cref="ElevatedUninstallJob.Argument"/> alone or followed by the name of one of its steps, or <see cref="ElevatedInstallJob.Argument"/> alone or followed by one SID.</param>
     /// <param name="uninstall">What to do when Windows Installer removes the app; null if the helper has no such job, and then that argument is refused like any other.</param>
     /// <param name="install">What to do when Windows Installer has installed or updated the app; null if the helper has no such job, and then that argument is refused like any other.</param>
     /// <param name="environment">Defaults to the real process.</param>
@@ -189,6 +189,7 @@ public static partial class ElevatedEntry
         if (!AppPeerRule.IsPlainExeName(appExeName)) { throw new ArgumentException("The app is named by a plain .exe file name.", nameof(appExeName)); }
         IElevatedEnvironment env = environment ?? new WindowsElevatedEnvironment();
         if (uninstall is not null && args.Length == 1 && args[0] == ElevatedUninstallJob.Argument) { return await RunForUninstallAsync(uninstall, appExeName, env, cancel).ConfigureAwait(false); }
+        if (args.Length == 2 && args[0] == ElevatedUninstallJob.Argument && uninstall?.Steps.FirstOrDefault(s => s.Name == args[1]) is { } step) { return await RunUninstallStepAsync(uninstall, step, env, cancel).ConfigureAwait(false); }
         if (install is not null && ElevatedInstallJob.IsFor(args)) { return await RunForInstallAsync(install, args, env, cancel).ConfigureAwait(false); }
         ISupportLog log = NoSupportLog.Instance;
         try

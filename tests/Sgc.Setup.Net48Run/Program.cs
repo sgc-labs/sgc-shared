@@ -113,6 +113,9 @@ internal static class Program
     /// <c>--restart</c> has Windows need a restart to finish the job.
     /// <c>--words new|bad|no-earlier|throws</c> gives the app words that change while setup is open: the last page's end in "now", or they break the rules, or the look fails; the line then
     /// ends <c>words-asked &lt;n&gt;</c>, how often they were asked for.
+    /// <c>--removal there|gone|fails</c> gives the app something its removal may take too (<see cref="SetupFacts.Removal"/>): it is on the PC, it is not, or the look fails.
+    /// <c>--keep</c> turns the box over on the Ready screen, and <c>--left</c> has something still run after a removal; the line then ends
+    /// <c>removal hidden|goes|stays</c>, what the page said when yes was pressed, and <c>set &lt;value&gt;|unset</c>, what the bundle was given, and <c>looked &lt;n&gt;</c>, how often it was looked for what was left, and with <c>--try-again</c> <c>asked</c> and how the box stood each time it was shown.
     /// Questions count among the notices. The program ends only once the setup's window thread has ended too, so a run that leaves it going never ends:
     /// the test waits on that.
     /// </summary>
@@ -129,7 +132,10 @@ internal static class Program
         bool installed = args[3] == "installed";
         string? fault = null, end = null, held = null, release = null, jobEnds = null, last = null, open = null, stayed = null, choice = null, whileSaving = null, during = null, privacy = null, works = null, shutdown = null;
         bool choiceShown = false, saveFails = false, places = false, upgrade = false, shownAsked = false, everShown = false, byApp = false, restart = false, saysLines = false;
-        string? toldText = null, wordsNow = null;
+        string? toldText = null, wordsNow = null, removal = null;
+        string removalSaid = "hidden", removalAsked = string.Empty;
+        bool keep = false, left = false;
+        int looked = 0;
         int wordsAsked = 0;
         ResumeType resume = ResumeType.None;
         int choiceReads = 0, told = 0;
@@ -176,6 +182,9 @@ internal static class Program
             else if (args[i] == "--shown") { shownAsked = true; }
             else if (args[i] == "--restart") { restart = true; }
             else if (args[i] == "--words" && i + 1 < args.Length) { wordsNow = args[++i]; }
+            else if (args[i] == "--removal" && i + 1 < args.Length) { removal = args[++i]; }
+            else if (args[i] == "--keep") { keep = true; }
+            else if (args[i] == "--left") { left = true; }
             else if (args[i] == "--by-app") { byApp = true; reads = true; }
             else if (args[i] == "--resume" && i + 1 < args.Length) { resume = (ResumeType)Enum.Parse(typeof(ResumeType), args[++i]); }
             else if (args[i] == "--while-saving" && i + 1 < args.Length) { whileSaving = args[++i]; }
@@ -187,6 +196,18 @@ internal static class Program
         if (held == "plan") { engine.PlanHold = hold; } else if (held == "apply") { engine.ApplyHold = hold; }   // Burn goes on once the session has ended
         SetupFacts facts = choice is null ? SampleSetup.Facts : SampleSetup.OptionsFacts;
         if (places) { facts = facts with { WindowPlacesApp = "Sample App" }; }
+        if (removal is not null)
+        {
+            facts = facts with
+            {
+                Removal = SampleSetup.Removal with { KeptLine = () => removal switch { "there" => SampleSetup.Kept, "gone" => null, _ => throw new InvalidOperationException("the look was made to fail") } },
+                LeftByRemoval = () =>
+                {
+                    looked++;
+                    return left ? new SetupLeft(1061, "the sample thing still runs") : null;
+                },
+            };
+        }
         if (wordsNow is not null)
         {
             facts = facts with
@@ -272,6 +293,16 @@ internal static class Program
                 if (point is "ready" or "done") { Dispatcher.CurrentDispatcher.InvokeShutdown(); return; }
                 throw new InvalidOperationException("made to fail at " + point);
             }
+            if (askRemove && !retried && point == "ready" && point != end) { setup.Press(SetupButton.AskRemove); }   // on the repair page, the person asks for the removal instead
+            if (removal is not null && point == "ready" && Application.Current.Windows.OfType<SetupWindow>().FirstOrDefault() is { } asks)
+            {
+                StackPanel panel = (StackPanel)asks.FindName("ARemoval");
+                CheckBox box = (CheckBox)panel.Children[0];
+                if (panel.Visibility == Visibility.Visible) { removalAsked += box.IsChecked == true ? "+" : "-"; }
+                if (keep) { box.IsChecked = false; }
+                string said = System.Windows.Automation.AutomationProperties.GetHelpText(box);
+                removalSaid = panel.Visibility != Visibility.Visible ? "hidden" : said == SampleSetup.Removal.Line ? "goes" : said == SampleSetup.Kept ? "stays" : "says:" + said;
+            }
             // the tick boxes are looked at, and turned over, before anything else happens on the Ready screen, so an end of the session there comes after it
             if (choice is not null && point == "ready" && Application.Current.Windows.OfType<SetupWindow>().FirstOrDefault() is { } ready)
             {
@@ -319,7 +350,6 @@ internal static class Program
                 setup.Press(SetupButton.Cancel);   // the person cancels, and Go is pressed after it (a second click as the window closes)
                 setup.Press(SetupButton.Go);
             }
-            if (askRemove && !retried && point == "ready") { setup.Press(SetupButton.AskRemove); }   // on the repair page, the person asks for the removal instead
             if (press && !checkFailed && point == "ready") { setup.Press(SetupButton.Go); }   // the person says yes
             else if (retried && point == "ready" && Application.Current.Windows.OfType<SetupWindow>().FirstOrDefault() is { } offered)
             {
@@ -333,7 +363,7 @@ internal static class Program
                     told = ((TextBlock)finished.FindName("ANotSavedLine")).Text.Split('\n').Length;
                 }
             }
-            if ((refuseElevation || reads || places || choice is not null) && point == "done")
+            if ((refuseElevation || reads || places || choice is not null || removal is not null) && point == "done")
             {
                 if (tryAgain && !retried && Application.Current.Windows.OfType<SetupWindow>().FirstOrDefault() is { } stopped)
                 {
@@ -476,7 +506,7 @@ internal static class Program
         burn.Start();
         bool quit = engine.WaitForQuit(TimeSpan.FromMinutes(1));
         string apply = engine.Refused ? "refused" : engine.AppliedWith is null ? "none" : "handle";
-        Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "quit {0} plan {1} apply {2} notices {3}{4}{5}{6}{7}{8}{9}{10}{11}{12}{13}{14}{15}{16}{17}{18}",
+        Console.WriteLine(string.Format(CultureInfo.InvariantCulture, "quit {0} plan {1} apply {2} notices {3}{4}{5}{6}{7}{8}{9}{10}{11}{12}{13}{14}{15}{16}{17}{18}{19}",
             engine.QuitWith?.ToString(CultureInfo.InvariantCulture) ?? "none", engine.Planned?.ToString() ?? "none", apply, notices, engine.QuitUnderJob ? " under-job" : string.Empty,
             release is null ? string.Empty : begun ? " window" : " no-window",
             opened is null ? string.Empty : " opened " + opened,
@@ -495,7 +525,8 @@ internal static class Program
             !tryAgain ? string.Empty : " first " + (firstPage ?? "none"),
             !shownAsked ? string.Empty : (everShown ? " shown" : " never-shown") + (toldText is null ? string.Empty : " told \"" + toldText.Replace("\n", "|") + "\""),
             !cancelBeforePackage ? string.Empty : saidCancelling ? " cancelling-said" : " cancelling-unsaid",
-            (shutdown is null ? string.Empty : " shut-down " + (engine.ShutDown ?? "none")) + (wordsNow is null ? string.Empty : " words-asked " + wordsAsked.ToString(CultureInfo.InvariantCulture))));
+            (shutdown is null ? string.Empty : " shut-down " + (engine.ShutDown ?? "none")) + (wordsNow is null ? string.Empty : " words-asked " + wordsAsked.ToString(CultureInfo.InvariantCulture)),
+            removal is null ? string.Empty : " removal " + removalSaid + (engine.Variables.TryGetValue(SampleSetup.Removal.Variable, out string? given) ? " set " + given : " unset") + " looked " + looked.ToString(CultureInfo.InvariantCulture) + (tryAgain ? " asked " + removalAsked : string.Empty)));
         lock (engine.Log) { foreach (string line in engine.Log) { Console.Error.WriteLine(line); } }
         return quit ? 0 : 3;
     }
