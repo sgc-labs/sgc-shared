@@ -282,25 +282,34 @@ public static class ElevatedLauncher
     /// <param name="starter">How to start the helper (<see cref="RunAsHelperStarter"/> in the app). One that is <see cref="IDisposable"/> is disposed when the run is over.</param>
     /// <param name="progress">Called on a pool thread; first with <see cref="ElevatedProgress.Approved"/> once Windows' question is answered yes.</param>
     /// <param name="cancel">Cancelled when the app is closing.</param>
-    /// <param name="checkFolder">Returns a reason when the helper's folder is not protected, or null; defaults to <see cref="AdminOnly.CheckInstall"/> (the helper, every folder above it and everything in its own folder).</param>
-    /// <param name="silentWithin">Defaults to <see cref="SilentWithin"/>.</param>
-    /// <param name="peers">Who connected to the pipe; defaults to Windows' own answer. Only the program the app started is sent a request.</param>
-    /// <param name="canApproveItself">False for a standard account; defaults to <see cref="WindowsElevation.CanApproveItself()"/>.</param>
-    /// <param name="administratorProtection">Defaults to <see cref="WindowsElevation.AdministratorProtectionOn()"/>.</param>
     /// <param name="findFix">Given the refused helper's path, the button to offer when its folder is not protected; by default none. Runs off the caller's thread. Any kind but
     /// <see cref="ElevatedFixKind.OpenInstalledCopy"/> and <see cref="ElevatedFixKind.GetInstaller"/> gives no button.</param>
-    /// <param name="userSid">The account the app runs as; defaults to Windows' own answer (<see cref="System.Security.Principal.WindowsIdentity.GetCurrent()"/>).</param>
     /// <param name="installAgain">The button for a refusal that only installing the app again fixes (<see cref="ElevatedReasons.FixedByInstallingAgain"/>); by default none. Any kind but
     /// <see cref="ElevatedFixKind.GetInstaller"/> throws.</param>
-    /// <param name="inUse">Whether a file the start needs is in use; defaults to <see cref="AdminOnly.AnyInUse"/>, or to no when <paramref name="checkFolder"/> is given.</param>
     /// <remarks>
     /// A refusal for how Windows Firewall is set (<see cref="ElevatedReasons.FixedInFirewallSettings"/>) always comes with <see cref="ElevatedFix.FirewallSettings"/>, which its sentence
     /// names. An app's button handler opens it with <see cref="ElevatedFix.OpenAsThePerson"/>. A button comes only with a refusal that put everything back
     /// (<see cref="ElevatedResult.Undone"/>), the only kind whose sentence says nothing was changed.
     /// </remarks>
-    public static async Task<ElevatedOutcome> RunAsync(string helperExe, string operation, IReadOnlyDictionary<string, JsonElement> args,
-        IHelperStarter starter, Action<ElevatedProgress> progress, CancellationToken cancel, Func<string, string?>? checkFolder = null, IPipePeers? peers = null, TimeSpan? silentWithin = null,
-        Func<bool>? canApproveItself = null, Func<string, ElevatedFix?>? findFix = null, ElevatedFix? installAgain = null, Func<bool>? administratorProtection = null, Func<string?>? userSid = null, Func<string, bool>? inUse = null)
+    public static Task<ElevatedOutcome> RunAsync(string helperExe, string operation, IReadOnlyDictionary<string, JsonElement> args,
+        IHelperStarter starter, Action<ElevatedProgress> progress, CancellationToken cancel,
+        Func<string, ElevatedFix?>? findFix = null, ElevatedFix? installAgain = null) =>
+        RunWithChecksAsync(helperExe, operation, args, starter, progress, cancel, AdminOnly.CheckInstall,
+            findFix: findFix, installAgain: installAgain, inUse: AdminOnly.AnyInUse);
+
+    /// <summary>For tests: a run with its checks replaced.</summary>
+    /// <param name="checkFolder">Returns a reason when the helper's folder is not protected, or null; defaults to <see cref="AdminOnly.CheckInstall"/>.</param>
+    /// <param name="peers">Who connected to the pipe; defaults to Windows' own answer. Only the program the app started is sent a request.</param>
+    /// <param name="silentWithin">Defaults to <see cref="SilentWithin"/>.</param>
+    /// <param name="canApproveItself">False for a standard account; defaults to <see cref="WindowsElevation.CanApproveItself()"/>.</param>
+    /// <param name="administratorProtection">Defaults to <see cref="WindowsElevation.AdministratorProtectionOn()"/>.</param>
+    /// <param name="userSid">The account the app runs as; defaults to Windows' own answer.</param>
+    /// <param name="inUse">Whether a file the start needs is in use; no by default, as the real look would see a test's folder.</param>
+    internal static async Task<ElevatedOutcome> RunWithChecksAsync(string helperExe, string operation, IReadOnlyDictionary<string, JsonElement> args,
+        IHelperStarter starter, Action<ElevatedProgress> progress, CancellationToken cancel,
+        Func<string, string?>? checkFolder = null, IPipePeers? peers = null, TimeSpan? silentWithin = null,
+        Func<bool>? canApproveItself = null, Func<string, ElevatedFix?>? findFix = null, ElevatedFix? installAgain = null,
+        Func<bool>? administratorProtection = null, Func<string?>? userSid = null, Func<string, bool>? inUse = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(helperExe);
         ArgumentNullException.ThrowIfNull(starter);
@@ -328,8 +337,8 @@ public static class ElevatedLauncher
             if (protectionOn) { return Failed(AdministratorProtection); }
             // Told here, not after a prompt that cannot lead anywhere.
             if (!accountHandled) { return Failed(UnsupportedAccount); }
-            Func<string, bool> held = LookForFilesInUse(checkFolder, inUse);
-            if (await Task.Run(() => held(helperExe), CancellationToken.None).ConfigureAwait(false)) { return Refused(ElevatedWhy.FileInUse); }
+            bool held = inUse is not null && await Task.Run(() => inUse(helperExe), CancellationToken.None).ConfigureAwait(false);
+            if (held) { return Refused(ElevatedWhy.FileInUse); }
             ElevatedOutcome outcome = await RunStartedAsync(helperExe, operation, args, starter, progress, peers ?? new WindowsPipePeers(), silentWithin ?? SilentWithin, cancel).ConfigureAwait(false);
             // Only a refusal that put everything back says nothing was changed, so only that one gets a button.
             return outcome.Result is not { Done: false, Undone: true } r ? outcome
@@ -427,10 +436,6 @@ public static class ElevatedLauncher
     /// <summary>Nothing is claimed about what the helper changed once it had begun.</summary>
     private static ElevatedOutcome Lost(bool began) =>
         began ? new ElevatedOutcome(new ElevatedResult(false, LostTouch, Undone: false), Declined: false) : Failed(DidNotStart);
-
-    /// <summary>The real look would see a test's folder.</summary>
-    internal static Func<string, bool> LookForFilesInUse(Func<string, string?>? checkFolder, Func<string, bool>? inUse) =>
-        inUse ?? (checkFolder is null ? AdminOnly.AnyInUse : _ => false);
 
     private const int FileNotFound = 2, PathNotFound = 3;   // ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND
 
