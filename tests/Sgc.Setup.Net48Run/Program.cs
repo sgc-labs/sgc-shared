@@ -641,6 +641,11 @@ internal static class Program
                 Shoot(facts, mode, SetupStep.Ready, job, SetupRefusal.None, folder, "-225", [1], null);
                 more++;
             }
+            using (TextScale.Force(225))
+            {
+                Shoot(facts, mode, SetupStep.Failed, SetupJob.Update, SetupRefusal.None, folder, "-files-lost-225", [1], null, begun: true, filesLost: true);
+                more++;
+            }
             Shoot(facts, mode, SetupStep.Ready, SetupJob.Install, SetupRefusal.None, folder, "-open", [1, 1.5], w => ((FoldLink)w.FindName("AMore")).IsOpen = true);
             more++;
             if (facts.Options is { } options)

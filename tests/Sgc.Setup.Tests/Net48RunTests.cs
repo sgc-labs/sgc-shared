@@ -86,10 +86,10 @@ public sealed class Net48RunTests
             Assert.StartsWith(".NET Framework 4.8", output, StringComparison.Ordinal);
             int screens = (SampleSetup.Screens.Count + SampleSetup.BegunScreens.Count + SampleSetup.RemovalScreens.Count + 4 + 4 + 5 + 1) * 3;   // and each job Windows refused its permission, each needing a restart, five Windows Installer refused, and one whose files the restart takes, in each set
             Assert.Contains($"drew {screens} screens", output, StringComparison.Ordinal);
-            Assert.Contains("drew 9 more at 225% text or with Learn more open", output, StringComparison.Ordinal);   // in each set: Ready to install and to repair at 225% text, and Learn more open
+            Assert.Contains("drew 12 more at 225% text or with Learn more open", output, StringComparison.Ordinal);   // in each set: Ready to install, Ready to repair and files lost at 225% text, and Learn more open
             Assert.Contains("drew 9 where what a button opens was not opened", output, StringComparison.Ordinal);   // in each set: the app not opened, not opened yet, Settings not opened
             // each screen at 100% and 150%; the 225% ones at 100%; Learn more open at both; the three not opened at both
-            Assert.Equal((screens * 2) + (3 * (2 + 2)) + (3 * 3 * 2), Directory.GetFiles(folder, "*.png").Length);
+            Assert.Equal((screens * 2) + (3 * (3 + 2)) + (3 * 3 * 2), Directory.GetFiles(folder, "*.png").Length);
             foreach (string set in new[] { "light", "dark", "high-contrast" })
             {
                 Assert.True(File.Exists(Path.Combine(folder, $"setup-done-install-{set}-not-opened.png")));
