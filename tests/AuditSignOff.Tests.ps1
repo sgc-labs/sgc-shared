@@ -3214,6 +3214,29 @@ Describe 'Invoke-AgyAudit.ps1 and layouts.json' {
         $r.Record.screenshotsChoice | Should Match ('^all: layouts\.json cannot be followed \(.*' + $Says)
         $r.Index | Should Be 'one.png: the main window.'
     }
+    It 'shows every picture, and says why, when layouts.json is <What>' -TestCases @(
+        @{ What = 'a folder'; Mode = '040000'; Says = 'docs/audit/layouts.json is not a file' }
+        @{ What = 'a link to one that could be followed'; Mode = '120000'; Says = 'docs/audit/layouts.json is not JSON that can be read' }
+    ) {
+        param($What, $Mode, $Says)
+        New-RunRepo
+        Add-LayoutPictures
+        $path = 'docs/audit/layouts.json'
+        if ($Mode -eq '040000') { Remove-Item -LiteralPath (Join-Path $RunRepo $path); Add-RunFile "$path/layouts.json" $Layouts }
+        else {
+            # git keeps a link as a file that holds the target's name; made in the index, so that no right to make links is needed
+            Add-RunFile 'docs/audit/other.json' $Layouts
+            Add-RunFile $path 'other.json'
+            & git -C $RunRepo config core.symlinks false
+            & git -C $RunRepo update-index --add --cacheinfo "120000,$(& git -C $RunRepo hash-object -w $path),$path"
+        }
+        $r = Invoke-Runner @('-Release')
+        & git -C $RunRepo ls-tree HEAD $path | Should Match "^$Mode "
+        $r.Code | Should Be 0
+        $r.Record.screenshots | Should Be 7
+        $r.Record.screenshotsChoice | Should Be "all: layouts.json cannot be followed ($Says)"
+        $r.Index | Should Be 'one.png: the main window.'
+    }
     It 'shows a verify only the pictures changed since the full audit, in its own index' {
         New-RunRepo
         Add-LayoutPictures
