@@ -396,7 +396,7 @@ public sealed class NoticeLineTests
                     Color back = ((SolidColorBrush)shown.Window.FindResource("Brand.Window")).Color;
                     PngBitmapEncoder png = new();
                     png.Frames.Add(BitmapFrame.Create(Looks.Picture(shown.Window, scale, back)));
-                    using FileStream file = File.Create(Path.Combine(dir,
+                    using FileStream file = File.Create(Path.Join(dir,
                         $"notice-{step}-{mode}-w{width}-text{text}-{scale * 100:0}.png".ToLowerInvariant()));
                     png.Save(file);
                 }

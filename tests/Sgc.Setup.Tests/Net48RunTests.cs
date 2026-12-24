@@ -33,7 +33,7 @@ public sealed class Net48RunTests
     // in turn, so the newest runner under bin may not be the one these tests were built with.
     private static string Runner()
     {
-        string runner = Path.Combine(Repo.File("tests/Sgc.Setup.Net48Run/bin"), Configuration, "net48", "Sgc.Setup.Net48Run.exe");
+        string runner = Path.Join(Repo.File("tests/Sgc.Setup.Net48Run/bin"), Configuration, "net48", "Sgc.Setup.Net48Run.exe");
         Assert.True(File.Exists(runner),
             $"Sgc.Setup.Net48Run is not built in {Configuration} ({runner}): build the solution (tests/check.ps1 does)");
         return runner;
@@ -88,7 +88,7 @@ public sealed class Net48RunTests
     [Fact]
     public async Task TheSetupWindowRunsOnDotNetFramework48AndShowsEveryScreenInEverySet()
     {
-        string folder = Path.Combine(Path.GetTempPath(), "sgc-net48-run-" + Guid.NewGuid().ToString("N"));
+        string folder = Path.Join(Path.GetTempPath(), "sgc-net48-run-" + Guid.NewGuid().ToString("N"));
         try
         {
             (int code, string output, string errors) = await Run(TimeSpan.FromMinutes(4), "--out", folder);
@@ -107,20 +107,20 @@ public sealed class Net48RunTests
             Assert.Equal((screens * 2) + (3 * (3 + 2)) + (3 * 3 * 2), Directory.GetFiles(folder, "*.png").Length);
             foreach (string set in new[] { "light", "dark", "high-contrast" })
             {
-                Assert.True(File.Exists(Path.Combine(folder, $"setup-done-install-{set}-not-opened.png")));
-                Assert.True(File.Exists(Path.Combine(folder, $"setup-done-install-{set}-not-opened-yet-150.png")));
-                Assert.True(File.Exists(Path.Combine(folder, $"setup-refused-windowsupdates-{set}-not-opened-150.png")));
-                Assert.True(File.Exists(Path.Combine(folder, $"setup-ready-install-{set}-225.png")));
-                Assert.True(File.Exists(Path.Combine(folder, $"setup-ready-repair-{set}-225.png")));
-                Assert.True(File.Exists(Path.Combine(folder, $"setup-ready-install-{set}-open-150.png")));
+                Assert.True(File.Exists(Path.Join(folder, $"setup-done-install-{set}-not-opened.png")));
+                Assert.True(File.Exists(Path.Join(folder, $"setup-done-install-{set}-not-opened-yet-150.png")));
+                Assert.True(File.Exists(Path.Join(folder, $"setup-refused-windowsupdates-{set}-not-opened-150.png")));
+                Assert.True(File.Exists(Path.Join(folder, $"setup-ready-install-{set}-225.png")));
+                Assert.True(File.Exists(Path.Join(folder, $"setup-ready-repair-{set}-225.png")));
+                Assert.True(File.Exists(Path.Join(folder, $"setup-ready-install-{set}-open-150.png")));
                 foreach (string job in new[] { "install", "update", "repair", "remove" })
                 {
-                    Assert.True(File.Exists(Path.Combine(folder, $"setup-failed-{job}-{set}-blocked-150.png")));
-                    Assert.True(File.Exists(Path.Combine(folder, $"setup-done-{job}-{set}-restart-150.png")));
+                    Assert.True(File.Exists(Path.Join(folder, $"setup-failed-{job}-{set}-blocked-150.png")));
+                    Assert.True(File.Exists(Path.Join(folder, $"setup-done-{job}-{set}-restart-150.png")));
                 }
-                Assert.True(File.Exists(Path.Combine(folder, $"setup-failed-install-begun-{set}-busy-150.png")));
-                Assert.True(File.Exists(Path.Combine(folder, $"setup-failed-update-begun-open-{set}-busy-150.png")));
-                Assert.True(File.Exists(Path.Combine(folder, $"setup-failed-update-begun-open-{set}-policy-150.png")));
+                Assert.True(File.Exists(Path.Join(folder, $"setup-failed-install-begun-{set}-busy-150.png")));
+                Assert.True(File.Exists(Path.Join(folder, $"setup-failed-update-begun-open-{set}-busy-150.png")));
+                Assert.True(File.Exists(Path.Join(folder, $"setup-failed-update-begun-open-{set}-policy-150.png")));
             }
         }
         finally

@@ -38,7 +38,7 @@ public static class Dotnet
     {
         string? host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH");
         if (host is not null && File.Exists(host)) { return host; }
-        string user = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        string user = Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "Microsoft", "dotnet", "dotnet.exe");
         return File.Exists(user) ? user : "dotnet";
     }

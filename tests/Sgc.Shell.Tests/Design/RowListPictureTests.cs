@@ -91,7 +91,7 @@ public sealed class RowListPictureTests
                         BitmapSource picture = Looks.Picture(window, scale, back);
                         PngBitmapEncoder png = new();
                         png.Frames.Add(BitmapFrame.Create(picture));
-                        using FileStream file = File.Create(Path.Combine(dir,
+                        using FileStream file = File.Create(Path.Join(dir,
                             $"row-list-{label}-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}.png"));
                         png.Save(file);
                     }

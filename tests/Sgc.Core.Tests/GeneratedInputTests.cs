@@ -126,7 +126,7 @@ public sealed class GeneratedInputTests : IDisposable
     [Fact]
     public void SettingsFromDamagedFilesAreNeverAnErrorAndReadBackAsSaved() => ForSeeds(WithDisk, r =>
     {
-        string path = Path.Combine(_folder, "settings.json");
+        string path = Path.Join(_folder, "settings.json");
         File.WriteAllText(path, Damage(r, "{\"On\":false,\"Count\":12,\"Limit\":2.25,\"Name\":\"abc\"}"));
         SettingsStore s = Settings(path);
         s.Load();

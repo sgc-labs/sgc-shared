@@ -23,7 +23,7 @@ public sealed class PrivacySwitchTests : IDisposable
         "outages.json.old", "errors.txt",
     ];
 
-    private readonly string _dir = Path.Combine(Path.GetTempPath(), "chappaai-core-privacy-" + Guid.NewGuid().ToString("N"));
+    private readonly string _dir = Path.Join(Path.GetTempPath(), "chappaai-core-privacy-" + Guid.NewGuid().ToString("N"));
 
     public void Dispose()
     {
@@ -52,7 +52,7 @@ public sealed class PrivacySwitchTests : IDisposable
     private void Fill(IEnumerable<string> names)
     {
         Directory.CreateDirectory(_dir);
-        foreach (string n in names) { File.WriteAllText(Path.Combine(_dir, n), "x"); }
+        foreach (string n in names) { File.WriteAllText(Path.Join(_dir, n), "x"); }
     }
 
     [Fact]
@@ -77,7 +77,7 @@ public sealed class PrivacySwitchTests : IDisposable
         Assert.True(PrivacySwitch.IsKeeping(Settings));                       // not a yes or no: the default
         Assert.True(PrivacySwitch.IsKeeping(""));
         Assert.True(PrivacySwitch.IsKeeping("settings.json"));                // never a file in the current folder
-        Assert.True(PrivacySwitch.IsKeeping(Path.Combine(_dir, "no-such-folder", "settings.json")));
+        Assert.True(PrivacySwitch.IsKeeping(Path.Join(_dir, "no-such-folder", "settings.json")));
     }
 
     [Fact]
@@ -108,14 +108,14 @@ public sealed class PrivacySwitchTests : IDisposable
     {
         Fill(Own);
         Fill(NotOwn);
-        Directory.CreateDirectory(Path.Combine(_dir, "errors.log.old.d"));
-        Directory.CreateDirectory(Path.Combine(_dir, "history.json.bak.d"));
-        Directory.CreateDirectory(Path.Combine(_dir, "sub"));
-        File.WriteAllText(Path.Combine(_dir, "sub", "history.json"), "x");   // a folder under the app folder is not looked into
+        Directory.CreateDirectory(Path.Join(_dir, "errors.log.old.d"));
+        Directory.CreateDirectory(Path.Join(_dir, "history.json.bak.d"));
+        Directory.CreateDirectory(Path.Join(_dir, "sub"));
+        File.WriteAllText(Path.Join(_dir, "sub", "history.json"), "x");   // a folder under the app folder is not looked into
         Assert.Equal(Own.Order(StringComparer.Ordinal),
             PrivacySwitch.KeptFiles(_dir).Select(Path.GetFileName).Order(StringComparer.Ordinal));
         Assert.Equal(Own.Length, PrivacySwitch.KeptFiles(_dir).Count);
-        Assert.Empty(PrivacySwitch.KeptFiles(Path.Combine(_dir, "no-such-folder")));
+        Assert.Empty(PrivacySwitch.KeptFiles(Path.Join(_dir, "no-such-folder")));
         Assert.Empty(PrivacySwitch.KeptFiles(""));
         Assert.Empty(PrivacySwitch.KeptFiles("Chappaai"));                      // not a full path
     }
@@ -125,27 +125,27 @@ public sealed class PrivacySwitchTests : IDisposable
     {
         Fill(Own);
         Fill(NotOwn);
-        Directory.CreateDirectory(Path.Combine(_dir, "errors.log.old.d"));
-        Directory.CreateDirectory(Path.Combine(_dir, "sub"));
-        File.WriteAllText(Path.Combine(_dir, "sub", "history.json"), "x");
-        File.SetAttributes(Path.Combine(_dir, "errors.log"), FileAttributes.ReadOnly);   // made writable first
+        Directory.CreateDirectory(Path.Join(_dir, "errors.log.old.d"));
+        Directory.CreateDirectory(Path.Join(_dir, "sub"));
+        File.WriteAllText(Path.Join(_dir, "sub", "history.json"), "x");
+        File.SetAttributes(Path.Join(_dir, "errors.log"), FileAttributes.ReadOnly);   // made writable first
         PrivacyCleanup done = PrivacySwitch.DeleteKept(_dir);
         Assert.Equal(new PrivacyCleanup(Own.Length, 0), done);
         string[] left = Directory.EnumerateFileSystemEntries(_dir).Select(Path.GetFileName).Order(StringComparer.Ordinal).ToArray()!;
         Assert.Equal(NotOwn.Concat(["errors.log.old.d", "sub"]).Order(StringComparer.Ordinal), left);
-        Assert.True(File.Exists(Path.Combine(_dir, "sub", "history.json")));
+        Assert.True(File.Exists(Path.Join(_dir, "sub", "history.json")));
         Assert.Equal(new PrivacyCleanup(0, 0), PrivacySwitch.DeleteKept(_dir));        // nothing left to take
-        Assert.Equal(new PrivacyCleanup(0, 0), PrivacySwitch.DeleteKept(Path.Combine(_dir, "none")));
+        Assert.Equal(new PrivacyCleanup(0, 0), PrivacySwitch.DeleteKept(Path.Join(_dir, "none")));
     }
 
     [Fact]
     public void AFileInUseIsCountedAsLeftAndTheOthersAreStillRemoved()
     {
         Fill(["history.json", "errors.log"]);
-        using FileStream held = new(Path.Combine(_dir, "errors.log"), FileMode.Open, FileAccess.Read, FileShare.None);
+        using FileStream held = new(Path.Join(_dir, "errors.log"), FileMode.Open, FileAccess.Read, FileShare.None);
         PrivacyCleanup done = PrivacySwitch.DeleteKept(_dir);
         Assert.Equal(new PrivacyCleanup(1, 1), done);
-        Assert.False(File.Exists(Path.Combine(_dir, "history.json")));
+        Assert.False(File.Exists(Path.Join(_dir, "history.json")));
     }
 
     [Fact]
@@ -169,7 +169,7 @@ public sealed class PrivacySwitchTests : IDisposable
     public void WithTheSwitchOffTheHistoryIsKeptInMemoryAndNeverWritten()
     {
         bool keep = false;
-        string path = Path.Combine(_dir, "history.json");
+        string path = Path.Join(_dir, "history.json");
         HistoryStore h = new(path, () => new DateTime(2026, 12, 3, 10, 0, 0)) { Keep = () => keep };
         h.Add(1000, 200, 50, 40, 3, 7, new DateTime(2026, 12, 3, 10, 0, 0));
         h.Save();
@@ -187,7 +187,7 @@ public sealed class PrivacySwitchTests : IDisposable
     [Fact]
     public void WithTheSwitchOffWhatWasKeptIsStillReadAndNoCopyIsMadeOfABrokenFile()
     {
-        string path = Path.Combine(_dir, "history.json");
+        string path = Path.Join(_dir, "history.json");
         HistoryStore first = new(path, () => new DateTime(2026, 12, 3, 10, 0, 0));
         first.Add(1000, 200, 50, 40, 3, 7, new DateTime(2026, 12, 3, 10, 0, 0));
         first.Save();
@@ -208,7 +208,7 @@ public sealed class PrivacySwitchTests : IDisposable
         WriteSettings("{ \"KeepHistoryAndLogs\": false }");
         Func<bool> keep = () => PrivacySwitch.IsKeeping(Settings);
         ErrorLog log = new(_dir, keep: keep);
-        HistoryStore h = new(Path.Combine(_dir, "history.json")) { Keep = keep };
+        HistoryStore h = new(Path.Join(_dir, "history.json")) { Keep = keep };
         h.Add(1, 2, 3, 4, 1, 1);
         h.Save();
         h.Save(background: true);

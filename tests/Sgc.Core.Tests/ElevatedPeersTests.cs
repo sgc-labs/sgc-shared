@@ -53,7 +53,7 @@ public sealed class ElevatedPeersTests
     [Fact]
     public void WindowsSaysWhichProcessStartedAnother()
     {
-        ProcessStartInfo start = new(Path.Combine(Environment.SystemDirectory, "ping.exe"),
+        ProcessStartInfo start = new(Path.Join(Environment.SystemDirectory, "ping.exe"),
             "-n 30 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
         using Process child = Process.Start(start)!;
         try
@@ -248,7 +248,7 @@ public sealed class ElevatedPeersSourceTests
     [Fact]
     public void TheHelperNeverSwitchesOnAPrivilegeToReadItsPeer()
     {
-        string source = File.ReadAllText(Path.Combine(RepoRoot.Library, "src", "Sgc.Core", "ElevatedPeers.cs"));
+        string source = File.ReadAllText(Path.Join(RepoRoot.Library, "src", "Sgc.Core", "ElevatedPeers.cs"));
         Assert.DoesNotContain("SeDebugPrivilege", source);
         Assert.DoesNotContain("AdjustTokenPrivileges", source);
         Assert.DoesNotContain("LookupPrivilegeValue", source);

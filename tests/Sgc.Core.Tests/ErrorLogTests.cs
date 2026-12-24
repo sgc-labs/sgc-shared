@@ -14,7 +14,7 @@ public sealed class ErrorLogTests : IDisposable
 {
     private static readonly byte[] Bom = [0xEF, 0xBB, 0xBF];
 
-    private readonly string _dir = Path.Combine(Path.GetTempPath(), "chappaai-core-errorlog-" + Guid.NewGuid().ToString("N"));
+    private readonly string _dir = Path.Join(Path.GetTempPath(), "chappaai-core-errorlog-" + Guid.NewGuid().ToString("N"));
     private readonly CultureInfo _culture = CultureInfo.CurrentCulture;
     private DateTime _now = new(2026, 12, 2, 9, 5, 7);
 
@@ -26,7 +26,7 @@ public sealed class ErrorLogTests : IDisposable
         try { Directory.Delete(_dir, recursive: true); } catch (IOException) { }
     }
 
-    private string AppDir => Path.Combine(_dir, "Chappaai");
+    private string AppDir => Path.Join(_dir, "Chappaai");
 
     private ErrorLog NewLog() => new(AppDir, () => _now);
 
@@ -49,7 +49,7 @@ public sealed class ErrorLogTests : IDisposable
     {
         ErrorLog log = NewLog();
         Assert.Equal("", log.LastError);
-        Assert.Equal(Path.Combine(AppDir, "errors.log"), log.FilePath);
+        Assert.Equal(Path.Join(AppDir, "errors.log"), log.FilePath);
         log.Write("licence", new InvalidOperationException("no file name"));
         Assert.True(Directory.Exists(AppDir));     // the folder is made for it
         Assert.Equal(["2026-12-02 09:05:07 licence: no file name"], Lines(log));
@@ -132,7 +132,7 @@ public sealed class ErrorLogTests : IDisposable
         // The app names its folder; the library names none
         string? appData = Environment.GetEnvironmentVariable("APPDATA");
         Assert.False(string.IsNullOrEmpty(appData), "APPDATA is not set, so this test cannot check the app's folder");
-        Assert.Equal(Path.Combine(appData, "SampleApp"), ErrorLog.AppDirFor("SampleApp"));
+        Assert.Equal(Path.Join(appData, "SampleApp"), ErrorLog.AppDirFor("SampleApp"));
         Assert.True(Path.IsPathRooted(ErrorLog.AppDirFor("SampleApp")));
     }
 

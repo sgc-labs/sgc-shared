@@ -75,7 +75,7 @@ public sealed class WalkFromTheDriveTests
         using TestFolder folder = new();
         string stop = folder.MakeDirectory("one");
         List<string> seen = [];
-        string message = Assert.Throws<UnsafePathException>(() => SafeFs.OpenFromDrive(Path.Combine(stop, MissingName, "more"), null,
+        string message = Assert.Throws<UnsafePathException>(() => SafeFs.OpenFromDrive(Path.Join(stop, MissingName, "more"), null,
             SafeAccess.None, SafeFs.ShareWithAll, (_, at) =>
         {
             seen.Add(at);
@@ -169,7 +169,7 @@ public sealed class WalkFromTheDriveTests
         static void Subst(string arguments)
         {
             using System.Diagnostics.Process subst = System.Diagnostics.Process.Start(
-                new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "subst.exe"), arguments)
+                new System.Diagnostics.ProcessStartInfo(Path.Join(Environment.SystemDirectory, "subst.exe"), arguments)
             {
                 UseShellExecute = false,
                 CreateNoWindow = true
@@ -184,10 +184,10 @@ public sealed class WalkFromTheDriveTests
     {
         using TestFolder folder = new();
         _ = folder.MakeDirectory("a long folder name");
-        string app = folder.MakeFile(Path.Combine("a long folder name", "App.exe"));
+        string app = folder.MakeFile(Path.Join("a long folder name", "App.exe"));
         Assert.True(PathText.IsSame(Host.ShortPath(app), app));
         Assert.True(PathText.IsSame(app.ToUpperInvariant(), app));
-        Assert.True(PathText.IsSame(Path.Combine(folder.Path, "x", "..", "a long folder name", "App.exe"), app));
+        Assert.True(PathText.IsSame(Path.Join(folder.Path, "x", "..", "a long folder name", "App.exe"), app));
         Assert.False(PathText.IsSame(folder.Combine("ALONGF~9", "App.exe"), app));
         Assert.False(PathText.IsSame(folder.Combine("App.exe"), app));
         Assert.False(PathText.IsSame("App.exe", app));
@@ -200,7 +200,7 @@ public sealed class WalkFromTheDriveTests
         // Through a link to the app's own folder, by a short name: only a look on disk could tell that it leads to the same file.
         using TestFolder folder = new();
         _ = folder.MakeDirectory("a long folder name");
-        string app = folder.MakeFile(Path.Combine("a long folder name", "App.exe"));
+        string app = folder.MakeFile(Path.Join("a long folder name", "App.exe"));
         Host.MakeJunction(folder.Combine("link"), folder.Path);
         string shortName = Path.GetFileName(Path.GetDirectoryName(Host.ShortPath(app)))!;
         Assert.False(PathText.IsSame(folder.Combine("link", shortName, "App.exe"), app));
@@ -213,7 +213,7 @@ public sealed class WalkFromTheDriveTests
     {
         using TestFolder folder = new();
         string held = folder.MakeFile("held");
-        string path = onTheWay ? Path.Combine(held, "inside") : held;
+        string path = onTheWay ? Path.Join(held, "inside") : held;
         IOException e;
         using (Host.HoldOplock(held))
         {
@@ -262,7 +262,7 @@ public sealed class WalkFromTheDriveTests
         using TestFolder folder = new();
         string program = folder.MakeFile("X.exe"), beside = folder.MakeFile("lib.dll");
         _ = folder.MakeDirectory("support");
-        string below = folder.MakeFile(Path.Combine("support", "helper.lock"));
+        string below = folder.MakeFile(Path.Join("support", "helper.lock"));
         Task<bool> InUse() => Task.Run(() => AdminOnly.AnyInUse(program)).WaitAsync(TimeSpan.FromSeconds(30));
         Assert.False(await InUse());
         foreach (string file in new[] { program, beside })
@@ -557,7 +557,7 @@ public sealed class WalkFromTheDriveTests
     public void APathThroughAFileIsNotThere()
     {
         using TestFolder folder = new();
-        string path = Path.Combine(folder.MakeFile("a.txt"), "inside");
+        string path = Path.Join(folder.MakeFile("a.txt"), "inside");
         IOException e = Assert.ThrowsAny<IOException>(() => SafeFs.OpenRoot(path, directory: false));
         Assert.True(SafeFs.IsNotThere(e));
     }
@@ -593,7 +593,7 @@ public sealed class WalkFromTheDriveTests
     [Fact]
     public void WhatWasCheckedComesBackOpen()
     {
-        string file = Path.Combine(Environment.SystemDirectory, "drivers");
+        string file = Path.Join(Environment.SystemDirectory, "drivers");
         Assert.Null(AdminOnly.CheckChain(file));
         using SafeNode node = AdminOnly.OpenChecked(file, directory: true);
         using SafeNode same = SafeFs.OpenRoot(file, directory: true);

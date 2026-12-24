@@ -28,7 +28,7 @@ public sealed class SteadyChecksTests : IDisposable
     [Fact]
     public void TheAnswerIsStandardOutputAlone()
     {
-        string project = Path.Combine(_folder, "Warns.csproj");
+        string project = Path.Join(_folder, "Warns.csproj");
         File.WriteAllText(project, """
             <Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net48</TargetFramework></PropertyGroup>
               <Target Name="Warns"><Warning Text="only a warning" /><ItemGroup><Told Include="it" /></ItemGroup></Target></Project>
@@ -59,7 +59,7 @@ public sealed class SteadyChecksTests : IDisposable
     {
         foreach (string file in new[] { "a.cs", "Deep/b.XAML", "Deep/c.txt", "objects/d.cs", "obj/e.cs", "bin/x/f.cs", "Deep/Obj/g.cs" })
         {
-            string path = Path.Combine(_folder, file.Replace('/', Path.DirectorySeparatorChar));
+            string path = Path.Join(_folder, file.Replace('/', Path.DirectorySeparatorChar));
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             File.WriteAllText(path, "x");
         }
@@ -73,19 +73,19 @@ public sealed class SteadyChecksTests : IDisposable
     [Fact]
     public async Task ABuildAtWorkBesideItDoesNotStopTheReading()
     {
-        File.WriteAllText(Path.Combine(_folder, "a.cs"), "x");
-        string obj = Directory.CreateDirectory(Path.Combine(_folder, "obj")).FullName;
+        File.WriteAllText(Path.Join(_folder, "a.cs"), "x");
+        string obj = Directory.CreateDirectory(Path.Join(_folder, "obj")).FullName;
         using CancellationTokenSource done = new();
         Task build = Task.Run(() =>
         {
             while (!done.IsCancellationRequested)
             {
-                for (int i = 0; i < 20; i++) { Directory.CreateDirectory(Path.Combine(obj, "d" + i, "e")); }
+                for (int i = 0; i < 20; i++) { Directory.CreateDirectory(Path.Join(obj, "d" + i, "e")); }
                 for (int i = 0; i < 20; i++)
                 {
                     try
                     {
-                        Directory.Delete(Path.Combine(obj, "d" + i), recursive: true);
+                        Directory.Delete(Path.Join(obj, "d" + i), recursive: true);
                     }
                     catch (IOException) { } catch (UnauthorizedAccessException) { }
                 }

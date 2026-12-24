@@ -151,7 +151,7 @@ public sealed class SafeFsTests
         using TestFolder folder = new();
         string target = folder.MakeDirectory("target", "inner");
         Host.MakeJunction(folder.Combine("link"), folder.Combine("target"));
-        string viaLink = Path.Combine(folder.Combine("link"), "inner");
+        string viaLink = Path.Join(folder.Combine("link"), "inner");
         Assert.True(Directory.Exists(viaLink));
         Assert.Contains("a link above it",
             Assert.Throws<UnsafePathException>(() => SafeFs.OpenRoot(viaLink, directory: true)).Message, StringComparison.Ordinal);
@@ -266,7 +266,7 @@ public sealed class SafeFsTests
         {
             Assert.True(Record.Exception(() => Directory.Move(room,
                 folder.Combine("moved"))) is IOException or UnauthorizedAccessException);
-            File.WriteAllText(Path.Combine(room, "new.txt"), "text");
+            File.WriteAllText(Path.Join(room, "new.txt"), "text");
         }
         Assert.Throws<UnsafePathException>(() => SafeFs.HoldChild(root, "link", directory: true));
     }
@@ -575,7 +575,7 @@ public sealed class SafeFsTests
         Assert.Equal(4, seen.Count);
         Assert.Contains("a.txt", seen);
         Assert.True(seen.IndexOf("sub") < seen.IndexOf(@"sub\b.txt"));
-        using SafeNode file = SafeFs.OpenRoot(Path.Combine(root, "sub", "b.txt"), directory: false);
+        using SafeNode file = SafeFs.OpenRoot(Path.Join(root, "sub", "b.txt"), directory: false);
         Assert.Equal(SafeFs.ToSddl(SafeFs.FromSddl(OwnerSddl(string.Empty))), SafeFs.ToSddl(SafeFs.GetSecurity(file)));
     }
 
@@ -585,7 +585,7 @@ public sealed class SafeFsTests
         using TestFolder folder = new();
         string outside = folder.MakeDirectory("outside");
         string root = folder.MakeDirectory("root");
-        Host.MakeJunction(Path.Combine(root, "link"), outside);
+        Host.MakeJunction(Path.Join(root, "link"), outside);
         string before;
         using (SafeNode o = SafeFs.OpenRoot(outside, directory: true)) { before = SafeFs.ToSddl(SafeFs.GetSecurity(o)); }
         using (SafeNode node = SafeFs.OpenRoot(root, directory: true, SafeAccess.SetSecurity))
@@ -667,9 +667,9 @@ public sealed class SafeFsTests
         // A compromised proxy may write its own data folder: a tree nested past the old limit of 64 must not make a removal fail for ever.
         using TestFolder folder = new();
         string deep = folder.Path;
-        for (int i = 0; i < 300; i++) { deep = Path.Combine(deep, "d"); }
+        for (int i = 0; i < 300; i++) { deep = Path.Join(deep, "d"); }
         Directory.CreateDirectory(@"\\?\" + deep);
-        File.WriteAllText(@"\\?\" + Path.Combine(deep, "leaf.txt"), "x");
+        File.WriteAllText(@"\\?\" + Path.Join(deep, "leaf.txt"), "x");
         using SafeNode root = SafeFs.OpenRoot(folder.Path, directory: true, SafeAccess.Delete | SafeAccess.SetSecurity);
         Assert.Contains("levels deep",
             Assert.Throws<IOException>(() => SafeFs.SetSecurityTree(root, folder.Path,

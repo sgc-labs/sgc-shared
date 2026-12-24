@@ -280,7 +280,7 @@ public sealed class StatTileTests
                 picture.Render(host);
                 PngBitmapEncoder png = new();
                 png.Frames.Add(BitmapFrame.Create(picture));
-                using FileStream file = File.Create(Path.Combine(dir, $"stat-tiles-225-{mode}.png"));
+                using FileStream file = File.Create(Path.Join(dir, $"stat-tiles-225-{mode}.png"));
                 png.Save(file);
             }
             Assert.All(row.Children.OfType<StatTile>(), t =>

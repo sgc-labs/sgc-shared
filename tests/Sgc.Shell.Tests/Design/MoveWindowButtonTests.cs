@@ -634,7 +634,7 @@ public sealed class MoveWindowButtonTests
         PngBitmapEncoder png = new();
         png.Frames.Add(BitmapFrame.Create(picture));
         _ = Directory.CreateDirectory(dir);
-        using FileStream file = File.Create(Path.Combine(dir, name));
+        using FileStream file = File.Create(Path.Join(dir, name));
         png.Save(file);
     }
 }

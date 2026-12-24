@@ -49,8 +49,8 @@ public sealed class TierRulesTests
     public void ABuildFolderAndAFileWithNoTestAreLeftOut() => Expect(
         new()
         {
-            [Path.Combine("bin", "Release", "Shown.cs")] = TestClass(mark: null),
-            [Path.Combine("obj", "Shown.cs")] = TestClass(mark: null),
+            [Path.Join("bin", "Release", "Shown.cs")] = TestClass(mark: null),
+            [Path.Join("obj", "Shown.cs")] = TestClass(mark: null),
             ["Helper.cs"] = "public static class Helper { public static void Open() { " + Opens + " } }\n",
             ["Plain.cs"] = "public sealed class Plain\n{\n    [Fact]\n    public void Adds() => Assert.Equal(2, 1 + 1);\n}\n",
         },
@@ -61,12 +61,12 @@ public sealed class TierRulesTests
 
     private static void Expect(Dictionary<string, string> files, string[] unmarked, int testFiles)
     {
-        string root = Path.Combine(Path.GetTempPath(), "sgc-tier-" + Guid.NewGuid().ToString("N"));
+        string root = Path.Join(Path.GetTempPath(), "sgc-tier-" + Guid.NewGuid().ToString("N"));
         try
         {
             foreach ((string name, string text) in files)
             {
-                string path = Path.Combine(root, name);
+                string path = Path.Join(root, name);
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                 File.WriteAllText(path, text);
             }

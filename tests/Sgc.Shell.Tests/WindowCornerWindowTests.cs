@@ -372,7 +372,7 @@ public sealed partial class WindowSnapWindowTests
         DirectoryInfo folder = Directory.CreateTempSubdirectory("sgc-places-");
         try
         {
-            using IDisposable places = Placement.UseFile(Path.Combine(folder.FullName, "windows.json"));
+            using IDisposable places = Placement.UseFile(Path.Join(folder.FullName, "windows.json"));
             PixelRect all = WithNothingHidden();
             WhereATaskbarHides((_, area) =>
             {

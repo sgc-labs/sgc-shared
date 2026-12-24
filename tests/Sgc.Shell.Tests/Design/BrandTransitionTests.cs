@@ -108,7 +108,7 @@ public sealed partial class BrandTransitionTests
     public void OnlyTheBreathRepeats()
     {
         // section 9.4: the breath and an app's own About mark are the two loops; in the library only the breath
-        string motion = File.ReadAllText(System.IO.Path.Combine(Repo.Src("Sgc.Shell"), "Design", "BrandTransitions.cs"));
+        string motion = File.ReadAllText(System.IO.Path.Join(Repo.Src("Sgc.Shell"), "Design", "BrandTransitions.cs"));
         Assert.DoesNotContain("Forever", motion, StringComparison.Ordinal);
         Assert.DoesNotContain("RepeatBehavior", motion, StringComparison.Ordinal);
     }

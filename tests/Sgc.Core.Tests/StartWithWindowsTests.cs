@@ -182,7 +182,7 @@ public sealed class StartWithWindowsTests : IDisposable
         // not, except by the short names of the app's own path.
         using TestFolder folder = new();
         _ = folder.MakeDirectory("a long folder name");
-        string app = folder.MakeFile(Path.Combine("a long folder name", "App.exe"));
+        string app = folder.MakeFile(Path.Join("a long folder name", "App.exe"));
         Host.MakeJunction(folder.Combine("link"), folder.Combine("a long folder name"));
         string viaLink = folder.Combine("link", "App.exe");
         Account("S-1-5-21-1-2-3-1001", "PjTest", $"\"{viaLink}\" --tray");

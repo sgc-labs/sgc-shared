@@ -377,11 +377,11 @@ public sealed class UpdateDownloadTests : IDisposable
     public async Task AnotherFileInItsPlaceIsNotGivenOutEvenWithTheRightBytes()
     {
         string room = _person.MakeDirectory("room");
-        await File.WriteAllBytesAsync(Path.Combine(room, "x.exe"), _bytes);
+        await File.WriteAllBytesAsync(Path.Join(room, "x.exe"), _bytes);
         using SafeNode root = SafeFs.OpenRoot(_person.Path, directory: true);
         SafeNode held = SafeFs.HoldChild(root, "room", directory: true);
         SafeNode written = SafeFs.CreateChild(held, "written", directory: false, securityDescriptor: null, exclusive: true);
-        using UpdateFile file = new(Proven(), Path.Combine(room, "x.exe"), SafeFs.HoldChild(root, "room", directory: true),
+        using UpdateFile file = new(Proven(), Path.Join(room, "x.exe"), SafeFs.HoldChild(root, "room", directory: true),
             SafeFs.CreateChild(root, "busy", directory: false, securityDescriptor: null), held, written);
         file.Write(_bytes, 0);
         Assert.False(await file.ProveAsync(CancellationToken.None));
@@ -420,7 +420,7 @@ public sealed class UpdateDownloadTests : IDisposable
     public async Task ACheckedFileWindowsKnowsByAnotherPathIsNotStarted()
     {
         (DownloadEnd end, UpdateFile? file) = await Run(new ByteArrayContent(_bytes),
-            folder: new(Source, Path.Combine(_person.Path, "."), () => false));
+            folder: new(Source, Path.Join(_person.Path, "."), () => false));
         using (file)
         {
             Assert.Equal(DownloadEnd.Ready, end);
@@ -628,8 +628,8 @@ public sealed class UpdateDownloadTests : IDisposable
     public void ASetupThatStillRunsKeepsItsNameAndItsFolder(bool secondName)
     {
         string folder = _person.MakeDirectory("SGC Labs", "Puddle Jumper", "Updates", new string('a', 32)),
-            setup = Path.Combine(folder, "PuddleJumperSetup-0.9.4.exe");
-        File.Copy(Path.Combine(Environment.SystemDirectory, "ping.exe"), setup);
+            setup = Path.Join(folder, "PuddleJumperSetup-0.9.4.exe");
+        File.Copy(Path.Join(Environment.SystemDirectory, "ping.exe"), setup);
         if (secondName) { Host.MakeHardLink(_person.Combine("second.exe"), setup); }
         using Process running = Process.Start(new ProcessStartInfo(setup,
             "-n 60 127.0.0.1") { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true })!;

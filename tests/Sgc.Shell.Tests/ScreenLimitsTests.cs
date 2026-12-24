@@ -176,7 +176,7 @@ public sealed class ScreenLimitsTests
         // tests\check.ps1 reruns classes marked Screen=Size with SGC_EMULATE_SMALL_SCREEN=1. A file that makes up
         // a screen or shows a window must be marked or listed, or a size-dependent test would fail only on the runner.
         const string Mark = "[Trait(\"Screen\", \"Size\")]";
-        string tests = Path.Combine(Repo.Root, "tests");
+        string tests = Path.Join(Repo.Root, "tests");
         List<string> unmarked = [];
         List<string> stale = [];
         HashSet<string> seen = [];
@@ -200,7 +200,7 @@ public sealed class ScreenLimitsTests
         }
         // an entry for a test project that is not in this repository (an app's,
         // in the library's own repository after the split) is not stale
-        stale.AddRange(NotSizeDependent.Where(n => Directory.Exists(Path.Combine(tests, n.Split('/')[0]))
+        stale.AddRange(NotSizeDependent.Where(n => Directory.Exists(Path.Join(tests, n.Split('/')[0]))
             && !seen.Contains(n)
             && !stale.Any(s => s.StartsWith(n, StringComparison.Ordinal)))
             .Select(n => n + " (no longer there, or no longer shows a window)"));

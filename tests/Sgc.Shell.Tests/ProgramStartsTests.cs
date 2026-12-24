@@ -310,16 +310,16 @@ public sealed class ProgramStartsTests
     [Fact]
     public void AStartThatIsNotListedFailsAndSoDoesAListedOneThatHasGone()
     {
-        string root = Path.Combine(Path.GetTempPath(), "sgc-program-starts-" + Guid.NewGuid().ToString("N"));
-        string app = Path.Combine(root, "src", "SampleApp.App");
+        string root = Path.Join(Path.GetTempPath(), "sgc-program-starts-" + Guid.NewGuid().ToString("N"));
+        string app = Path.Join(root, "src", "SampleApp.App");
         try
         {
-            Directory.CreateDirectory(Path.Combine(app, "obj"));
-            Directory.CreateDirectory(Path.Combine(app, "Windows"));
-            File.WriteAllText(Path.Combine(app, "Windows", "About.xaml.cs"),
+            Directory.CreateDirectory(Path.Join(app, "obj"));
+            Directory.CreateDirectory(Path.Join(app, "Windows"));
+            File.WriteAllText(Path.Join(app, "Windows", "About.xaml.cs"),
                 "_ = AsThePerson.Start(new ProcessStartInfo(Address) { UseShellExecute = true });\n");
             // build output is not the app's own code
-            File.WriteAllText(Path.Combine(app, "obj", "Generated.cs"), "_ = Process.Start(info);\n");
+            File.WriteAllText(Path.Join(app, "obj", "Generated.cs"), "_ = Process.Start(info);\n");
             Dictionary<string, int> listed = new(StringComparer.Ordinal)
             {
                 ["src/SampleApp.App/Windows/About.xaml.cs: AsThePerson"] = 1,
@@ -328,28 +328,28 @@ public sealed class ProgramStartsTests
             ProgramStarts.AssertOnlyTheIntended(root, ["src/SampleApp.App"], listed);
 
             // one more start, in a new file
-            File.WriteAllText(Path.Combine(app, "Tool.cs"), "\n\n_ = Process.Start(info);\n");
+            File.WriteAllText(Path.Join(app, "Tool.cs"), "\n\n_ = Process.Start(info);\n");
             Exception added = Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => ProgramStarts.AssertOnlyTheIntended(root,
                 ["src/SampleApp.App"], listed));
             Assert.Contains("src/SampleApp.App/Tool.cs: Process.Start: 1 in the code, 0 on the list",
                 added.Message, StringComparison.Ordinal);
             Assert.Contains("src/SampleApp.App/Tool.cs:3 Process.Start", added.Message, StringComparison.Ordinal);   // and where it is
-            File.Delete(Path.Combine(app, "Tool.cs"));
+            File.Delete(Path.Join(app, "Tool.cs"));
 
             // a second start of a listed kind in a listed file
-            File.AppendAllText(Path.Combine(app, "Windows", "About.xaml.cs"), "_ = AsThePerson.Start(other);\n");
+            File.AppendAllText(Path.Join(app, "Windows", "About.xaml.cs"), "_ = AsThePerson.Start(other);\n");
             Exception more = Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => ProgramStarts.AssertOnlyTheIntended(root,
                 ["src/SampleApp.App"], listed));
             Assert.Contains("About.xaml.cs: AsThePerson: 2 in the code, 1 on the list", more.Message, StringComparison.Ordinal);
 
             // a listed start that is no longer there: the list says what the code does, so it fails too
-            File.WriteAllText(Path.Combine(app, "Windows", "About.xaml.cs"), "// nothing started\n");
+            File.WriteAllText(Path.Join(app, "Windows", "About.xaml.cs"), "// nothing started\n");
             Exception gone = Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => ProgramStarts.AssertOnlyTheIntended(root,
                 ["src/SampleApp.App"], listed));
             Assert.Contains("About.xaml.cs: AsThePerson: 0 in the code, 1 on the list", gone.Message, StringComparison.Ordinal);
 
             // another name for Process fails even when it is listed: a start under that name would not be found
-            File.WriteAllText(Path.Combine(app, "Windows", "About.xaml.cs"), "using P = System.Diagnostics.Process;\n");
+            File.WriteAllText(Path.Join(app, "Windows", "About.xaml.cs"), "using P = System.Diagnostics.Process;\n");
             Dictionary<string, int> named =
                 new(StringComparer.Ordinal) { ["src/SampleApp.App/Windows/About.xaml.cs: " + ProgramStarts.AnotherName] = 1 };
             Exception alias = Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => ProgramStarts.AssertOnlyTheIntended(root,

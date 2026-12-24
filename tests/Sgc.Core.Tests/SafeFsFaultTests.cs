@@ -367,7 +367,7 @@ public sealed class SafeFsFaultTests
     [Fact]
     public void NothingThatShipsMakesOne()
     {
-        string src = Path.Combine(RepoRoot.Library, "src");
+        string src = Path.Join(RepoRoot.Library, "src");
         // any use of the name but the three that do nothing without one
         Regex made = new(@"\bFaults\b(?!\.(Fails|Status|Seen)\()", RegexOptions.CultureInvariant);
         foreach (string use in new[] { "using SafeFs.Faults faults = new(1);", "_ = new Faults(1);", "Faults? f = new(1);",

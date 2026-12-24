@@ -290,11 +290,11 @@ public sealed class UnelevatedShellTests
         Assert.True(sta.Join(TimeSpan.FromSeconds(30)));
         Assert.Equal("shell", found);
         // and it takes a start: rundll32 with nothing to run ends at once and shows nothing
-        ShellStartResult result = UnelevatedShell.ThroughDesktop(Path.Combine(Environment.SystemDirectory, "rundll32.exe"), "", "");
+        ShellStartResult result = UnelevatedShell.ThroughDesktop(Path.Join(Environment.SystemDirectory, "rundll32.exe"), "", "");
         Assert.Equal(ShellStartOutcome.Started, result.Outcome);
         // and one asked for with no window, which really runs: it leaves a file
-        string made = Path.Combine(Path.GetTempPath(), "sgc-shell-" + Guid.NewGuid().ToString("N"));
-        result = UnelevatedShell.ThroughDesktopUnseen(Path.Combine(Environment.SystemDirectory, "cmd.exe"), $"/d /c type nul > \"{made}\"");
+        string made = Path.Join(Path.GetTempPath(), "sgc-shell-" + Guid.NewGuid().ToString("N"));
+        result = UnelevatedShell.ThroughDesktopUnseen(Path.Join(Environment.SystemDirectory, "cmd.exe"), $"/d /c type nul > \"{made}\"");
         Assert.Equal(ShellStartOutcome.Started, result.Outcome);
         Assert.True(SpinWait.SpinUntil(MadeAndDeleted, TimeSpan.FromSeconds(30)));
 

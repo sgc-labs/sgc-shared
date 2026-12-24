@@ -62,7 +62,7 @@ public sealed partial class ContrastTableTests(ITestOutputHelper output)
     /// <summary>Each token's Windows colour name in high contrast,
     /// read from <c>BrandHighContrast.xaml</c> (a token that is clear has none).</summary>
     private static Dictionary<string, string> HighContrastMap() =>
-        SystemColourToken().Matches(File.ReadAllText(Path.Combine(Repo.Src("Sgc.Shell"), "Design", "BrandHighContrast.xaml")))
+        SystemColourToken().Matches(File.ReadAllText(Path.Join(Repo.Src("Sgc.Shell"), "Design", "BrandHighContrast.xaml")))
             .ToDictionary(m => m.Groups["token"].Value, m => m.Groups["system"].Value, StringComparer.Ordinal);
 
     private static Color Of(BrandMode mode, string token) =>
@@ -111,7 +111,7 @@ public sealed partial class ContrastTableTests(ITestOutputHelper output)
         }
         string table = md.ToString();
         output.WriteLine(table);
-        File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "contrast-table.md"), table);
+        File.WriteAllText(Path.Join(AppContext.BaseDirectory, "contrast-table.md"), table);
         return table;
     }
 
@@ -142,7 +142,7 @@ public sealed partial class ContrastTableTests(ITestOutputHelper output)
     [Fact]
     public void TheThemeColoursHereAreTheOnesWindowsShipsWhereItsThemeFilesAreOnThisPc()
     {
-        string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Resources", "Ease of Access Themes");
+        string folder = Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Resources", "Ease of Access Themes");
         if (!Directory.Exists(folder))
         {
             output.WriteLine("No Ease of Access Themes folder on this PC: nothing to compare with.");
@@ -150,7 +150,7 @@ public sealed partial class ContrastTableTests(ITestOutputHelper output)
         }
         foreach (Theme theme in Themes)
         {
-            string file = Path.Combine(folder, theme.Name + ".theme");
+            string file = Path.Join(folder, theme.Name + ".theme");
             if (!File.Exists(file)) { continue; }
             string text = File.ReadAllText(file);
             foreach ((string key, Color colour) in theme.Colours)
@@ -177,7 +177,7 @@ public sealed partial class ContrastTableTests(ITestOutputHelper output)
     public void EveryColourOfWordsAStyleDrawsIsInATextPairingOrSaysWhyNot()
     {
         // A token used as a Foreground with no 4.5 to 1 pairing would pass however faint. A style can set one in a setter or in an element.
-        string styles = File.ReadAllText(Path.Combine(Repo.Src("Sgc.Shell"), "Design", "BrandStyles.xaml"));
+        string styles = File.ReadAllText(Path.Join(Repo.Src("Sgc.Shell"), "Design", "BrandStyles.xaml"));
         SortedSet<string> drawn = new(ForegroundToken().Matches(styles).Select(m => m.Groups["token"].Value), StringComparer.Ordinal);
         Assert.Contains("Text", drawn);
         Assert.Contains("HeaderText", drawn);

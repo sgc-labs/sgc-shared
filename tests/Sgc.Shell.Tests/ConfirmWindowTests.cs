@@ -365,7 +365,7 @@ public sealed class ConfirmWindowTests
     [Fact]
     public void TheLibraryLeavesNoWindowsMessageBoxInTheWindowsItGives()
     {
-        string source = File.ReadAllText(Path.Combine(RepoRoot, "src", "Sgc.Shell", "ConfirmWindow.xaml.cs"));
+        string source = File.ReadAllText(Path.Join(RepoRoot, "src", "Sgc.Shell", "ConfirmWindow.xaml.cs"));
         Assert.DoesNotContain("MessageBox", source, StringComparison.Ordinal);   // Windows' box ignores Text size
     }
 
@@ -374,7 +374,7 @@ public sealed class ConfirmWindowTests
         get
         {
             string? dir = AppContext.BaseDirectory;
-            while (dir is not null && !File.Exists(Path.Combine(dir, "AGENTS.md"))) { dir = Path.GetDirectoryName(dir); }
+            while (dir is not null && !File.Exists(Path.Join(dir, "AGENTS.md"))) { dir = Path.GetDirectoryName(dir); }
             return dir ?? throw new InvalidOperationException("The repository root was not found.");
         }
     }

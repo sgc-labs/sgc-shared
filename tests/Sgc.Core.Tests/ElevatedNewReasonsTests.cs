@@ -83,7 +83,7 @@ public sealed class ElevatedNewReasonsTests
     [Fact]
     public void ThePagesTableHasEveryReasonInOrderWithItsNumbers()
     {
-        string[][] rows = [.. File.ReadAllLines(Path.Combine(RepoRoot.Library, "docs", "elevated-helper.md"))
+        string[][] rows = [.. File.ReadAllLines(Path.Join(RepoRoot.Library, "docs", "elevated-helper.md"))
             .SkipWhile(l => l != "| Group | Numbers | Names, in order |")
             .Skip(2)
             .TakeWhile(l => l.StartsWith('|'))

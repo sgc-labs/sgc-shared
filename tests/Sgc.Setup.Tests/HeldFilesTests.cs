@@ -27,7 +27,7 @@ public sealed class HeldFilesTests : IDisposable
     public void AFileThatStaysHeldIsGivenWhenTheTimeIsUp()
     {
         Make("App.exe");
-        string held = Make(Path.Combine("current", "App.dll"));
+        string held = Make(Path.Join("current", "App.dll"));
         using FileStream reader = Hold(held);
         Assert.Equal([held], HeldFiles.Wait(_folder, Short, _found.Add));
         Assert.Equal([held], Assert.Single(_found));
@@ -49,13 +49,13 @@ public sealed class HeldFilesTests : IDisposable
 
     [Fact]
     public void AFolderThatIsNotThereHoldsNothing() =>
-        Assert.Empty(HeldFiles.Wait(Path.Combine(_folder, "none"), Long, _found.Add));
+        Assert.Empty(HeldFiles.Wait(Path.Join(_folder, "none"), Long, _found.Add));
 
     private static FileStream Hold(string path) => new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
 
     private string Make(string name)
     {
-        string path = Path.Combine(_folder, name);
+        string path = Path.Join(_folder, name);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, "x");
         return path;

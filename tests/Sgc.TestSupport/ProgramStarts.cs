@@ -114,7 +114,7 @@ public static class ProgramStarts
         List<ProgramStart> found = [];
         foreach (string folder in folders)
         {
-            string source = Path.Combine(root, folder.Replace('/', Path.DirectorySeparatorChar));
+            string source = Path.Join(root, folder.Replace('/', Path.DirectorySeparatorChar));
             // a folder that was renamed must not pass by holding nothing
             Assert.True(Directory.Exists(source), "no such folder to read: " + source);
             foreach (string file in Repo.SourceFiles(source, ".cs").Order(StringComparer.Ordinal))

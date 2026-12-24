@@ -301,7 +301,7 @@ public sealed class AsThePersonTests
     public void TheStartTheAppsUseGoesToTheFamilysOneUnelevatedStart()
     {
         // the public start is the tested one with UnelevatedShell.Open: read from the code, since calling it would open something for real
-        string code = File.ReadAllText(Path.Combine(RepoRoot.Library, "src", "Sgc.Core", "AsThePerson.cs"));
+        string code = File.ReadAllText(Path.Join(RepoRoot.Library, "src", "Sgc.Core", "AsThePerson.cs"));
         Assert.Contains("public static Process? Start(ProcessStartInfo info) => Start(info, UnelevatedShell.Open);",
             code, StringComparison.Ordinal);
     }

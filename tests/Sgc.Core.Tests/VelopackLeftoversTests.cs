@@ -12,7 +12,7 @@ namespace Sgc.Core.Tests;
 public sealed class VelopackLeftoversTests : IDisposable
 {
     private const string Id = "TestApp";
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "sgc-velopack-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = Path.Join(Path.GetTempPath(), "sgc-velopack-" + Guid.NewGuid().ToString("N"));
     private readonly List<string> _log = [];
 
     public VelopackLeftoversTests() => Directory.CreateDirectory(_root);
@@ -29,11 +29,11 @@ public sealed class VelopackLeftoversTests : IDisposable
         Directory.Delete(_root, recursive: true);
     }
 
-    private string Folder => Path.Combine(_root, Id);
-    private string Update => Path.Combine(Folder, "Update.exe");
-    private string Packages => Path.Combine(Folder, "packages");
-    private string Velopack => Path.Combine(_root, "velopack");
-    private string Log => Path.Combine(Velopack, "velopack_" + Id + ".log");
+    private string Folder => Path.Join(_root, Id);
+    private string Update => Path.Join(Folder, "Update.exe");
+    private string Packages => Path.Join(Folder, "packages");
+    private string Velopack => Path.Join(_root, "velopack");
+    private string Log => Path.Join(Velopack, "velopack_" + Id + ".log");
 
     private static bool StandIn(string path) => File.ReadAllText(path) == "velopack";
 
@@ -101,7 +101,7 @@ public sealed class VelopackLeftoversTests : IDisposable
     [InlineData("data.json")]
     public void WithoutUpdateExeAnythingMoreStillKeepsTheFolderWhole(string extra)
     {
-        string path = Path.Combine(Folder, extra);
+        string path = Path.Join(Folder, extra);
         Directory.CreateDirectory(Packages);
         File.WriteAllText(path, "the person's");
         Assert.Empty(Remove());
@@ -113,7 +113,7 @@ public sealed class VelopackLeftoversTests : IDisposable
     public void WithoutUpdateExeALinkedPackagesFolderIsNeverFollowed()
     {
         Directory.CreateDirectory(Folder);
-        string target = Path.Combine(_root, "elsewhere");
+        string target = Path.Join(_root, "elsewhere");
         Directory.CreateDirectory(target);
         Assert.True(Junction(Packages, target));
         Assert.Empty(Remove());
@@ -125,7 +125,7 @@ public sealed class VelopackLeftoversTests : IDisposable
     public void AnotherFolderOfTheSameNameElsewhereIsNeverLookedAt()
     {
         // only the app's own folder in the profile folder: an empty folder of that name one level down stays
-        string nested = Path.Combine(_root, "Other", Id);
+        string nested = Path.Join(_root, "Other", Id);
         Directory.CreateDirectory(nested);
         Assert.Empty(Remove());
         Assert.True(Directory.Exists(nested));
@@ -139,7 +139,7 @@ public sealed class VelopackLeftoversTests : IDisposable
     public void AnythingMoreInTheFolderKeepsItWhole(string extra)
     {
         MakeLeftovers(log: false);
-        string path = Path.Combine(Folder, extra);
+        string path = Path.Join(Folder, extra);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, "the person's");
         Assert.Empty(Remove());
@@ -160,7 +160,7 @@ public sealed class VelopackLeftoversTests : IDisposable
     {
         Directory.CreateDirectory(Velopack);
         File.WriteAllText(Log, "ours");
-        string theirs = Path.Combine(Velopack, "velopack_OtherApp.log");
+        string theirs = Path.Join(Velopack, "velopack_OtherApp.log");
         File.WriteAllText(theirs, "theirs");
         Assert.Equal([Log], Remove());
         Assert.True(File.Exists(theirs));
@@ -170,20 +170,20 @@ public sealed class VelopackLeftoversTests : IDisposable
     public void NothingThereIsNothingDone()
     {
         Assert.Empty(Remove());
-        Assert.Empty(VelopackLeftovers.RemoveFrom(Path.Combine(_root, "no such folder"), Id, _log.Add, StandIn));
+        Assert.Empty(VelopackLeftovers.RemoveFrom(Path.Join(_root, "no such folder"), Id, _log.Add, StandIn));
     }
 
     [Fact]
     public void ALinkedFolderIsNeverFollowed()
     {
         // the app's folder is a junction to somewhere else: what is there stays, and so does the junction
-        string target = Path.Combine(_root, "elsewhere");
-        Directory.CreateDirectory(Path.Combine(target, "packages"));
-        File.WriteAllText(Path.Combine(target, "Update.exe"), "velopack");
+        string target = Path.Join(_root, "elsewhere");
+        Directory.CreateDirectory(Path.Join(target, "packages"));
+        File.WriteAllText(Path.Join(target, "Update.exe"), "velopack");
         Assert.True(Junction(Folder, target));
         Assert.Empty(Remove());
-        Assert.True(File.Exists(Path.Combine(target, "Update.exe")));
-        Assert.True(Directory.Exists(Path.Combine(target, "packages")));
+        Assert.True(File.Exists(Path.Join(target, "Update.exe")));
+        Assert.True(Directory.Exists(Path.Join(target, "packages")));
         Assert.True(Directory.Exists(Folder));
         Assert.Contains(_log, l => l.Contains("is a link", StringComparison.Ordinal));
     }
@@ -192,7 +192,7 @@ public sealed class VelopackLeftoversTests : IDisposable
     public void ALinkedPackagesFolderIsNeverFollowed()
     {
         MakeLeftovers(packages: false, log: false);
-        string target = Path.Combine(_root, "elsewhere");
+        string target = Path.Join(_root, "elsewhere");
         Directory.CreateDirectory(target);
         Assert.True(Junction(Packages, target));
         Assert.Empty(Remove());
@@ -203,12 +203,12 @@ public sealed class VelopackLeftoversTests : IDisposable
     [Fact]
     public void ALinkedVelopackFolderIsNeverFollowed()
     {
-        string target = Path.Combine(_root, "elsewhere");
+        string target = Path.Join(_root, "elsewhere");
         Directory.CreateDirectory(target);
-        File.WriteAllText(Path.Combine(target, "velopack_" + Id + ".log"), "x");
+        File.WriteAllText(Path.Join(target, "velopack_" + Id + ".log"), "x");
         Assert.True(Junction(Velopack, target));
         Assert.Empty(Remove());
-        Assert.True(File.Exists(Path.Combine(target, "velopack_" + Id + ".log")));
+        Assert.True(File.Exists(Path.Join(target, "velopack_" + Id + ".log")));
         Assert.True(Directory.Exists(Velopack));
     }
 
@@ -241,11 +241,11 @@ public sealed class VelopackLeftoversTests : IDisposable
     public void OnlyVelopacksVersionInformationCounts()
     {
         // a file with no version information, and a program whose product is another's
-        string plain = Path.Combine(_root, "plain.exe");
+        string plain = Path.Join(_root, "plain.exe");
         File.WriteAllText(plain, "x");
         Assert.False(VelopackLeftovers.IsVelopack(plain));
-        Assert.False(VelopackLeftovers.IsVelopack(Path.Combine(Environment.SystemDirectory, "cmd.exe")));
-        Assert.False(VelopackLeftovers.IsVelopack(Path.Combine(_root, "missing.exe")));
+        Assert.False(VelopackLeftovers.IsVelopack(Path.Join(Environment.SystemDirectory, "cmd.exe")));
+        Assert.False(VelopackLeftovers.IsVelopack(Path.Join(_root, "missing.exe")));
     }
 
     [Fact]

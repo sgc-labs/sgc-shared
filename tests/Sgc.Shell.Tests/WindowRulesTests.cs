@@ -18,7 +18,7 @@ public class WindowRulesTests
     [Fact]
     public void EveryWindowOfTheLibraryGrowsWithTheText()
     {
-        IReadOnlyList<string> off = WindowRules.WindowsThatDoNotGrow(Path.Combine(Repo.Library, "src"), out int looked);
+        IReadOnlyList<string> off = WindowRules.WindowsThatDoNotGrow(Path.Join(Repo.Library, "src"), out int looked);
         Assert.True(looked >= 3, $"only {looked} windows found");   // the setup window, the question and the progress window
         Assert.Empty(off);
     }
@@ -34,18 +34,18 @@ public class WindowRulesTests
     [Fact]
     public void AWindowThatDoesNotGrowIsFound()
     {
-        string folder = Path.Combine(Path.GetTempPath(), "sgc-window-rules-" + Guid.NewGuid().ToString("N"));
-        _ = Directory.CreateDirectory(Path.Combine(folder, "obj"));
+        string folder = Path.Join(Path.GetTempPath(), "sgc-window-rules-" + Guid.NewGuid().ToString("N"));
+        _ = Directory.CreateDirectory(Path.Join(folder, "obj"));
         try
         {
             const string Head =
                 "<Window xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:shell='clr-namespace:Sgc.Shell'";
             const string Family = " Style='{DynamicResource Brand.Style.Window}'";
-            File.WriteAllText(Path.Combine(folder, "Good.xaml"), Head + Family + "/>");
-            File.WriteAllText(Path.Combine(folder, "Said.xaml"), Head + Family + " shell:TextScale.Grows='True'/>");
-            File.WriteAllText(Path.Combine(folder, "Bare.xaml"), Head + "/>");
-            File.WriteAllText(Path.Combine(folder, "Off.xaml"), Head + Family + " shell:TextScale.Grows='False'/>");
-            File.WriteAllText(Path.Combine(folder, "obj", "Built.xaml"), Head + "/>");
+            File.WriteAllText(Path.Join(folder, "Good.xaml"), Head + Family + "/>");
+            File.WriteAllText(Path.Join(folder, "Said.xaml"), Head + Family + " shell:TextScale.Grows='True'/>");
+            File.WriteAllText(Path.Join(folder, "Bare.xaml"), Head + "/>");
+            File.WriteAllText(Path.Join(folder, "Off.xaml"), Head + Family + " shell:TextScale.Grows='False'/>");
+            File.WriteAllText(Path.Join(folder, "obj", "Built.xaml"), Head + "/>");
             Assert.Equal(["Bare.xaml", "Off.xaml"], WindowRules.WindowsThatDoNotGrow(folder, out int looked).Order(StringComparer.Ordinal));
             Assert.Equal(4, looked);
         }
@@ -57,7 +57,7 @@ public class WindowRulesTests
     {
         // the style; the state line and the bottom bar; the notice; setup's links
         string[] places = ["BrandStyles.xaml", "BrandParts.xaml", "NoticeLine.cs", "SetupWindow.xaml"];
-        string source = Path.Combine(Repo.Library, "src");
+        string source = Path.Join(Repo.Library, "src");
         Assert.Empty(WindowRules.LinksElsewhere(source, places));
         Assert.Equal(places.Order(StringComparer.Ordinal), WindowRules.LinksElsewhere(source).Order(StringComparer.Ordinal));
     }

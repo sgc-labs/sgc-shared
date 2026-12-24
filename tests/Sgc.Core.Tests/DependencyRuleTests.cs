@@ -40,7 +40,7 @@ public sealed class DependencyRuleTests
     internal static Dictionary<string, string[]> ReadProjects(string root, string folder)
     {
         Dictionary<string, string[]> found = new(StringComparer.Ordinal);
-        foreach (string project in Directory.EnumerateFiles(Path.Combine(root, folder), "*.csproj", SearchOption.AllDirectories)
+        foreach (string project in Directory.EnumerateFiles(Path.Join(root, folder), "*.csproj", SearchOption.AllDirectories)
             .Order(StringComparer.Ordinal))
         {
             found[Path.GetFileNameWithoutExtension(project)] = [.. References(project, [], 0).Distinct().Order(StringComparer.Ordinal)];
@@ -75,6 +75,7 @@ public sealed class DependencyRuleTests
                 .Replace("$(SgcRoot)", RepoRoot.Library + Path.DirectorySeparatorChar, StringComparison.Ordinal).Replace('\\', '/');
             // an SDK or a property's value: not one of ours
             if (project.Length == 0 || project.Contains("$(", StringComparison.Ordinal)) { continue; }
+            // the library's own imports are full paths by now, and Combine keeps those
             foreach (string inner in References(Path.Combine(folder, project), seen, depth + 1)) { yield return inner; }
         }
     }
@@ -135,12 +136,12 @@ public sealed class DependencyRuleTests
 
     /// <summary>Whether this checkout has the project's folder:
     /// all of them in the repository that holds everything, only the library's in the library's own.</summary>
-    private static bool Has(string kind, string project) => Directory.Exists(Path.Combine(RepoRoot.Path, kind, project));
+    private static bool Has(string kind, string project) => Directory.Exists(Path.Join(RepoRoot.Path, kind, project));
 
     [Fact]
     public void EveryRestoreUsesTheOnePackageSource()
     {
-        XElement config = XDocument.Load(Path.Combine(RepoRoot.Library, "nuget.config")).Root!;
+        XElement config = XDocument.Load(Path.Join(RepoRoot.Library, "nuget.config")).Root!;
         XElement sources = config.Element("packageSources")!;
         // cleared first: a clear after it would take it away again
         Assert.Equal(["clear", "add"], sources.Elements().Select(e => e.Name.LocalName));

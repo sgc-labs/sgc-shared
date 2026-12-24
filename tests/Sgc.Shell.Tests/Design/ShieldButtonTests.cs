@@ -286,7 +286,7 @@ public sealed class ShieldButtonTests
                     if (dir is null) { continue; }
                     PngBitmapEncoder png = new();
                     png.Frames.Add(BitmapFrame.Create(Looks.Picture(w, scale, Colors.Magenta)));
-                    using FileStream file = File.Create(Path.Combine(dir,
+                    using FileStream file = File.Create(Path.Join(dir,
                         $"confirm-shield-removes-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}.png"));
                     png.Save(file);
                 }
@@ -347,7 +347,7 @@ public sealed class ShieldButtonTests
                         if (dir is null) { continue; }
                         PngBitmapEncoder png = new();
                         png.Frames.Add(BitmapFrame.Create(picture));
-                        using FileStream file = File.Create(Path.Combine(dir,
+                        using FileStream file = File.Create(Path.Join(dir,
                             $"confirm-shield-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}-text{text}.png"));
                         png.Save(file);
                     }

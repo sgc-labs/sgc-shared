@@ -40,7 +40,7 @@ public sealed class ElevationTests
         PngBitmapEncoder png = new();
         png.Frames.Add(BitmapFrame.Create(bitmap));
         _ = Directory.CreateDirectory(dir);
-        using FileStream file = File.Create(Path.Combine(dir, name + ".png"));
+        using FileStream file = File.Create(Path.Join(dir, name + ".png"));
         png.Save(file);
     }
 

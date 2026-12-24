@@ -18,13 +18,13 @@ public static class BuiltOutput
     {
         // tests\<project>\bin\<configuration>\<framework>\ names the configuration the project was built in too
         DirectoryInfo framework = new(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar));
-        return Path.Combine(Repo.Src(project), "bin", framework.Parent!.Name, framework.Name);
+        return Path.Join(Repo.Src(project), "bin", framework.Parent!.Name, framework.Name);
     }
 
     /// <summary>The project's built program (<c>.exe</c>); the test fails when it was not built.</summary>
     public static string Exe(string project)
     {
-        string path = Path.Combine(Folder(project), project + ".exe");
+        string path = Path.Join(Folder(project), project + ".exe");
         Assert.True(File.Exists(path), $"{path} was not built");
         return path;
     }
@@ -32,7 +32,7 @@ public static class BuiltOutput
     /// <summary>The project's built assembly (<c>.dll</c>); the test fails when it was not built.</summary>
     public static string Dll(string project)
     {
-        string path = Path.Combine(Folder(project), project + ".dll");
+        string path = Path.Join(Folder(project), project + ".dll");
         Assert.True(File.Exists(path), $"{path} was not built");
         return path;
     }

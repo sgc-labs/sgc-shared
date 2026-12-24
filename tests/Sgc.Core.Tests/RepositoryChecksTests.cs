@@ -9,7 +9,7 @@ namespace Sgc.Core.Tests;
 public sealed class RepositoryChecksTests
 {
     private static string Read(string relative) =>
-        File.ReadAllText(Path.Combine(RepoRoot.Library, relative.Replace('/', Path.DirectorySeparatorChar))).ReplaceLineEndings("\n");
+        File.ReadAllText(Path.Join(RepoRoot.Library, relative.Replace('/', Path.DirectorySeparatorChar))).ReplaceLineEndings("\n");
 
     /// <summary>The part of dependabot.yml for one kind of package, without its comments.</summary>
     private static string Dependabot(string ecosystem)

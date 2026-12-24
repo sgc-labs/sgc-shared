@@ -10,9 +10,9 @@ namespace Sgc.Shell.Tests;
 /// never the person's.</summary>
 public abstract class PlacementTestBase : IDisposable
 {
-    private protected readonly string _folder = Path.Combine(Path.GetTempPath(), "sgc-placement-" + Guid.NewGuid().ToString("N"));
+    private protected readonly string _folder = Path.Join(Path.GetTempPath(), "sgc-placement-" + Guid.NewGuid().ToString("N"));
 
-    private protected string PlacesFile => Path.Combine(_folder, "windows.json");
+    private protected string PlacesFile => Path.Join(_folder, "windows.json");
 
     /// <summary>The file once every place taken so far is written: the writes run on a background thread.</summary>
     private protected string Saved => Finished() ? File.ReadAllText(PlacesFile) : throw new TimeoutException("the places were not written");

@@ -70,7 +70,7 @@ public sealed class SetupProgramTests
         string folder = Directory.CreateTempSubdirectory("sgc-setup-config-").FullName;
         try
         {
-            string path = Path.Combine(folder, "Setup.exe.config");
+            string path = Path.Join(folder, "Setup.exe.config");
             if (config is not null) { File.WriteAllText(path, config); }
             Assert.Contains(SetupProgramConfig.Problems(path), p => p.Contains(problem, StringComparison.Ordinal));
             Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => SetupProgramConfig.AssertNamesDotNetFramework4AndNoSku(path));
@@ -101,7 +101,7 @@ public sealed class SetupProgramTests
         string folder = Directory.CreateTempSubdirectory("sgc-setup-build-").FullName;
         try
         {
-            string path = Path.Combine(folder, "Sgc.Setup.Net48Run.exe.config");
+            string path = Path.Join(folder, "Sgc.Setup.Net48Run.exe.config");
             if (config == "shared") { File.Copy(Repo.File("src/Sgc.Setup/Setup.App.config"), path); }
             else if (config is not null) { File.WriteAllText(path, config); }
             DotnetResult result = Dotnet.Run(["msbuild", Repo.File(Runner), "-nologo", "-v:m", "-p:TargetFramework=net48", "-t:" + target,
@@ -135,15 +135,15 @@ public sealed class SetupProgramTests
                 """<configuration><startup><supportedRuntime version="v4.0" sku=".NETFramework,Version=v4.8" """
                 + """/></startup></configuration>""";
             string name = own == "file" ? "App.config" : "own.config";
-            File.WriteAllText(Path.Combine(folder, name), config);
+            File.WriteAllText(Path.Join(folder, name), config);
             string property = own == "property" ? "<PropertyGroup><AppConfig>own.config</AppConfig></PropertyGroup>" : string.Empty;
             string import = imports ? $"""<Import Project="{Repo.File("src/Sgc.SetupProgram.props")}" />""" : string.Empty;
-            File.WriteAllText(Path.Combine(folder, "Setup.csproj"),
+            File.WriteAllText(Path.Join(folder, "Setup.csproj"),
                 """<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net48</TargetFramework><OutputType>Exe</OutputType>"""
                     + $"""</PropertyGroup>{property}{import}</Project>""");
             // no NuGetAudit: it asks nuget.org for known flaws at every restore,
             // and a made-up project with no packages of its own needs no network
-            List<string> args = ["msbuild", Path.Combine(folder, "Setup.csproj"), "-nologo", "-restore", "-t:PrepareForBuild",
+            List<string> args = ["msbuild", Path.Join(folder, "Setup.csproj"), "-nologo", "-restore", "-t:PrepareForBuild",
                 "-getItem:AppConfigWithTargetPath", "-p:NuGetAudit=false"];
             if (own == "command line") { args.Add("-p:AppConfig=own.config"); }
             using System.Text.Json.JsonDocument json = Dotnet.Run(args).Json();
@@ -153,7 +153,7 @@ public sealed class SetupProgramTests
             string taken = Assert.Single(items).GetProperty("FullPath").GetString()!;
             string shared = Path.GetFullPath(Repo.File("src/Sgc.Setup/Setup.App.config"));
             if (imports) { Assert.Equal(shared, taken, ignoreCase: true); }
-            else { Assert.Equal(Path.Combine(folder, name), taken, ignoreCase: true); }
+            else { Assert.Equal(Path.Join(folder, name), taken, ignoreCase: true); }
         }
         finally { Directory.Delete(folder, recursive: true); }
     }

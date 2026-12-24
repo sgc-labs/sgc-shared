@@ -107,7 +107,7 @@ public sealed class TextBoxPaddingTests
                     Color back = ((SolidColorBrush)window.FindResource("Brand.Card")).Color;
                     PngBitmapEncoder png = new();
                     png.Frames.Add(BitmapFrame.Create(Looks.Picture(window, scale, back)));
-                    using FileStream file = File.Create(Path.Combine(dir,
+                    using FileStream file = File.Create(Path.Join(dir,
                         $"number-box-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}.png"));
                     png.Save(file);
                 }

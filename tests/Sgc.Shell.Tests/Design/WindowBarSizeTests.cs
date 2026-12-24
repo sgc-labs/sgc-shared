@@ -55,8 +55,8 @@ public sealed class WindowBarSizeTests(Xunit.Abstractions.ITestOutputHelper outp
     [HiddenDesktopFact]
     public void AWindowLeftAtTheBottomComesBackThere() => Sta.Run(() =>
     {
-        string folder = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "sgc-shell-" + Guid.NewGuid().ToString("N"));
-        using IDisposable places = Placement.UseFile(System.IO.Path.Combine(folder, "windows.json"));
+        string folder = System.IO.Path.Join(System.IO.Path.GetTempPath(), "sgc-shell-" + Guid.NewGuid().ToString("N"));
+        using IDisposable places = Placement.UseFile(System.IO.Path.Join(folder, "windows.json"));
         Window Again()
         {
             Window window = new()

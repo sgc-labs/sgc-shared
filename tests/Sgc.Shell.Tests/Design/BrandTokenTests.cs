@@ -26,7 +26,7 @@ public sealed partial class BrandTokenTests
 
     private static Color Of(Dictionary<string, Brush> tokens, string name) => ((SolidColorBrush)tokens[name]).Color;
 
-    private static string Source(string file) => File.ReadAllText(Path.Combine(Repo.Src("Sgc.Shell"), "Design", file));
+    private static string Source(string file) => File.ReadAllText(Path.Join(Repo.Src("Sgc.Shell"), "Design", file));
 
     [Theory]
     [MemberData(nameof(Sets))]

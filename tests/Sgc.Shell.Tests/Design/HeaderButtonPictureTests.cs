@@ -74,7 +74,7 @@ public sealed class HeaderButtonPictureTests
                     if (dir is null) { continue; }
                     PngBitmapEncoder png = new();
                     png.Frames.Add(BitmapFrame.Create(picture));
-                    using FileStream file = File.Create(Path.Combine(dir,
+                    using FileStream file = File.Create(Path.Join(dir,
                         $"header-links-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}.png"));
                     png.Save(file);
                 }
@@ -139,7 +139,7 @@ public sealed class HeaderButtonPictureTests
                     if (dir is null) { continue; }
                     PngBitmapEncoder png = new();
                     png.Frames.Add(BitmapFrame.Create(picture));
-                    using FileStream file = File.Create(Path.Combine(dir,
+                    using FileStream file = File.Create(Path.Join(dir,
                         $"header-button-{name}-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}.png"));
                     png.Save(file);
                 }

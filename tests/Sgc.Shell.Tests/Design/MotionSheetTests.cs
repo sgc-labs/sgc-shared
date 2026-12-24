@@ -205,7 +205,7 @@ public sealed class MotionSheetTests
             foreach (double scale in Scales)
             {
                 Write(Sheet(mode),
-                    System.IO.Path.Combine(dir, $"motion-sheet-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}.png"), scale);
+                    System.IO.Path.Join(dir, $"motion-sheet-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}.png"), scale);
             }
         }
     });

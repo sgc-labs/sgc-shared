@@ -78,7 +78,7 @@ public sealed partial class DesignDocumentTokenTests
     }
 
     private static List<string> Keys(string file) =>
-        [.. XDocument.Load(Path.Combine(Repo.Src("Sgc.Shell"), "Design", file)).Root!.Elements()
+        [.. XDocument.Load(Path.Join(Repo.Src("Sgc.Shell"), "Design", file)).Root!.Elements()
             .Select(e => (string?)e.Attribute(X + "Key")).OfType<string>().Order(StringComparer.Ordinal)];
 
     private static void Check(List<string> wrong, string key, string set, string cell, Dictionary<string, string> tokens)
@@ -109,7 +109,7 @@ public sealed partial class DesignDocumentTokenTests
 
     private static string Section(string from, string to)
     {
-        string text = File.ReadAllText(Path.Combine(Repo.Library, "DESIGN_SYSTEM.md")).Replace("\r\n", "\n", StringComparison.Ordinal);
+        string text = File.ReadAllText(Path.Join(Repo.Library, "DESIGN_SYSTEM.md")).Replace("\r\n", "\n", StringComparison.Ordinal);
         int start = text.IndexOf(from, StringComparison.Ordinal);
         int end = text.IndexOf(to, start + 1, StringComparison.Ordinal);
         Assert.True(start >= 0 && end > start, $"DESIGN_SYSTEM.md has no {from} before {to}");
@@ -120,7 +120,7 @@ public sealed partial class DesignDocumentTokenTests
     /// Transparent, or the Windows colour's name in high contrast).</summary>
     private static Dictionary<string, string> Tokens(string file)
     {
-        XDocument doc = XDocument.Load(Path.Combine(Repo.Src("Sgc.Shell"), "Design", file));
+        XDocument doc = XDocument.Load(Path.Join(Repo.Src("Sgc.Shell"), "Design", file));
         Dictionary<string, string> tokens = new(StringComparer.Ordinal);
         foreach (XElement brush in doc.Root!.Elements().Where(e => e.Name.LocalName == "SolidColorBrush"))
         {

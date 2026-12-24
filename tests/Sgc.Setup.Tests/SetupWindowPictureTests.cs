@@ -64,10 +64,10 @@ public sealed class SetupWindowPictureTests
                         string name = string.Create(CultureInfo.InvariantCulture,
                             $"setup-{step}-{(refusal == SetupRefusal.None ? job.ToString() : refusal.ToString())}-{Slug(mode)}")
                                 .ToLowerInvariant();
-                        Save(at100, System.IO.Path.Combine(folder, name + ".png"));
+                        Save(at100, System.IO.Path.Join(folder, name + ".png"));
                         BitmapSource at150 = Looks.Picture(w, 1.5, Colors.Magenta);
                         Assert.True(at150.PixelWidth >= at100.PixelWidth * 1.45, $"{name}: the 150% picture is not drawn larger");
-                        Save(at150, System.IO.Path.Combine(folder, name + "-150.png"));
+                        Save(at150, System.IO.Path.Join(folder, name + "-150.png"));
                     }
                     finally
                     {
@@ -90,10 +90,10 @@ public sealed class SetupWindowPictureTests
                         Assert.Equal(0, new Looks.Pixels(at100).Count(Colors.Magenta));
                         if (folder is null) { continue; }
                         string name = SampleSetup.BegunName(step, job, there) + "-" + Slug(mode).ToLowerInvariant();
-                        Save(at100, System.IO.Path.Combine(folder, name + ".png"));
+                        Save(at100, System.IO.Path.Join(folder, name + ".png"));
                         BitmapSource at150 = Looks.Picture(w, 1.5, Colors.Magenta);
                         Assert.True(at150.PixelWidth >= at100.PixelWidth * 1.45, $"{name}: the 150% picture is not drawn larger");
-                        Save(at150, System.IO.Path.Combine(folder, name + "-150.png"));
+                        Save(at150, System.IO.Path.Join(folder, name + "-150.png"));
                     }
                     finally
                     {
@@ -118,8 +118,8 @@ public sealed class SetupWindowPictureTests
                         if (folder is null) { continue; }
                         string name = "setup-failed-" + job.ToString().ToLowerInvariant() + "-"
                             + Slug(mode).ToLowerInvariant() + "-blocked";
-                        Save(at100, System.IO.Path.Combine(folder, name + ".png"));
-                        Save(Looks.Picture(blocked, 1.5, Colors.Magenta), System.IO.Path.Combine(folder, name + "-150.png"));
+                        Save(at100, System.IO.Path.Join(folder, name + ".png"));
+                        Save(Looks.Picture(blocked, 1.5, Colors.Magenta), System.IO.Path.Join(folder, name + "-150.png"));
                     }
                     finally
                     {
@@ -146,8 +146,8 @@ public sealed class SetupWindowPictureTests
                         Assert.Equal(0, new Looks.Pixels(at100).Count(Colors.Magenta));
                         if (folder is null) { continue; }
                         string name = "setup-done-" + job.ToString().ToLowerInvariant() + "-" + Slug(mode).ToLowerInvariant() + "-restart";
-                        Save(at100, System.IO.Path.Combine(folder, name + ".png"));
-                        Save(Looks.Picture(restart, 1.5, Colors.Magenta), System.IO.Path.Combine(folder, name + "-150.png"));
+                        Save(at100, System.IO.Path.Join(folder, name + ".png"));
+                        Save(Looks.Picture(restart, 1.5, Colors.Magenta), System.IO.Path.Join(folder, name + "-150.png"));
                     }
                     finally
                     {
@@ -167,7 +167,7 @@ public sealed class SetupWindowPictureTests
                         {
                             if (high) { ContrastStandIn.Set(w.Resources, on: true); }
                             Looks.Settle(w);
-                            Save(Looks.Picture(w, 1, Colors.Magenta), System.IO.Path.Combine(folder,
+                            Save(Looks.Picture(w, 1, Colors.Magenta), System.IO.Path.Join(folder,
                                 ($"setup-{step}-{(refusal == SetupRefusal.None ? job.ToString() : refusal.ToString())}-"
                                     + $"{Slug(mode)}-text225.png").ToLowerInvariant()));
                         }
@@ -187,7 +187,7 @@ public sealed class SetupWindowPictureTests
                         w.AMore.IsOpen = true;
                         Looks.Settle(w);
                         Save(Looks.Picture(w, 1, Colors.Magenta),
-                            System.IO.Path.Combine(folder, "setup-ready-install-" + Slug(mode) + "-learn-more.png"));
+                            System.IO.Path.Join(folder, "setup-ready-install-" + Slug(mode) + "-learn-more.png"));
                     }
                     finally
                     {
@@ -218,8 +218,8 @@ public sealed class SetupWindowPictureTests
                         string name = "setup-" + step.ToString().ToLowerInvariant() + "-install-" + Slug(mode)
                             + (done ? "-choice-not-saved" : "-choice")
                             + (size == 100 ? "" : "-text" + size.ToString(CultureInfo.InvariantCulture));
-                        Save(at100, System.IO.Path.Combine(folder, name + ".png"));
-                        Save(Looks.Picture(choice, 1.5, Colors.Magenta), System.IO.Path.Combine(folder, name + "-150.png"));
+                        Save(at100, System.IO.Path.Join(folder, name + ".png"));
+                        Save(Looks.Picture(choice, 1.5, Colors.Magenta), System.IO.Path.Join(folder, name + "-150.png"));
                     }
                     finally
                     {
@@ -246,8 +246,8 @@ public sealed class SetupWindowPictureTests
                         if (folder is null) { continue; }
                         string name = "setup-ready-remove-" + Slug(mode) + (goes ? "-too" : "-kept")
                             + (size == 100 ? "" : "-text" + size.ToString(CultureInfo.InvariantCulture));
-                        Save(at100, System.IO.Path.Combine(folder, name + ".png"));
-                        Save(Looks.Picture(removal, 1.5, Colors.Magenta), System.IO.Path.Combine(folder, name + "-150.png"));
+                        Save(at100, System.IO.Path.Join(folder, name + ".png"));
+                        Save(Looks.Picture(removal, 1.5, Colors.Magenta), System.IO.Path.Join(folder, name + "-150.png"));
                     }
                     finally
                     {

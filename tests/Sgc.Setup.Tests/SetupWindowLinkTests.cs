@@ -129,7 +129,7 @@ public sealed class SetupWindowLinkTests
             Assert.True(shown.ExtentHeight <= shown.ActualHeight + 0.5, "the address is cut off");
             if (link == SetupLink.Privacy && Environment.GetEnvironmentVariable("SGC_LOOKS_DIR") is { Length: > 0 } folder)
             {
-                Save(Looks.Picture(w, 1, Colors.Magenta), System.IO.Path.Combine(folder, "setup-ready-install-light-address.png"));
+                Save(Looks.Picture(w, 1, Colors.Magenta), System.IO.Path.Join(folder, "setup-ready-install-light-address.png"));
             }
 
             // another page: the address went with the one it was asked on, and one that comes late is not shown there

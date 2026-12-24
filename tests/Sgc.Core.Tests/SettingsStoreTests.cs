@@ -14,14 +14,14 @@ public sealed class SettingsStoreTests : IDisposable
 {
     private static readonly string[] FileOnly = ["MetricsPort", "ListenPort", "ServiceName", "LogPath"];
 
-    private readonly string _dir = Path.Combine(Path.GetTempPath(), "chappaai-core-settings-" + Guid.NewGuid().ToString("N"));
+    private readonly string _dir = Path.Join(Path.GetTempPath(), "chappaai-core-settings-" + Guid.NewGuid().ToString("N"));
     private readonly string _path;
     private readonly List<string> _logged = [];
 
     public SettingsStoreTests()
     {
         Directory.CreateDirectory(_dir);
-        _path = Path.Combine(_dir, "settings.json");
+        _path = Path.Join(_dir, "settings.json");
     }
 
     public void Dispose()
@@ -120,7 +120,7 @@ public sealed class SettingsStoreTests : IDisposable
         s.Load();
         Assert.Equal("Standard settings saved. Your old file is kept as settings-unreadable.json.", s.Fix());
         Assert.Equal("", s.Unreadable);
-        Assert.Equal("{\"Unit\": \"KB/s\", ", File.ReadAllText(Path.Combine(_dir, "settings-unreadable.json")));
+        Assert.Equal("{\"Unit\": \"KB/s\", ", File.ReadAllText(Path.Join(_dir, "settings-unreadable.json")));
         SettingsStore again = NewStore();
         again.Load();
         Assert.Equal(("", "Mbps"), (again.Unreadable, again["Unit"]));
@@ -165,7 +165,7 @@ public sealed class SettingsStoreTests : IDisposable
             saved + "settings-unreadable-2.json, in place of the oldest of three.",
         ], said);
         Assert.Equal(["{ 5", "{ 3", "{ 4"],
-            "-2,-3,".Split(',').Select(n => File.ReadAllText(Path.Combine(_dir, "settings-unreadable" + n + ".json"))));
+            "-2,-3,".Split(',').Select(n => File.ReadAllText(Path.Join(_dir, "settings-unreadable" + n + ".json"))));
         Assert.Equal(4, Directory.GetFiles(_dir).Length);   // the settings and the three
     }
 
@@ -188,7 +188,7 @@ public sealed class SettingsStoreTests : IDisposable
         }
         Assert.Equal("{ 4", File.ReadAllText(_path));
         Assert.Equal(["{ 1", "{ 2", "{ 3"],
-            ",-2,-3".Split(',').Select(n => File.ReadAllText(Path.Combine(_dir, "settings-unreadable" + n + ".json"))));
+            ",-2,-3".Split(',').Select(n => File.ReadAllText(Path.Join(_dir, "settings-unreadable" + n + ".json"))));
         Assert.EndsWith("settings-unreadable.json, in place of the oldest of three.", s.Fix(), StringComparison.Ordinal);
         Assert.Equal(4, Directory.GetFiles(_dir).Length);
     }
@@ -338,9 +338,9 @@ public sealed class SettingsStoreTests : IDisposable
     public void AnOldFileLeftHalfWayByAStopDoesNotBlockFix()
     {
         string[] old = ["settings-unreadable.json", "settings-unreadable-2.json", "settings-unreadable-3.json"];
-        foreach (string name in old) { File.WriteAllText(Path.Combine(_dir, name), "{"); }
-        File.SetLastWriteTimeUtc(Path.Combine(_dir, old[0]), new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
-        string left = Path.Combine(_dir, old[0] + ".tmp");
+        foreach (string name in old) { File.WriteAllText(Path.Join(_dir, name), "{"); }
+        File.SetLastWriteTimeUtc(Path.Join(_dir, old[0]), new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        string left = Path.Join(_dir, old[0] + ".tmp");
         File.WriteAllText(left, "{");
         File.SetAttributes(left, FileAttributes.ReadOnly);
         File.WriteAllText(_path, "{");
@@ -397,7 +397,7 @@ public sealed class SettingsStoreTests : IDisposable
         }
         Assert.Equal(SettingsStore.StandardInUse, s.Unreadable);
         Assert.Equal("{", File.ReadAllText(_path));
-        Assert.False(File.Exists(Path.Combine(_dir, "settings-unreadable.json")));
+        Assert.False(File.Exists(Path.Join(_dir, "settings-unreadable.json")));
         Assert.StartsWith("saving settings: ", _logged[^1], StringComparison.Ordinal);
         Assert.StartsWith("Standard settings saved.", s.Fix(), StringComparison.Ordinal);   // pressed again once it is free
     }
@@ -549,9 +549,9 @@ public sealed class SettingsStoreTests : IDisposable
     [Fact]
     public void AFailedSaveIsLoggedNotSwallowed()
     {
-        string blocker = Path.Combine(_dir, "a-file");
+        string blocker = Path.Join(_dir, "a-file");
         File.WriteAllText(blocker, "x");
-        SettingsStore s = NewStore(Path.Combine(blocker, "settings.json"));   // a folder cannot be made inside a file
+        SettingsStore s = NewStore(Path.Join(blocker, "settings.json"));   // a folder cannot be made inside a file
         Assert.False(s.Save());
         Assert.Single(_logged);
         Assert.StartsWith("saving settings: ", _logged[0]);
@@ -560,7 +560,7 @@ public sealed class SettingsStoreTests : IDisposable
     [Fact]
     public void SaveMakesTheFolderAndWritesWhatWindowsPowerShellWrites()
     {
-        string path = Path.Combine(_dir, "new-folder", "settings.json");
+        string path = Path.Join(_dir, "new-folder", "settings.json");
         var s = new SettingsStore(path,
         [
             new("Left", -1.0), new("Opacity", 0.85), new("Count", 5), new("On", true),

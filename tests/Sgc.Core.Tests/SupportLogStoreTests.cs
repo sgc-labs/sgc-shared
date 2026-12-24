@@ -24,7 +24,7 @@ public sealed class SupportLogStoreTests
         return parent;
     }
 
-    private static string LogFolderIn(string helperFolder) => Path.Combine(helperFolder, SupportLogStore.FolderName);
+    private static string LogFolderIn(string helperFolder) => Path.Join(helperFolder, SupportLogStore.FolderName);
 
     private static void PlaceLog(string helperFolder, byte[] bytes)
     {
@@ -88,11 +88,11 @@ public sealed class SupportLogStoreTests
         using TestFolder temp = new();
         string helper = temp.MakeDirectory("helper");
         string elsewhere = temp.MakeDirectory("elsewhere");
-        File.WriteAllBytes(Path.Combine(elsewhere, SupportLogStore.FileName), Sample);
+        File.WriteAllBytes(Path.Join(elsewhere, SupportLogStore.FileName), Sample);
         Host.MakeJunction(LogFolderIn(helper), elsewhere);
         Assert.Null(SupportLogStore.ReadFrom(helper, _ => null));   // the folder is a junction to a folder that holds a log
         Assert.Null(SupportLogStore.OpenForWrite(helper, _ => null));
-        Assert.Equal(Sample, File.ReadAllBytes(Path.Combine(elsewhere, SupportLogStore.FileName)));   // and what is there was not touched
+        Assert.Equal(Sample, File.ReadAllBytes(Path.Join(elsewhere, SupportLogStore.FileName)));   // and what is there was not touched
     }
 
     [Fact]
@@ -150,7 +150,7 @@ public sealed class SupportLogStoreTests
         using SafeNode root = SafeFs.OpenRoot(helper, directory: true);
         IOException refused = Assert.ThrowsAny<IOException>(() => SupportLogStore.OpenOrCreate(root, SupportLogStore.GuardName,
             directory: false, sddl: null, SafeAccess.ReadWrite, exclusive: true,
-            beforeMake: () => File.WriteAllBytes(Path.Combine(helper, SupportLogStore.GuardName), [])));
+            beforeMake: () => File.WriteAllBytes(Path.Join(helper, SupportLogStore.GuardName), [])));
         Assert.IsNotType<UnsafePathException>(refused);
         Assert.Equal(183, Assert.IsType<System.ComponentModel.Win32Exception>(refused.InnerException).NativeErrorCode);   // already exists
     }
@@ -230,7 +230,7 @@ public sealed class SupportLogStoreTests
         string helper = AdminParent(temp);
         SupportLogStore first = SupportLogStore.OpenForWrite(helper, Own)!;
         SupportLogStore second = SupportLogStore.OpenForWrite(helper, Own)!;
-        string guardPath = Path.Combine(LogFolderIn(helper), SupportLogStore.GuardName);
+        string guardPath = Path.Join(LogFolderIn(helper), SupportLogStore.GuardName);
         // each log disposes its store
         using (SupportLogFile running = new(first, () => new DateTime(2026, 12, 2, 11, 0, 0, DateTimeKind.Utc)))
         using (SupportLogFile busy = new(second, () => new DateTime(2026, 12, 2, 11, 0, 0, DateTimeKind.Utc)))

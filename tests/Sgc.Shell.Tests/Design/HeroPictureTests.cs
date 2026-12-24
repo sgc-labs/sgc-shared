@@ -81,7 +81,7 @@ public sealed class HeroPictureTests
                     if (dir is null) { continue; }
                     PngBitmapEncoder png = new();
                     png.Frames.Add(BitmapFrame.Create(picture));
-                    using FileStream file = File.Create(Path.Combine(dir,
+                    using FileStream file = File.Create(Path.Join(dir,
                         $"hero-checking-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}.png"));
                     png.Save(file);
                 }

@@ -303,7 +303,7 @@ public sealed class ElevatedEntryTests
         Assert.IsType<WindowsPipePeers>(real.Peers);
         Assert.Equal(new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator), real.IsAdministrator);
         // the profile is no admin-only place
-        Assert.NotNull(real.CheckFolder(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+        Assert.NotNull(real.CheckFolder(Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
             "Sgc-Core-Tests-nothing")));
         using TestFolder folder = new();
         string helper = folder.MakeFile("X.exe");

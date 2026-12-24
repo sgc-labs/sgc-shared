@@ -38,8 +38,8 @@ public sealed class Net48BuildTests
     {
         string[] places =
         [
-            Path.Combine(Repo.Src(project), "bin", Configuration, "net48", project + ".dll"),
-            Path.Combine(Repo.Root, "artifacts", "bin", project, Configuration.ToLowerInvariant() + "_net48", project + ".dll"),
+            Path.Join(Repo.Src(project), "bin", Configuration, "net48", project + ".dll"),
+            Path.Join(Repo.Root, "artifacts", "bin", project, Configuration.ToLowerInvariant() + "_net48", project + ".dll"),
         ];
         string? found = places.FirstOrDefault(File.Exists);
         Assert.True(found is not null,

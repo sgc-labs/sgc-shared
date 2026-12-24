@@ -214,9 +214,9 @@ public sealed class AdminOnlyTests
         Assert.NotNull(AdminOnly.CheckAboveProgram(@"D:\", SafeFs.FromSddl($"O:SYG:SYD:{AdminAndSystem}(A;;0x10000;;;AU)")));
         // Windows' own drive: others may add a folder
         Assert.Null(AdminOnly.CheckAboveProgram(@"C:\", SafeFs.FromSddl($"O:SYG:SYD:{AdminAndSystem}(A;;0x4;;;AU)")));
-        string launcher = File.ReadAllText(Path.Combine(RepoRoot.Library, "src", "Sgc.Launcher", "folder.go"));
+        string launcher = File.ReadAllText(Path.Join(RepoRoot.Library, "src", "Sgc.Launcher", "folder.go"));
         // and a PC with Windows' own drive alone would not notice CheckInstall going back to the other rule
-        string rules = File.ReadAllText(Path.Combine(RepoRoot.Library, "src", "Sgc.Core", "Security", "AdminOnly.cs"));
+        string rules = File.ReadAllText(Path.Join(RepoRoot.Library, "src", "Sgc.Core", "Security", "AdminOnly.cs"));
         Assert.Contains("CheckPath(programPath, parent: false, CheckAboveProgram)", rules, StringComparison.Ordinal);
         Assert.Contains("parentMask = 0x40 | 0x10000 | 0x40000 | 0x80000 | 0x10000000 | 0x02000000", launcher, StringComparison.Ordinal);
     }
@@ -406,7 +406,7 @@ public sealed class AdminOnlyTests
     {
         using TestFolder folder = new();
         Host.MakeJunction(folder.Combine("link"), Environment.SystemDirectory);
-        string path = Path.Combine(folder.Combine("link"), "drivers");
+        string path = Path.Join(folder.Combine("link"), "drivers");
         Assert.Contains("a link above it", AdminOnly.Check(path), StringComparison.Ordinal);
         // the folder that holds the link comes first, and it is this account's
         AssertRefusedForItsPermissions(AdminOnly.CheckChain(path));
@@ -420,7 +420,7 @@ public sealed class AdminOnlyTests
         Directory.CreateSymbolicLink(folder.Combine("dirlink"), Environment.SystemDirectory);
         Assert.Contains("is a link", AdminOnly.Check(folder.Combine("link")), StringComparison.Ordinal);
         Assert.Contains("is a link", AdminOnly.Check(folder.Combine("dirlink")), StringComparison.Ordinal);
-        Assert.Contains("a link above it", AdminOnly.Check(Path.Combine(folder.Combine("dirlink"), "drivers")), StringComparison.Ordinal);
+        Assert.Contains("a link above it", AdminOnly.Check(Path.Join(folder.Combine("dirlink"), "drivers")), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -498,7 +498,7 @@ public sealed class AdminOnlyTests
         using TestFolder folder = new();
         string outside = folder.MakeDirectory("outside");
         Host.MakeJunction(folder.Combine("link"), outside);
-        Assert.Throws<UnsafePathException>(() => AdminOnly.CreateFolder(Path.Combine(folder.Combine("link"), "made")));
+        Assert.Throws<UnsafePathException>(() => AdminOnly.CreateFolder(Path.Join(folder.Combine("link"), "made")));
         Assert.Empty(Directory.GetFileSystemEntries(outside));
     }
 

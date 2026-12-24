@@ -300,7 +300,7 @@ public sealed class ChoiceButtonLookTests
     {
         PngBitmapEncoder png = new();
         png.Frames.Add(BitmapFrame.Create(picture));
-        using FileStream file = File.Create(Path.Combine(dir, name));
+        using FileStream file = File.Create(Path.Join(dir, name));
         png.Save(file);
     }
 }

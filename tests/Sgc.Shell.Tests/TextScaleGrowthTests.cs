@@ -66,7 +66,7 @@ public sealed class TextScaleGrowthTests
     [Fact]
     public void TheDesignSystemSaysTheLimitIsOnGrowthAndADesignedSizeFitsTheSmallestScreen()
     {
-        string text = File.ReadAllText(Path.Combine(Repo.Library, "DESIGN_SYSTEM.md"));
+        string text = File.ReadAllText(Path.Join(Repo.Library, "DESIGN_SYSTEM.md"));
         int start = text.IndexOf("- **Size and place:**", StringComparison.Ordinal);
         Assert.True(start >= 0, "DESIGN_SYSTEM.md section 5 has no Size and place");
         string rule = text[start..text.IndexOf('\n', start)];

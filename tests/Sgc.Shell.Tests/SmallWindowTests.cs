@@ -207,7 +207,7 @@ public sealed class SmallWindowTests
                         _ = Directory.CreateDirectory(folder);
                         PngBitmapEncoder png = new();
                         png.Frames.Add(BitmapFrame.Create(picture));
-                        using FileStream file = File.Create(Path.Combine(folder,
+                        using FileStream file = File.Create(Path.Join(folder,
                             string.Create(CultureInfo.InvariantCulture, $"small-{name}-{mode}-{size}.png").ToLowerInvariant()));
                         png.Save(file);
                     }

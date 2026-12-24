@@ -20,7 +20,7 @@ public sealed partial class ShapeAndColourRuleTests
     /// not a corner, and is not counted.</remarks>
     private static readonly double[] TokenRadii = [6, 8, 12];
 
-    private static IEnumerable<string> Files(string ending) => Repo.SourceFiles(Path.Combine(Repo.Library, "src"), ending);
+    private static IEnumerable<string> Files(string ending) => Repo.SourceFiles(Path.Join(Repo.Library, "src"), ending);
 
     private static string Name(string file) => Path.GetRelativePath(Repo.Library, file).Replace('\\', '/');
 
@@ -80,7 +80,7 @@ public sealed partial class ShapeAndColourRuleTests
     [Fact]
     public void TheHistoryChartsHoldNoColourOfTheirOwn()
     {
-        string text = File.ReadAllText(Path.Combine(Repo.Library, "src", "Sgc.Shell", "HistoryPalette.cs"));
+        string text = File.ReadAllText(Path.Join(Repo.Library, "src", "Sgc.Shell", "HistoryPalette.cs"));
         Assert.DoesNotMatch(ColourLiteral(), text);
     }
 

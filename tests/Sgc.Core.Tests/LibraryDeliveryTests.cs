@@ -15,17 +15,17 @@ public sealed partial class LibraryDeliveryTests
     [Fact]
     public void TheDecisionThatTheLibraryStaysASubmoduleIsRecorded()
     {
-        string decisions = File.ReadAllText(Path.Combine(RepoRoot.Path, "docs", "decisions.md"));
+        string decisions = File.ReadAllText(Path.Join(RepoRoot.Path, "docs", "decisions.md"));
         Assert.Contains("**The library stays a git submodule until someone outside the family needs it on its own** (#168)",
             decisions, StringComparison.Ordinal);
         Assert.Contains("No NuGet package of the library is published and none is planned.", decisions, StringComparison.Ordinal);
-        Assert.Contains("git submodule", File.ReadAllText(Path.Combine(RepoRoot.Path, "README.md")), StringComparison.Ordinal);
+        Assert.Contains("git submodule", File.ReadAllText(Path.Join(RepoRoot.Path, "README.md")), StringComparison.Ordinal);
     }
 
     [Fact]
     public void NoDocumentOfTheLibraryPromisesAPackageOfIt()
     {
-        string research = Path.Combine(RepoRoot.Path, "docs", "research") + Path.DirectorySeparatorChar;
+        string research = Path.Join(RepoRoot.Path, "docs", "research") + Path.DirectorySeparatorChar;
         List<string> promises = [];
         foreach (string file in Directory.EnumerateFiles(RepoRoot.Path, "*.md", SearchOption.AllDirectories))
         {

@@ -13,7 +13,7 @@ public sealed class HistoryStoreTests : IDisposable
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
     private readonly CultureInfo _before = CultureInfo.CurrentCulture;
-    private readonly string _dir = Path.Combine(Path.GetTempPath(), "chappaai-core-hist-" + Guid.NewGuid().ToString("N"));
+    private readonly string _dir = Path.Join(Path.GetTempPath(), "chappaai-core-hist-" + Guid.NewGuid().ToString("N"));
     private readonly string _path;
     private readonly List<string> _logged = [];
     private readonly DateTime _t0 = DateTime.Now;
@@ -21,7 +21,7 @@ public sealed class HistoryStoreTests : IDisposable
     public HistoryStoreTests()
     {
         CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-AU");
-        _path = Path.Combine(_dir, "history.json");         // the folder is made by the first save
+        _path = Path.Join(_dir, "history.json");         // the folder is made by the first save
     }
 
     public void Dispose()
@@ -90,7 +90,7 @@ public sealed class HistoryStoreTests : IDisposable
         Assert.Empty(_logged);
 
         // a background save that fails is noticed, and retried on the next save
-        HistoryStore bad = NewStore(Path.Combine(_dir, "no", "such", "<bad>", "history.json"));
+        HistoryStore bad = NewStore(Path.Join(_dir, "no", "such", "<bad>", "history.json"));
         bad.Add(1, 1, 0, 0, 0, 0, _t0);
         bad.Save(background: true);
         bad.CompleteSave(5000);
@@ -141,7 +141,7 @@ public sealed class HistoryStoreTests : IDisposable
     public void AnOlderSaveFinishingAfterANewerOneNeverReplacesIt()
     {
         Directory.CreateDirectory(_dir);
-        string gp = Path.Combine(_dir, "gen-test.json");
+        string gp = Path.Join(_dir, "gen-test.json");
         var gs = new HistoryWriteState();
         HistoryStore.WriteFile(Encoding.ASCII.GetBytes("newer"), gp, 10, gs);
         HistoryStore.WriteFile(Encoding.ASCII.GetBytes("older"), gp, 9, gs);        // a slow earlier save finishing last
@@ -406,7 +406,7 @@ public sealed class HistoryStoreTests : IDisposable
     public void OldTempFilesFromASaveCutOffAreRemoved()
     {
         Directory.CreateDirectory(_dir);
-        string old = _path + ".3.tmp", fresh = _path + ".4.tmp", other = Path.Combine(_dir, "settings.json.tmp");
+        string old = _path + ".3.tmp", fresh = _path + ".4.tmp", other = Path.Join(_dir, "settings.json.tmp");
         foreach (string f in new[] { old, fresh, other }) { File.WriteAllText(f, "x"); }
         File.SetLastWriteTime(old, _t0.AddDays(-2));
         File.SetLastWriteTime(other, _t0.AddDays(-2));

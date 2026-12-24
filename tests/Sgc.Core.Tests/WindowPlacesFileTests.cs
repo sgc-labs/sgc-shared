@@ -11,7 +11,7 @@ namespace Sgc.Core.Tests;
 public sealed class WindowPlacesFileTests : IDisposable
 {
     private const string App = "Sample App";
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "sgc-places-" + Guid.NewGuid().ToString("N"));
+    private readonly string _root = Path.Join(Path.GetTempPath(), "sgc-places-" + Guid.NewGuid().ToString("N"));
     private readonly List<string> _log = [];
 
     public WindowPlacesFileTests() => Directory.CreateDirectory(_root);
@@ -28,8 +28,8 @@ public sealed class WindowPlacesFileTests : IDisposable
         Directory.Delete(_root, recursive: true);
     }
 
-    private string Family => Path.Combine(_root, "SGC Labs");
-    private string Folder => Path.Combine(Family, App);
+    private string Family => Path.Join(_root, "SGC Labs");
+    private string Folder => Path.Join(Family, App);
     private string Places => WindowPlacesFile.PathIn(_root, App);
 
     private void Make()
@@ -40,7 +40,7 @@ public sealed class WindowPlacesFileTests : IDisposable
     }
 
     [Fact]
-    public void TheFileIsInTheAppsFolderUnderTheFamilys() => Assert.Equal(Path.Combine(Folder, "windows.json"), Places);
+    public void TheFileIsInTheAppsFolderUnderTheFamilys() => Assert.Equal(Path.Join(Folder, "windows.json"), Places);
 
     [Fact]
     public void TheFileAnUnfinishedSaveAndTheEmptyFoldersAreRemoved()
@@ -56,10 +56,10 @@ public sealed class WindowPlacesFileTests : IDisposable
     public void WhatAnUpdateLeftGoesToo()
     {
         Make();
-        string updates = Path.Combine(Folder, "Updates"), room = Path.Combine(updates, new string('a', 32));
+        string updates = Path.Join(Folder, "Updates"), room = Path.Join(updates, new string('a', 32));
         Directory.CreateDirectory(room);
-        File.WriteAllText(Path.Combine(updates, "busy"), "");
-        File.WriteAllText(Path.Combine(room, "SampleSetup-1.2.3.exe"), "x");
+        File.WriteAllText(Path.Join(updates, "busy"), "");
+        File.WriteAllText(Path.Join(room, "SampleSetup-1.2.3.exe"), "x");
         WindowPlacesFile.RemoveFrom(_root, App, _log.Add);
         Assert.False(Directory.Exists(Family));
     }
@@ -68,11 +68,11 @@ public sealed class WindowPlacesFileTests : IDisposable
     public void InTheUpdatesFolderOnlyWhatAnUpdateNamesGoes()
     {
         Make();
-        string updates = Path.Combine(Folder, "Updates"), room = Path.Combine(updates, new string('b', 32)),
-            theirs = Path.Combine(updates, "theirs");
+        string updates = Path.Join(Folder, "Updates"), room = Path.Join(updates, new string('b', 32)),
+            theirs = Path.Join(updates, "theirs");
         Directory.CreateDirectory(room);
         Directory.CreateDirectory(theirs);
-        string[] stay = [Path.Combine(room, "notes.txt"), Path.Combine(theirs, "SampleSetup-1.2.3.exe")];
+        string[] stay = [Path.Join(room, "notes.txt"), Path.Join(theirs, "SampleSetup-1.2.3.exe")];
         foreach (string each in stay) { File.WriteAllText(each, "x"); }
         WindowPlacesFile.RemoveFrom(_root, App, _log.Add);
         Assert.All(stay, each => Assert.True(File.Exists(each)));
@@ -83,13 +83,13 @@ public sealed class WindowPlacesFileTests : IDisposable
     public void ASetupStillRunningKeepsOnlyItsOwnFolder()
     {
         Make();
-        string[] rooms = [.. "abc".Select(c => Path.Combine(Folder, "Updates", new string(c, 32)))];
+        string[] rooms = [.. "abc".Select(c => Path.Join(Folder, "Updates", new string(c, 32)))];
         foreach (string room in rooms)
         {
             Directory.CreateDirectory(room);
-            File.WriteAllText(Path.Combine(room, "SampleSetup-1.2.3.exe"), "x");
+            File.WriteAllText(Path.Join(room, "SampleSetup-1.2.3.exe"), "x");
         }
-        using (new FileStream(Path.Combine(rooms[1], "SampleSetup-1.2.3.exe"), FileMode.Open, FileAccess.Read, FileShare.Read))
+        using (new FileStream(Path.Join(rooms[1], "SampleSetup-1.2.3.exe"), FileMode.Open, FileAccess.Read, FileShare.Read))
         {
             WindowPlacesFile.RemoveFrom(_root, App, _log.Add);
         }
@@ -101,26 +101,26 @@ public sealed class WindowPlacesFileTests : IDisposable
     public void ALinkedUpdatesFolderIsNeverFollowed()
     {
         Make();
-        string elsewhere = Path.Combine(_root, "elsewhere"), room = Path.Combine(elsewhere, new string('c', 32));
+        string elsewhere = Path.Join(_root, "elsewhere"), room = Path.Join(elsewhere, new string('c', 32));
         Directory.CreateDirectory(room);
-        string kept = Path.Combine(room, "SampleSetup-1.2.3.exe");
+        string kept = Path.Join(room, "SampleSetup-1.2.3.exe");
         File.WriteAllText(kept, "x");
-        Assert.True(Junction(Path.Combine(Folder, "Updates"), elsewhere));
+        Assert.True(Junction(Path.Join(Folder, "Updates"), elsewhere));
         WindowPlacesFile.RemoveFrom(_root, App, _log.Add);
         Assert.True(File.Exists(kept));
-        Directory.Delete(Path.Combine(Folder, "Updates"));   // the link only
+        Directory.Delete(Path.Join(Folder, "Updates"));   // the link only
     }
 
     [Fact]
     public void ALinkedDownloadFolderIsNeverFollowed()
     {
         Make();
-        string elsewhere = Path.Combine(_root, "elsewhere"), kept = Path.Combine(elsewhere, "SampleSetup-1.2.3.exe"),
-            updates = Path.Combine(Folder, "Updates");
+        string elsewhere = Path.Join(_root, "elsewhere"), kept = Path.Join(elsewhere, "SampleSetup-1.2.3.exe"),
+            updates = Path.Join(Folder, "Updates");
         Directory.CreateDirectory(elsewhere);
         Directory.CreateDirectory(updates);
         File.WriteAllText(kept, "x");
-        Assert.True(Junction(Path.Combine(updates, new string('d', 32)), elsewhere));
+        Assert.True(Junction(Path.Join(updates, new string('d', 32)), elsewhere));
         WindowPlacesFile.RemoveFrom(_root, App, _log.Add);
         Assert.True(File.Exists(kept));
     }
@@ -129,8 +129,8 @@ public sealed class WindowPlacesFileTests : IDisposable
     public void ALinkedSetupFileIsNeverFollowed()
     {
         Make();
-        string kept = Path.Combine(_root, "kept.exe"), room = Path.Combine(Folder, "Updates", new string('e', 32)),
-            link = Path.Combine(room, "SampleSetup-1.2.3.exe");
+        string kept = Path.Join(_root, "kept.exe"), room = Path.Join(Folder, "Updates", new string('e', 32)),
+            link = Path.Join(room, "SampleSetup-1.2.3.exe");
         Directory.CreateDirectory(room);
         File.WriteAllText(kept, "x");
         File.CreateSymbolicLink(link, kept);
@@ -143,7 +143,7 @@ public sealed class WindowPlacesFileTests : IDisposable
     public void AnythingElseInTheFoldersStaysAndSoDoTheyThen()
     {
         Make();
-        string other = Path.Combine(Folder, "notes.txt");
+        string other = Path.Join(Folder, "notes.txt");
         File.WriteAllText(other, "theirs");
         WindowPlacesFile.RemoveFrom(_root, App, _log.Add);
         Assert.False(File.Exists(Places));
@@ -166,7 +166,7 @@ public sealed class WindowPlacesFileTests : IDisposable
     public void NothingThereIsNothingDone()
     {
         WindowPlacesFile.RemoveFrom(_root, App, _log.Add);
-        WindowPlacesFile.RemoveFrom(Path.Combine(_root, "no such folder"), App, _log.Add);
+        WindowPlacesFile.RemoveFrom(Path.Join(_root, "no such folder"), App, _log.Add);
         Assert.Empty(_log);
     }
 
@@ -175,14 +175,14 @@ public sealed class WindowPlacesFileTests : IDisposable
     [InlineData(false)]
     public void ALinkedFolderIsNeverFollowed(bool family)
     {
-        string target = Path.Combine(_root, "elsewhere");
-        string there = family ? Path.Combine(target, App) : target;
+        string target = Path.Join(_root, "elsewhere");
+        string there = family ? Path.Join(target, App) : target;
         Directory.CreateDirectory(there);
-        File.WriteAllText(Path.Combine(there, "windows.json"), "{}");
+        File.WriteAllText(Path.Join(there, "windows.json"), "{}");
         if (!family) { Directory.CreateDirectory(Family); }
         Assert.True(Junction(family ? Family : Folder, target));
         WindowPlacesFile.RemoveFrom(_root, App, _log.Add);
-        Assert.True(File.Exists(Path.Combine(there, "windows.json")));
+        Assert.True(File.Exists(Path.Join(there, "windows.json")));
         Assert.True(Directory.Exists(Folder));
         Assert.Contains("is a link", Assert.Single(_log), StringComparison.Ordinal);
     }

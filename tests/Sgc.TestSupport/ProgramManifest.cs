@@ -62,9 +62,9 @@ public static partial class ProgramManifest
         // this checkout's own src folder when it is the library or holds everything, else the submodule's
         Assert.True(File.Exists(Repo.LibraryFile("src/app.manifest")));
         string folder = Repo.Src(project);
-        XDocument csproj = XDocument.Load(Path.Combine(folder, project + ".csproj"));
+        XDocument csproj = XDocument.Load(Path.Join(folder, project + ".csproj"));
         // Directory.Build.props says where the library is
         Assert.Equal(@"$(SgcRoot)src\app.manifest", csproj.Descendants("ApplicationManifest").Single().Value);
-        Assert.False(File.Exists(Path.Combine(folder, "app.manifest")), project + " keeps its own copy of the manifest");
+        Assert.False(File.Exists(Path.Join(folder, "app.manifest")), project + " keeps its own copy of the manifest");
     }
 }

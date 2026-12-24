@@ -27,7 +27,7 @@ namespace Sgc.Core.Tests;
 internal sealed class TestFolder : IDisposable
 {
     private const string RunningEnd = ".running";
-    private static readonly string Shared = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+    private static readonly string Shared = System.IO.Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
         ".sgc-tests");
     private static readonly string Run = Guid.NewGuid().ToString("N")[..12];
     private static readonly FileStream Running = Begin();   // never closed by us
@@ -36,7 +36,7 @@ internal sealed class TestFolder : IDisposable
     public TestFolder()
     {
         Assert.False(Running.SafeFileHandle.IsClosed);
-        Path = System.IO.Path.Combine(Shared, Run + "-" + Interlocked.Increment(ref _made).ToString(CultureInfo.InvariantCulture));
+        Path = System.IO.Path.Join(Shared, Run + "-" + Interlocked.Increment(ref _made).ToString(CultureInfo.InvariantCulture));
         Directory.CreateDirectory(Path);
     }
 
@@ -49,7 +49,7 @@ internal sealed class TestFolder : IDisposable
 
     /// <summary>Says that a run goes on, for as long as the file is open. Comes before the run's first folder.</summary>
     internal static FileStream MarkRunning(string shared, string run) =>
-        new(System.IO.Path.Combine(shared, run + RunningEnd), FileMode.CreateNew, FileAccess.Write, FileShare.None,
+        new(System.IO.Path.Join(shared, run + RunningEnd), FileMode.CreateNew, FileAccess.Write, FileShare.None,
             1, FileOptions.DeleteOnClose);
 
     /// <summary>Removes the folders of runs that go on no longer.</summary>
@@ -62,7 +62,7 @@ internal sealed class TestFolder : IDisposable
         foreach (DirectoryInfo folder in new DirectoryInfo(shared).GetDirectories())
         {
             if (Regex.Match(folder.Name, "^([0-9a-f]{12})-[0-9]+$") is { Success: true } name
-                && !File.Exists(System.IO.Path.Combine(shared, name.Groups[1].Value + RunningEnd)))
+                && !File.Exists(System.IO.Path.Join(shared, name.Groups[1].Value + RunningEnd)))
             {
                 Try(() => Remove(folder));
             }

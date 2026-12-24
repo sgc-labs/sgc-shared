@@ -15,7 +15,7 @@ public sealed class TestFolderTests
         {
             path = folder.Path;
             _ = folder.MakeFile("file");
-            Assert.Equal(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".sgc-tests"),
+            Assert.Equal(Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".sgc-tests"),
                 Path.GetDirectoryName(path));
         }
         Assert.False(Directory.Exists(path));
@@ -27,8 +27,8 @@ public sealed class TestFolderTests
         using TestFolder shared = new();
         string left = shared.MakeDirectory(Ended + "-1", "inside"), live = shared.MakeDirectory(GoingOn + "-1"),
             other = shared.MakeDirectory("something else");
-        File.WriteAllText(Path.Combine(left, "setup.exe"), "x");
-        File.SetAttributes(Path.Combine(left, "setup.exe"), FileAttributes.ReadOnly);
+        File.WriteAllText(Path.Join(left, "setup.exe"), "x");
+        File.SetAttributes(Path.Join(left, "setup.exe"), FileAttributes.ReadOnly);
         using (TestFolder.MarkRunning(shared.Path, GoingOn))
         {
             TestFolder.RemoveLeftovers(shared.Path);
@@ -58,7 +58,7 @@ public sealed class TestFolderTests
         using TestFolder shared = new();
         using TestFolder elsewhere = new();
         string kept = elsewhere.MakeFile("kept"), inside = shared.MakeDirectory(Ended + "-1"), itself = shared.Combine(Ended + "-2");
-        Host.MakeJunction(Path.Combine(inside, "link"), elsewhere.Path);
+        Host.MakeJunction(Path.Join(inside, "link"), elsewhere.Path);
         Host.MakeJunction(itself, elsewhere.Path);
         TestFolder.RemoveLeftovers(shared.Path);
         Assert.False(Directory.Exists(inside));
@@ -71,7 +71,7 @@ public sealed class TestFolderTests
     {
         using TestFolder shared = new();
         string held = shared.MakeDirectory(Ended + "-1"), free = shared.MakeDirectory(Ended + "-2");
-        using (new FileStream(Path.Combine(held, "held"), FileMode.CreateNew, FileAccess.Write, FileShare.None))
+        using (new FileStream(Path.Join(held, "held"), FileMode.CreateNew, FileAccess.Write, FileShare.None))
         {
             TestFolder.RemoveLeftovers(shared.Path);
             Assert.True(Directory.Exists(held));

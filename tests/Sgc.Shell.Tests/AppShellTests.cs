@@ -266,7 +266,7 @@ public sealed class AppShellTests
         Assert.Equal(1, acquires);
         Assert.Equal(0, rig.ShutdownCalls);
         Assert.False(rig.Shell.IsExiting);
-        using IDisposable places = Placement.UseFile(Path.Combine(Path.GetTempPath(),
+        using IDisposable places = Placement.UseFile(Path.Join(Path.GetTempPath(),
             "sgc-shell-" + Guid.NewGuid().ToString("N"), "windows.json"));
         rig.CloseRequested!();                       // the lock taken again answers setup as the first did
         Assert.Equal(1, rig.ShutdownCalls);
@@ -337,7 +337,7 @@ public sealed class AppShellTests
     public void CloseInTheTrayMenuEndsTheAppAndTheWindowThenReallyCloses()
     {
         using Rig rig = new();
-        using IDisposable places = Placement.UseFile(Path.Combine(Path.GetTempPath(),
+        using IDisposable places = Placement.UseFile(Path.Join(Path.GetTempPath(),
             "sgc-shell-" + Guid.NewGuid().ToString("N"), "windows.json"));
         _ = rig.Shell.Start([]);
         Assert.False(rig.Shell.IsExiting);
@@ -354,7 +354,7 @@ public sealed class AppShellTests
     public void TheAppsSetupAskingItToCloseEndsItAsCloseInTheTrayMenuDoesButSavesNoPlaces()
     {
         using Rig rig = new();
-        using IDisposable places = Placement.UseFile(Path.Combine(Path.GetTempPath(),
+        using IDisposable places = Placement.UseFile(Path.Join(Path.GetTempPath(),
             "sgc-shell-" + Guid.NewGuid().ToString("N"), "windows.json"));
         _ = rig.Shell.Start(["--tray"]);
         Assert.True(Placement.Saves);

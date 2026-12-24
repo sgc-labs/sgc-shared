@@ -15,7 +15,7 @@ public sealed class ElevatedHelperProjectsTests
     [Fact]
     public void TheSharedPropsMakeAConsoleLessProgramWithTheSharedManifestAndSharedCoreOnly()
     {
-        XDocument props = XDocument.Load(Path.Combine(RepoRoot.Path, "src", "Sgc.Elevated.props"));
+        XDocument props = XDocument.Load(Path.Join(RepoRoot.Path, "src", "Sgc.Elevated.props"));
         Assert.Equal("WinExe", props.Descendants("OutputType").Single().Value);
         Assert.EndsWith("Elevated.manifest", props.Descendants("ApplicationManifest").Single().Value, StringComparison.Ordinal);
         Assert.Equal("false", props.Descendants("UseWPF").Single().Value);
@@ -30,7 +30,7 @@ public sealed class ElevatedHelperProjectsTests
     {
         // the launcher takes its helper's version block, so a commit id there changes the launcher's
         // bytes with every commit (docs/decisions.md, 21 Dec 2026)
-        XDocument props = XDocument.Load(Path.Combine(RepoRoot.Path, "src", "Release.Publish.props"));
+        XDocument props = XDocument.Load(Path.Join(RepoRoot.Path, "src", "Release.Publish.props"));
         XElement setting = props.Descendants("IncludeSourceRevisionInInformationalVersion").Single();
         Assert.Equal("false", setting.Value);
         // a plain build and a test run keep it
@@ -40,7 +40,7 @@ public sealed class ElevatedHelperProjectsTests
     [Fact]
     public void TheManifestAsksForNoMoreThanTheUserHasAndNoUserInterfaceAccess()
     {
-        XDocument manifest = XDocument.Load(Path.Combine(RepoRoot.Path, "src", "Elevated.manifest"));
+        XDocument manifest = XDocument.Load(Path.Join(RepoRoot.Path, "src", "Elevated.manifest"));
         XElement level = manifest.Descendants().Single(e => e.Name.LocalName == "requestedExecutionLevel");
         // the app starts it with "runas" and it refuses to run without administrator rights
         Assert.Equal("asInvoker", (string?)level.Attribute("level"));

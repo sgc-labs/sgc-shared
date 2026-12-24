@@ -69,9 +69,9 @@ public static class ElevatedHelperChecks
     public static void AssertARefusingHelperLeavesNoSupportFolderBesideItself(string helper)
     {
         string folder = BuiltOutput.Folder(helper);
-        string exe = Path.Combine(folder, helper + ".exe");
+        string exe = Path.Join(folder, helper + ".exe");
         Assert.True(File.Exists(exe), $"{exe} was not built");
-        string support = Path.Combine(folder, "support");
+        string support = Path.Join(folder, "support");
         Assert.False(Directory.Exists(support), "a support folder was already there before the run");
         foreach (string[] args in new[] { Array.Empty<string>(), ["--pipe", Guid.NewGuid().ToString("N"), "--op", "snowflake-setup"],
             ["--remove-for-uninstall"], ["--ready-for-install"] })

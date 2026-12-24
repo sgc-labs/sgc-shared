@@ -57,7 +57,7 @@ internal sealed class PartSheet : IDisposable
         {
             PngBitmapEncoder png = new();
             png.Frames.Add(BitmapFrame.Create(picture));
-            using FileStream file = File.Create(Path.Combine(dir, $"{part}-{Mode.ToString().ToLowerInvariant()}-{scale * 100:0}.png"));
+            using FileStream file = File.Create(Path.Join(dir, $"{part}-{Mode.ToString().ToLowerInvariant()}-{scale * 100:0}.png"));
             png.Save(file);
         }
         return new Looks.Pixels(picture);
@@ -72,7 +72,7 @@ internal sealed class PartSheet : IDisposable
         picture.Render(element);
         PngBitmapEncoder png = new();
         png.Frames.Add(BitmapFrame.Create(picture));
-        using FileStream file = File.Create(Path.Combine(dir, name + ".png"));
+        using FileStream file = File.Create(Path.Join(dir, name + ".png"));
         png.Save(file);
     }
 

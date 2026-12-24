@@ -256,7 +256,7 @@ public sealed partial class WindowSnapWindowTests
                 if (dir is null) { continue; }
                 PngBitmapEncoder png = new();
                 png.Frames.Add(BitmapFrame.Create(Together([still, dragged], scale, Color.FromRgb(0x7A, 0x86, 0x92))));
-                using FileStream file = File.Create(Path.Combine(dir,
+                using FileStream file = File.Create(Path.Join(dir,
                     $"snapped-{(stacked ? "stacked" : "side-by-side")}-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}.png"));
                 png.Save(file);
             }
@@ -282,10 +282,10 @@ public sealed partial class WindowSnapWindowTests
     [Fact]
     public void AWindowLeftFlushAgainstAnEdgeReopensThere() => Sta.Run(() =>
     {
-        string folder = Path.Combine(Path.GetTempPath(), "sgc-snap-" + Guid.NewGuid().ToString("N"));
+        string folder = Path.Join(Path.GetTempPath(), "sgc-snap-" + Guid.NewGuid().ToString("N"));
         try
         {
-            using IDisposable places = Placement.UseFile(Path.Combine(folder, "windows.json"), _ => Area);
+            using IDisposable places = Placement.UseFile(Path.Join(folder, "windows.json"), _ => Area);
             PixelRect was;
             using (Desk desk = new())
             {

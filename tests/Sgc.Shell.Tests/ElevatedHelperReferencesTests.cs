@@ -104,14 +104,14 @@ public sealed class ElevatedHelperReferencesTests
         try
         {
             string folder = root.CreateSubdirectory(helper).FullName;
-            File.WriteAllText(Path.Combine(folder, helper + ".csproj"),
+            File.WriteAllText(Path.Join(folder, helper + ".csproj"),
                 $"<Project Sdk=\"Microsoft.NET.Sdk\"><Import Project=\"$(SgcRoot)src\\Sgc.Elevated.props\" />{extra}<ItemGroup>"
                     + $"{items}</ItemGroup></Project>");
-            if (file is not null) { File.WriteAllText(Path.Combine(folder, file), "<Project />"); }
+            if (file is not null) { File.WriteAllText(Path.Join(folder, file), "<Project />"); }
             string tor = root.CreateSubdirectory("Chappaai.Tor").FullName;
-            File.WriteAllText(Path.Combine(tor, "Chappaai.Tor.csproj"),
+            File.WriteAllText(Path.Join(tor, "Chappaai.Tor.csproj"),
                 $"<Project Sdk=\"{sdk}\">{torExtra}<ItemGroup>{torItems}</ItemGroup></Project>");
-            if (torFile is not null) { File.WriteAllText(Path.Combine(tor, torFile), "<Project />"); }
+            if (torFile is not null) { File.WriteAllText(Path.Join(tor, torFile), "<Project />"); }
             ElevatedHelperProject.AssertOnlyTheReferencesOfItsApp(folder);
         }
         finally

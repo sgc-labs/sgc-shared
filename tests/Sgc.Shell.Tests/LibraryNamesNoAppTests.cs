@@ -21,7 +21,7 @@ public sealed partial class LibraryNamesNoAppTests
         get
         {
             string? dir = AppContext.BaseDirectory;
-            while (dir is not null && !File.Exists(Path.Combine(dir, "AGENTS.md"))) { dir = Path.GetDirectoryName(dir); }
+            while (dir is not null && !File.Exists(Path.Join(dir, "AGENTS.md"))) { dir = Path.GetDirectoryName(dir); }
             return dir ?? throw new InvalidOperationException("The repository root was not found.");
         }
     }
@@ -29,7 +29,7 @@ public sealed partial class LibraryNamesNoAppTests
     [Fact]
     public void NoSourceFileOfTheLibraryNamesAnApp()
     {
-        string src = Path.Combine(RepoRoot, "src");
+        string src = Path.Join(RepoRoot, "src");
         List<string> found = [];
         foreach (string file in Repo.SourceFiles(src, ".cs", ".xaml"))
         {

@@ -270,17 +270,17 @@ public sealed class InstalledAppEnderTests
     public void TheRealProcessTableEndsAProgramOfThisPcsOwnAndNothingElseAndALookAtANeverRunningFileEndsNothing()
     {
         // a copy of a harmless built-in program under a name of its own, started with no window, in a folder of this test's own
-        string folder = Path.Combine(Path.GetTempPath(), "SgcEnderTest-" + Guid.NewGuid().ToString("N"));
+        string folder = Path.Join(Path.GetTempPath(), "SgcEnderTest-" + Guid.NewGuid().ToString("N"));
         _ = Directory.CreateDirectory(folder);
         folder = LongPath(folder);   // where TEMP is in its short 8.3 spelling Windows still reports the long one for a running program
         try
         {
-            string source = Path.Combine(Environment.SystemDirectory, "ping.exe");
-            string mine = Path.Combine(folder, "SgcEnderProbe.exe");
+            string source = Path.Join(Environment.SystemDirectory, "ping.exe");
+            string mine = Path.Join(folder, "SgcEnderProbe.exe");
             File.Copy(source, mine);
-            string other = Path.Combine(folder, "other");
+            string other = Path.Join(folder, "other");
             _ = Directory.CreateDirectory(other);
-            string theirs = Path.Combine(other, "SgcEnderProbe.exe");   // the same file name, another folder
+            string theirs = Path.Join(other, "SgcEnderProbe.exe");   // the same file name, another folder
             File.Copy(source, theirs);
             ProcessStartInfo Start(string exe) =>
                 new(exe, "-n 60 127.0.0.1") { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true };
@@ -301,7 +301,7 @@ public sealed class InstalledAppEnderTests
                 Assert.True(target.WaitForExit(5000));
                 Assert.False(bystander.HasExited);   // same name, another folder: untouched
                 Assert.Equal(0,
-                    new InstalledAppEnder(new WindowsProcessTable()).EndRunning(Path.Combine(folder, "NeverRun.exe"),
+                    new InstalledAppEnder(new WindowsProcessTable()).EndRunning(Path.Join(folder, "NeverRun.exe"),
                         TimeSpan.FromSeconds(2)));
             }
             finally

@@ -103,7 +103,7 @@ public sealed class PendingRestartTests
         string folder = Directory.CreateTempSubdirectory("a longer name than eight ").FullName;
         try
         {
-            string file = Path.Combine(folder, "a longer file name.exe");
+            string file = Path.Join(folder, "a longer file name.exe");
             File.WriteAllText(file, "");
             Assert.Equal([file], PendingRestart.GoneAfter([new(@"\??\" + ShortNameOf(file), "")], folder));
         }

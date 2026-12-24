@@ -57,7 +57,7 @@ public sealed class HelperLockTests
         AdminOnly.CreateFolder(helper);
         HelperLock? TakeReal() => HelperLock.TryTake(helper, AdminOnly.Check, elevated: true);
         TakeReal()!.Dispose();
-        string file = Path.Combine(helper, SupportLogStore.FolderName, HelperLock.FileName);
+        string file = Path.Join(helper, SupportLogStore.FolderName, HelperLock.FileName);
         Assert.Null(AdminOnly.CheckTree(helper));
         IDisposable holder = Host.WithoutAdministratorRights(() =>
         {
@@ -111,8 +111,8 @@ public sealed class HelperLockTests
         // the installer's own list names only the lock, so an update keeps the log: the complete removal's helper is what deletes it
         using TestFolder folder = new();
         using (Take(folder)) { }
-        string log = folder.MakeFile(Path.Combine(SupportLogStore.FolderName, SupportLogStore.FileName), "a line");
-        string other = folder.MakeFile(Path.Combine(SupportLogStore.FolderName, "support.log.1"), "kept");
+        string log = folder.MakeFile(Path.Join(SupportLogStore.FolderName, SupportLogStore.FileName), "a line");
+        string other = folder.MakeFile(Path.Join(SupportLogStore.FolderName, "support.log.1"), "kept");
         string beside = folder.MakeFile(SupportLogStore.FileName, "beside");   // the same name outside the support folder
         Remove(folder);
         Assert.False(File.Exists(LockFile(folder)));
@@ -127,8 +127,8 @@ public sealed class HelperLockTests
     {
         using TestFolder folder = new();
         using (Take(folder)) { }
-        _ = folder.MakeFile(Path.Combine(SupportLogStore.FolderName, SupportLogStore.FileName), "a line");
-        _ = folder.MakeFile(Path.Combine(SupportLogStore.FolderName, SupportLogStore.GuardName), "");
+        _ = folder.MakeFile(Path.Join(SupportLogStore.FolderName, SupportLogStore.FileName), "a line");
+        _ = folder.MakeFile(Path.Join(SupportLogStore.FolderName, SupportLogStore.GuardName), "");
         Remove(folder);
         Assert.False(Directory.Exists(Support(folder)));
         Assert.True(Directory.Exists(folder.Path));
@@ -173,9 +173,9 @@ public sealed class HelperLockTests
     {
         using TestFolder folder = new();
         string elsewhere = folder.MakeDirectory("elsewhere");
-        string kept = folder.MakeFile(Path.Combine("elsewhere", HelperLock.FileName));
+        string kept = folder.MakeFile(Path.Join("elsewhere", HelperLock.FileName));
         string helper = folder.MakeDirectory("helper");
-        Host.MakeJunction(Path.Combine(helper, SupportLogStore.FolderName), elsewhere);
+        Host.MakeJunction(Path.Join(helper, SupportLogStore.FolderName), elsewhere);
         HelperLock.RemoveFiles(helper, _ => null);
         Assert.True(File.Exists(kept));
     }

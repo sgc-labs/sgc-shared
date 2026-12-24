@@ -22,7 +22,7 @@ public static class SetupProgramProject
         List<string> found = [];
         foreach (string top in new[] { "src", "tests", "tools" })
         {
-            string folder = Path.Combine(Repo.Root, top);
+            string folder = Path.Join(Repo.Root, top);
             if (!Directory.Exists(folder)) { continue; }
             foreach (string project in Repo.SourceFiles(folder, ".csproj").Order(StringComparer.Ordinal))
             {
@@ -58,7 +58,7 @@ public static class SetupProgramProject
                 $"{project} imports src\\Sgc.SetupProgram.props inside something that can turn it off");
             Assert.False(xml.Descendants("AppConfig").Any(), $"{project} names an AppConfig of its own");
             string folder = Path.GetDirectoryName(project)!;
-            Assert.False(File.Exists(Path.Combine(folder, "App.config")), $"{project} has an App.config beside it");
+            Assert.False(File.Exists(Path.Join(folder, "App.config")), $"{project} has an App.config beside it");
         }
     }
 }

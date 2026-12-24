@@ -90,7 +90,7 @@ public sealed class BannerPictureTests
                     if (dir is null) { continue; }
                     PngBitmapEncoder png = new();
                     png.Frames.Add(BitmapFrame.Create(picture));
-                    using FileStream file = File.Create(System.IO.Path.Combine(dir,
+                    using FileStream file = File.Create(System.IO.Path.Join(dir,
                         $"banner-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}-text225.png"));
                     png.Save(file);
                 }

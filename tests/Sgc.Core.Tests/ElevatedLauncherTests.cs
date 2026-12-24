@@ -576,7 +576,7 @@ public sealed class ElevatedLauncherTests
     {
         Assert.Equal(Behind, ElevatedLauncher.BehindLauncher(Launcher));
         Assert.Contains("helperSuffix = \".Helper.exe\"",
-            File.ReadAllText(Path.Combine(RepoRoot.Library, "src", "Sgc.Launcher", "main.go")), StringComparison.Ordinal);
+            File.ReadAllText(Path.Join(RepoRoot.Library, "src", "Sgc.Launcher", "main.go")), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -949,7 +949,7 @@ public sealed class ElevatedLauncherTests
         MethodInfo run = Assert.Single(typeof(ElevatedLauncher).GetMethods(), m => m.Name == nameof(ElevatedLauncher.RunAsync));
         Assert.Equal(["helperExe", "operation", "args", "starter", "progress", "cancel", "findFix", "installAgain"],
             run.GetParameters().Select(p => p.Name));
-        string code = File.ReadAllText(Path.Combine(RepoRoot.Library, "src", "Sgc.Core", "ElevatedLauncher.cs"));
+        string code = File.ReadAllText(Path.Join(RepoRoot.Library, "src", "Sgc.Core", "ElevatedLauncher.cs"));
         Assert.Contains("cancel, AdminOnly.CheckInstall,", code, StringComparison.Ordinal);
         Assert.Contains("inUse: AdminOnly.AnyInUse);", code, StringComparison.Ordinal);
     }
@@ -1089,7 +1089,7 @@ public sealed class ElevatedLauncherTests
     {
         // a harmless program started without the shell stands in for the one Windows' prompt starts
         System.Diagnostics.Process started = System.Diagnostics.Process.Start(
-            new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/d /c exit 2")
+            new System.Diagnostics.ProcessStartInfo(Path.Join(Environment.SystemDirectory, "cmd.exe"), "/d /c exit 2")
             {
                 UseShellExecute = false,
                 CreateNoWindow = true
@@ -1109,7 +1109,7 @@ public sealed class ElevatedLauncherTests
         // handle a wait or a read still uses is undefined), and only then be closed.
         using ManualResetEventSlim reading = new(false), release = new(false);
         System.Diagnostics.Process started = System.Diagnostics.Process.Start(
-            new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/d /c exit 3")
+            new System.Diagnostics.ProcessStartInfo(Path.Join(Environment.SystemDirectory, "cmd.exe"), "/d /c exit 3")
             {
                 UseShellExecute = false,
                 CreateNoWindow = true
@@ -1137,7 +1137,7 @@ public sealed class ElevatedLauncherTests
     public void LettingGoOfAProcessStillRunningStopsTheWaitAndLeavesTheProcessAlone()
     {
         System.Diagnostics.Process started = System.Diagnostics.Process.Start(
-            new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "PING.EXE"), "-n 30 127.0.0.1")
+            new System.Diagnostics.ProcessStartInfo(Path.Join(Environment.SystemDirectory, "PING.EXE"), "-n 30 127.0.0.1")
             {
                 UseShellExecute = false,
                 CreateNoWindow = true
@@ -1185,7 +1185,7 @@ public sealed class ElevatedLauncherTests
         // A harmless program started without the shell stands in for the one Windows' prompt starts:
         // the handle .NET has to it carries every right.
         System.Diagnostics.Process started = System.Diagnostics.Process.Start(
-            new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "PING.EXE"), "-n 30 127.0.0.1")
+            new System.Diagnostics.ProcessStartInfo(Path.Join(Environment.SystemDirectory, "PING.EXE"), "-n 30 127.0.0.1")
             {
                 UseShellExecute = false,
                 CreateNoWindow = true

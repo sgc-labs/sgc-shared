@@ -75,7 +75,7 @@ public static class OwnBuildOutput
         List<string> files = [];
         foreach (string project in projects)
         {
-            files.AddRange(Directory.GetFiles(Path.Combine(Repo.Src(project), "bin", Configuration, Framework), "*",
+            files.AddRange(Directory.GetFiles(Path.Join(Repo.Src(project), "bin", Configuration, Framework), "*",
                 SearchOption.AllDirectories));
         }
         files.AddRange(own.Where(o => o.Map is not null).Select(o => o.Map!));
@@ -90,12 +90,12 @@ public static class OwnBuildOutput
         foreach (string name in projects)
         {
             string project = Repo.Src(name);
-            string dir = Path.Combine(project, "bin", Configuration, Framework);
-            string dll = Path.Combine(dir, name + ".dll");
-            string pdb = Path.Combine(dir, name + ".pdb");
+            string dir = Path.Join(project, "bin", Configuration, Framework);
+            string dll = Path.Join(dir, name + ".dll");
+            string pdb = Path.Join(dir, name + ".pdb");
             Assert.True(File.Exists(dll), $"{name} is not built in {Configuration}");
             Assert.True(File.Exists(pdb), $"{name} has no PDB in {Configuration}");
-            string map = Path.Combine(project, "obj", Configuration, Framework, name + ".sourcelink.json");
+            string map = Path.Join(project, "obj", Configuration, Framework, name + ".sourcelink.json");
             own.Add((pdb, dll, File.Exists(map) ? map : null)); // the map is written only in a git checkout with a remote
         }
         return own;

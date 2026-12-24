@@ -15,7 +15,7 @@ namespace Sgc.TestSupport;
 public static partial class ElevatedHelperProject
 {
     private static IEnumerable<string> HelperFolders() =>
-        Directory.EnumerateDirectories(Path.Combine(Repo.Root, "src"), "*.Elevated").Order(StringComparer.Ordinal);
+        Directory.EnumerateDirectories(Path.Join(Repo.Root, "src"), "*.Elevated").Order(StringComparer.Ordinal);
 
     /// <summary>
     /// This repository has at least one helper, and each is a project that imports the shared props and sets nothing of its own, has no
@@ -25,12 +25,12 @@ public static partial class ElevatedHelperProject
     {
         string[] folders = [.. HelperFolders()];
         Assert.NotEmpty(folders);
-        Assert.All(folders, f => Assert.True(File.Exists(Path.Combine(f, Path.GetFileName(f) + ".csproj")), f));
+        Assert.All(folders, f => Assert.True(File.Exists(Path.Join(f, Path.GetFileName(f) + ".csproj")), f));
         string sln = File.ReadAllText(Directory.EnumerateFiles(Repo.Root, "*.sln").Single());
         foreach (string folder in folders)
         {
             string name = Path.GetFileName(folder);
-            XDocument project = XDocument.Load(Path.Combine(folder, name + ".csproj"));
+            XDocument project = XDocument.Load(Path.Join(folder, name + ".csproj"));
             string[] imports = [.. project.Descendants("Import").Select(i => (string?)i.Attribute("Project") ?? string.Empty)];
             Assert.Single(imports);
             Assert.EndsWith(@"Sgc.Elevated.props", imports[0], StringComparison.Ordinal);
@@ -42,7 +42,7 @@ public static partial class ElevatedHelperProject
             // the one manifest is the library's (src\Elevated.manifest), shared
             Assert.Empty(Directory.EnumerateFiles(folder, "*.manifest"));
 
-            string code = File.ReadAllText(Path.Combine(folder, "Program.cs"));
+            string code = File.ReadAllText(Path.Join(folder, "Program.cs"));
             Assert.Single(MainLine().Matches(code));
             Assert.Contains("ElevatedEntry.RunAsync(args,", code, StringComparison.Ordinal);
             foreach (string forbidden in new[] { "Console.", "MessageBox", "Process.Start", "Environment.GetEnvironmentVariable", "File.",
@@ -58,7 +58,7 @@ public static partial class ElevatedHelperProject
             // the solution builds the helper, and its app's tests build it before checking its output
             // the helper of Chappaai.App is Chappaai.Elevated, of PuddleJumper.App is PuddleJumper.Elevated
             string app = name.Replace(".Elevated", ".App", StringComparison.Ordinal);
-            string tests = File.ReadAllText(Path.Combine(Repo.Root, "tests", app + ".Tests", app + ".Tests.csproj"));
+            string tests = File.ReadAllText(Path.Join(Repo.Root, "tests", app + ".Tests", app + ".Tests.csproj"));
             Assert.Contains($"src\\{name}\\{name}.csproj", sln, StringComparison.Ordinal);
             Assert.Contains($"src\\{name}\\{name}.csproj", tests, StringComparison.Ordinal);
         }
@@ -76,7 +76,7 @@ public static partial class ElevatedHelperProject
     {
         string name = Path.GetFileName(folder);
         string family = name[..name.IndexOf('.', StringComparison.Ordinal)];
-        XDocument project = XDocument.Load(Path.Combine(folder, name + ".csproj"));
+        XDocument project = XDocument.Load(Path.Join(folder, name + ".csproj"));
         string[] references = Items(project);
         if (name != "Chappaai.Elevated")
         {
@@ -90,7 +90,7 @@ public static partial class ElevatedHelperProject
         import.Remove();
         AssertListsOfItemsOnly(project, folder);
         string tor = Path.Combine(Path.GetDirectoryName(folder)!, "Chappaai.Tor");
-        XDocument library = XDocument.Load(Path.Combine(tor, "Chappaai.Tor.csproj"));
+        XDocument library = XDocument.Load(Path.Join(tor, "Chappaai.Tor.csproj"));
         AssertListsOfItemsOnly(library, tor);
         // the names of the tests that see its internals bring in no code
         Assert.Equal([@"ProjectReference $(SgcRoot)src\Sgc.Core\Sgc.Core.csproj"],

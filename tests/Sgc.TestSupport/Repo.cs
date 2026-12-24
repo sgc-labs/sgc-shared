@@ -20,16 +20,16 @@ public static class Repo
     public static string Library { get; } = FindLibrary(Root);
 
     /// <summary>A file's full path from its path in the repository, such as 'docs/decisions.md'.</summary>
-    public static string File(string relative) => Path.Combine(Root, relative.Replace('/', Path.DirectorySeparatorChar));
+    public static string File(string relative) => Path.Join(Root, relative.Replace('/', Path.DirectorySeparatorChar));
 
     /// <summary>A file's full path from its path in the shared library, such as 'src/app.manifest'.</summary>
-    public static string LibraryFile(string relative) => Path.Combine(Library, relative.Replace('/', Path.DirectorySeparatorChar));
+    public static string LibraryFile(string relative) => Path.Join(Library, relative.Replace('/', Path.DirectorySeparatorChar));
 
     /// <summary>The folder of a project under <c>src</c>: the repository's own, else the shared library's.</summary>
     public static string Src(string project)
     {
-        string own = Path.Combine(Root, "src", project);
-        return Directory.Exists(own) ? own : Path.Combine(Library, "src", project);
+        string own = Path.Join(Root, "src", project);
+        return Directory.Exists(own) ? own : Path.Join(Library, "src", project);
     }
 
     /// <summary>Whether the library is a submodule here, not the repository itself.</summary>
@@ -57,8 +57,8 @@ public static class Repo
 
     internal static string FindLibrary(string root)
     {
-        string submodule = Path.Combine(root, "lib", "sgc-shared");
-        return System.IO.File.Exists(Path.Combine(submodule, "src", "Sgc.Core", "Sgc.Core.csproj")) ? submodule : root;
+        string submodule = Path.Join(root, "lib", "sgc-shared");
+        return System.IO.File.Exists(Path.Join(submodule, "src", "Sgc.Core", "Sgc.Core.csproj")) ? submodule : root;
     }
 
     private static string FindRoot()
