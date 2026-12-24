@@ -34,12 +34,7 @@ public sealed class TrayPixelMap
     public static TrayPixelMap Parse(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        List<string> rows = [];
-        foreach (string raw in text.Split('\n'))
-        {
-            string row = raw.Trim().Trim('|');
-            if (row.Length > 0) { rows.Add(row); }
-        }
+        List<string> rows = [.. text.Split('\n').Select(raw => raw.Trim().Trim('|')).Where(row => row.Length > 0)];
         if (rows.Count is < 8 or > 256) { throw new FormatException("A tray map is between 8 and 256 rows."); }
         if (rows.Any(r => r.Length != rows.Count)) { throw new FormatException("A tray map is as wide as it is high."); }
         return new TrayPixelMap([.. rows]);
