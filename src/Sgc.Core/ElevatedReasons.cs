@@ -228,7 +228,7 @@ public static class ElevatedReasons
             "Tor is on this PC. Nothing was changed."),
         (ElevatedWhy.TorFoundNotChecked, "tor-found-not-checked", "Tor is on this PC and could not be fully checked, so nothing was changed.",
             "Tor is on this PC. Nothing was changed."),
-        (ElevatedWhy.SharedFolderBlocks, "shared-folder-blocks", "{app} could not make sure the SGC Labs folder is safe, so nothing was changed. Ask whoever looks after this PC to check it.",
+        (ElevatedWhy.SharedFolderBlocks, "shared-folder-blocks", "{app} could not make sure the SGC Labs folder is safe, so nothing was changed. Ask whoever looks after this PC to check it. Once they have renamed it, in ProgramData, try\u00A0again.",   // renamed, never deleted: it can hold another account's files
             "Nothing was changed. Ask whoever looks after this PC to check the SGC Labs folder."),
         // The sentence names the button the launcher always gives it (ElevatedFix.FirewallSettings), as the install-again ones do
         (ElevatedWhy.FirewallNotRunning, "firewall-not-running", "Windows Firewall is turned off, so nothing was changed. Open firewall settings, turn it on, then try\u00A0again.",

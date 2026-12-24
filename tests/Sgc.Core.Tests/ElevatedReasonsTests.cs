@@ -248,13 +248,12 @@ public sealed class ElevatedReasonsTests
     [Fact]
     public void TheSharedFolderSentenceAsksForHelpAndDeletesNothing()
     {
-        Assert.Equal("Sample App could not make sure the SGC Labs folder is safe, so nothing was changed. Ask whoever looks after this PC to check it.",
+        Assert.Equal("Sample App could not make sure the SGC Labs folder is safe, so nothing was changed. Ask whoever looks after this PC to check it. Once they have renamed it, in ProgramData, try\u00A0again.",
             ElevatedReasons.Say(ElevatedWhy.SharedFolderBlocks));
         Assert.Equal("Nothing was changed. Ask whoever looks after this PC to check the SGC Labs folder.", ElevatedReasons.OnShow(ElevatedWhy.SharedFolderBlocks));   // the same person as the full sentence
         Assert.Equal(ElevatedReasons.MostWordsAskingForTheFolder, ElevatedProgressModel.Words(ElevatedReasons.OnShow(ElevatedWhy.SharedFolderBlocks)));   // two past the window's budget, for the folder lines only
         foreach (string text in new[] { ElevatedReasons.Say(ElevatedWhy.SharedFolderBlocks), ElevatedReasons.OnShow(ElevatedWhy.SharedFolderBlocks) })
         {
-            Assert.DoesNotContain("ProgramData", text, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("delete", text, StringComparison.OrdinalIgnoreCase);
         }
     }
