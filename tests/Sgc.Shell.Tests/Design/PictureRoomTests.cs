@@ -8,6 +8,7 @@ using Sgc.TestSupport;
 namespace Sgc.Shell.Tests.Design;
 
 /// <summary>The picture has the room the words leave, and goes before a word is cut.</summary>
+[Trait("Tier", "Window")]
 public sealed class PictureRoomTests
 {
     private static (double Picture, Rect Words) Laid(double room, double words, bool open = false)
