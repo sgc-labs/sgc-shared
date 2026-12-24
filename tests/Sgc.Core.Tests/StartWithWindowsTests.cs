@@ -196,6 +196,28 @@ public sealed class StartWithWindowsTests : IDisposable
             "start at sign-in: no PjTest that starts " + Removed], log);
     }
 
+    /// <summary>On this account's real keys, so with a name nobody has:
+    /// Windows would tell the person of a new entry there.</summary>
+    [Fact]
+    public void ARemovalFromThisAccountLeavesItsOtherEntriesAloneAndNeverThrows()
+    {
+        static string[] Entries()
+        {
+            using RegistryKey? run = Registry.CurrentUser.OpenSubKey(StartWithWindows.RunKeyPath);
+            return run?.GetValueNames() ?? [];
+        }
+
+        string[] before = Entries();
+        string name = "SgcTest-" + Guid.NewGuid().ToString("N");
+        List<string> log = [];
+        StartWithWindows.RemoveFromThisAccount(name, Removed, log.Add);
+        StartWithWindows.RemoveFromThisAccount(name, "", log.Add);
+        Assert.Equal($"start at sign-in: no {name} that starts {Removed}", log[0]);
+        Assert.StartsWith($"start at sign-in: {name} not wholly removed (ArgumentException", log[1], StringComparison.Ordinal);
+        Assert.Equal(2, log.Count);
+        Assert.Equal(before, Entries());
+    }
+
     /// <summary>A value Windows will not let go is said in the log, and nothing is thrown.</summary>
     [Fact]
     public void AnEntryThatCannotBeRemovedIsSaidInTheLog()

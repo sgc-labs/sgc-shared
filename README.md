@@ -27,6 +27,8 @@ None of them is made by the Tor Project.
 | `tests/Sgc.TestSupport` | Tests the apps share |
 | `tools` | The release gate, the installer test, the audit runner and the personal-data check |
 
+Some parts, such as the month's calendar, are there for MALP's next versions and are not in a released app yet.
+
 - [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md): the design rules
 - [AGENTS.md](AGENTS.md): how work on the family is done
 - [The installer test](docs/installer-lifecycle.md) and [the elevated helper](docs/elevated-helper.md)
