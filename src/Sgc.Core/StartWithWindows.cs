@@ -89,7 +89,7 @@ public sealed class StartWithWindows
     /// signed in now, including the one removing the app), but only where it starts the program at <paramref name="exePath"/>, comparing the
     /// quoted path at its start as full paths, ignoring case. Also removes the StartupApproved value of that name if it is binary and 12 bytes.
     /// For uninstalling an app that runs as the system, which has no account of its own to clear. Values of another kind or naming another
-    /// program stay; accounts whose keys cannot be opened are skipped. Never throws.
+    /// program stay; accounts whose keys cannot be opened are skipped, and no registry link is followed. Never throws.
     /// </summary>
     /// <returns>The number of accounts the value was removed from.</returns>
     public static int RemoveFromLoadedAccounts(string valueName, string exePath, RegistryKey users, string keyPath = RunKeyPath, string approvedKeyPath = ApprovedKeyPath)
@@ -109,12 +109,12 @@ public sealed class StartWithWindows
             if (account.EndsWith("_Classes", StringComparison.OrdinalIgnoreCase)) { continue; }   // an account's file types, not its own keys
             try
             {
-                using RegistryKey? run = users.OpenSubKey(account + @"\" + keyPath, writable: true);
+                using RegistryKey? run = UnlinkedKeys.Open(users, account + @"\" + keyPath);
                 if (run is null || run.GetValueKind(valueName) is not (RegistryValueKind.String or RegistryValueKind.ExpandString)) { continue; }
                 if (!StartsProgram(run.GetValue(valueName, null, RegistryValueOptions.DoNotExpandEnvironmentNames) as string, target)) { continue; }
                 run.DeleteValue(valueName, throwOnMissingValue: false);
                 removed++;
-                using RegistryKey? approved = users.OpenSubKey(account + @"\" + approvedKeyPath, writable: true);
+                using RegistryKey? approved = UnlinkedKeys.Open(users, account + @"\" + approvedKeyPath);
                 if (IsWindowsSwitch(approved, valueName)) { approved!.DeleteValue(valueName, throwOnMissingValue: false); }
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException)

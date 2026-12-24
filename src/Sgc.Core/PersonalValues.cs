@@ -45,7 +45,7 @@ public sealed class PersonalValues
 
     /// <summary>
     /// Takes the values away from every account whose registry is loaded under <paramref name="users"/> (HKEY_USERS: the accounts signed in at that moment), then the
-    /// key and the one above it where nothing is left in them. Every other value and key stays; an account whose keys cannot be opened is passed over. Never throws.
+    /// key and the one above it where nothing is left in them. Every other value and key stays; an account whose keys cannot be opened is passed over, and no registry link is followed. Never throws.
     /// </summary>
     /// <returns>How many accounts had any of them taken away.</returns>
     public int RemoveFromLoadedAccounts(RegistryKey users)
@@ -61,7 +61,7 @@ public sealed class PersonalValues
             try
             {
                 bool any = false;
-                using (RegistryKey? key = users.OpenSubKey(account + @"\" + KeyPath, writable: true))
+                using (RegistryKey? key = UnlinkedKeys.Open(users, account + @"\" + KeyPath))
                 {
                     if (key is null) { continue; }
                     foreach (string name in _names)
@@ -72,21 +72,11 @@ public sealed class PersonalValues
                     }
                 }
                 if (any) { removed++; }
-                if (RemoveIfEmpty(users, account + @"\" + KeyPath)) { _ = RemoveIfEmpty(users, account + @"\" + KeyPath[..KeyPath.LastIndexOf('\\')]); }
+                if (UnlinkedKeys.DeleteIfEmpty(users, account + @"\" + KeyPath)) { _ = UnlinkedKeys.DeleteIfEmpty(users, account + @"\" + KeyPath[..KeyPath.LastIndexOf('\\')]); }
             }
             catch (Exception e) when (Refused(e)) { /* a hive being unloaded or a key the system may not write: passed over */ }
         }
         return removed;
-    }
-
-    private static bool RemoveIfEmpty(RegistryKey users, string path)
-    {
-        using (RegistryKey? key = users.OpenSubKey(path))
-        {
-            if (key is null || key.ValueCount > 0 || key.SubKeyCount > 0) { return false; }
-        }
-        users.DeleteSubKey(path, throwOnMissingSubKey: false);   // refuses a key with keys in it; a value written since the look above goes with it
-        return true;
     }
 
     private static bool Refused(Exception e) => e is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException or InvalidOperationException;
