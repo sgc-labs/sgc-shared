@@ -48,7 +48,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\check.ps1
 ```
 
 It leaves out the tests that need administrator rights (`tests\Run-ElevatedTests.ps1`) and the launcher's own
-(`src\Sgc.Launcher\build.ps1`). If you change a file the apps keep a copy of, run `tools\Sync-Shared.ps1 -Update` in each app.
+(`src\Sgc.Launcher\build.ps1`). If you change a file the apps keep a copy of, run `lib\sgc-shared\tools\Sync-AppFiles.ps1 -Repo . -Update` in each app.
 
 ## Taking part
 

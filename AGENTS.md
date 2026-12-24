@@ -25,7 +25,7 @@ A reviewer's "minor polish" is done now, not deferred, unless it is truly out of
 All apps, sub-windows, dialogs, tray menus, installers, graphics and documentation look and feel like one product.
 
 - One design system (`DESIGN_SYSTEM.md`) and one implementation of it (`src/Sgc.Shell/Design` here). Apps reuse the shared tokens, styles, controls and assets; they never copy them, restyle them locally or invent one-off colours, fonts, spacing, button styles, icons, window chrome or wording.
-- **Shared first:** a flaw or change in anything the family shares (a token, style, icon, control, dialog layout, installer template) is fixed in `sgc-shared` first, with tests and gallery pictures, never patched in one app; then every affected app takes it (submodule bump, `tools/Sync-Shared.ps1 -Update`, its full check) in the same piece of work, so the suite never drifts.
+- **Shared first:** a flaw or change in anything the family shares (a token, style, icon, control, dialog layout, installer template) is fixed in `sgc-shared` first, with tests and gallery pictures, never patched in one app; then every affected app takes it (submodule bump, `lib/sgc-shared/tools/Sync-AppFiles.ps1 -Repo . -Update`, its full check) in the same piece of work, so the suite never drifts.
 - Each app's mark and art stay in that app's repository (`assets/logo-<app>/`); `sgc-shared` holds no app's mark, art or settings. Its code, comments, tools and tests may name the apps.
 
 ## 4. Research everything, guess nothing

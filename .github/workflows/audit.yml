@@ -13,7 +13,7 @@
 # commit named by the branch is that commit or an ancestor, only version lines changed since, and the verdict is PASS or SIGNED-OFF (tools/Test-AuditAttestation.ps1).
 # The branch name reaches the script through the job's environment, never pasted into a script, and is matched against a strict pattern first.
 # Every action is pinned to a full commit, and the token can only read.
-# This file is the same in every repository of the family (tools/Sync-Shared.ps1 keeps the copies equal); an app has the library as lib/sgc-shared.
+# This file is the same in every repository of the family (tools/Sync-AppFiles.ps1 keeps the copies equal); an app has the library as lib/sgc-shared.
 
 name: Audit
 
