@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -25,7 +26,7 @@ public sealed class BottomBarTests
     /// <summary>Where a link's words stand: the base line of its text, from the window's top.</summary>
     private static double BaseLine(Button link, Window window)
     {
-        TextBlock words = (TextBlock)link.Content;
+        TextBlock words = Tree.Descendants<TextBlock>(link).First();
         return words.TransformToAncestor((Visual)window.Content).Transform(new Point(0, words.BaselineOffset)).Y;
     }
 
@@ -92,6 +93,21 @@ public sealed class BottomBarTests
         Looks.Settle(sheet.Window);
         Assert.False(Link(bar, "ASettings").IsVisible);
         Assert.Equal([Link(bar, "AAbout")], Looks.TabStops(sheet.Window));
+    });
+
+    [Fact]
+    public void SettingsWearsTheShieldOnlyWhereItAlwaysAsks() => Sta.Run(() =>
+    {
+        BottomBar bar = new() { Figure = "8", FigureWords = "connections today" };
+        using PartSheet sheet = new(bar, BrandMode.Light, 420);
+        UIElement shield = (UIElement)bar.Template.FindName("AShield", bar);
+        double high = bar.ActualHeight;
+        Assert.False(shield.IsVisible);
+        bar.SettingsAsks = true;
+        Looks.Settle(sheet.Window);
+        Assert.Equal(UacShield.Picture is not null, shield.IsVisible);
+        Assert.Equal(high, bar.ActualHeight, 0.5);
+        Assert.Equal("Settings", AutomationProperties.GetName((Button)bar.Template.FindName("ASettings", bar)));   // the shield is drawn, not said
     });
 
     [Fact]

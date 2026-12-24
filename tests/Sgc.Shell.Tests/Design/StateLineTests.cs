@@ -3,6 +3,7 @@
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -167,6 +168,88 @@ public sealed class StateLineTests
         line.Fix = line.About = string.Empty;
         Looks.Settle(sheet.Window);
         Assert.Equal([line.Statement], Looks.TabStops(sheet.Window));
+    });
+
+    [Theory]
+    [InlineData(100)]
+    [InlineData(225)]
+    public void LearnMoreOpensItsTextInPlaceAndClosesIt(int text) => Sta.Run(() =>
+    {
+        using IDisposable size = TextScale.Force(text);
+        const string Said = "Stop sharing while a VPN is connected.\r\n\r\nYour firewall may show addresses you do not know.";
+        foreach (BrandMode mode in PartSheet.Modes)
+        {
+            StateLine line = Line(SummaryLevel.Good);
+            line.Details = Said;
+            line.Margin = new Thickness(28, 16, 28, 16);
+            int pressed = 0;
+            line.MorePressed += (_, _) => pressed += line.IsOpen ? 1 : 100;   // the window is told once the text has come or gone
+            using PartSheet sheet = new(line, mode, 420);
+            Button more = PartSheet.Inside<Button>(line, "AMore");
+            double closed = line.ActualHeight;
+            Assert.DoesNotContain(Looks.ControlView(sheet.Window), p => p.GetName().Contains("firewall", StringComparison.Ordinal));
+            Assert.True(more.Focus());
+            more.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Looks.Settle(sheet.Window);
+            foreach (double scale in PartSheet.Scales) { _ = sheet.Draw($"state-open-text{text}", scale); }
+            Assert.Equal(("Show less", 1), ((string)more.Content, pressed));
+            Assert.True(line.ActualHeight > closed + 40);
+            Assert.True(more.IsKeyboardFocused);   // the same link closes it
+            IExpandCollapseProvider said = (IExpandCollapseProvider)UIElementAutomationPeer.CreatePeerForElement(more).GetPattern(PatternInterface.ExpandCollapse);
+            Assert.Equal(ExpandCollapseState.Expanded, said.ExpandCollapseState);   // and a screen reader is told that it is open
+            Assert.Empty(sheet.WeakWords("Brand.Window"));
+            List<AutomationPeer> heard = Looks.ControlView(sheet.Window);
+            int link = heard.FindIndex(p => p.GetName() == "Show less about sharing"), words = heard.FindIndex(p => p.GetName().Contains("firewall", StringComparison.Ordinal));
+            Assert.True(link >= 0 && words > link, $"the text is not what a reader meets after the link ({link}, {words})");
+            said.Expand();   // it is open already
+            Assert.True(line.IsOpen);
+            said.Collapse();
+            Assert.Equal(ExpandCollapseState.Collapsed, said.ExpandCollapseState);
+            Looks.Settle(sheet.Window);
+            Assert.Equal(("Learn more", 101), ((string)more.Content, pressed));
+            Assert.Equal(closed, line.ActualHeight, 0.5);
+        }
+    });
+
+    [Fact]
+    public void ATextThatIsGoneIsClosedAndTheNextOneDoesNotOpenByItself() => Sta.Run(() =>
+    {
+        StateLine line = Line(SummaryLevel.Good);
+        line.Details = "One.";
+        line.IsOpen = true;
+        using PartSheet sheet = new(line, BrandMode.Light, 420);
+        Assert.True(PartSheet.Inside<TextBlock>(line, "ADetails").IsVisible);
+        line.Details = "Another.";   // the state changed while the person reads: the text follows it
+        Assert.True(line.IsOpen);
+        line.Details = string.Empty;
+        Assert.False(line.IsOpen);
+        line.Details = "A third.";
+        Looks.Settle(sheet.Window);
+        Assert.False(PartSheet.Inside<TextBlock>(line, "ADetails").IsVisible);
+    });
+
+    [Fact]
+    public void ANotesEndIsNotSaidAndTheSameNoteTwiceIs() => Sta.Run(() =>
+    {
+        StateLine line = Line(SummaryLevel.Paused);
+        List<UIElement> said = [];
+        using IDisposable watch = LiveRegion.Watch(said);
+        using PartSheet sheet = new(line, BrandMode.Light, 420);
+        Assert.True(Sta.Until(() => said.Count > 0));
+        said.Clear();
+        line.Line = "Nothing was changed.";
+        Looks.Settle(sheet.Window);
+        Assert.Single(said);
+        line.AnnounceAgain();
+        Looks.Settle(sheet.Window);
+        Assert.Equal(2, said.Count);
+        line.SetLineQuietly("It stays off until you start it.");
+        Looks.Settle(sheet.Window);
+        Assert.Equal(2, said.Count);
+        Assert.Contains("It stays off until you start it.", Looks.ControlView(sheet.Window)[0].GetName(), StringComparison.Ordinal);   // and the words did change
+        line.Line = "It starts soon.";
+        Looks.Settle(sheet.Window);
+        Assert.Equal(3, said.Count);
     });
 
     [Fact]

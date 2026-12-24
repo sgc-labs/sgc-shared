@@ -148,6 +148,12 @@ public sealed class RingPicture : FrameworkElement
         set => SetValue(LeastProperty, value);
     }
 
+    /// <summary>
+    /// Whether the next change to <see cref="RingState.On"/> is the app's one signature moment (<c>DESIGN_SYSTEM.md</c> section 9.3). Switch it off once that was shown: people who
+    /// come and go while the work goes on are no beginning, and the picture then only fades.
+    /// </summary>
+    public bool Signature { get; set; } = true;
+
     /// <summary>Shows <paramref name="state"/> at once, with no movement: what was already so when the window learnt of it.</summary>
     /// <param name="state">The state.</param>
     public void Put(RingState state)
@@ -197,9 +203,10 @@ public sealed class RingPicture : FrameworkElement
         double at = (double)GetValue(ProgressProperty);
         // a change that comes during another fades from what is on screen then, not from where that one was going
         Move? cut = at < 1 ? _move with { Cut = null, CutAt = 1 } : null;
-        _move = new Move(from, to, cut, at);
+        bool rises = to == RingState.On && Signature;
+        _move = new Move(from, to, cut, at, rises);
         Progress(0);   // the change has begun, though the clock's first tick is still to come
-        BrandMotion.Go(this, this, ProgressProperty, 1, to == RingState.On ? BrandMotion.Signature : BrandMotion.Normal, s_even, 0, () =>
+        BrandMotion.Go(this, this, ProgressProperty, 1, rises ? BrandMotion.Signature : BrandMotion.Normal, s_even, 0, () =>
         {
             if (State == to) { Settle(to); }   // not when another state was put meanwhile
         });
@@ -222,7 +229,7 @@ public sealed class RingPicture : FrameworkElement
     private void Draw(DrawingContext dc, Scene scene, Move move, double at)
     {
         if (at >= 1 || move.To == move.From) { Still(dc, scene, move.To); return; }
-        if (move.To != RingState.On)
+        if (!move.Rises)
         {
             // the new picture is whole underneath and the old one fades over it, so the two are never both faint
             Still(dc, scene, move.To);
@@ -296,7 +303,7 @@ public sealed class RingPicture : FrameworkElement
     }
 
     /// <summary>A change from one state to another, and the change it cut short, at <paramref name="CutAt"/>, if it did.</summary>
-    private sealed record Move(RingState From, RingState To, Move? Cut, double CutAt = 1);
+    private sealed record Move(RingState From, RingState To, Move? Cut, double CutAt = 1, bool Rises = false);
 
     /// <summary>Where everything stands in a picture of one size, and how each part is drawn.</summary>
     private sealed class Scene

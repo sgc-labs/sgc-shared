@@ -39,6 +39,10 @@ public sealed class BottomBar : Control
     public static readonly DependencyProperty HasSettingsProperty =
         DependencyProperty.Register(nameof(HasSettings), typeof(bool), typeof(BottomBar), new PropertyMetadata(true, OnWords));
 
+    /// <summary>Whether Settings wears Windows' shield: pressing it always ends in Windows' permission question.</summary>
+    public static readonly DependencyProperty SettingsAsksProperty =
+        DependencyProperty.Register(nameof(SettingsAsks), typeof(bool), typeof(BottomBar), new PropertyMetadata(false, OnWords));
+
     /// <summary>The figure as it is read, such as "1,284"; empty for no figure.</summary>
     public string Figure
     {
@@ -67,6 +71,13 @@ public sealed class BottomBar : Control
         set => SetValue(HasSettingsProperty, value);
     }
 
+    /// <summary>Whether Settings wears Windows' shield: pressing it always ends in Windows' permission question.</summary>
+    public bool SettingsAsks
+    {
+        get => (bool)GetValue(SettingsAsksProperty);
+        set => SetValue(SettingsAsksProperty, value);
+    }
+
     private Button? _figure;
     private Button? _settings;
     private Run? _number;
@@ -74,6 +85,7 @@ public sealed class BottomBar : Control
     private Run? _keep;
     private Run? _keepNumber;
     private Button? _about;
+    private UIElement? _shield;
 
     /// <summary>Creates the part with its own look.</summary>
     public BottomBar()
@@ -102,6 +114,7 @@ public sealed class BottomBar : Control
         _keep = GetTemplateChild("AKeepWords") as Run;
         _keepNumber = GetTemplateChild("AKeepNumber") as Run;
         _about = GetTemplateChild("AAbout") as Button;
+        _shield = GetTemplateChild("AShield") as UIElement;
         if (_figure is not null) { _figure.Click += (_, _) => FigurePressed?.Invoke(this, EventArgs.Empty); }
         if (_settings is not null) { _settings.Click += (_, _) => SettingsPressed?.Invoke(this, EventArgs.Empty); }
         if (_about is not null) { _about.Click += (_, _) => AboutPressed?.Invoke(this, EventArgs.Empty); }
@@ -118,6 +131,7 @@ public sealed class BottomBar : Control
         _words.Text = _keep.Text = FigureWords.Replace(' ', (char)0xA0);   // the only place a figure too wide for the window may break is before its words
         AutomationProperties.SetName(_figure, Figure + " " + FigureWords);
         AutomationProperties.SetHelpText(_figure, FigureHelp);
+        if (_shield is not null) { _shield.Visibility = SettingsAsks && UacShield.Picture is not null ? Visibility.Visible : Visibility.Collapsed; }
         BrandParts.Show((_figure, Figure.Length > 0), (_settings, HasSettings), (_about, true));
     }
 }

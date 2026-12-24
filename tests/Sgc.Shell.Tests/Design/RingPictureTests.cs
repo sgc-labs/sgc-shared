@@ -106,6 +106,27 @@ public sealed class RingPictureTests
         }
     });
 
+    /// <summary>The first person helped is the signature moment, a second long; whoever comes later only fades in, as every other change does.</summary>
+    [Fact]
+    public void OnlyTheFirstChangeToOnIsTheSignatureMoment() => Sta.Run(() =>
+    {
+        using IDisposable motion = MotionPreference.Force(still: false);
+        TimeSpan first = Took(signature: true), later = Took(signature: false);
+        Assert.True(first > later + TimeSpan.FromMilliseconds(400), $"{first} and {later}");
+
+        static TimeSpan Took(bool signature)
+        {
+            RingPicture picture = Picture(RingState.Lit);
+            using PartSheet sheet = new(picture, BrandMode.Light, 420);
+            picture.Signature = signature;
+            System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+            picture.State = RingState.On;
+            Assert.True(picture.Moving);
+            Assert.True(Sta.Until(() => !picture.Moving));
+            return clock.Elapsed;
+        }
+    });
+
     /// <summary>In high contrast the path starts past the ring: nothing but the ring's own line is drawn from its middle to its rim.</summary>
     [Fact]
     public void NoLineCutsTheRingInHighContrast() => Sta.Run(() =>

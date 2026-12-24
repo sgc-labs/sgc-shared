@@ -73,8 +73,10 @@
                                            shell:TextScale.LineHeight="{DynamicResource Brand.Line.Body}" Padding="0,6" TextAlignment="Center" TextWrapping="Wrap" />
                             </d:SaidByStatement>
                             <Button x:Name="AFix" Style="{DynamicResource Brand.Style.Button.Link}" Content="{TemplateBinding Fix}" />
-                            <Button x:Name="AMore" Style="{DynamicResource Brand.Style.Button.Link}" Content="Learn more" />
+                            <d:LearnMoreLink x:Name="AMore" Style="{DynamicResource Brand.Style.Button.Link}" Content="Learn more" />
                         </d:CentredRow>
+                        <!-- what Learn more opens, in place: read from the left, as every text of several lines -->
+                        <d:ReadText x:Name="ADetails" Style="{DynamicResource Brand.Style.Text.Secondary}" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed" />
                     </StackPanel>
                 </ControlTemplate>
             </Setter.Value>
@@ -100,8 +102,14 @@
                                 </Button>
                             </Grid>
                             <Button x:Name="ASettings" Style="{DynamicResource Brand.Style.Button.Link}" AutomationProperties.Name="Settings">
-                                <TextBlock Style="{DynamicResource Brand.Style.Text.Numeric}" shell:TextScale.FontSize="{DynamicResource Brand.Size.Title}"
-                                           shell:TextScale.LineHeight="{DynamicResource Brand.Line.Title}"><Run Text="&#x200B;" /><Run Text="Settings" FontFamily="{DynamicResource Brand.Font.Text}" shell:TextScale.FontSize="{DynamicResource Brand.Size.Secondary}" Foreground="{DynamicResource Brand.AccentText}" TextDecorations="Underline" /></TextBlock>
+                                <StackPanel Orientation="Horizontal">
+                                    <!-- level with the word, which stands low in its line as the figure is bigger -->
+                                    <Grid VerticalAlignment="Bottom" shell:TextScale.MinHeight="22">
+                                        <shell:UacShieldMark x:Name="AShield" Margin="0,0,8,0" VerticalAlignment="Center" Visibility="Collapsed" />
+                                    </Grid>
+                                    <TextBlock Style="{DynamicResource Brand.Style.Text.Numeric}" shell:TextScale.FontSize="{DynamicResource Brand.Size.Title}"
+                                               shell:TextScale.LineHeight="{DynamicResource Brand.Line.Title}"><Run Text="&#x200B;" /><Run Text="Settings" FontFamily="{DynamicResource Brand.Font.Text}" shell:TextScale.FontSize="{DynamicResource Brand.Size.Secondary}" Foreground="{DynamicResource Brand.AccentText}" TextDecorations="Underline" /></TextBlock>
+                                </StackPanel>
                             </Button>
                             <Button x:Name="AAbout" Style="{DynamicResource Brand.Style.Button.Link}" AutomationProperties.Name="About">
                                 <TextBlock Style="{DynamicResource Brand.Style.Text.Numeric}" shell:TextScale.FontSize="{DynamicResource Brand.Size.Title}"

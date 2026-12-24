@@ -12,6 +12,8 @@
 // as well as that of the covered work.
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using Sgc.Core;
 
@@ -19,7 +21,7 @@ namespace Sgc.Shell.Design;
 
 /// <summary>
 /// A small window's one statement: the state's shape and headline, and under them one line with "Learn more" beside it. The words are centred and wrap; a link that
-/// does not fit beside the line goes under it. A screen reader hears the headline and the line once, as the statement, and again when they change.
+/// does not fit beside the line goes under it. Given a text (<see cref="Details"/>), "Learn more" opens it in place, under the line. A screen reader hears the headline and the line once, as the statement, and again when they change.
 /// </summary>
 public sealed class StateLine : Control
 {
@@ -58,6 +60,14 @@ public sealed class StateLine : Control
     /// <summary>What there is to learn more about, as in "Learn more about sharing"; empty for no "Learn more".</summary>
     public static readonly DependencyProperty AboutProperty =
         DependencyProperty.Register(nameof(About), typeof(string), typeof(StateLine), new PropertyMetadata(string.Empty, OnWords, BrandParts.Words));
+
+    /// <summary>The text "Learn more" opens in place; empty where the window opens something else (<see cref="MorePressed"/>). It closes when there is no text any more.</summary>
+    public static readonly DependencyProperty DetailsProperty =
+        DependencyProperty.Register(nameof(Details), typeof(string), typeof(StateLine), new PropertyMetadata(string.Empty, OnWords, BrandParts.Words));
+
+    /// <summary>Whether the text is on show. A window's picture gives way to it meanwhile.</summary>
+    public static readonly DependencyProperty IsOpenProperty =
+        DependencyProperty.Register(nameof(IsOpen), typeof(bool), typeof(StateLine), new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.BindsTwoWayByDefault, OnWords));
 
     /// <summary>Set while the window has no button to start on: the keyboard then stops on the statement.</summary>
     public static readonly DependencyProperty AloneProperty =
@@ -126,6 +136,20 @@ public sealed class StateLine : Control
         set => SetValue(AboutProperty, value);
     }
 
+    /// <summary>The text "Learn more" opens in place; empty where the window opens something else (<see cref="MorePressed"/>). It closes when there is no text any more.</summary>
+    public string Details
+    {
+        get => (string)GetValue(DetailsProperty);
+        set => SetValue(DetailsProperty, value);
+    }
+
+    /// <summary>Whether the text is on show. A window's picture gives way to it meanwhile.</summary>
+    public bool IsOpen
+    {
+        get => (bool)GetValue(IsOpenProperty);
+        set => SetValue(IsOpenProperty, value);
+    }
+
     /// <summary>Set while the window has no button to start on: the keyboard then stops on the statement.</summary>
     public bool Alone
     {
@@ -137,7 +161,11 @@ public sealed class StateLine : Control
     private CentredRow? _row;
     private TextBlock? _line;
     private Button? _fix;
-    private Button? _more;
+    private LearnMoreLink? _more;
+    private TextBlock? _details;
+
+    /// <summary>The words of the link while the text is closed, and while it is open.</summary>
+    internal const string LearnMore = "Learn more", ShowLess = "Show less";
 
     /// <summary>Creates the part with its own look.</summary>
     public StateLine()
@@ -149,8 +177,23 @@ public sealed class StateLine : Control
     /// <summary>The link <see cref="Fix"/> was pressed.</summary>
     public event EventHandler? FixPressed;
 
-    /// <summary>"Learn more" was pressed.</summary>
+    /// <summary>"Learn more" was pressed, after the text it opens has come or gone.</summary>
     public event EventHandler? MorePressed;
+
+    /// <summary>Goes back to the state's own line after a note, without telling a screen reader (<see cref="StatusHero.SetLineQuietly"/>).</summary>
+    public void SetLineQuietly(string line)
+    {
+        _ = ApplyTemplate();
+        if (_statement is null) { Line = line; }
+        else { _statement.Quietly(() => Line = line); }
+    }
+
+    /// <summary>Has a screen reader hear the statement again though nothing in it changed (<see cref="StatusHero.AnnounceAgain"/>).</summary>
+    public void AnnounceAgain()
+    {
+        _ = ApplyTemplate();
+        _statement?.AnnounceAgain();
+    }
 
     /// <summary>The statement itself, for a window whose keyboard starts on it (<see cref="Alone"/>).</summary>
     public UIElement? Statement
@@ -170,24 +213,51 @@ public sealed class StateLine : Control
         _row = GetTemplateChild("ARow") as CentredRow;
         _line = GetTemplateChild("ALine") as TextBlock;
         _fix = GetTemplateChild("AFix") as Button;
-        _more = GetTemplateChild("AMore") as Button;
+        _more = GetTemplateChild("AMore") as LearnMoreLink;
+        _details = GetTemplateChild("ADetails") as TextBlock;
         if (GetTemplateChild("ASeen") is SaidByStatement seen) { seen.SaidBy = _statement; }
         if (_fix is not null) { _fix.Click += (_, _) => FixPressed?.Invoke(this, EventArgs.Empty); }
-        if (_more is not null) { _more.Click += (_, _) => MorePressed?.Invoke(this, EventArgs.Empty); }
+        if (_more is not null) { _more.Click += (_, _) => OnMore(); }
         Put();
+    }
+
+    /// <summary>How much of the opened text is brought into view with the link: two lines.</summary>
+    private const double FirstLines = 48;
+
+    private void OnMore()
+    {
+        if (Details.Length > 0)
+        {
+            IsOpen = !IsOpen;
+            if (IsOpen && _more is not null)
+            {
+                UpdateLayout();
+                _more.BringIntoView(new Rect(0, 0, _more.ActualWidth, _more.ActualHeight + FirstLines));   // where it all scrolls, the way to close it stays in view with the first lines of the text
+            }
+        }
+        MorePressed?.Invoke(this, EventArgs.Empty);
     }
 
     private static void OnWords(DependencyObject d, DependencyPropertyChangedEventArgs e) => ((StateLine)d).Put();
 
     private void Put()
     {
-        if (_statement is null || _row is null || _line is null || _fix is null || _more is null) { return; }
+        if (Details.Length == 0 && IsOpen)
+        {
+            IsOpen = false;   // comes back here
+            return;
+        }
+        if (_statement is null || _row is null || _line is null || _fix is null || _more is null || _details is null) { return; }
         _statement.Focusable = _statement.IsTabStop = Alone;
         bool line = Line.Length > 0, fix = Fix.Length > 0, more = About.Length > 0;
         _line.Text = line ? Together(Line) : NoBreak.ToString();   // while checking the line's place is kept, so nothing moves when the answer comes
         ((UIElement)_line.Parent).Visibility = Shown(line || (Checking && !fix && !more));
         AutomationProperties.SetHelpText(_fix, FixHelp);
-        AutomationProperties.SetName(_more, "Learn more about " + About);
+        _more.Content = IsOpen ? ShowLess : LearnMore;
+        AutomationProperties.SetName(_more, (IsOpen ? ShowLess : LearnMore) + " about " + About);
+        _more.Open = Details.Length == 0 ? null : IsOpen;
+        _details.Text = Details;
+        _details.Visibility = Shown(IsOpen && more);
         bool row = line || fix || more || Checking;
         if (row) { _row.Visibility = Visibility.Visible; }
         BrandParts.Show((_fix, fix), (_more, more));
@@ -207,5 +277,61 @@ public sealed class StateLine : Control
             if (words[i] == ' ') { words[i] = NoBreak; kept++; }
         }
         return new string(words);
+    }
+}
+
+/// <summary>A "Learn more" that opens a text in place: a link that tells a screen reader whether the text is open, as the family's disclosure does.</summary>
+internal sealed class LearnMoreLink : Button
+{
+    private bool? _open;
+
+    /// <summary>Whether its text is on show; null where it opens something else.</summary>
+    internal bool? Open
+    {
+        get => _open;
+        set
+        {
+            if (value == _open) { return; }
+            bool? before = _open;
+            _open = value;
+            if (UIElementAutomationPeer.FromElement(this) is { } peer) { peer.RaisePropertyChangedEvent(ExpandCollapsePatternIdentifiers.ExpandCollapseStateProperty, StateOf(before), StateOf(value)); }
+        }
+    }
+
+    private static ExpandCollapseState StateOf(bool? open) => open switch { true => ExpandCollapseState.Expanded, false => ExpandCollapseState.Collapsed, null => ExpandCollapseState.LeafNode };
+
+    /// <inheritdoc />
+    protected override AutomationPeer OnCreateAutomationPeer() => new Peer(this);
+
+    private sealed class Peer(LearnMoreLink owner) : ButtonAutomationPeer(owner), IExpandCollapseProvider
+    {
+        public ExpandCollapseState ExpandCollapseState => StateOf(owner._open);
+
+        public void Expand() => Turn(open: true);
+
+        public void Collapse() => Turn(open: false);
+
+        public override object GetPattern(PatternInterface patternInterface) =>
+            patternInterface == PatternInterface.ExpandCollapse && owner._open is not null ? this : base.GetPattern(patternInterface);
+
+        private void Turn(bool open)
+        {
+            if (!IsEnabled()) { throw new ElementNotEnabledException(); }
+            if (owner._open == !open) { owner.OnClick(); }
+        }
+    }
+}
+
+/// <summary>A text in a control's template that a screen reader is to meet: by itself WPF leaves such a text out of what a reader goes through.</summary>
+internal sealed class ReadText : TextBlock
+{
+    /// <inheritdoc />
+    protected override AutomationPeer OnCreateAutomationPeer() => new Peer(this);
+
+    private sealed class Peer(ReadText owner) : TextBlockAutomationPeer(owner)
+    {
+        protected override bool IsControlElementCore() => owner.IsVisible;
+
+        protected override bool IsContentElementCore() => owner.IsVisible;
     }
 }

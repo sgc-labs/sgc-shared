@@ -340,10 +340,13 @@ public sealed class StatusHero : Control
     /// Changes the line without telling a screen reader: for going back to the state's own line after a note about a button press expires.
     /// The person heard the note, and the state they heard before it has not changed.
     /// </summary>
-    public void SetLineQuietly(string line)
+    public void SetLineQuietly(string line) => Quietly(() => Line = line);
+
+    /// <summary>The same for a change made another way, such as through a template's binding.</summary>
+    internal void Quietly(Action change)
     {
         _quiet = true;
-        try { Line = line; }
+        try { change(); }
         finally { _quiet = false; }
         if (!_announcing && !_heldBack) { _announced = AnnouncementKey(); }   // what is on show is what was last said, as far as the next change is concerned; news that waits is not
     }
