@@ -597,7 +597,7 @@
         </Setter>
     </Style>
 
-    <!-- the same band for the setup window, with a larger mark (DESIGN_SYSTEM section 1.1) -->
+    <!-- the same band for the setup window, with a larger mark (DESIGN_SYSTEM section 13) -->
     <Style x:Key="Brand.Style.Header.Setup" TargetType="d:BrandHeader" BasedOn="{StaticResource Brand.Style.Header}">
         <Setter Property="MarkSize" Value="{StaticResource Brand.Size.Mark.Setup}" />
     </Style>

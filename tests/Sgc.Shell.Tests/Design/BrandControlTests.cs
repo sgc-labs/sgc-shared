@@ -374,7 +374,7 @@ public sealed class BrandControlTests
     public void TheBandGivesTheMarkItsTokensSquareWhichGrowsWithTheTextAndTheSetupBandGivesItTheLargerOne(string style,
         string size) => Sta.Run(() =>
     {
-        // DESIGN_SYSTEM section 1.1: the setup window is the first thing a person sees, so its band carries the mark larger; the rest of
+        // DESIGN_SYSTEM section 13: the setup window is the first thing a person sees, so its band carries the mark larger; the rest of
         // the band is the same made without a size, as an app's is
         Viewbox mark = new() { Child = new System.Windows.Shapes.Ellipse { Width = 10, Height = 10, Stroke = Brushes.Gray } };
         BrandHeader header = new() { Title = "Sample App", Mark = mark };

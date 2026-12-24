@@ -42,7 +42,7 @@ public sealed class BrandHeader : Control
 
     /// <summary>
     /// The side of the square the app's mark fills, before it grows with the text. Set by the style from a token, never by an app:
-    /// <c>Brand.Size.Mark</c>, or <c>Brand.Size.Mark.Setup</c> in setup (DESIGN_SYSTEM section 1.1).
+    /// <c>Brand.Size.Mark</c>, or <c>Brand.Size.Mark.Setup</c> in setup (DESIGN_SYSTEM section 13).
     /// </summary>
     public static readonly DependencyProperty MarkSizeProperty =
         DependencyProperty.Register(nameof(MarkSize), typeof(double), typeof(BrandHeader), new PropertyMetadata(double.NaN));

@@ -13,7 +13,7 @@ namespace Sgc.Shell.Tests.Design;
 
 /// <summary>
 /// A button whose action always ends in Windows' permission prompt wears the UAC shield before its label (sgc-labs/sgc-shared#179,
-/// <c>DESIGN_SYSTEM.md</c> section 5): the confirmation window's "yes" when its copy says so, a footer action that is dressed so. No other
+/// <c>DESIGN_SYSTEM.md</c> section 6): the confirmation window's "yes" when its copy says so, a footer action that is dressed so. No other
 /// button wears one, the label stays the button's content and its spoken name,
 /// and the shield is drawn in every set at every scale and at 225% text.
 /// </summary>

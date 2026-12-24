@@ -67,7 +67,7 @@ public static class ActionButton
     }
 
     /// <summary>
-    /// Puts the UAC shield before the button's label, or takes it off (<c>DESIGN_SYSTEM.md</c> section 5, "Buttons that ask Windows for
+    /// Puts the UAC shield before the button's label, or takes it off (<c>DESIGN_SYSTEM.md</c> section 6, "Buttons that ask Windows for
     /// permission"). Only for an action that always ends in Windows' permission prompt: the shield promises it. Where Windows gives no
     /// shield the button is left as it is.
     /// </summary>

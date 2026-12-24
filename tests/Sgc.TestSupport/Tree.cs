@@ -11,7 +11,7 @@ namespace Sgc.TestSupport;
 /// what is in it, and what in it does not wear the family's style.</summary>
 public static class Tree
 {
-    /// <summary>The key of the family's one scroll area style (DESIGN_SYSTEM section 7).</summary>
+    /// <summary>The key of the family's one scroll area style (DESIGN_SYSTEM section 6).</summary>
     public const string ScrollStyle = "Brand.Style.ScrollViewer";
 
     /// <summary>Every element of type <typeparamref name="T"/> under <paramref name="root"/> in its visual tree, depth first, the root
