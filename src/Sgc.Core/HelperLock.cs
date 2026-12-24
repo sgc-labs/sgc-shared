@@ -70,7 +70,7 @@ public sealed class HelperLock : IDisposable
         SafeNode? file = null;
         try
         {
-            if (check(Path.Combine(helperFolder, SupportLogStore.FolderName)) is not null)
+            if (check(Path.Join(helperFolder, SupportLogStore.FolderName)) is not null)
             {
                 throw new UnsafePathException("The helper's support folder is not one only administrators can change.");
             }
@@ -106,7 +106,7 @@ public sealed class HelperLock : IDisposable
                 }
             }
             if (file is null) { throw new IOException("The helper's lock could not be taken."); }
-            if (check(Path.Combine(helperFolder, SupportLogStore.FolderName, FileName)) is not null)
+            if (check(Path.Join(helperFolder, SupportLogStore.FolderName, FileName)) is not null)
             {
                 throw new UnsafePathException("The helper's lock file is not one only administrators can change.");
             }

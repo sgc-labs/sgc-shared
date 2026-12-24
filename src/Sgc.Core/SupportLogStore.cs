@@ -53,7 +53,7 @@ public sealed class SupportLogStore : ISupportStore
     public static string PathFor(string helperFolder)
     {
         ArgumentException.ThrowIfNullOrEmpty(helperFolder);
-        return Path.Combine(helperFolder, FolderName, FileName);
+        return Path.Join(helperFolder, FolderName, FileName);
     }
 
     /// <summary>
@@ -80,7 +80,7 @@ public sealed class SupportLogStore : ISupportStore
             folder = create
                 ? OpenOrCreate(root, FolderName, directory: true, FolderSddl, SafeAccess.None)
                 : SafeFs.OpenChild(root, FolderName, directory: true, SafeAccess.None);
-            if (check(Path.Combine(helperFolder, FolderName)) is not null)
+            if (check(Path.Join(helperFolder, FolderName)) is not null)
             {
                 folder.Dispose();
                 return null;

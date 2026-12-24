@@ -251,7 +251,7 @@ public static partial class ElevatedEntry
             // counted from here, so ending the app is inside the whole run's time too
             Task wholeRun = Task.Delay(job.Whole, CancellationToken.None);
             // first, before anything is removed: the lock is ours, so this is the one run that may; never throws
-            job.EndApp(Path.Combine(folder, appExeName));
+            job.EndApp(Path.Join(folder, appExeName));
             Stopwatch took = Stopwatch.StartNew();
             IElevatedOperation operation = job.Operation(new UninstallDeadline(job.Waits));
             if (wholeRun.IsCompleted)
@@ -264,7 +264,7 @@ public static partial class ElevatedEntry
             void RemoveChoices()
             {
                 if (operation is IRemovalOperation { AppCanGo: false }) { return; }
-                job.RemoveStartEntries(Path.Combine(folder, appExeName));
+                job.RemoveStartEntries(Path.Join(folder, appExeName));
                 job.RemovePersonalValues();
             }
 

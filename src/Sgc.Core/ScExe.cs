@@ -93,7 +93,7 @@ public sealed class ScExe : IScRunner
     public async Task<ScResult> RunAsync(IReadOnlyList<string> args, CancellationToken cancel)
     {
         ArgumentNullException.ThrowIfNull(args);
-        ProcessStartInfo start = new(Path.Combine(Environment.SystemDirectory, "sc.exe"))
+        ProcessStartInfo start = new(Path.Join(Environment.SystemDirectory, "sc.exe"))
         {
             UseShellExecute = false,
             CreateNoWindow = true,
