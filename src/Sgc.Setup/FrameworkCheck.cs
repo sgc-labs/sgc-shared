@@ -29,7 +29,9 @@ internal static class FrameworkCheck
     /// </summary>
     internal const int MinimumRelease = 528040;
 
-    /// <summary>Microsoft's page for .NET Framework 4.8's runtime (dotnet.microsoft.com), which the setup offers to open where it is missing.</summary>
+    /// <summary>
+    /// Microsoft's page for .NET Framework 4.8's runtime (dotnet.microsoft.com), which the setup offers to open where it is missing.
+    /// </summary>
     internal const string DownloadPage = "https://dotnet.microsoft.com/download/dotnet-framework/net48";
 
     /// <summary>Whether 4.8 is missing: no <c>Release</c> value, or one below <see cref="MinimumRelease"/>.</summary>

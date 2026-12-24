@@ -27,7 +27,10 @@ internal static class UnlinkedKeys
     private const int FileNotFound = 2, PathNotFound = 3;
     private const int KeyNameInformation = 3, BufferOverflow = unchecked((int)0x80000005), BufferTooSmall = unchecked((int)0xC0000023);
 
-    /// <summary>The key at <paramref name="path"/> below <paramref name="under"/>, for reading and for changing its values, or null when it is not there itself.</summary>
+    /// <summary>
+    /// The key at <paramref name="path"/> below <paramref name="under"/>, for reading and for changing its values, or null when it is not
+    /// there itself.
+    /// </summary>
     /// <exception cref="IOException">Windows would not open it.</exception>
     internal static RegistryKey? Open(RegistryKey under, string path) => OpenHandle(under, path, Read | SetValue) is { } handle ? RegistryKey.FromHandle(handle) : null;
 
@@ -54,7 +57,8 @@ internal static class UnlinkedKeys
         {
             if (OpenOne(first, parts[1], access) is not { } key) { return null; }
             bool itself = false;
-            try { itself = string.Equals(NameOf(key), NameOf(first) + @"\" + parts[1], StringComparison.OrdinalIgnoreCase); }   // if not, a link led somewhere else
+            // if not, a link led somewhere else
+            try { itself = string.Equals(NameOf(key), NameOf(first) + @"\" + parts[1], StringComparison.OrdinalIgnoreCase); }
             finally { if (!itself) { key.Dispose(); } }
             return itself ? key : null;
         }
@@ -78,7 +82,8 @@ internal static class UnlinkedKeys
             int status = NativeMethods.NtQueryKey(key, KeyNameInformation, answer, answer.Length, out int needed);
             if (status is BufferOverflow or BufferTooSmall && needed > size) { size = needed; continue; }
             if (status != 0) { throw new IOException($"Cannot read a key's name (status 0x{status:X8})."); }
-            return System.Text.Encoding.Unicode.GetString(answer, 4, BitConverter.ToInt32(answer, 0));   // its length in bytes, then the name with no zero after it
+            // its length in bytes, then the name with no zero after it
+            return System.Text.Encoding.Unicode.GetString(answer, 4, BitConverter.ToInt32(answer, 0));
         }
     }
 

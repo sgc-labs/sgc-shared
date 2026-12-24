@@ -50,7 +50,10 @@ public sealed class ElevatedProgressModel
         if (Waiting) { Hint = WaitingHint; }
     }
 
-    /// <summary>Windows' question was answered yes (<see cref="ElevatedProgress.Approved"/>): the hint goes and never comes back. The line and bar are unchanged.</summary>
+    /// <summary>
+    /// Windows' question was answered yes (<see cref="ElevatedProgress.Approved"/>): the hint goes and never comes back. The line and bar
+    /// are unchanged.
+    /// </summary>
     public void Approved()
     {
         _approved = true;
@@ -130,7 +133,8 @@ public sealed class ElevatedProgressModel
         }
         else
         {
-            Say = result.Reason ?? (result.Undone ? ElevatedRunner.CouldNotGoAhead : ElevatedLauncher.LostTouch);   // the bar stays where it stopped
+            // the bar stays where it stopped
+            Say = result.Reason ?? (result.Undone ? ElevatedRunner.CouldNotGoAhead : ElevatedLauncher.LostTouch);
             if (result.Undone && result.Why != ElevatedWhy.None && Say == ElevatedReasons.Say(result.Why))
             {
                 // A refusal's own line always has the next step or the reason. An app that put its own sentence in place of it is shown
@@ -156,7 +160,8 @@ public sealed class ElevatedProgressModel
     /// </summary>
     private static string? ShortLine(ElevatedResult result, string reason)
     {
-        if (result.Why != ElevatedWhy.None) { return result.Undone && ElevatedReasons.OnShow(result.Why) is { Length: > 0 } line ? line : null; }   // a refusal's line says nothing was changed: only when that is so
+        // a refusal's line says nothing was changed: only when that is so
+        if (result.Why != ElevatedWhy.None) { return result.Undone && ElevatedReasons.OnShow(result.Why) is { Length: > 0 } line ? line : null; }
         string consequence = result.Undone ? NothingChangedLine : PartDoneLine;
         if (reason.EndsWith(" " + TryAgain + "; " + ElevatedRunner.TroubleshootingAdvice, StringComparison.Ordinal)) { return consequence + " " + TryAgainLine; }
         return reason switch
@@ -197,7 +202,9 @@ public sealed class ElevatedProgressModel
     /// <summary>The short line for a long reason when every step taken was put back.</summary>
     public const string NothingChangedLine = "Nothing was changed.";
 
-    /// <summary>The short line for a long reason when not every step taken was put back, or when it is not known how far the run got.</summary>
+    /// <summary>
+    /// The short line for a long reason when not every step taken was put back, or when it is not known how far the run got.
+    /// </summary>
     public const string PartDoneLine = "It may be only part done.";
 
     /// <summary>
@@ -222,6 +229,7 @@ public sealed class ElevatedProgressModel
     public static int Words(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        return text.Split([' ', '\u00A0'], StringSplitOptions.RemoveEmptyEntries).Length;   // "try again." is two words, though a no-break space holds them together
+        // "try again." is two words, though a no-break space holds them together
+        return text.Split([' ', '\u00A0'], StringSplitOptions.RemoveEmptyEntries).Length;
     }
 }

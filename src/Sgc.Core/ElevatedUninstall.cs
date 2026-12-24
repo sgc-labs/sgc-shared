@@ -61,7 +61,10 @@ public sealed class ElevatedUninstallJob(Func<Func<TimeSpan, CancellationToken, 
     /// <summary>How long ending the app may take.</summary>
     public TimeSpan AppEnding { get; } = appEnding ?? TimeSpan.FromSeconds(8);
 
-    /// <summary>Ends the app's program, exactly the file at <paramref name="appPath"/>, wherever it is running. Never throws and never fails the removal.</summary>
+    /// <summary>
+    /// Ends the app's program, exactly the file at <paramref name="appPath"/>, wherever it is running. Never throws and never fails the
+    /// removal.
+    /// </summary>
     internal void EndApp(string appPath)
     {
         try { _ = appEnder?.EndRunning(appPath, AppEnding); }
@@ -106,10 +109,15 @@ public sealed class ElevatedUninstallJob(Func<Func<TimeSpan, CancellationToken, 
     /// <summary>The helper's one argument for this: nothing follows it, and it names no path.</summary>
     public const string Argument = "--remove-for-uninstall";
 
-    /// <summary>What Windows Installer may have the helper do before the removal itself, each by its name after <see cref="Argument"/>; none when left out.</summary>
+    /// <summary>
+    /// What Windows Installer may have the helper do before the removal itself, each by its name after <see cref="Argument"/>; none when
+    /// left out.
+    /// </summary>
     public IReadOnlyList<ElevatedUninstallStep> Steps { get; init; } = [];
 
-    /// <summary>The account Windows Installer's service runs as: the one account other than an administrator that may start this mode.</summary>
+    /// <summary>
+    /// The account Windows Installer's service runs as: the one account other than an administrator that may start this mode.
+    /// </summary>
     public const string LocalSystemSid = "S-1-5-18";
 
     /// <summary>How long the operation's waits may add up to.</summary>
@@ -136,10 +144,12 @@ public sealed class ElevatedUninstallJob(Func<Func<TimeSpan, CancellationToken, 
 public sealed record ElevatedUninstallStep
 {
     /// <summary>Makes a step.</summary>
-    /// <param name="name">What follows <see cref="ElevatedUninstallJob.Argument"/> on the helper's command line for it: small letters and hyphens.</param>
+    /// <param name="name">What follows <see cref="ElevatedUninstallJob.Argument"/> on the helper's command line for it: small letters and
+    /// hyphens.</param>
     /// <param name="operation">Makes the operation to run, given the wait it must use between its looks.</param>
     /// <param name="waits">How long the operation's own waits may add up to before one of them fails.</param>
-    /// <param name="whole">How long the whole run may take before the helper ends, wherever the operation is then: longer than <paramref name="waits"/>, and than the operation takes to put things back.</param>
+    /// <param name="whole">How long the whole run may take before the helper ends, wherever the operation is then: longer than
+    /// <paramref name="waits"/>, and than the operation takes to put things back.</param>
     public ElevatedUninstallStep(string name, Func<Func<TimeSpan, CancellationToken, Task>, IElevatedOperation> operation, TimeSpan waits, TimeSpan whole)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
@@ -188,7 +198,10 @@ public sealed class UninstallDeadline
         _elapsed = elapsed;
     }
 
-    /// <summary>Waits as <see cref="Task.Delay(TimeSpan, CancellationToken)"/> does, unless that would pass the deadline: then it throws <see cref="TimeoutException"/> and the operation fails there.</summary>
+    /// <summary>
+    /// Waits as <see cref="Task.Delay(TimeSpan, CancellationToken)"/> does, unless that would pass the deadline: then it throws
+    /// <see cref="TimeoutException"/> and the operation fails there.
+    /// </summary>
     public Task Delay(TimeSpan span, CancellationToken cancel)
     {
         if (_elapsed() + span > _limit) { throw new TimeoutException("The removal ran out of time."); }
@@ -216,15 +229,18 @@ public static partial class ElevatedEntry
         bool leftBehind = false;
         try
         {
-            log = job.KeepsSupportLog() ? env.OpenExistingSupportLog(folder) : NoSupportLog.Instance;   // only a log that is already there: nothing is made for a removal
+            // only a log that is already there: nothing is made for a removal
+            log = job.KeepsSupportLog() ? env.OpenExistingSupportLog(folder) : NoSupportLog.Instance;
             held = await job.TakeLockAsync(env, folder, cancel).ConfigureAwait(false);
             if (held is null)
             {
                 log.Refused(SupportRefusal.Busy);   // another helper is still at work: it is not interrupted, and nothing is changed
                 return ElevatedHost.Worked;
             }
-            Task wholeRun = Task.Delay(job.Whole, CancellationToken.None);   // counted from here, so ending the app is inside the whole run's time too
-            job.EndApp(Path.Combine(folder, appExeName));   // first, before anything is removed: the lock is ours, so this is the one run that may; never throws
+            // counted from here, so ending the app is inside the whole run's time too
+            Task wholeRun = Task.Delay(job.Whole, CancellationToken.None);
+            // first, before anything is removed: the lock is ours, so this is the one run that may; never throws
+            job.EndApp(Path.Combine(folder, appExeName));
             Stopwatch took = Stopwatch.StartNew();
             IElevatedOperation operation = job.Operation(new UninstallDeadline(job.Waits));
             if (wholeRun.IsCompleted)

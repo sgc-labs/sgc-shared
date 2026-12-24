@@ -67,7 +67,8 @@ public sealed class ReleaseVersion : IComparable<ReleaseVersion>, IEquatable<Rel
         if (m.Groups[4].Success && m.Groups[4].Value.Length > MaxLabel) { return false; }
         foreach (string part in label)
         {
-            if (part.Length > 1 && part[0] == '0' && part.All(char.IsAsciiDigit)) { return false; }   // no leading zeros in a number (section 9)
+            // no leading zeros in a number (section 9)
+            if (part.Length > 1 && part[0] == '0' && part.All(char.IsAsciiDigit)) { return false; }
         }
         version = new ReleaseVersion(Number(m.Groups[1].Value), Number(m.Groups[2].Value), Number(m.Groups[3].Value), label);
         return true;
@@ -75,7 +76,9 @@ public sealed class ReleaseVersion : IComparable<ReleaseVersion>, IEquatable<Rel
 
     private static int Number(string digits) => int.Parse(digits, NumberStyles.None, CultureInfo.InvariantCulture);
 
-    /// <summary>Semantic Versioning's order (section 11): numbers first; then a pre-release before a release; then label part by part.</summary>
+    /// <summary>
+    /// Semantic Versioning's order (section 11): numbers first; then a pre-release before a release; then label part by part.
+    /// </summary>
     public int CompareTo(ReleaseVersion? other)
     {
         if (other is null) { return 1; }
@@ -97,7 +100,8 @@ public sealed class ReleaseVersion : IComparable<ReleaseVersion>, IEquatable<Rel
     private static int ComparePart(string a, string b)
     {
         bool an = a.All(char.IsAsciiDigit), bn = b.All(char.IsAsciiDigit);
-        if (an && bn) { return a.Length != b.Length ? a.Length.CompareTo(b.Length) : string.CompareOrdinal(a, b); }   // numbers, without leading zeros, by size
+        // numbers, without leading zeros, by size
+        if (an && bn) { return a.Length != b.Length ? a.Length.CompareTo(b.Length) : string.CompareOrdinal(a, b); }
         if (an != bn) { return an ? -1 : 1; }   // a number comes before a word
         return Math.Sign(string.CompareOrdinal(a, b));   // words in ASCII order
     }

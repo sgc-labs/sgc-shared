@@ -44,7 +44,9 @@ public static partial class QualityExport
     /// <summary>A day's probe loss in % (slots 8 and 9); null when none was sent.</summary>
     public static double? LossPercent(double[]? day) => day is { Length: >= 10 } && day[9] > 0 ? (day[9] - day[8]) / day[9] * 100.0 : null;
 
-    /// <summary>'router' for an outage where the router did not answer ('local network'), 'internet' where it did; anything else as it is.</summary>
+    /// <summary>
+    /// 'router' for an outage where the router did not answer ('local network'), 'internet' where it did; anything else as it is.
+    /// </summary>
     public static string Kind(string? kind) => kind switch
     {
         "local network" => "router",
@@ -111,7 +113,9 @@ public static partial class QualityExport
         return sb.ToString();
     }
 
-    /// <summary>The outage CSV: each outage oldest first, in UTC and local time to the second, its minutes and 'router' or 'internet'.</summary>
+    /// <summary>
+    /// The outage CSV: each outage oldest first, in UTC and local time to the second, its minutes and 'router' or 'internet'.
+    /// </summary>
     public static string OutagesCsv(IReadOnlyList<Outage> outages, TimeZoneInfo? zone = null)
     {
         ArgumentNullException.ThrowIfNull(outages);
@@ -242,12 +246,16 @@ public static partial class QualityExport
         return DayStartUtc(Local(nowUtc, z).Date.AddDays(-29), z);
     }
 
-    /// <summary>True for an outage inside the window from <paramref name="cut"/>: one overlapping it, or one of no length starting in it.</summary>
+    /// <summary>
+    /// True for an outage inside the window from <paramref name="cut"/>: one overlapping it, or one of no length starting in it.
+    /// </summary>
     private static bool InWindow(Outage o, long cut) => o.EndTicks > cut || o.StartTicks >= cut;
 
     private static DateTime Local(DateTime utc, TimeZoneInfo zone) => TimeZoneInfo.ConvertTimeFromUtc(utc, zone);
 
-    /// <summary>The UTC moment a local day starts; where midnight does not exist (a clock change at midnight), the first moment after it that does.</summary>
+    /// <summary>
+    /// The UTC moment a local day starts; where midnight does not exist (a clock change at midnight), the first moment after it that does.
+    /// </summary>
     private static DateTime DayStartUtc(DateTime day, TimeZoneInfo zone)
     {
         DateTime t = DateTime.SpecifyKind(day, DateTimeKind.Unspecified);

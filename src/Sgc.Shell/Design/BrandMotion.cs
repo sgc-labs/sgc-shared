@@ -101,7 +101,9 @@ public static partial class BrandMotion
     private static void OnLoaded(object sender, RoutedEventArgs e)
     {
         FrameworkElement element = (FrameworkElement)sender;
-        Unlisten(element);   // an element that was put into another window listens to the one it is in now (WPF tells it Unloaded first, so this is only a guard)
+        // an element that was put into another window listens to the one it is in now (WPF tells it Unloaded first, so this is only a
+        // guard)
+        Unlisten(element);
         Listen(element);
         Update(element);
     }
@@ -110,7 +112,8 @@ public static partial class BrandMotion
     {
         FrameworkElement element = (FrameworkElement)sender;
         Unlisten(element);
-        if (element.RenderTransform is ScaleTransform { IsFrozen: false } scale) { Stop(element, scale); }   // its window closed, or it left the window: its clocks are not left ticking
+        // its window closed, or it left the window: its clocks are not left ticking
+        if (element.RenderTransform is ScaleTransform { IsFrozen: false } scale) { Stop(element, scale); }
     }
 
     /// <summary>Follows Windows' animation settings while the element is on screen.</summary>
@@ -257,7 +260,10 @@ public static partial class BrandMotion
     /// </summary>
     internal static bool Away => s_locked || s_disconnected;
 
-    /// <summary>How many elements are told when the session is locked or unlocked (for the tests, which check that an element that leaves is not kept).</summary>
+    /// <summary>
+    /// How many elements are told when the session is locked or unlocked (for the tests, which check that an element that leaves is not
+    /// kept).
+    /// </summary>
     internal static int SessionListeners
     {
         get { lock (s_session) { return Live().Length; } }
@@ -300,7 +306,8 @@ public static partial class BrandMotion
                 case SessionSwitchReason.SessionLock: s_locked = true; break;
                 case SessionSwitchReason.SessionUnlock: (s_locked, s_disconnected) = (false, now?.Disconnected ?? s_disconnected); break;
                 case SessionSwitchReason.ConsoleDisconnect or SessionSwitchReason.RemoteDisconnect: s_disconnected = true; break;
-                case SessionSwitchReason.ConsoleConnect or SessionSwitchReason.RemoteConnect: (s_disconnected, s_locked) = (false, now?.Locked ?? s_locked); break;   // on a screen again, and locked until Windows says it is not
+                // on a screen again, and locked until Windows says it is not
+                case SessionSwitchReason.ConsoleConnect or SessionSwitchReason.RemoteConnect: (s_disconnected, s_locked) = (false, now?.Locked ?? s_locked); break;
                 default: return;   // someone logging on or off, a remote control session: not this one being seen or not
             }
             if (Away == was) { return; }
@@ -310,11 +317,13 @@ public static partial class BrandMotion
         }
         foreach (FrameworkElement element in tell)
         {
-            if (!element.Dispatcher.HasShutdownStarted) { _ = element.Dispatcher.InvokeAsync(() => Update(element)); }   // each on its own thread
+            // each on its own thread
+            if (!element.Dispatcher.HasShutdownStarted) { _ = element.Dispatcher.InvokeAsync(() => Update(element)); }
         }
         foreach ((FrameworkElement element, Action changed) in others)
         {
-            if (!element.Dispatcher.HasShutdownStarted) { _ = element.Dispatcher.InvokeAsync(changed); }   // an app's own motion (IsSeen, WatchSeen)
+            // an app's own motion (IsSeen, WatchSeen)
+            if (!element.Dispatcher.HasShutdownStarted) { _ = element.Dispatcher.InvokeAsync(changed); }
         }
     }
 
@@ -377,7 +386,10 @@ public static partial class BrandMotion
         return new SessionNow(locked, disconnected);
     }
 
-    /// <summary>The 32-bit number at <paramref name="at"/>, least significant byte first, as Windows writes it (the same on .NET 11 and .NET Framework 4.8).</summary>
+    /// <summary>
+    /// The 32-bit number at <paramref name="at"/>, least significant byte first, as Windows writes it (the same on .NET 11 and .NET
+    /// Framework 4.8).
+    /// </summary>
     private static int Int32At(byte[] record, int at) => record[at] | (record[at + 1] << 8) | (record[at + 2] << 16) | (record[at + 3] << 24);
 
     /// <summary>For the tests: lets go of the session and follows it again from the start, so what is read first can be tested.</summary>
@@ -414,7 +426,9 @@ public static partial class BrandMotion
         internal static extern void WTSFreeMemory(IntPtr memory);
     }
 
-    /// <summary>One slow cycle from <paramref name="from"/> to <paramref name="to"/> and back, forever, drawn at <see cref="FramesPerSecond"/>.</summary>
+    /// <summary>
+    /// One slow cycle from <paramref name="from"/> to <paramref name="to"/> and back, forever, drawn at <see cref="FramesPerSecond"/>.
+    /// </summary>
     internal static DoubleAnimation Cycle(double from, double to)
     {
         DoubleAnimation animation = new(from, to, new Duration(TimeSpan.FromSeconds(HalfBreath)))

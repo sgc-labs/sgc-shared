@@ -22,10 +22,15 @@ namespace Sgc.Core;
 /// </summary>
 public sealed class SettingsStore
 {
-    /// <summary>What <see cref="Unreadable"/> says when the file could not be read at the start: the defaults are in use, and a save changes nothing.</summary>
+    /// <summary>
+    /// What <see cref="Unreadable"/> says when the file could not be read at the start: the defaults are in use, and a save changes
+    /// nothing.
+    /// </summary>
     public const string StandardInUse = "Your saved settings could not be read, so the standard ones are in use. Changes are not being saved.";
 
-    /// <summary>What <see cref="Unreadable"/> says when the file stopped being readable after the settings in use were read from it or saved to it.</summary>
+    /// <summary>
+    /// What <see cref="Unreadable"/> says when the file stopped being readable after the settings in use were read from it or saved to it.
+    /// </summary>
     public const string NotBeingSaved = "Your settings file cannot be read, so changes are not being saved.";
 
     /// <summary>The words on the button beside <see cref="Unreadable"/>, which does <see cref="Fix"/>.</summary>
@@ -39,13 +44,15 @@ public sealed class SettingsStore
 
     private readonly Dictionary<string, object?> _values = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, object?> _defaults = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, object?> _inFile = new(StringComparer.OrdinalIgnoreCase);   // the settings as last read from the file or saved to it; the defaults until then
+    // the settings as last read from the file or saved to it; the defaults until then
+    private readonly Dictionary<string, object?> _inFile = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<string> _order = [];
     private readonly string[] _fileOnlyKeys;
     private readonly Action<string, Exception>? _logError;
     // what Unreadable says while a file is there: the last Load failed or found none, so the settings held now are not the ones in the file
     private string? _loadProblem;
-    private bool _known;            // the settings held now were read from the file, or saved to it: they are the person's, not the defaults
+    // the settings held now were read from the file, or saved to it: they are the person's, not the defaults
+    private bool _known;
 
     /// <param name="path">Full path of the settings file.</param>
     /// <param name="defaults">Each setting's name and default. The default's type (bool, double, int or string) is the setting's
@@ -224,7 +231,8 @@ public sealed class SettingsStore
             catch (Exception ex)
             {
                 _logError?.Invoke("saving settings", ex);
-                foreach (KeyValuePair<string, object?> b in before) { this[b.Key] = b.Value; }   // or the next Fix would take what was read now for the person's changes
+                // or the next Fix would take what was read now for the person's changes
+                foreach (KeyValuePair<string, object?> b in before) { this[b.Key] = b.Value; }
                 return Unreadable = _loadProblem ?? NotBeingSaved;
             }
             NowInFile();
@@ -275,7 +283,8 @@ public sealed class SettingsStore
         string name = free ?? names.Where(n => File.Exists(System.IO.Path.Combine(dir, n))).MinBy(n => File.GetLastWriteTimeUtc(System.IO.Path.Combine(dir, n))) ?? names[0];
         string aside = System.IO.Path.Combine(dir, name);
         string oldest = aside + ".tmp";   // the oldest waits here until the new file is in
-        if (File.Exists(oldest)) { File.SetAttributes(oldest, FileAttributes.Normal); }   // left by a stop in the middle, and maybe read-only
+        // left by a stop in the middle, and maybe read-only
+        if (File.Exists(oldest)) { File.SetAttributes(oldest, FileAttributes.Normal); }
         if (free is null) { File.Move(aside, oldest, overwrite: true); }
         try { TakeThePlace(tmp, aside); }
         catch (Exception) when (free is null && !File.Exists(aside))
@@ -363,11 +372,14 @@ public sealed class SettingsStore
         catch (Exception) { return false; }
     }
 
-    /// <summary>Reads the settings named, and gives back how many of them the file had, and whether there was a file with anything in it.</summary>
+    /// <summary>
+    /// Reads the settings named, and gives back how many of them the file had, and whether there was a file with anything in it.
+    /// </summary>
     private int ReadInto(string[] keys, out bool there)
     {
         using JsonDocument? raw = ReadFile(out there);
-        if (raw is not null && raw.RootElement.ValueKind != JsonValueKind.Object) { throw new JsonException("The settings file holds no settings."); }   // so that a save does not replace it
+        // so that a save does not replace it
+        if (raw is not null && raw.RootElement.ValueKind != JsonValueKind.Object) { throw new JsonException("The settings file holds no settings."); }
         Unreadable = "";
         if (raw is null) { return 0; }
         int had = 0;

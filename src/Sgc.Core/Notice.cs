@@ -35,7 +35,9 @@ public interface INotice
 /// <param name="Second">The way out: Later or Cancel; null when there is none.</param>
 public sealed record NoticeWords(string Text, NoticeLink? First = null, NoticeLink? Second = null)
 {
-    /// <summary>What counts as news: a screen reader announces the notice again only when this changes, so not at each percent of a download.</summary>
+    /// <summary>
+    /// What counts as news: a screen reader announces the notice again only when this changes, so not at each percent of a download.
+    /// </summary>
     public string News { get; init; } = Text;
 
     /// <summary>How far on it is, from 0 to 1, for a bar that shows and is never spoken; null while nothing is counted.</summary>
@@ -47,7 +49,8 @@ public sealed record NoticeWords(string Text, NoticeLink? First = null, NoticeLi
 
 /// <summary>A link in a notice.</summary>
 /// <param name="Label">The words of the link.</param>
-/// <param name="About">What it is about, for a screen reader, which can meet the link without its sentence; empty where the label says it.</param>
+/// <param name="About">What it is about, for a screen reader, which can meet the link without its sentence; empty where the label says
+/// it.</param>
 /// <param name="Help">What the press does, where the label does not say it; empty otherwise.</param>
 public sealed record NoticeLink(string Label, string About, string Help = "")
 {

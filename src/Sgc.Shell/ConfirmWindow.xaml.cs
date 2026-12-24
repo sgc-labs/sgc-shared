@@ -32,10 +32,16 @@ public partial class ConfirmWindow : Window
     /// <summary>What a screen reader says the button that goes ahead does.</summary>
     public const string GoesAheadHelp = "Goes ahead.";
 
-    /// <summary>What a screen reader says it does when it wears the shield (<see cref="ConfirmCopy.AsksForPermission"/>), which is drawn and never spoken.</summary>
+    /// <summary>
+    /// What a screen reader says it does when it wears the shield (<see cref="ConfirmCopy.AsksForPermission"/>), which is drawn and never
+    /// spoken.
+    /// </summary>
     public const string AsksForPermissionHelp = "Windows asks for your permission.";
 
-    /// <summary>What a screen reader says the button that changes nothing does (unless the copy says something else, <see cref="ConfirmCopy.NoHelp"/>).</summary>
+    /// <summary>
+    /// What a screen reader says the button that changes nothing does (unless the copy says something else,
+    /// <see cref="ConfirmCopy.NoHelp"/>).
+    /// </summary>
     public const string ChangesNothingHelp = "Changes nothing.";
 
     /// <summary>What a screen reader says a notice's one button does.</summary>
@@ -55,7 +61,8 @@ public partial class ConfirmWindow : Window
         BrandWindow.Prepare(this);   // a window with no application look (a test) wears one of its own
         InitializeComponent();
         Title = appName;
-        if (!BrandWindow.GiveSmallBar(this)) { DialogLook.Follow(this, hideTitle: false); }   // the name is in the title bar, the family's or Windows' own
+        // the name is in the title bar, the family's or Windows' own
+        if (!BrandWindow.GiveSmallBar(this)) { DialogLook.Follow(this, hideTitle: false); }
         SetText(AQuestion, copy.Question);
         SetText(ALine, copy.Line);
         if (string.IsNullOrWhiteSpace(copy.Question)) { ALine.Margin = new Thickness(0); }
@@ -63,8 +70,10 @@ public partial class ConfirmWindow : Window
         AMore.Visibility = string.IsNullOrWhiteSpace(copy.More) ? Visibility.Collapsed : Visibility.Visible;
         AYes.Content = copy.Yes;
         ANo.Content = copy.No;
-        if (copy.Removes) { AYes.SetResourceReference(StyleProperty, "Brand.Style.Button.QuietDanger"); }   // a removal looks like one wherever it is offered
-        ActionButton.WithAccessKey(AYes, copy.AsksForPermission);   // the shield before the label, where going ahead always ends in Windows' permission prompt
+        // a removal looks like one wherever it is offered
+        if (copy.Removes) { AYes.SetResourceReference(StyleProperty, "Brand.Style.Button.QuietDanger"); }
+        // the shield before the label, where going ahead always ends in Windows' permission prompt
+        ActionButton.WithAccessKey(AYes, copy.AsksForPermission);
         AutomationProperties.SetName(AYes, copy.Yes);
         AutomationProperties.SetName(ANo, copy.No);
         // The question and its line are announced as the window opens, and nowhere else: as the window's description too they were given
@@ -80,7 +89,8 @@ public partial class ConfirmWindow : Window
         {
             AutomationProperties.SetName(AQuestion, copy.Spoken);
         }
-        Loaded += (_, _) => LiveRegion.WhenOpened(spoken, heard => { if (heard) { LiveRegion.Announce(spoken); } });   // after the window's title and its button, which would cut it short
+        // after the window's title and its button, which would cut it short
+        Loaded += (_, _) => LiveRegion.WhenOpened(spoken, heard => { if (heard) { LiveRegion.Announce(spoken); } });
         if (copy.GoesAheadIsMain) { MakeGoingAheadTheMainButton(); }
         ScrollAccess.FitToScreen(this);
         ScrollAccess.KeyboardReachable(AScroll, "The question, scrolling text");
@@ -97,10 +107,14 @@ public partial class ConfirmWindow : Window
     /// <summary>The words this window shows.</summary>
     public ConfirmCopy Copy { get; }
 
-    /// <summary>True once the person chose the button that goes ahead (also when the window was not shown as a dialog, as in a test).</summary>
+    /// <summary>
+    /// True once the person chose the button that goes ahead (also when the window was not shown as a dialog, as in a test).
+    /// </summary>
     public bool Chosen { get; private set; }
 
-    /// <summary>A notice tells the person something; its Close button closes it, and its one other button, when it has one, is the fix.</summary>
+    /// <summary>
+    /// A notice tells the person something; its Close button closes it, and its one other button, when it has one, is the fix.
+    /// </summary>
     public bool IsNotice { get; private init; }
 
     /// <summary>Builds a notice: a sentence and one button that closes it.</summary>

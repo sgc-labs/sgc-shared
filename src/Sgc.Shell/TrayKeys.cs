@@ -82,10 +82,13 @@ public sealed class TrayKeys
 
     private void Act() => _select.Run(_act);
 
-    /// <summary>Windows asks for the icon's menu: Shift+F10 or the menu key, or the end of a right click, whose menu is open by then.</summary>
+    /// <summary>
+    /// Windows asks for the icon's menu: Shift+F10 or the menu key, or the end of a right click, whose menu is open by then.
+    /// </summary>
     public void Menu()
     {
-        if (OnShow() is not null || !_open.IsNew(key: true)) { return; }   // in this order: the end of a right click leaves the press the mouse's
+        // in this order: the end of a right click leaves the press the mouse's
+        if (OnShow() is not null || !_open.IsNew(key: true)) { return; }
         _byKey = true;
         try { _open.Run(() => _showMenu(MenuPoint(_icon()))); }
         finally { _byKey = false; }
@@ -152,7 +155,9 @@ public sealed class TrayKeys
         return NativeMethods.Shell_NotifyIconGetRect(ref which, out NativeMethods.Rect at) == 0 ? at : null;
     }
 
-    /// <summary>Tells a new press from another message of the last one. Two of the mouse's are always two: a person can click that fast.</summary>
+    /// <summary>
+    /// Tells a new press from another message of the last one. Two of the mouse's are always two: a person can click that fast.
+    /// </summary>
     private sealed class Press(TimeProvider clock, Func<TimeSpan> held)
     {
         private long? _last;

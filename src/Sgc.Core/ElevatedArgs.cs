@@ -14,7 +14,10 @@ using System.Text.Json;
 
 namespace Sgc.Core;
 
-/// <summary>Reads an elevated request's arguments strictly: the exact keys, each of the kind asked for. Anything else is an <see cref="ArgumentException"/>, found before anything is changed.</summary>
+/// <summary>
+/// Reads an elevated request's arguments strictly: the exact keys, each of the kind asked for. Anything else is an
+/// <see cref="ArgumentException"/>, found before anything is changed.
+/// </summary>
 public static class ElevatedArgs
 {
     /// <summary>Requires the keys to be exactly <paramref name="required"/> plus any of <paramref name="optional"/>.</summary>

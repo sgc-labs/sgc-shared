@@ -106,7 +106,10 @@ public sealed class ProbeRun
     /// <summary>Lost as a percentage of sent; 0 with none sent.</summary>
     public double LossPercent { get; }
 
-    /// <summary>The loss the level is rated on: <see cref="LossPercent"/>, except that one lost reply of <see cref="OneLostFrom"/> or more sent counts as 1% (fair).</summary>
+    /// <summary>
+    /// The loss the level is rated on: <see cref="LossPercent"/>, except that one lost reply of <see cref="OneLostFrom"/> or more sent
+    /// counts as 1% (fair).
+    /// </summary>
     public double RatedLoss { get; }
 
     /// <summary>The median answer in ms; -1 when nothing answered.</summary>
@@ -305,7 +308,8 @@ public static class ConnectionCheck
         string notes = string.Concat(asides.Select(a => " " + Device(input, a) + " " + Aspect(a.Run, a.Run.Level == "poor") + ", but replies from further out are fine, so it only puts pings to itself last, which is normal."));
 
         Leg? poor = counted.FirstOrDefault(l => l.Run.Level == "poor");
-        if (poor is { Run.Silent: true }) { return Poor(input, poor, hopKnown, routerAnswers, foundPast, notes); }   // a line that is down outweighs a fair leg nearer in
+        // a line that is down outweighs a fair leg nearer in
+        if (poor is { Run.Silent: true }) { return Poor(input, poor, hopKnown, routerAnswers, foundPast, notes); }
         // a line that is down further out leads: a poor leg nearer in cannot explain every reply lost, so it follows as the smaller
         // problem. An address on the internet that does not answer is not the line, and is only named after the poor leg below
         Leg? down = counted.FirstOrDefault(l => l.Run.Silent);

@@ -16,7 +16,9 @@ using Sgc.Core;
 
 namespace Sgc.Shell;
 
-/// <summary>An app's main window as <see cref="AppShell{TWindow}"/> uses it, so the app's start and end can be tested with no real window.</summary>
+/// <summary>
+/// An app's main window as <see cref="AppShell{TWindow}"/> uses it, so the app's start and end can be tested with no real window.
+/// </summary>
 public interface IShellWindow
 {
     /// <summary>Raised when the person closes the window; setting Cancel keeps it.</summary>
@@ -79,7 +81,9 @@ public sealed record ShellParts<TWindow>(
     string ClosedToTrayNote)
     where TWindow : class, IShellWindow;
 
-/// <summary>What <see cref="AppShell{TWindow}"/> decides that needs no shell: how the program was started, and whether a window counts as open.</summary>
+/// <summary>
+/// What <see cref="AppShell{TWindow}"/> decides that needs no shell: how the program was started, and whether a window counts as open.
+/// </summary>
 public static class AppShell
 {
     /// <summary>True when the program was started with the argument Windows' sign-in uses: only the tray icon, no window.</summary>
@@ -124,10 +128,14 @@ public sealed class AppShell<TWindow> : IDisposable
         _parts = parts;
     }
 
-    /// <summary>True once the app is ending (closed from the tray, or Windows is logging off): closing the window then really closes it.</summary>
+    /// <summary>
+    /// True once the app is ending (closed from the tray, or Windows is logging off): closing the window then really closes it.
+    /// </summary>
     public bool IsExiting => _exiting;
 
-    /// <summary>Starts this copy. Returns false, having made nothing, when another copy is running (it is asked to show its window).</summary>
+    /// <summary>
+    /// Starts this copy. Returns false, having made nothing, when another copy is running (it is asked to show its window).
+    /// </summary>
     /// <param name="args">The program's arguments.</param>
     public bool Start(IEnumerable<string> args)
     {

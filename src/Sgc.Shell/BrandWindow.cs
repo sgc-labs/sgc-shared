@@ -76,6 +76,7 @@ public static class BrandWindow
     public static void ColourTitleBar(Window window, bool hideTitle)
     {
         ArgumentNullException.ThrowIfNull(window);
-        BrandTitleBar.Apply(window, () => Mode, hideTitle);   // the set asked for when it is coloured: a window made before high contrast was switched and shown after it gets the right one
+        // the set asked for when it is coloured: a window made before high contrast was switched and shown after it gets the right one
+        BrandTitleBar.Apply(window, () => Mode, hideTitle);
     }
 }

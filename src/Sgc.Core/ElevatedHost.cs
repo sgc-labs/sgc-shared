@@ -116,7 +116,8 @@ public static class ElevatedHost
             }
             started = true;
             result = await ElevatedRunner.RunAsync(operations[request.Op], request, progress => Say(pipe, ElevatedMessage.ToLine(progress), talkWithin, cancel), cancel, log).ConfigureAwait(false);
-            log.RunEnded(SupportVocabulary.OutcomeOf(result), SupportVocabulary.WhyOf(result), result.Done ? Worked : Failed, took.Elapsed);   // before the app is told: a pipe that closes now must not lose it
+            // before the app is told: a pipe that closes now must not lose it
+            log.RunEnded(SupportVocabulary.OutcomeOf(result), SupportVocabulary.WhyOf(result), result.Done ? Worked : Failed, took.Elapsed);
             await Say(pipe, result, talkWithin, cancel).ConfigureAwait(false);
         }
         catch (Exception e) when (e is IOException or InvalidDataException or OperationCanceledException or ObjectDisposedException)
@@ -171,7 +172,9 @@ public static class ElevatedHost
     }
     private static Task Say(Stream pipe, ElevatedResult result, TimeSpan within, CancellationToken cancel) => Say(pipe, ElevatedMessage.ToLine(result), within, cancel);
 
-    /// <summary>Writes one line within <see cref="TalkWithin"/>: an app that stops reading is the same as one that closed the pipe.</summary>
+    /// <summary>
+    /// Writes one line within <see cref="TalkWithin"/>: an app that stops reading is the same as one that closed the pipe.
+    /// </summary>
     private static async Task Say(Stream pipe, string line, TimeSpan within, CancellationToken cancel)
     {
         using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(cancel);

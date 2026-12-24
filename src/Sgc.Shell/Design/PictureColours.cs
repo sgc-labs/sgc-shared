@@ -23,7 +23,8 @@ internal sealed class PictureColours
         Mode = mode;
         Page = page;
         Ink = ink;
-        Brush Pick(string name, Brush own) => element.TryFindResource("Brand.Picture" + name) as Brush ?? own;   // no token set in the window: its two colours
+        // no token set in the window: its two colours
+        Brush Pick(string name, Brush own) => element.TryFindResource("Brand.Picture" + name) as Brush ?? own;
         Sky = Pick("Sky", page);
         FarGround = Pick("FarGround", page);
         Star = Pick("Star", page);
@@ -76,8 +77,8 @@ internal sealed class PictureColours
     internal Brush Path { get; }
 
     /// <summary>
-    /// The colours for <paramref name="element"/>, from the token set it stands in: a window's border has a width only in the high contrast set, and
-    /// light text means the dark one.
+    /// The colours for <paramref name="element"/>, from the token set it stands in: a window's border has a width only in the high contrast
+    /// set, and light text means the dark one.
     /// </summary>
     internal static PictureColours For(FrameworkElement element, Brush? page, Brush? ink)
     {

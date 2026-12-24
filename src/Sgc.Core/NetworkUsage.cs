@@ -243,7 +243,8 @@ public sealed partial class NetworkUsage
                 }
             }
         }
-        catch (Exception ex) when (ex is JsonException or InvalidOperationException or ArgumentException)    // the last two: a text that is not whole characters
+        // the last two: a text that is not whole characters
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or ArgumentException)
         {
             throw new InvalidDataException("not a network usage file: " + ex.Message, ex);
         }

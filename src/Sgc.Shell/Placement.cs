@@ -82,11 +82,13 @@ public static class Placement
         s_store = WindowPlacesFile.PathFor(app) is { } path ? new PlaceStore(path) : null;
         if (s_waitsAtEnd) { return; }
         s_waitsAtEnd = true;
-        AppDomain.CurrentDomain.ProcessExit += (_, _) => s_store?.Finish(EndWait);   // the writes run on background threads, which end with the app
+        // the writes run on background threads, which end with the app
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => s_store?.Finish(EndWait);
     }
 
     /// <summary>For tests and the gallery: saves to <paramref name="path"/> and uses fake screens on this thread until disposed.</summary>
-    /// <param name="screens">Maps a rectangle to its screen's usable area (or null for none), in device pixels; if omitted, Windows is asked.</param>
+    /// <param name="screens">Maps a rectangle to its screen's usable area (or null for none), in device pixels; if omitted, Windows is
+    /// asked.</param>
     internal static IDisposable UseFile(string path, Func<PixelRect, PixelRect?>? screens = null)
     {
         (PlaceStore? store, Func<PixelRect, PixelRect?>? before) = (s_testStore, s_testScreens);
@@ -139,14 +141,18 @@ public static class Placement
         if (NativeMethods.GetWindowRect(handle, out PixelRect now)) { MoveTo(handle, now.At(place.Bounds.Left, place.Bounds.Top).PulledInto(WithBorders(area, HiddenBorder.Of(handle)))); }
     }
 
-    /// <summary>Puts a window back again after its title bar made it lower: the higher one may have been pulled up from the screen's edge.</summary>
+    /// <summary>
+    /// Puts a window back again after its title bar made it lower: the higher one may have been pulled up from the screen's edge.
+    /// </summary>
     internal static void PutBack(Window window)
     {
         if (window.WindowState != WindowState.Normal || GetRemembers(window) is not { } key || Store?.Find(key) is not { } place) { return; }
         if ((s_testScreens ?? UsableAreaOf)(place.Bounds) is { } area) { ToItsPlace(new WindowInteropHelper(window).Handle, place, area); }
     }
 
-    /// <summary>The area made larger by a window's invisible borders: where its own rectangle may be while all a person sees of it is in the area.</summary>
+    /// <summary>
+    /// The area made larger by a window's invisible borders: where its own rectangle may be while all a person sees of it is in the area.
+    /// </summary>
     private static PixelRect WithBorders(PixelRect area, HiddenBorder border) => new(area.Left - border.Left, area.Top - border.Top, area.Right + border.Right, area.Bottom + border.Bottom);
 
     /// <summary>
@@ -211,7 +217,8 @@ public static class Placement
     internal static PixelRect? NearestArea(PixelRect place)
     {
         MonitorInfo info = new() { Size = Marshal.SizeOf<MonitorInfo>() };
-        return NativeMethods.GetMonitorInfo(NativeMethods.MonitorFromRect(ref place, 2), ref info) ? Free(info) : null;   // 2: MONITOR_DEFAULTTONEAREST
+        // 2: MONITOR_DEFAULTTONEAREST
+        return NativeMethods.GetMonitorInfo(NativeMethods.MonitorFromRect(ref place, 2), ref info) ? Free(info) : null;
     }
 
     /// <summary>
@@ -243,7 +250,9 @@ public static class Placement
         /// <summary>The same size with its middle at the middle of <paramref name="area"/>.</summary>
         internal PixelRect CentredIn(PixelRect area) => At((area.Left + area.Right - (Right - Left)) / 2, (area.Top + area.Bottom - (Bottom - Top)) / 2);
 
-        /// <summary>Moved so that all of it is in <paramref name="area"/>, or so that it begins at the area's top left when it is bigger.</summary>
+        /// <summary>
+        /// Moved so that all of it is in <paramref name="area"/>, or so that it begins at the area's top left when it is bigger.
+        /// </summary>
         internal PixelRect PulledInto(PixelRect area)
         {
             int left = Math.Max(area.Left, Math.Min(Left, area.Right - (Right - Left)));
@@ -311,14 +320,18 @@ public static class Placement
             }
         }
 
-        /// <summary>Saves nothing more, drops what is waiting and waits up to <paramref name="most"/> for a write already under way.</summary>
+        /// <summary>
+        /// Saves nothing more, drops what is waiting and waits up to <paramref name="most"/> for a write already under way.
+        /// </summary>
         internal void Stop(TimeSpan most)
         {
             lock (_gate) { (_stopped, _next) = (true, null); }
             _ = Finish(most);
         }
 
-        /// <summary>Waits up to <paramref name="most"/> for every place kept so far to be written, or to have failed. True when the writer is done.</summary>
+        /// <summary>
+        /// Waits up to <paramref name="most"/> for every place kept so far to be written, or to have failed. True when the writer is done.
+        /// </summary>
         internal bool Finish(TimeSpan most)
         {
             Task writer;
@@ -348,7 +361,8 @@ public static class Placement
                 }
                 catch (Exception)
                 {
-                    written = false;   // it opens at its designed place next time: nothing to bother a person with, and nothing to end the app for
+                    // it opens at its designed place next time: nothing to bother a person with, and nothing to end the app for
+                    written = false;
                 }
                 lock (_gate) { _unsaved = !written; }
             }

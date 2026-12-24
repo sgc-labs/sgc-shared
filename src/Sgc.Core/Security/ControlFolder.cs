@@ -78,7 +78,8 @@ public static partial class ControlFolder
                 if (mustBeNew) { throw new IOException($"{controlPath} is there already; nothing was changed."); }
                 if (seen.Value.IsLink) { throw new UnsafePathException($"{controlPath} is a link; nothing was changed."); }
                 if (!seen.Value.IsDirectory) { throw new UnsafePathException($"{controlPath} is a file, not a folder; nothing was changed."); }
-                using SafeNode control = SafeFs.OpenChild(data, seen.Value.Name, directory: true, SafeAccess.SetSecurity);   // refuses a link that took its place
+                // refuses a link that took its place
+                using SafeNode control = SafeFs.OpenChild(data, seen.Value.Name, directory: true, SafeAccess.SetSecurity);
                 SafeFs.SetSecurityTree(control, controlPath, (_, directory) => SddlFor(serviceSid, directory));
             }
         }

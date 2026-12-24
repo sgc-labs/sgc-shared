@@ -55,7 +55,10 @@ public static class WindowCorner
     /// </summary>
     private const double FamilyGap = 0;
 
-    /// <summary>Sends a window to a place on the screen it is on. A maximised window goes back to its own size first; one that is minimised, closed, or maximised and hidden is left alone.</summary>
+    /// <summary>
+    /// Sends a window to a place on the screen it is on. A maximised window goes back to its own size first; one that is minimised, closed,
+    /// or maximised and hidden is left alone.
+    /// </summary>
     /// <param name="window">The window.</param>
     /// <param name="spot">Where to.</param>
     /// <param name="gap">The room to leave at the edges of a corner, in device-independent pixels.</param>
@@ -65,7 +68,9 @@ public static class WindowCorner
         Send(window, spot, gap, WindowSnap.UsableArea(new WindowInteropHelper(window).Handle));
     }
 
-    /// <summary>Sends a window to a place on the screen it is on, and runs <paramref name="there"/> once it is there; never when it is not sent.</summary>
+    /// <summary>
+    /// Sends a window to a place on the screen it is on, and runs <paramref name="there"/> once it is there; never when it is not sent.
+    /// </summary>
     internal static void Send(Window window, ScreenSpot spot, Action there) =>
         Send(window, spot, FamilyGap, WindowSnap.UsableArea(new WindowInteropHelper(window).Handle), there);
 
@@ -79,7 +84,8 @@ public static class WindowCorner
     public static void SendOnMainScreen(Window window, ScreenSpot spot, double gap = FamilyGap)
     {
         ArgumentNullException.ThrowIfNull(window);
-        Send(window, spot, gap, Placement.UsableAreaOf(new PixelRect(0, 0, 100, 100)));   // the main screen's top left is always 0, 0 (Microsoft Learn, The Virtual Screen)
+        // the main screen's top left is always 0, 0 (Microsoft Learn, The Virtual Screen)
+        Send(window, spot, gap, Placement.UsableAreaOf(new PixelRect(0, 0, 100, 100)));
     }
 
     /// <summary>

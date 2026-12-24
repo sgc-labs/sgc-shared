@@ -70,7 +70,10 @@ public static class ScrollAccess
         return OnScreenWorkArea(window) ?? SystemParameters.WorkArea;
     }
 
-    /// <summary>Usable area of the screen the window's handle is on, from Windows; null while it has no handle. Tests check this real answer against the screen.</summary>
+    /// <summary>
+    /// Usable area of the screen the window's handle is on, from Windows; null while it has no handle. Tests check this real answer against
+    /// the screen.
+    /// </summary>
     internal static Rect? OnScreenWorkArea(Window window)
     {
         if (PresentationSource.FromVisual(window) is not { } source) { return null; }
@@ -92,14 +95,16 @@ public static class ScrollAccess
     /// mostly on the next one.</param>
     internal static Rect RoomIn(Window window, Rect area)
     {
-        const int ExtendedStyle = -20, Topmost = 0x8;   // GWL_EXSTYLE, WS_EX_TOPMOST: Windows gives it to the windows that one kept in front owns too
+        // GWL_EXSTYLE, WS_EX_TOPMOST: Windows gives it to the windows that one kept in front owns too
+        const int ExtendedStyle = -20, Topmost = 0x8;
         if (s_workAreaOf is not null || TestScreenOf?.Invoke(window) is not null) { return area; }   // a made-up screen has no taskbar
         if (PresentationSource.FromVisual(window)?.CompositionTarget is not { } target) { return area; }
         if ((NativeMethods.GetWindowLong(new WindowInteropHelper(window).Handle, ExtendedStyle) & Topmost) == 0) { return area; }
         Point start = target.TransformToDevice.Transform(area.TopLeft), end = target.TransformToDevice.Transform(area.BottomRight);
         HiddenTaskbar.Box usable = new((int)Math.Round(start.X), (int)Math.Round(start.Y), (int)Math.Round(end.X), (int)Math.Round(end.Y));
         MonitorInfo info = new() { Size = Marshal.SizeOf<MonitorInfo>() };
-        if (!NativeMethods.GetMonitorInfo(NativeMethods.MonitorFromRect(ref usable, 2), ref info)) { return area; }   // 2: the nearest screen
+        // 2: the nearest screen
+        if (!NativeMethods.GetMonitorInfo(NativeMethods.MonitorFromRect(ref usable, 2), ref info)) { return area; }
         HiddenTaskbar.Box free = HiddenTaskbar.Clear(info.Monitor, info.Work);
         return new Rect(area.TopLeft, area.BottomRight - target.TransformFromDevice.Transform(new Vector(info.Work.Right - free.Right, info.Work.Bottom - free.Bottom)));
     }
@@ -116,7 +121,9 @@ public static class ScrollAccess
         return new Rect(topLeft, bottomRight);
     }
 
-    /// <summary>For the tests: where the usable area of the screen is, so that a window can be tested at the bottom of a screen that is not there.</summary>
+    /// <summary>
+    /// For the tests: where the usable area of the screen is, so that a window can be tested at the bottom of a screen that is not there.
+    /// </summary>
     [ThreadStatic]
     private static Func<Window, Rect?>? s_workAreaOf;
 
@@ -133,7 +140,9 @@ public static class ScrollAccess
     /// </summary>
     internal static bool MadeUpWorkAreaInUse => s_workAreaOf is not null;
 
-    /// <summary>Takes the usable area of the screen from <paramref name="workAreaOf"/> on this thread until the returned object is disposed.</summary>
+    /// <summary>
+    /// Takes the usable area of the screen from <paramref name="workAreaOf"/> on this thread until the returned object is disposed.
+    /// </summary>
     internal static IDisposable UseWorkArea(Func<Window, Rect?> workAreaOf)
     {
         Func<Window, Rect?>? before = s_workAreaOf;
@@ -155,7 +164,8 @@ public static class ScrollAccess
     /// <param name="workArea">The usable area of the screen.</param>
     internal static void KeepInView(Window window, Rect workArea)
     {
-        if (window.WindowState != WindowState.Normal) { return; }   // maximised, its Left and Top are where it goes back to and its size is the screen's: the two together are no place
+        // maximised, its Left and Top are where it goes back to and its size is the screen's: the two together are no place
+        if (window.WindowState != WindowState.Normal) { return; }
         Rect room = AreaWithBorders(window, workArea);
         double top = window.Top;
         double height = window.ActualHeight;
@@ -344,7 +354,10 @@ public static class ScrollAccess
         return null;
     }
 
-    /// <summary>Offset that puts the last line of fitting text at the viewer's foot, or the header's top at the viewer's top if that would hide over half the header.</summary>
+    /// <summary>
+    /// Offset that puts the last line of fitting text at the viewer's foot, or the header's top at the viewer's top if that would hide over
+    /// half the header.
+    /// </summary>
     private static double ShowTheEndOfTheText(Rect whole, Rect text, double view)
     {
         double move = text.Bottom - view;

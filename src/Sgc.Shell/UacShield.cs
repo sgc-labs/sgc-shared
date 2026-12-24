@@ -35,7 +35,9 @@ public static class UacShield
     private const uint IconLocation = 0x0;   // SHGSI_ICONLOCATION: the file and the icon's place in it, and no icon handle
     private const int MaxPath = 260;
 
-    /// <summary>The side of the shield in device-independent pixels: 16 at 100%, the size of a small icon, which does not grow with text size.</summary>
+    /// <summary>
+    /// The side of the shield in device-independent pixels: 16 at 100%, the size of a small icon, which does not grow with text size.
+    /// </summary>
     public const double Side = 16;
 
     private static readonly Dictionary<int, ImageSource?> s_read = [];
@@ -65,7 +67,9 @@ public static class UacShield
         }
     }
 
-    /// <summary>The shield's side in device pixels on a screen at <paramref name="scale"/>: 16 at 100%, 20 at 125%, 24 at 150%, 32 at 200%.</summary>
+    /// <summary>
+    /// The shield's side in device pixels on a screen at <paramref name="scale"/>: 16 at 100%, 20 at 125%, 24 at 150%, 32 at 200%.
+    /// </summary>
     public static int PixelsAt(double scale) => Math.Max(1, (int)Math.Round(Side * Usable(scale), MidpointRounding.AwayFromZero));
 
     /// <summary>
@@ -132,7 +136,8 @@ public static class UacShield
                 {
                     for (int dx = -grow; dx <= grow; dx++)
                     {
-                        if ((dx * dx) + (dy * dy) > (grow * grow) + grow) { continue; }   // a round pen: a corner further than the width (and a half) is left out
+                        // a round pen: a corner further than the width (and a half) is left out
+                        if ((dx * dx) + (dy * dy) > (grow * grow) + grow) { continue; }
                         int sx = x - grow + dx, sy = y - grow + dy;
                         if (sx < 0 || sy < 0 || sx >= side || sy >= height) { continue; }
                         alpha = Math.Max(alpha, source[(((sy * side) + sx) * 4) + 3]);
@@ -155,7 +160,10 @@ public static class UacShield
     /// </summary>
     public static DataTemplate? CreateLabelTemplate() => CreateLabelTemplate(accessKey: false);
 
-    /// <summary>The same template, with the label's first letter as its access key where it is asked for (<see cref="ActionButton.CreateAccessKeyLabel"/>).</summary>
+    /// <summary>
+    /// The same template, with the label's first letter as its access key where it is asked for
+    /// (<see cref="ActionButton.CreateAccessKeyLabel"/>).
+    /// </summary>
     internal static DataTemplate? CreateLabelTemplate(bool accessKey)
     {
         if (Picture is null) { return null; }

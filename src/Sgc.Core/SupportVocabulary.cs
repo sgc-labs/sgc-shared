@@ -306,7 +306,9 @@ public enum SupportStep
     DeleteBridge,
 }
 
-/// <summary>What kind of failure a step had: the kind of exception, never its message (which can hold a path, a name or an address).</summary>
+/// <summary>
+/// What kind of failure a step had: the kind of exception, never its message (which can hold a path, a name or an address).
+/// </summary>
 public enum SupportError
 {
     /// <summary>No failure.</summary>
@@ -435,13 +437,17 @@ public static class SupportVocabulary
     /// <summary>The name the helper knows changing a proxy's settings by (<c>SnowflakeSettingsChange.OperationName</c> is this).</summary>
     public const string SettingsOperationName = "snowflake-settings";
 
-    /// <summary>The name the helper knows adding or updating a proxy's country lists by (<c>SnowflakeGeoIpUpdate.OperationName</c> is this).</summary>
+    /// <summary>
+    /// The name the helper knows adding or updating a proxy's country lists by (<c>SnowflakeGeoIpUpdate.OperationName</c> is this).
+    /// </summary>
     public const string GeoIpOperationName = "snowflake-geoip";
 
     /// <summary>The name the helper knows replacing a proxy's program by (<c>SnowflakeUpdate.OperationName</c> is this).</summary>
     public const string UpdateOperationName = "snowflake-update";
 
-    /// <summary>The name the helper knows getting sharing ready, or putting it right, by (<c>SnowflakeInstall.OperationName</c> is this).</summary>
+    /// <summary>
+    /// The name the helper knows getting sharing ready, or putting it right, by (<c>SnowflakeInstall.OperationName</c> is this).
+    /// </summary>
     public const string InstallOperationName = "snowflake-install";
 
     /// <summary>The name the helper knows turning on a Tor relay's figures by.</summary>
@@ -480,7 +486,9 @@ public static class SupportVocabulary
     /// <summary>The name the helper knows removing the Tor bridge by.</summary>
     public const string RemoveBridgeOperationName = "remove-bridge";
 
-    /// <summary>The sentence of the step that deletes the logs kept so far (<c>SnowflakeSettingsChange.DeleteLogsStep</c> is this).</summary>
+    /// <summary>
+    /// The sentence of the step that deletes the logs kept so far (<c>SnowflakeSettingsChange.DeleteLogsStep</c> is this).
+    /// </summary>
     public const string DeleteLogsStepSentence = "Deleting the logs kept so far";
 
     private static readonly FrozenDictionary<string, SupportOp> Ops = new Dictionary<string, SupportOp>(StringComparer.Ordinal)
@@ -625,7 +633,10 @@ public static class SupportVocabulary
         return OlderSteps.TryGetValue(neutral, out step) ? step : SupportStep.Unnamed;
     }
 
-    /// <summary>How a result ended: <see cref="SupportOutcome.Worked"/> when done, otherwise the outcome whose sentence the reason is, or <see cref="SupportOutcome.Other"/>.</summary>
+    /// <summary>
+    /// How a result ended: <see cref="SupportOutcome.Worked"/> when done, otherwise the outcome whose sentence the reason is, or
+    /// <see cref="SupportOutcome.Other"/>.
+    /// </summary>
     public static SupportOutcome OutcomeOf(ElevatedResult result)
     {
         ArgumentNullException.ThrowIfNull(result);
@@ -659,7 +670,9 @@ public static class SupportVocabulary
         _ => SupportError.Other,
     };
 
-    /// <summary>What the person reads for a step, which is the sentence the progress window showed; empty for <see cref="SupportStep.Unnamed"/>.</summary>
+    /// <summary>
+    /// What the person reads for a step, which is the sentence the progress window showed; empty for <see cref="SupportStep.Unnamed"/>.
+    /// </summary>
     public static string SentenceOf(SupportStep step)
     {
         foreach (KeyValuePair<string, SupportStep> pair in Steps)

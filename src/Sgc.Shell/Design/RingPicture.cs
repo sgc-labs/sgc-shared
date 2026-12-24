@@ -402,7 +402,8 @@ public sealed class RingPicture : FrameworkElement
                 dc.PushOpacity(lit);
                 if (!Colours.High)
                 {
-                    for (int i = 9; i >= 1; i--) { dc.DrawEllipse(null, new Pen(Colours.Bloom, _rim + (i * _rim * 0.42)), _middle, _rx, _ry); }   // the soft light round it, with no blur to work out
+                    // the soft light round it, with no blur to work out
+                    for (int i = 9; i >= 1; i--) { dc.DrawEllipse(null, new Pen(Colours.Bloom, _rim + (i * _rim * 0.42)), _middle, _rx, _ry); }
                 }
                 Ring(dc, Colours.InsideLit, Colours.RingLit, Colours.High ? 6 : _rim, Colours.EdgeLit, -_rim / 2);
                 dc.Pop();

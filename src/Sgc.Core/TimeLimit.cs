@@ -20,7 +20,9 @@ namespace Sgc.Core;
 /// </summary>
 public static class TimeLimit
 {
-    /// <summary>Runs <paramref name="work"/> and waits up to <paramref name="within"/> for it. An exception it throws in time is rethrown unwrapped.</summary>
+    /// <summary>
+    /// Runs <paramref name="work"/> and waits up to <paramref name="within"/> for it. An exception it throws in time is rethrown unwrapped.
+    /// </summary>
     /// <param name="cancel">Stops the wait, not the call.</param>
     /// <returns>True, with <paramref name="result"/> set, when the call finished in time.</returns>
     /// <exception cref="OperationCanceledException">The wait was cancelled; the call keeps running, watched.</exception>

@@ -68,24 +68,32 @@ internal sealed class ScreenFollower
     private bool _moving;
     private bool _maximised;   // the last state that was not minimised
     private bool _normal;      // the state before this one
-    private bool _pending;   // a change that needs the Size arrived while the window could not be fitted (the person holds it, or it is minimised): it is applied when it can be
+    // a change that needs the Size arrived while the window could not be fitted (the person holds it, or it is minimised): it is applied
+    // when it can be
+    private bool _pending;
     private bool _listening;
     private int _fitsToCome;   // fits a DPI change has queued
     private Action? _whenFitted;   // what waits for those fits
     private (double Left, double Top) _put;   // where the window was then, or where a fit has put it since
-    private Size? _suggested;   // the size WPF gave the window from the rectangle Windows suggested for a DPI change, until the next Size: a window still that size was not sized by the person
+    // the size WPF gave the window from the rectangle Windows suggested for a DPI change, until the next Size: a window still that size was
+    // not sized by the person
+    private Size? _suggested;
     private HwndSource? _source;
 
     private ScreenFollower(Window window)
     {
         _window = window;
-        (_ownMaxHeight, _ownMaxWidth) = (window.MaxHeight, window.MaxWidth);   // what the window was designed with; a maximum set later by its own code replaces this
+        // what the window was designed with; a maximum set later by its own code replaces this
+        (_ownMaxHeight, _ownMaxWidth) = (window.MaxHeight, window.MaxWidth);
         (_normal, _maximised) = (window.WindowState == WindowState.Normal, window.WindowState == WindowState.Maximized);
         _parametersChanged = OnParameterChanged;
-        _displaysChanged = (_, _) => Later(force: false);   // a new resolution is a new area; one that leaves the area as it was changes nothing (and must not take back a size the person chose)
+        // a new resolution is a new area; one that leaves the area as it was changes nothing (and must not take back a size the person
+        // chose)
+        _displaysChanged = (_, _) => Later(force: false);
         window.SourceInitialized += OnSourceInitialized;
         window.Loaded += (_, _) => Settle();
-        window.LocationChanged += (_, _) => Refit(force: false);   // another screen: another area (a move within one screen changes nothing)
+        // another screen: another area (a move within one screen changes nothing)
+        window.LocationChanged += (_, _) => Refit(force: false);
         window.DpiChanged += (_, _) => OnDpiChanged();
         window.StateChanged += (_, _) => OnStateChanged();   // shown again: what could not be done while it was away
         window.SizeChanged += (_, e) => { if (e.HeightChanged || e.WidthChanged) { Settle(); } };
@@ -104,7 +112,10 @@ internal sealed class ScreenFollower
         return made;
     }
 
-    /// <summary>Whether this window is following Windows' screen settings now (until it is closed): for the tests, which check that nothing outlives a window.</summary>
+    /// <summary>
+    /// Whether this window is following Windows' screen settings now (until it is closed): for the tests, which check that nothing outlives
+    /// a window.
+    /// </summary>
     internal bool IsListening => _listening;
 
     /// <summary>Raised when the person lets go of the window after moving or sizing it, once it has been fitted to its screen.</summary>
@@ -147,7 +158,10 @@ internal sealed class ScreenFollower
         Refit(force: true);
     }
 
-    /// <summary>The size WPF gave the window from the rectangle Windows suggested for a DPI change, while no Size has run since: not a size anyone chose.</summary>
+    /// <summary>
+    /// The size WPF gave the window from the rectangle Windows suggested for a DPI change, while no Size has run since: not a size anyone
+    /// chose.
+    /// </summary>
     internal Size? Suggested => _suggested;
 
     /// <summary>Whether the window is maximised, or was when it was minimised.</summary>
@@ -159,7 +173,9 @@ internal sealed class ScreenFollower
         if (_window.WindowState == WindowState.Normal) { _note?.Invoke(new Size(_window.Width, _window.Height), _suggested); }
     }
 
-    /// <summary>Applies the rule if the screen the window is on is not the one it was last applied for (or <paramref name="force"/>).</summary>
+    /// <summary>
+    /// Applies the rule if the screen the window is on is not the one it was last applied for (or <paramref name="force"/>).
+    /// </summary>
     /// <param name="force">True to apply it whatever the area was.</param>
     internal void Refit(bool force)
     {
@@ -208,7 +224,10 @@ internal sealed class ScreenFollower
 
     private static Func<Window, bool> s_held => s_heldOverride ?? HeldByWindows;
 
-    /// <summary>For the tests: whether Windows holds a window in a move loop is answered by <paramref name="held"/> on this thread until the returned object is disposed.</summary>
+    /// <summary>
+    /// For the tests: whether Windows holds a window in a move loop is answered by <paramref name="held"/> on this thread until the
+    /// returned object is disposed.
+    /// </summary>
     /// <param name="held">The answer.</param>
     internal static IDisposable UseHeld(Func<Window, bool> held)
     {
@@ -265,7 +284,9 @@ internal sealed class ScreenFollower
         try
         {
             if (size) { Note(); }   // under the old limit: a size that it cut is not the person's
-            if (_limits) { Limit(area, raiseOnly: true); }   // a bigger screen first: the size asked for below must not be cut by the old, smaller limit (the window would take the cut size as its own)
+            // a bigger screen first: the size asked for below must not be cut by the old, smaller limit (the window would take the cut size
+            // as its own)
+            if (_limits) { Limit(area, raiseOnly: true); }
             if (size)
             {
                 _size?.Invoke(area, _suggested);
@@ -294,7 +315,8 @@ internal sealed class ScreenFollower
     {
         bool left = _normal && _window.WindowState != WindowState.Normal;
         _normal = _window.WindowState == WindowState.Normal;
-        if (left && _window.RestoreBounds is { IsEmpty: false } before) { _note?.Invoke(before.Size, _suggested); }   // the last look at a size they chose: from now on the window has the screen's
+        // the last look at a size they chose: from now on the window has the screen's
+        if (left && _window.RestoreBounds is { IsEmpty: false } before) { _note?.Invoke(before.Size, _suggested); }
         if (_window.WindowState == WindowState.Minimized) { return; }
         bool back = _maximised && _window.WindowState == WindowState.Normal;
         _maximised = _window.WindowState == WindowState.Maximized;
@@ -375,7 +397,8 @@ internal sealed class ScreenFollower
         // the window has a handle, so it will be closed: what is held beyond the window is let go of then
         SystemParameters.StaticPropertyChanged += _parametersChanged;
         SystemEvents.DisplaySettingsChanged += _displaysChanged;
-        _source = HwndSource.FromHwnd(new WindowInteropHelper(_window).Handle);   // by the handle: a window that was given one early (EnsureHandle) is not in it until it is shown
+        // by the handle: a window that was given one early (EnsureHandle) is not in it until it is shown
+        _source = HwndSource.FromHwnd(new WindowInteropHelper(_window).Handle);
         _source?.AddHook(Hook);
         Refit(force: false);   // the screen the window is really on, which may not be the main one
     }
@@ -417,7 +440,8 @@ internal sealed class ScreenFollower
 
     private void OnParameterChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (string.IsNullOrEmpty(e.PropertyName) || e.PropertyName == nameof(SystemParameters.WorkArea)) { Later(force: false); }   // the taskbar moved, grew or hid
+        // the taskbar moved, grew or hid
+        if (string.IsNullOrEmpty(e.PropertyName) || e.PropertyName == nameof(SystemParameters.WorkArea)) { Later(force: false); }
     }
 
     // these arrive on any thread, or in the middle of Windows' own message: the window is fitted from its own thread

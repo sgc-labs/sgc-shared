@@ -36,9 +36,9 @@ public sealed record SetupChoice
 
     /// <summary>
     /// For a choice that is more than a value the app reads: turning it on is something the installed program does, such as opening when
-    /// the person signs in. When the choice changed, and on every first install where it stands ticked, setup starts the program with the choice's
-    /// arguments, and the program does it and writes the value: 1 for on, 0 for off. Setup never writes "on" itself. "Off" it writes first
-    /// when it runs as the person, without administrator rights, so that it holds even if the program cannot be started.
+    /// the person signs in. When the choice changed, and on every first install where it stands ticked, setup starts the program with the
+    /// choice's arguments, and the program does it and writes the value: 1 for on, 0 for off. Setup never writes "on" itself. "Off" it
+    /// writes first when it runs as the person, without administrator rights, so that it holds even if the program cannot be started.
     /// </summary>
     public bool DoneByProgram { get; init; }
 
@@ -64,7 +64,9 @@ public sealed record SetupChoice
     /// <summary>As <see cref="OnArguments"/>, for "off".</summary>
     public required string OffArguments { get; init; }
 
-    /// <summary>One short line (aim for eight words) for the last page when the choice could not be saved: where to set it instead.</summary>
+    /// <summary>
+    /// One short line (aim for eight words) for the last page when the choice could not be saved: where to set it instead.
+    /// </summary>
     public required string NotSaved { get; init; }
 
     // A wrong one is a mistake in the app's setup program, found as it starts and not on the last page of a person's install. No tuples and
@@ -76,7 +78,8 @@ public sealed record SetupChoice
             if (string.IsNullOrWhiteSpace(said)) { throw new InvalidOperationException("SetupChoice has a blank part."); }
         }
         string[] parts = Key.Split('\\');
-        bool blank = parts.Length < 2;   // a key of the app's own, never one directly under HKEY_CURRENT_USER: an empty one is removed as the choice is saved
+        // a key of the app's own, never one directly under HKEY_CURRENT_USER: an empty one is removed as the choice is saved
+        bool blank = parts.Length < 2;
         foreach (string part in parts) { blank |= string.IsNullOrWhiteSpace(part); }
         if (RunValue is not null && (string.IsNullOrWhiteSpace(RunValue) || !DoneByProgram)) { throw new InvalidOperationException("SetupChoice.RunValue names a value the program writes, or is null."); }
         if (Line is null) { throw new InvalidOperationException("SetupChoice.Line may be empty, not null."); }
@@ -317,7 +320,8 @@ internal static class PersonChoice
         public IntPtr Buffer;
     }
 
-    // SECURITY_LOGON_SESSION_DATA, as far as its Sid (ntsecapi.h): Size, LogonId (a LUID, two 32-bit parts), three strings, LogonType, Session, Sid
+    // SECURITY_LOGON_SESSION_DATA, as far as its Sid (ntsecapi.h): Size, LogonId (a LUID, two 32-bit parts), three strings, LogonType,
+    // Session, Sid
     [StructLayout(LayoutKind.Sequential)]
     private struct LogonData
     {

@@ -120,7 +120,9 @@ public sealed partial class ElevatedInstallJob(Func<string, IElevatedOperation> 
         }
     }
 
-    /// <summary>Any SID, as text. Which SIDs are a person's account is <see cref="AppPeerRule.HasUserSidShape"/>'s to say, not this shape's.</summary>
+    /// <summary>
+    /// Any SID, as text. Which SIDs are a person's account is <see cref="AppPeerRule.HasUserSidShape"/>'s to say, not this shape's.
+    /// </summary>
     [GeneratedRegex(@"^S-1-[0-9]{1,3}(-[0-9]{1,10}){1,14}\z", RegexOptions.CultureInvariant)]
     private static partial Regex SidShape();
 }

@@ -68,7 +68,9 @@ internal sealed class DayBars : FrameworkElement
     private static DependencyProperty Colour(string name) =>
         DependencyProperty.Register(name, typeof(Brush), typeof(DayBars), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
 
-    /// <summary>Shows these days, the last one today; null is a day nobody counted. <paramref name="top"/> is what the row's full height stands for.</summary>
+    /// <summary>
+    /// Shows these days, the last one today; null is a day nobody counted. <paramref name="top"/> is what the row's full height stands for.
+    /// </summary>
     internal void Show(IReadOnlyList<double?> values, double top)
     {
         _values = values;

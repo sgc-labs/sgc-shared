@@ -28,7 +28,8 @@ public sealed class NoticeStrip : Decorator
         "Out", typeof(double), typeof(NoticeStrip), new FrameworkPropertyMetadata(0.0, FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsArrange));
 
     private readonly NoticeLine _line = new();
-    private readonly Image _last = new() { Stretch = Stretch.Fill, Visibility = Visibility.Collapsed };   // the words as they were, while the strip goes back
+    // the words as they were, while the strip goes back
+    private readonly Image _last = new() { Stretch = Stretch.Fill, Visibility = Visibility.Collapsed };
     private readonly Border _progress = new() { Height = 2, Width = 0, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, Visibility = Visibility.Collapsed };
     private INotice? _notice;
 
@@ -50,7 +51,10 @@ public sealed class NoticeStrip : Decorator
         Child = all;
     }
 
-    /// <summary>Raised when the link that had the keyboard is gone and there is no other: the window gives the keyboard a place (<see cref="NoticeLine.KeyboardLeft"/>).</summary>
+    /// <summary>
+    /// Raised when the link that had the keyboard is gone and there is no other: the window gives the keyboard a place
+    /// (<see cref="NoticeLine.KeyboardLeft"/>).
+    /// </summary>
     public event EventHandler? KeyboardLeft
     {
         add => _line.KeyboardLeft += value;

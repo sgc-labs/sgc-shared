@@ -46,7 +46,9 @@ public sealed class TrayPixelMap
     }
 }
 
-/// <summary>The maps of one look of a tray mark (for a dark taskbar, a light one, or high contrast) and the colour of each character.</summary>
+/// <summary>
+/// The maps of one look of a tray mark (for a dark taskbar, a light one, or high contrast) and the colour of each character.
+/// </summary>
 public sealed class TrayMarkLook
 {
     private readonly TrayPixelMap[] _maps;

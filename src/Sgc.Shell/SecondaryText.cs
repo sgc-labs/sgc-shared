@@ -39,7 +39,9 @@ public static class Contrast
         return e.PropertyName == nameof(SystemParameters.HighContrast);
     }
 
-    /// <summary>For the tests: answers as if high contrast were <paramref name="on"/>, on this thread, until the result is disposed.</summary>
+    /// <summary>
+    /// For the tests: answers as if high contrast were <paramref name="on"/>, on this thread, until the result is disposed.
+    /// </summary>
     internal static IDisposable Force(bool on)
     {
         bool? before = s_forced;

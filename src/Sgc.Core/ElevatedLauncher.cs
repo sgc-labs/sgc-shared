@@ -19,7 +19,9 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Sgc.Core;
 
-/// <summary>Starts the elevated helper. The real one asks Windows for administrator approval; a test starts the helper in-process.</summary>
+/// <summary>
+/// Starts the elevated helper. The real one asks Windows for administrator approval; a test starts the helper in-process.
+/// </summary>
 public interface IHelperStarter
 {
     /// <summary>Returns once the helper is started, not finished.</summary>
@@ -27,12 +29,14 @@ public interface IHelperStarter
     Task<bool> StartAsync(string exePath, string pipeName, string operation, CancellationToken cancel);
 
     /// <summary>
-    /// The id of the started process, or null when Windows gave none (the default). It decides who may connect to the pipe; without an id no request is sent.
+    /// The id of the started process, or null when Windows gave none (the default). It decides who may connect to the pipe; without an id
+    /// no request is sent.
     /// </summary>
     int? StartedProcessId => null;
 
     /// <summary>
-    /// The started process's exit code (-1 when unreadable), so a helper that ends before connecting is seen at once. Null when Windows gave nothing to wait on (the default).
+    /// The started process's exit code (-1 when unreadable), so a helper that ends before connecting is seen at once. Null when Windows
+    /// gave nothing to wait on (the default).
     /// </summary>
     Task<int>? Exited => null;
 }
@@ -41,7 +45,10 @@ public interface IHelperStarter
 /// <param name="keepSupportLog">False when the person turned support logs off in Settings.</param>
 public sealed class RunAsHelperStarter(bool keepSupportLog = true) : IHelperStarter, IDisposable
 {
-    /// <summary>The only rights the app keeps on the started process: query-limited information (what its checks of the helper read) and synchronise.</summary>
+    /// <summary>
+    /// The only rights the app keeps on the started process: query-limited information (what its checks of the helper read) and
+    /// synchronise.
+    /// </summary>
     internal const uint HeldRights = 0x1000 | 0x100000;
 
     private SafeProcessHandle? _held;
@@ -62,7 +69,8 @@ public sealed class RunAsHelperStarter(bool keepSupportLog = true) : IHelperStar
     public Task<bool> StartAsync(string exePath, string pipeName, string operation, CancellationToken cancel)
     {
         ProcessStartInfo start = StartInfo(exePath, pipeName, operation, keepSupportLog);
-        // Windows' approval prompt (a secure desktop) holds the call until the person answers, and an app's window must not freeze meanwhile.
+        // Windows' approval prompt (a secure desktop) holds the call until the person answers, and an app's window must not freeze
+        // meanwhile.
         return Task.Run(() =>
         {
             try
@@ -80,9 +88,10 @@ public sealed class RunAsHelperStarter(bool keepSupportLog = true) : IHelperStar
     }
 
     /// <summary>
-    /// Keeps the started process open, so its id cannot be given to another program until the run is over, but only with <see cref="HeldRights"/>: any program of the person's can
-    /// copy a handle the app holds, and the one Windows gave may carry rights to end the process or write into it. When narrowing fails there is no id, and the app answers nobody.
-    /// The process given is disposed either way.
+    /// Keeps the started process open, so its id cannot be given to another program until the run is over, but only with
+    /// <see cref="HeldRights"/>: any program of the person's can copy a handle the app holds, and the one Windows gave may carry rights to
+    /// end the process or write into it. When narrowing fails there is no id, and the app answers nobody. The process given is disposed
+    /// either way.
     /// </summary>
     internal void Hold(Process? process)
     {
@@ -103,13 +112,14 @@ public sealed class RunAsHelperStarter(bool keepSupportLog = true) : IHelperStar
                 StartedProcessId = id;
                 WatchExit(held);
             }
-            catch (Exception e) when (e is InvalidOperationException or Win32Exception or NotSupportedException) { }   // Windows gave no handle .NET can use: no id
+            // Windows gave no handle .NET can use: no id
+            catch (Exception e) when (e is InvalidOperationException or Win32Exception or NotSupportedException) { }
         }
     }
 
     /// <summary>
-    /// Needs no right more than the checks already hold: query-limited information is enough to read the exit code (Microsoft Learn, GetExitCodeProcess). The wait is stopped
-    /// before the handle is let go.
+    /// Needs no right more than the checks already hold: query-limited information is enough to read the exit code (Microsoft Learn,
+    /// GetExitCodeProcess). The wait is stopped before the handle is let go.
     /// </summary>
     private void WatchExit(SafeProcessHandle held)
     {
@@ -137,10 +147,11 @@ public sealed class RunAsHelperStarter(bool keepSupportLog = true) : IHelperStar
     internal Action? WhileReadingExit { get; set; }
 
     /// <summary>
-    /// Waits for the wait to be stopped before the handle is closed: Windows' behaviour is undefined when a handle is closed while a wait on it is pending (Microsoft Learn,
-    /// WaitForMultipleObjects), and the event given to Unregister is set only once the wait is unregistered and any callback in progress has finished
-    /// (RegisteredWaitHandle.Unregister). Never called from the callback itself, which must not wait for its own unregistering (UnregisterWaitEx); the exit's continuations run
-    /// asynchronously, so none runs on that thread either.
+    /// Waits for the wait to be stopped before the handle is closed: Windows' behaviour is undefined when a handle is closed while a wait
+    /// on it is pending (Microsoft Learn, WaitForMultipleObjects), and the event given to Unregister is set only once the wait is
+    /// unregistered and any callback in progress has finished (RegisteredWaitHandle.Unregister). Never called from the callback itself,
+    /// which must not wait for its own unregistering (UnregisterWaitEx); the exit's continuations run asynchronously, so none runs on that
+    /// thread either.
     /// </summary>
     private void LetGo()
     {
@@ -189,8 +200,8 @@ public sealed class RunAsHelperStarter(bool keepSupportLog = true) : IHelperStar
     }
 
     /// <summary>
-    /// The current folder is the helper's own admin-only one, not the app's. The command line is just the pipe name and operation name, plus <c>--support-log off</c> (never a path)
-    /// when logs are off.
+    /// The current folder is the helper's own admin-only one, not the app's. The command line is just the pipe name and operation name,
+    /// plus <c>--support-log off</c> (never a path) when logs are off.
     /// </summary>
     internal static ProcessStartInfo StartInfo(string exePath, string pipeName, string operation, bool keepSupportLog = true)
     {
@@ -214,8 +225,10 @@ public sealed class RunAsHelperStarter(bool keepSupportLog = true) : IHelperStar
 /// <param name="Result">The result to show: what happened in one plain sentence when it did not work.</param>
 /// <param name="Declined">True when the person said no to Windows' approval prompt: not an error, nothing was changed.</param>
 /// <param name="Fix">A button that fixes what was refused, when there is one.</param>
-/// <param name="Note">What the app itself found still to be looked at after a run that did everything, shown beside what is done. Never from the helper.</param>
-/// <param name="Headline">What the run came to, a few words with no full stop, where neither of the job's two headlines is true. The app's own words, never the helper's.</param>
+/// <param name="Note">What the app itself found still to be looked at after a run that did everything, shown beside what is done. Never
+/// from the helper.</param>
+/// <param name="Headline">What the run came to, a few words with no full stop, where neither of the job's two headlines is true. The app's
+/// own words, never the helper's.</param>
 public sealed record ElevatedOutcome(ElevatedResult Result, bool Declined, ElevatedFix? Fix = null, string? Note = null, string? Headline = null);
 
 /// <summary>The app's side of the elevated helper (docs/elevated-helper.md). Every way a run can fail is a plain sentence.</summary>
@@ -224,7 +237,10 @@ public static class ElevatedLauncher
     /// <summary>The person declined the approval prompt.</summary>
     public const string NothingChanged = "Nothing was changed.";
 
-    /// <summary>The app is not in a folder only administrators can change (a copy run from Downloads, a zip or a build folder) and no installed copy was found: it needs its installer.</summary>
+    /// <summary>
+    /// The app is not in a folder only administrators can change (a copy run from Downloads, a zip or a build folder) and no installed copy
+    /// was found: it needs its installer.
+    /// </summary>
     public const string NotProtected = "This copy of the app is running from a folder that is not safe for making changes to your PC, such as Downloads. It needs to be installed with its installer first. Nothing was changed.";
 
     /// <summary>The same case when the app is also installed on this PC: the button opens that copy.</summary>
@@ -234,14 +250,15 @@ public static class ElevatedLauncher
     public const string NeedsAdministrator = "This Windows account is not an administrator, so it cannot approve this. Sign in to an administrator account and try again. Nothing was changed.";
 
     /// <summary>
-    /// Under Windows' administrator protection the change would run as a separate account Windows keeps, which the app refuses, so typing a password would be for nothing. It does
-    /// not send anyone to turn the setting off. "Administrator protection" is capitalised as in Windows Security, so it can be looked up.
+    /// Under Windows' administrator protection the change would run as a separate account Windows keeps, which the app refuses, so typing a
+    /// password would be for nothing. It does not send anyone to turn the setting off. "Administrator protection" is capitalised as in
+    /// Windows Security, so it can be looked up.
     /// </summary>
     public const string AdministratorProtection = "This app cannot make this change on a PC where Windows' Administrator protection setting is on. Nothing was changed, and anything already running keeps running.";
 
     /// <summary>
-    /// Said before Windows' approval prompt, for an account the helper would refuse after it (<see cref="AppPeerRule.HasUserSidShape"/> takes a local, Microsoft or domain account),
-    /// such as a work or school account that signs in through Microsoft Entra.
+    /// Said before Windows' approval prompt, for an account the helper would refuse after it (<see cref="AppPeerRule.HasUserSidShape"/>
+    /// takes a local, Microsoft or domain account), such as a work or school account that signs in through Microsoft Entra.
     /// </summary>
     public const string UnsupportedAccount = "This app cannot make changes for the Windows account you are signed in with. Sign in to a local or Microsoft account and try again. Nothing was changed.";
 
@@ -249,13 +266,20 @@ public static class ElevatedLauncher
     public const string RefusedAfterApproval = "Windows gave permission, but the app could not make this change, so nothing was changed.";
 
     /// <summary>
-    /// The helper ran as another account and could not reach the app (it ended with <see cref="ElevatedHost.AnotherAccount"/>): Windows asked for an administrator's name and
-    /// password. Or administrator protection was switched and the PC not restarted since, so Windows ran the helper as an account of its own: hence the restart.
+    /// The helper ran as another account and could not reach the app (it ended with <see cref="ElevatedHost.AnotherAccount"/>): Windows
+    /// asked for an administrator's name and password. Or administrator protection was switched and the PC not restarted since, so Windows
+    /// ran the helper as an account of its own: hence the restart.
     /// </summary>
     public const string ApprovedByAnother = "Windows was given permission with another account, so nothing was changed. Press the same button, then use your own account. If you did, restart the PC.";
 
-    /// <summary>The helper ended before being asked anything for another reason (the launcher could not start it, or it stopped), or was not heard from before its first step.</summary>
-    /// <remarks>This sentence and the ones below end "try again." with a no-break space between the two words, so the window never ends a line on one word alone (sgc-labs/sgc-shared#202).</remarks>
+    /// <summary>
+    /// The helper ended before being asked anything for another reason (the launcher could not start it, or it stopped), or was not heard
+    /// from before its first step.
+    /// </summary>
+    /// <remarks>
+    /// This sentence and the ones below end "try again." with a no-break space between the two words, so the window never ends a line on
+    /// one word alone (sgc-labs/sgc-shared#202).
+    /// </remarks>
     public const string DidNotStart = "Windows gave permission, but the change did not start, so nothing was changed. Press the same button to try\u00A0again.";
 
     /// <summary>The helper's own file is gone. Installing again does not last while an antivirus takes it each time.</summary>
@@ -279,16 +303,19 @@ public static class ElevatedLauncher
     /// <param name="helperExe">The helper's full path (in the admin-only install folder).</param>
     /// <param name="operation">The operation's name.</param>
     /// <param name="args">Its arguments.</param>
-    /// <param name="starter">How to start the helper (<see cref="RunAsHelperStarter"/> in the app). One that is <see cref="IDisposable"/> is disposed when the run is over.</param>
-    /// <param name="progress">Called on a pool thread; first with <see cref="ElevatedProgress.Approved"/> once Windows' question is answered yes.</param>
+    /// <param name="starter">How to start the helper (<see cref="RunAsHelperStarter"/> in the app). One that is <see cref="IDisposable"/>
+    /// is disposed when the run is over.</param>
+    /// <param name="progress">Called on a pool thread; first with <see cref="ElevatedProgress.Approved"/> once Windows' question is
+    /// answered yes.</param>
     /// <param name="cancel">Cancelled when the app is closing.</param>
     /// <param name="findFix">Given the refused helper's path, the button to offer when its folder is not protected; by default none. Runs off the caller's thread. Any kind but
     /// <see cref="ElevatedFixKind.OpenInstalledCopy"/> and <see cref="ElevatedFixKind.GetInstaller"/> gives no button.</param>
     /// <param name="installAgain">The button for a refusal that only installing the app again fixes (<see cref="ElevatedReasons.FixedByInstallingAgain"/>); by default none. Any kind but
     /// <see cref="ElevatedFixKind.GetInstaller"/> throws.</param>
     /// <remarks>
-    /// A refusal for how Windows Firewall is set (<see cref="ElevatedReasons.FixedInFirewallSettings"/>) always comes with <see cref="ElevatedFix.FirewallSettings"/>, which its sentence
-    /// names. An app's button handler opens it with <see cref="ElevatedFix.OpenAsThePerson"/>. A button comes only with a refusal that put everything back
+    /// A refusal for how Windows Firewall is set (<see cref="ElevatedReasons.FixedInFirewallSettings"/>) always comes with
+    /// <see cref="ElevatedFix.FirewallSettings"/>, which its sentence names. An app's button handler opens it with
+    /// <see cref="ElevatedFix.OpenAsThePerson"/>. A button comes only with a refusal that put everything back
     /// (<see cref="ElevatedResult.Undone"/>), the only kind whose sentence says nothing was changed.
     /// </remarks>
     public static Task<ElevatedOutcome> RunAsync(string helperExe, string operation, IReadOnlyDictionary<string, JsonElement> args,
@@ -327,7 +354,9 @@ public static class ElevatedLauncher
             {
                 bool isProtected = check(helperExe) is null;
                 ElevatedFix? found = isProtected ? null : findFix?.Invoke(helperExe);
-                bool gone = !isProtected && found?.Kind != ElevatedFixKind.OpenInstalledCopy && IsGone(helperExe);   // a file that is not there fails the check too, and that is no folder open to others; an installed copy to open is the better way out
+                // a file that is not there fails the check too, and that is no folder open to others; an installed copy to open is the
+                // better way out
+                bool gone = !isProtected && found?.Kind != ElevatedFixKind.OpenInstalledCopy && IsGone(helperExe);
                 return (isProtected, gone, approves(), shadowAccount(), AppPeerRule.HasUserSidShape(who()), found?.Kind is ElevatedFixKind.OpenInstalledCopy or ElevatedFixKind.GetInstaller ? found : null);
             }, CancellationToken.None).ConfigureAwait(false);
             if (helperGone) { return HelperGone with { Fix = installAgain ?? fix }; }
@@ -360,10 +389,12 @@ public static class ElevatedLauncher
         cancel.ThrowIfCancellationRequested();   // Windows is not asked for a run nobody waits for
         bool approved;
         try { approved = await starter.StartAsync(helperExe, name, operation, cancel).ConfigureAwait(false); }
-        catch (Win32Exception e) { return e.NativeErrorCode is FileNotFound or PathNotFound && IsGone(helperExe) ? HelperGone : Failed(CouldNotStart); }   // nothing ran
+        // nothing ran
+        catch (Win32Exception e) { return e.NativeErrorCode is FileNotFound or PathNotFound && IsGone(helperExe) ? HelperGone : Failed(CouldNotStart); }
         if (!approved) { return new ElevatedOutcome(new ElevatedResult(false, NothingChanged, Undone: true), Declined: true); }
         progress(ElevatedProgress.Approved);   // the start returns only once Windows' question was answered yes
-        if (starter.StartedProcessId is not { } startedId) { return Failed(DidNotStart); }   // who may connect is not known, so nobody is answered
+        // who may connect is not known, so nobody is answered
+        if (starter.StartedProcessId is not { } startedId) { return Failed(DidNotStart); }
         bool began = false;   // from the first step on, "nothing was changed" is no longer known
         try
         {
@@ -378,7 +409,8 @@ public static class ElevatedLauncher
                 catch (Exception e) when (e is OperationCanceledException or IOException) { }
                 cancel.ThrowIfCancellationRequested();
                 int code = await exited.ConfigureAwait(false);
-                if (code == LauncherCannotStart && IsGone(BehindLauncher(helperExe))) { return HelperGone; }   // the launcher is there and the program it starts is not
+                // the launcher is there and the program it starts is not
+                if (code == LauncherCannotStart && IsGone(BehindLauncher(helperExe))) { return HelperGone; }
                 if (code == ElevatedHost.FilesInUse) { return Refused(ElevatedWhy.FileInUse); }
                 return Failed(code switch { ElevatedHost.Refused => RefusedAfterApproval, ElevatedHost.AnotherAccount => ApprovedByAnother, _ => DidNotStart });
             }
@@ -409,14 +441,16 @@ public static class ElevatedLauncher
     }
 
     /// <summary>
-    /// True when the program at the other end of the pipe is the helper this app just started. An installed app starts the elevated launcher, which starts the helper
-    /// (<see cref="BehindLauncher"/>): the connected program must then be that file, started by the very process Windows gave this app the id of, and after it. A program of the
-    /// person's cannot be that process's child: Windows lets only an administrator name an administrator process as the parent of another, and the started process is kept open, so
-    /// its id is nobody else's meanwhile. Where there is no launcher (a build folder) the connected program must have the started process's id, and its file, if Windows describes it,
-    /// must be the helper's. The file alone is not enough: a program of the person's could start either file without administrator rights and write its own code into it.
-    /// The client's id, its file and its parent are asked for one after another, each by the id (the pipe gives no handle to its client). A program that connected, passed its end of
-    /// the pipe on and ended could therefore be taken for the helper if Windows then gave the helper the very same id. It would be sent the request and could answer it falsely; it
-    /// would gain no rights by that.
+    /// True when the program at the other end of the pipe is the helper this app just started. An installed app starts the elevated
+    /// launcher, which starts the helper (<see cref="BehindLauncher"/>): the connected program must then be that file, started by the very
+    /// process Windows gave this app the id of, and after it. A program of the person's cannot be that process's child: Windows lets only
+    /// an administrator name an administrator process as the parent of another, and the started process is kept open, so its id is nobody
+    /// else's meanwhile. Where there is no launcher (a build folder) the connected program must have the started process's id, and its
+    /// file, if Windows describes it, must be the helper's. The file alone is not enough: a program of the person's could start either file
+    /// without administrator rights and write its own code into it. The client's id, its file and its parent are asked for one after
+    /// another, each by the id (the pipe gives no handle to its client). A program that connected, passed its end of the pipe on and ended
+    /// could therefore be taken for the helper if Windows then gave the helper the very same id. It would be sent the request and could
+    /// answer it falsely; it would gain no rights by that.
     /// </summary>
     internal static bool IsTheHelper(NamedPipeServerStream pipe, IPipePeers peers, string helperExe, int startedId)
     {

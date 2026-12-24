@@ -56,7 +56,9 @@ public sealed class EdgeRow : Panel
     private bool _stacked;
     private List<List<UIElement>> _lines = [];
 
-    /// <summary>The space between lines: in a list, the smallest step (Brand.Space.1), so a value on two lines stays with its name.</summary>
+    /// <summary>
+    /// The space between lines: in a list, the smallest step (Brand.Space.1), so a value on two lines stays with its name.
+    /// </summary>
     private double Down => (bool)GetValue(StackedProperty) ? 4 : Gap;
 
     private IEnumerable<UIElement> Shown => InternalChildren.Cast<UIElement>().Where(c => c.Visibility != Visibility.Collapsed);
@@ -121,7 +123,8 @@ public sealed class EdgeRow : Panel
         {
             List<UIElement> all = _lines[0];
             double rowHeight = all.Max(c => c.DesiredSize.Height);
-            all[0].Arrange(new Rect(0, (rowHeight - all[0].DesiredSize.Height) / 2, all[0].DesiredSize.Width, all[0].DesiredSize.Height));   // every child centred on the line
+            // every child centred on the line
+            all[0].Arrange(new Rect(0, (rowHeight - all[0].DesiredSize.Height) / 2, all[0].DesiredSize.Width, all[0].DesiredSize.Height));
             double right = finalSize.Width;
             for (int i = all.Count - 1; i >= 1; i--)   // the last child is flush with the end
             {

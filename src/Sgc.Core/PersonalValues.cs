@@ -23,7 +23,8 @@ public sealed class PersonalValues
     private readonly string[] _names;
 
     /// <summary>Names values in a key under the user's own part of the registry.</summary>
-    /// <param name="keyPath">At least two levels below <c>Software</c>, as in <c>Software\Maker\App</c>. The key and its parent are deleted once empty.</param>
+    /// <param name="keyPath">At least two levels below <c>Software</c>, as in <c>Software\Maker\App</c>. The key and its parent are deleted
+    /// once empty.</param>
     public PersonalValues(string keyPath, params string[] names)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(keyPath);
@@ -58,7 +59,8 @@ public sealed class PersonalValues
         int removed = 0;
         foreach (string account in accounts)
         {
-            if (account.EndsWith("_Classes", StringComparison.OrdinalIgnoreCase)) { continue; }   // an account's file types, not its own keys
+            // an account's file types, not its own keys
+            if (account.EndsWith("_Classes", StringComparison.OrdinalIgnoreCase)) { continue; }
             try
             {
                 bool any = false;

@@ -48,7 +48,8 @@ public static class ActionButton
     /// <param name="button">The footer action's button.</param>
     /// <param name="removes">True when the action removes or deletes something.</param>
     /// <param name="givesWay">True while the window shows another button as the main one.</param>
-    /// <param name="asksForPermission">True when pressing the button always makes Windows ask for permission straight away (<see cref="Shield"/>).</param>
+    /// <param name="asksForPermission">True when pressing the button always makes Windows ask for permission straight away
+    /// (<see cref="Shield"/>).</param>
     public static void Dress(Button button, bool removes, bool givesWay = false, bool asksForPermission = false)
     {
         ArgumentNullException.ThrowIfNull(button);
@@ -95,7 +96,9 @@ public static class ActionButton
         });
     }
 
-    /// <summary>What WPF gives as the access key when Enter is pressed: every button that <see cref="Button.IsDefault"/> is registered for it.</summary>
+    /// <summary>
+    /// What WPF gives as the access key when Enter is pressed: every button that <see cref="Button.IsDefault"/> is registered for it.
+    /// </summary>
     internal static readonly string EnterKey = ((char)13).ToString();
 
     /// <summary>A label with its first letter as its access key, for a template.</summary>

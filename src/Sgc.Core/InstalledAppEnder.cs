@@ -33,10 +33,15 @@ public interface IInstalledAppEnder
 /// <summary>A process this run holds open. It is one handle, so what was looked at is what is ended.</summary>
 public interface IOpenedProcess : IDisposable
 {
-    /// <summary>The full path of the program file this process runs (asked of the open handle), or null when Windows does not say.</summary>
+    /// <summary>
+    /// The full path of the program file this process runs (asked of the open handle), or null when Windows does not say.
+    /// </summary>
     string? ImagePath { get; }
 
-    /// <summary>True when the process runs in the same Windows session as this one, where the app's close signal reaches it (<see cref="AppCloseSignal"/>).</summary>
+    /// <summary>
+    /// True when the process runs in the same Windows session as this one, where the app's close signal reaches it
+    /// (<see cref="AppCloseSignal"/>).
+    /// </summary>
     bool InThisSession { get; }
 
     /// <summary>Ends the process at once, through the open handle. True when Windows accepted that.</summary>
@@ -62,7 +67,9 @@ public interface IProcessTable
 /// <summary>Asks the app's copy in this Windows session to close itself, as Close in its tray menu does (replaceable in tests).</summary>
 public interface IAppCloseSignal
 {
-    /// <summary>Sends the request. Returns what withdraws it again once disposed, or null when no copy in this session listens for it.</summary>
+    /// <summary>
+    /// Sends the request. Returns what withdraws it again once disposed, or null when no copy in this session listens for it.
+    /// </summary>
     IDisposable? Send();
 }
 

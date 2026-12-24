@@ -25,7 +25,9 @@ public enum UpdateStep
     /// <summary>A newer version is out, and this copy can install it.</summary>
     Found,
 
-    /// <summary>A newer version is out, and this copy cannot install it or nothing vouches for its file: the download page is offered.</summary>
+    /// <summary>
+    /// A newer version is out, and this copy cannot install it or nothing vouches for its file: the download page is offered.
+    /// </summary>
     PageOnly,
 
     /// <summary>It is being downloaded and checked.</summary>
@@ -146,15 +148,19 @@ public sealed class AppUpdate : IDisposable
     {
         int begun = _begun;
         Looked now = await LookAsync(cancel);
-        if (_disposed || !now.Heard || _busy || begun != _begun) { return now.Answer; }   // an answer older than the update that began meanwhile changes nothing
+        // an answer older than the update that began meanwhile changes nothing
+        if (_disposed || !now.Heard || _busy || begun != _begun) { return now.Answer; }
         bool same = now.Newer is { } newer && newer.Equals(_newer);
-        if (same && now.Setup is null && _setup is not null && _parts.CanInstall()) { return now.Answer; }   // only the proof could not be had this time
+        // only the proof could not be had this time
+        if (same && now.Setup is null && _setup is not null && _parts.CanInstall()) { return now.Answer; }
         if (Step == UpdateStep.Ready && IsStillWaiting(now)) { return now.Answer; }
         Take(now.Newer, now.Setup);
         return now.Answer;
     }
 
-    /// <summary>The person's Update or Try again: looks once more that this is still the version to install, downloads it, checks it and starts it.</summary>
+    /// <summary>
+    /// The person's Update or Try again: looks once more that this is still the version to install, downloads it, checks it and starts it.
+    /// </summary>
     public async Task UpdateAsync()
     {
         if (_busy || _disposed || _setup is null || Step is not (UpdateStep.Found or UpdateStep.Stopped or UpdateStep.FailedCheck or UpdateStep.NoSpace)) { return; }
@@ -177,7 +183,8 @@ public sealed class AppUpdate : IDisposable
             _writing = _parts.Download(setup, ((IProgress<long>)progress).Report, stop.Token);
             (DownloadEnd end, UpdateFile? file) = await _writing;
             if (_disposed) { file?.Dispose(); return; }
-            (_file, _writing) = (file, null);   // the file is this object's from here on, not the download's: Dispose must not delete it under an open setup
+            // the file is this object's from here on, not the download's: Dispose must not delete it under an open setup
+            (_file, _writing) = (file, null);
             stop.Token.ThrowIfCancellationRequested();   // Cancel, pressed after the last byte had come
             if (end != DownloadEnd.Ready)
             {
@@ -231,7 +238,9 @@ public sealed class AppUpdate : IDisposable
         if (Step == UpdateStep.Downloading) { _download?.Cancel(); }
     }
 
-    /// <summary>The person's Later: the notice goes until a newer version still is found, or the app starts again. A file that waited is deleted.</summary>
+    /// <summary>
+    /// The person's Later: the notice goes until a newer version still is found, or the app starts again. A file that waited is deleted.
+    /// </summary>
     public void Later()
     {
         if (_busy || _disposed || Step == UpdateStep.None) { return; }
@@ -251,12 +260,14 @@ public sealed class AppUpdate : IDisposable
         _closing.Cancel();
         try
         {
-            if (_writing is { } writing && writing.Wait(TimeSpan.FromSeconds(3))) { writing.Result.File?.Dispose(); }   // never needs this thread, so waiting cannot lock up
+            // never needs this thread, so waiting cannot lock up
+            if (_writing is { } writing && writing.Wait(TimeSpan.FromSeconds(3))) { writing.Result.File?.Dispose(); }
         }
         catch (AggregateException) { }   // it was ended, and took its file away
         if (_starting is not null || Step == UpdateStep.SetupOpen)
         {
-            try { _ = _starting?.Wait(TimeSpan.FromSeconds(3)); }   // held until Windows has opened it, so no other file is opened in its place, but the app's end waits no longer than this
+            // held until Windows has opened it, so no other file is opened in its place, but the app's end waits no longer than this
+            try { _ = _starting?.Wait(TimeSpan.FromSeconds(3)); }
             catch (AggregateException) { }
             LetGo();
         }
@@ -286,12 +297,14 @@ public sealed class AppUpdate : IDisposable
             if (version.IsPreRelease && !running.IsPreRelease) { continue; }   // only a pre-release is offered one
             if (asked++ == MostAsked) { return new(UpdateAnswer.Unknown, Heard: false); }
             ReleaseProof said = await _parts.Proofs.ForAsync(version, cancel);
-            if (said.Published != true) { sure &= said.Published == false; continue; }   // a tag with no release: the one below it may be what is out
+            // a tag with no release: the one below it may be what is out
+            if (said.Published != true) { sure &= said.Published == false; continue; }
             return new(UpdateAnswer.Newer, Heard: true, version, _parts.CanInstall() && version.Equals(said.Setup?.Version) ? said.Setup : null);
         }
         if (!sure) { return new(UpdateAnswer.Unknown, Heard: false); }
         if (list.Withdrawn.Contains(running)) { return new(UpdateAnswer.Withdrawn, Heard: true); }
-        return list.Versions.Count == 0 ? new(UpdateAnswer.Unknown, Heard: false) : new(UpdateAnswer.UpToDate, Heard: true);   // with nothing out, nothing shows this one to be the newest
+        // with nothing out, nothing shows this one to be the newest
+        return list.Versions.Count == 0 ? new(UpdateAnswer.Unknown, Heard: false) : new(UpdateAnswer.UpToDate, Heard: true);
     }
 
     /// <summary>The same with a limit, for a look that nobody can call off. No answer in time is no answer.</summary>
@@ -338,7 +351,8 @@ public sealed class AppUpdate : IDisposable
         }
         Set(UpdateStep.SetupOpen);
         try { await ended; }
-        catch (Exception e) when (e is not OutOfMemoryException) { LetGo(); }   // whether it has ended cannot be told, so its file is left to it
+        // whether it has ended cannot be told, so its file is left to it
+        catch (Exception e) when (e is not OutOfMemoryException) { LetGo(); }
         if (_disposed) { return; }   // the setup closed the app, as it should
         if (_newer is { } newer && !IsNewer(newer)) { (_newer, _setup) = (null, null); }   // it worked
         Take(_newer, _setup);   // No at Windows' prompt, or it failed: it can be tried again
@@ -351,7 +365,9 @@ public sealed class AppUpdate : IDisposable
     private bool IsStillWaiting(Looked now) =>
         _file?.Setup is { } waiting && waiting.Version.Equals(now.Newer) && (now.Setup is not { } setup || (setup.Size == waiting.Size && setup.Sha256.SequenceEqual(waiting.Sha256)));
 
-    /// <summary>After something nobody foresaw: the notice says that it did not work and offers a way on, and the app keeps running.</summary>
+    /// <summary>
+    /// After something nobody foresaw: the notice says that it did not work and offers a way on, and the app keeps running.
+    /// </summary>
     private void Fail()
     {
         if (_disposed) { return; }

@@ -27,7 +27,9 @@ internal static class ReleaseWeb
     /// <summary>How long one address may take to connect.</summary>
     internal static readonly TimeSpan ConnectLimit = TimeSpan.FromSeconds(20);
 
-    /// <summary>What sends the requests. It has no time limit of its own: every caller gives one, over the redirects and the body too.</summary>
+    /// <summary>
+    /// What sends the requests. It has no time limit of its own: every caller gives one, over the redirects and the body too.
+    /// </summary>
     internal static readonly HttpClient Http = new(Handler(), disposeHandler: true) { Timeout = Timeout.InfiniteTimeSpan };
 
     internal static SocketsHttpHandler Handler() => new()
@@ -109,7 +111,9 @@ internal static class ReleaseWeb
         }
     }
 
-    /// <summary>What a request that got no whole answer throws: offline, a name not found, a refused certificate, a time limit, an odd address.</summary>
+    /// <summary>
+    /// What a request that got no whole answer throws: offline, a name not found, a refused certificate, a time limit, an odd address.
+    /// </summary>
     internal static bool IsNoAnswer(Exception e) =>
         e is HttpRequestException or IOException or OperationCanceledException or InvalidOperationException or UriFormatException or NotSupportedException;
 

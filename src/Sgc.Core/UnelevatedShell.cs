@@ -29,13 +29,18 @@ public enum ShellStartOutcome
     /// <summary>Windows was asked to start it, as the person signed in, and did not refuse.</summary>
     Started,
 
-    /// <summary>The process has administrator rights and there is no desktop shell to ask (Explorer is not running in this session): nothing was started.</summary>
+    /// <summary>
+    /// The process has administrator rights and there is no desktop shell to ask (Explorer is not running in this session): nothing was
+    /// started.
+    /// </summary>
     NoDesktopShell,
 
     /// <summary>The shell, or Windows, refused or failed: nothing was started.</summary>
     Refused,
 
-    /// <summary>Nothing had been handed over when <see cref="UnelevatedShell.Wait"/> ended, and nothing will be: nothing was started.</summary>
+    /// <summary>
+    /// Nothing had been handed over when <see cref="UnelevatedShell.Wait"/> ended, and nothing will be: nothing was started.
+    /// </summary>
     NoAnswer,
 
     /// <summary>
@@ -66,7 +71,10 @@ public sealed record ShellStartResult(ShellStartOutcome Outcome, string Detail)
 /// </summary>
 public static class UnelevatedShell
 {
-    /// <summary>How long a caller waits for a start before it goes on without knowing (<see cref="ShellStartOutcome.TimedOut"/>, <see cref="ShellStartOutcome.NoAnswer"/>).</summary>
+    /// <summary>
+    /// How long a caller waits for a start before it goes on without knowing (<see cref="ShellStartOutcome.TimedOut"/>,
+    /// <see cref="ShellStartOutcome.NoAnswer"/>).
+    /// </summary>
     public static readonly TimeSpan Wait = TimeSpan.FromSeconds(10);
 
     /// <summary>
@@ -130,7 +138,10 @@ public static class UnelevatedShell
     /// <summary>The rule: the desktop's shell is used unless the token is known not to be elevated.</summary>
     internal static bool MustUseDesktop(ProcessToken? token) => token is not { Elevated: false };
 
-    /// <summary>The start folder: <paramref name="directory"/> if given, else a full-path program's own folder, else empty (web addresses and Settings pages have none).</summary>
+    /// <summary>
+    /// The start folder: <paramref name="directory"/> if given, else a full-path program's own folder, else empty (web addresses and
+    /// Settings pages have none).
+    /// </summary>
     internal static string DirectoryFor(string target, string? directory)
     {
         if (!string.IsNullOrEmpty(directory)) { return directory!; }
@@ -207,7 +218,9 @@ public static class UnelevatedShell
     // an ordinary shell start, with this process's own token: only when that token is not elevated
     private static void PlainStart(string target, string arguments, string folder) => Process.Start(PlainInfo(target, arguments, folder))?.Dispose();
 
-    /// <summary>The ordinary start. It names no verb, so it is the file type's default one, as in <see cref="DesktopShell.Execute"/>.</summary>
+    /// <summary>
+    /// The ordinary start. It names no verb, so it is the file type's default one, as in <see cref="DesktopShell.Execute"/>.
+    /// </summary>
     internal static ProcessStartInfo PlainInfo(string target, string arguments, string folder) =>
         new ProcessStartInfo(target, arguments) { UseShellExecute = true, WorkingDirectory = folder };
 
@@ -222,7 +235,8 @@ public static class UnelevatedShell
 
         public void Finish(ShellStartResult result) => _ = _done.TrySetResult(result);
 
-        // the worker, just before the start: false when the caller has stopped waiting, so nothing is started after it was told nothing would be
+        // the worker, just before the start: false when the caller has stopped waiting, so nothing is started after it was told nothing
+        // would be
         public bool HandOver() => Interlocked.CompareExchange(ref _state, HandedOver, Waiting) == Waiting;
 
         // the caller, when the wait ends: true when nothing had been handed over, and now never will be
@@ -230,7 +244,10 @@ public static class UnelevatedShell
     }
 }
 
-/// <summary>The desktop's shell, as <see cref="UnelevatedShell"/> uses it; every call is made on its single-threaded worker. For the tests, a stand-in.</summary>
+/// <summary>
+/// The desktop's shell, as <see cref="UnelevatedShell"/> uses it; every call is made on its single-threaded worker. For the tests, a
+/// stand-in.
+/// </summary>
 internal interface IDesktopShell
 {
     /// <summary>The desktop shell's <c>Shell.Application</c> object, or null when there is no desktop shell.</summary>
@@ -239,7 +256,9 @@ internal interface IDesktopShell
     /// <summary>Lets the shell bring the window it starts to the front. Its answer is not needed.</summary>
     void AllowForeground(object shell);
 
-    /// <summary>Asks the shell to start <paramref name="file"/>, with no window when <paramref name="unseen"/>. Throws when it refuses.</summary>
+    /// <summary>
+    /// Asks the shell to start <paramref name="file"/>, with no window when <paramref name="unseen"/>. Throws when it refuses.
+    /// </summary>
     void Execute(object shell, string file, string arguments, string directory, bool unseen);
 
     /// <summary>Lets go of the shell object.</summary>
@@ -312,7 +331,8 @@ internal sealed class DesktopShell : IDesktopShell
     private const int SwfoNeedDispatch = 1;
     private const uint SvgioBackground = 0;
 
-    // ole32: passes this process's right to bring a window to the front to the COM server behind the proxy (Microsoft Learn, CoAllowSetForegroundWindow)
+    // ole32: passes this process's right to bring a window to the front to the COM server behind the proxy (Microsoft Learn,
+    // CoAllowSetForegroundWindow)
     [DllImport("ole32.dll", ExactSpelling = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern int CoAllowSetForegroundWindow([MarshalAs(UnmanagedType.IUnknown)] object unknown, IntPtr reserved);

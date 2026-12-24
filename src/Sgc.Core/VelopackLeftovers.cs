@@ -93,7 +93,10 @@ public static class VelopackLeftovers
         return removed;
     }
 
-    /// <summary>Whether <paramref name="appId"/> can only name one folder in the profile folder: no separators, no dots alone, nothing Windows reads specially.</summary>
+    /// <summary>
+    /// Whether <paramref name="appId"/> can only name one folder in the profile folder: no separators, no dots alone, nothing Windows reads
+    /// specially.
+    /// </summary>
     /// <param name="appId">The app id.</param>
     internal static bool IsPlainName(string? appId) => appId is { Length: > 0 and <= 100 } && Regex.IsMatch(appId, "^[A-Za-z0-9_-][A-Za-z0-9._-]*$") && appId[appId.Length - 1] != '.';
 
@@ -164,7 +167,9 @@ public static class VelopackLeftovers
         return f.Exists && (f.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Directory)) == 0;
     }
 
-    /// <summary>Whether a file's version information names Velopack as its product, as Velopack's Update.exe does (1.2.161: product "Velopack").</summary>
+    /// <summary>
+    /// Whether a file's version information names Velopack as its product, as Velopack's Update.exe does (1.2.161: product "Velopack").
+    /// </summary>
     /// <param name="path">The file.</param>
     internal static bool IsVelopack(string path)
     {

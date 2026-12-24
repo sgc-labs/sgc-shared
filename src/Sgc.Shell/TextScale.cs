@@ -44,7 +44,9 @@ public static class TextScale
     /// <summary>The value Windows keeps the setting in: a DWORD, 100 to 225.</summary>
     internal const string ValueName = "TextScaleFactor";
 
-    /// <summary>How much of the extra size a window gives to its own width and height, as against its text: half, so the window stays a window.</summary>
+    /// <summary>
+    /// How much of the extra size a window gives to its own width and height, as against its text: half, so the window stays a window.
+    /// </summary>
     private const double GrowShare = 0.5;
 
     /// <summary>The most of the screen's working area a window takes when it grows.</summary>
@@ -58,7 +60,9 @@ public static class TextScale
     public static readonly DependencyProperty LineHeightProperty =
         DependencyProperty.RegisterAttached("LineHeight", typeof(double), typeof(TextScale), new PropertyMetadata(0.0, OnLineHeightChanged));
 
-    /// <summary>Set to a width for an element that is as wide as some text (a box for a number): wider when Windows' Text size is bigger.</summary>
+    /// <summary>
+    /// Set to a width for an element that is as wide as some text (a box for a number): wider when Windows' Text size is bigger.
+    /// </summary>
     public static readonly DependencyProperty WidthProperty =
         DependencyProperty.RegisterAttached("Width", typeof(double), typeof(TextScale), new PropertyMetadata(0.0, OnWidthChanged));
 
@@ -69,7 +73,9 @@ public static class TextScale
     public static readonly DependencyProperty MinHeightProperty =
         DependencyProperty.RegisterAttached("MinHeight", typeof(double), typeof(TextScale), new PropertyMetadata(0.0, OnMinHeightChanged));
 
-    /// <summary>Set to true on a shape or picture that sits beside text and should stay in proportion to it (the state mark by the headline).</summary>
+    /// <summary>
+    /// Set to true on a shape or picture that sits beside text and should stay in proportion to it (the state mark by the headline).
+    /// </summary>
     public static readonly DependencyProperty ZoomProperty =
         DependencyProperty.RegisterAttached("Zoom", typeof(bool), typeof(TextScale), new PropertyMetadata(false, OnZoomChanged));
 
@@ -309,7 +315,9 @@ public static class TextScale
         return (bool)element.GetValue(ColumnProperty);
     }
 
-    /// <summary>For the tests: answers as if Windows' Text size were <paramref name="percent"/>, on this thread, until the result is disposed.</summary>
+    /// <summary>
+    /// For the tests: answers as if Windows' Text size were <paramref name="percent"/>, on this thread, until the result is disposed.
+    /// </summary>
     /// <param name="percent">100 to 225.</param>
     internal static IDisposable Force(int percent)
     {
@@ -323,7 +331,9 @@ public static class TextScale
         });
     }
 
-    /// <summary>Keeps a control's own property at the factor (1.0 to 2.25), for one that draws in proportion to the text beside it.</summary>
+    /// <summary>
+    /// Keeps a control's own property at the factor (1.0 to 2.25), for one that draws in proportion to the text beside it.
+    /// </summary>
     internal static void Follow(DependencyObject element, DependencyProperty property) => Bind(element, property, 1);
 
     private static void Bind(DependencyObject element, DependencyProperty property, double design)
@@ -407,7 +417,10 @@ public static class TextScale
     /// <param name="window">The window.</param>
     internal static Size? ChosenSize(Window window) => (window.GetValue(GrowerProperty) as Grower)?.Chosen();
 
-    /// <summary>Gives a window that grows with the text a size <see cref="ChosenSize"/> answered before, at the text size now and held to the screen it is on.</summary>
+    /// <summary>
+    /// Gives a window that grows with the text a size <see cref="ChosenSize"/> answered before, at the text size now and held to the screen
+    /// it is on.
+    /// </summary>
     /// <param name="window">The window.</param>
     /// <param name="size">That size.</param>
     internal static void Reopen(Window window, Size size) => (window.GetValue(GrowerProperty) as Grower)?.Reopen(size);
@@ -482,7 +495,8 @@ public static class TextScale
         {
             _window = window;
             if (window.IsInitialized) { Start(); }
-            else { window.Initialized += (_, _) => Start(); }   // after every attribute of the window is read: its width may come after this one
+            // after every attribute of the window is read: its width may come after this one
+            else { window.Initialized += (_, _) => Start(); }
         }
 
         private void Start()
@@ -499,7 +513,8 @@ public static class TextScale
                 };
                 _window.StateChanged += (_, _) => { if (_fitAgain && !_window.Dispatcher.HasShutdownStarted) { _ = _window.Dispatcher.InvokeAsync(FitAgain); } };
             }
-            // ScreenFollower knows the window's screen and owns the rule; it calls this now and whenever the screen, its DPI or its usable area changes
+            // ScreenFollower knows the window's screen and owns the rule; it calls this now and whenever the screen, its DPI or its usable
+            // area changes
             ScreenFollower.Of(_window).Grow(Apply, Note);
         }
 
@@ -530,10 +545,12 @@ public static class TextScale
         {
             if (!Resizable) { return; }
             _window.SizeToContent = SizeToContent.Manual;
-            (_window.Width, _window.Height) = (size.Width, size.Height);   // a side that was as big as its content has no size to work from until it is given one
+            // a side that was as big as its content has no size to work from until it is given one
+            (_window.Width, _window.Height) = (size.Width, size.Height);
             _width.Choose(size.Width, _window.Width);
             _height.Choose(size.Height, _window.Height);
-            ScreenFollower.Of(_window).Refit(force: true);   // the Size of the rule, from what was chosen and not from what this screen let through
+            // the Size of the rule, from what was chosen and not from what this screen let through
+            ScreenFollower.Of(_window).Refit(force: true);
         }
 
         /// <summary>
@@ -618,14 +635,19 @@ public static class TextScale
             /// <summary>Takes <paramref name="design"/> as someone's choice at 100%, whatever size the window has now.</summary>
             internal void Choose(double design, double current) => (_design, _set) = (design, current);
 
-            /// <summary>Whether the window is as big as its screen lets it be (<paramref name="most"/>) and was to be bigger: the screen's doing, not a choice.</summary>
+            /// <summary>
+            /// Whether the window is as big as its screen lets it be (<paramref name="most"/>) and was to be bigger: the screen's doing,
+            /// not a choice.
+            /// </summary>
             internal bool CutTo(double current, double most) => Is(current, most) && _set > most;
 
             internal double At(double current, double applied, double growth, Func<double, double> hold, bool chosen)
             {
-                if (double.IsNaN(current) || double.IsInfinity(current)) { return current; }   // not a size the window has (it is as big as its content)
+                // not a size the window has (it is as big as its content)
+                if (double.IsNaN(current) || double.IsInfinity(current)) { return current; }
                 Note(current, applied, chosen);
-                double next = growth > 1.0 ? hold(_design * growth) : _design;   // at 100% the window is the size it was designed at, as it is when it starts there
+                // at 100% the window is the size it was designed at, as it is when it starts there
+                double next = growth > 1.0 ? hold(_design * growth) : _design;
                 _set = next;
                 return next;
             }

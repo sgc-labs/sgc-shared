@@ -29,7 +29,8 @@ public static class ElevatedPipe
 
     /// <summary>The pipe, ready for the helper to connect to. Only the current user and SYSTEM may open it; one instance only.</summary>
     /// <exception cref="ArgumentException">The name is not a GUID in the form 32 hex digits.</exception>
-    /// <exception cref="IOException">A pipe of that name already exists (Windows may report this as <see cref="UnauthorizedAccessException"/>).</exception>
+    /// <exception cref="IOException">A pipe of that name already exists (Windows may report this as
+    /// <see cref="UnauthorizedAccessException"/>).</exception>
     public static NamedPipeServerStream CreateServer(string name)
     {
         RequireName(name);

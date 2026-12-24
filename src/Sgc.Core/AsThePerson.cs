@@ -40,7 +40,9 @@ public static class AsThePerson
     /// command line can carry, or is one <see cref="NotAsAsked"/> refuses. </exception>
     public static Process? Start(ProcessStartInfo info) => Start(info, UnelevatedShell.Open);
 
-    /// <summary>The start with the shell given, for the tests: <paramref name="open"/> is <see cref="UnelevatedShell.Open"/> in the app.</summary>
+    /// <summary>
+    /// The start with the shell given, for the tests: <paramref name="open"/> is <see cref="UnelevatedShell.Open"/> in the app.
+    /// </summary>
     internal static Process? Start(ProcessStartInfo info, Func<string, string, ShellStartResult> open)
     {
         ArgumentNullException.ThrowIfNull(info);

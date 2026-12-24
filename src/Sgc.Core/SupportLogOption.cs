@@ -12,10 +12,15 @@
 // as well as that of the covered work.
 namespace Sgc.Core;
 
-/// <summary>What the app tells the helper about its support log on the command line: the two words the launcher adds and the host accepts.</summary>
+/// <summary>
+/// What the app tells the helper about its support log on the command line: the two words the launcher adds and the host accepts.
+/// </summary>
 public static class SupportLogOption
 {
-    /// <summary>The argument on the helper's command line that turns its support log off for a run: <c>--support-log off</c>. Nothing else follows it, and it names no path.</summary>
+    /// <summary>
+    /// The argument on the helper's command line that turns its support log off for a run: <c>--support-log off</c>. Nothing else follows
+    /// it, and it names no path.
+    /// </summary>
     public const string Name = "--support-log";
 
     /// <summary>The one value the option takes.</summary>

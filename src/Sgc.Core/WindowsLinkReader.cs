@@ -60,7 +60,9 @@ internal static class Wlan
     /// <summary>sizeof(WLAN_CONNECTION_ATTRIBUTES) up to the end of its association attributes.</summary>
     internal const int ConnectionSize = 588;
 
-    /// <summary>Offsets in WLAN_CONNECTION_ATTRIBUTES: isState; then wlanAssociationAttributes (at 520, after the 256-character profile name).</summary>
+    /// <summary>
+    /// Offsets in WLAN_CONNECTION_ATTRIBUTES: isState; then wlanAssociationAttributes (at 520, after the 256-character profile name).
+    /// </summary>
     internal const int StateAt = 0, BssidAt = 560, SignalAt = 576, RxRateAt = 580, TxRateAt = 584;
 
     /// <summary>WLAN_BSS_LIST: two DWORDs, then the entries of sizeof(WLAN_BSS_ENTRY) each.</summary>

@@ -85,7 +85,10 @@ public static class Allowance
     public static AllowanceStatus? Status(IReadOnlyDictionary<string, double[]> days, double limitGB, int resetDay, bool countService, DateTime now, UsageCorrection? correction = null) =>
         Status(days, limitGB, resetDay, countService, now, correction, string.Empty);
 
-    /// <summary>As the public <see cref="Status(IReadOnlyDictionary{string, double[]}, double, int, bool, DateTime, UsageCorrection?)"/>, for the days of the network kept under <paramref name="networkKey"/> ('' for all).</summary>
+    /// <summary>
+    /// As the public <see cref="Status(IReadOnlyDictionary{string, double[]}, double, int, bool, DateTime, UsageCorrection?)"/>, for the
+    /// days of the network kept under <paramref name="networkKey"/> ('' for all).
+    /// </summary>
     internal static AllowanceStatus? Status(IReadOnlyDictionary<string, double[]> days, double limitGB, int resetDay, bool countService, DateTime now, UsageCorrection? correction, string networkKey)
     {
         ArgumentNullException.ThrowIfNull(days);

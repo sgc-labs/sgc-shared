@@ -59,7 +59,9 @@ internal sealed class ReleaseFeed(ReleaseSource source)
     /// <param name="cancel">Ends the request. A requested cancel is thrown, not returned as null.</param>
     internal Task<ReleaseList?> ReadAsync(CancellationToken cancel = default) => Task.Run(() => ReadAsync(ReleaseWeb.Http, Limit, cancel), cancel);
 
-    /// <summary>The rule of <see cref="ReadAsync(CancellationToken)"/>, with what sends the requests and the time limit given (for the tests).</summary>
+    /// <summary>
+    /// The rule of <see cref="ReadAsync(CancellationToken)"/>, with what sends the requests and the time limit given (for the tests).
+    /// </summary>
     internal async Task<ReleaseList?> ReadAsync(HttpMessageInvoker http, TimeSpan limit, CancellationToken cancel)
     {
         (byte[]? page, _) = await ReleaseWeb.GetSmallAsync(http, _source.Feed, _source.UserAgent, files: false, MaxBytes, limit, cancel).ConfigureAwait(false);

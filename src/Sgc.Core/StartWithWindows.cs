@@ -46,7 +46,9 @@ public sealed class StartWithWindows
         (_valueName, _keyPath, _approvedPath) = (valueName, keyPath, approvedKeyPath);
     }
 
-    /// <summary>The command Windows runs at sign-in for the program at <paramref name="exePath"/>: quoted, then the tray argument.</summary>
+    /// <summary>
+    /// The command Windows runs at sign-in for the program at <paramref name="exePath"/>: quoted, then the tray argument.
+    /// </summary>
     public static string CommandFor(string exePath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(exePath);
@@ -107,7 +109,8 @@ public sealed class StartWithWindows
         int removed = 0;
         foreach (string account in accounts)
         {
-            if (account.EndsWith("_Classes", StringComparison.OrdinalIgnoreCase)) { continue; }   // an account's file types, not its own keys
+            // an account's file types, not its own keys
+            if (account.EndsWith("_Classes", StringComparison.OrdinalIgnoreCase)) { continue; }
             try
             {
                 using RegistryKey? run = UnlinkedKeys.Open(users, account + @"\" + keyPath);
@@ -129,7 +132,10 @@ public sealed class StartWithWindows
     /// <summary>The length of the value Windows' Startup apps switch writes: a flag byte, three bytes, then the time it was switched (eight bytes).</summary>
     private const int SwitchLength = 12;
 
-    /// <summary>True when the value is what Windows' Startup apps switch writes (binary, <see cref="SwitchLength"/> bytes): anything else of that name is not touched.</summary>
+    /// <summary>
+    /// True when the value is what Windows' Startup apps switch writes (binary, <see cref="SwitchLength"/> bytes): anything else of that
+    /// name is not touched.
+    /// </summary>
     private static bool IsWindowsSwitch(RegistryKey? approved, string valueName)
     {
         if (approved is null) { return false; }
@@ -137,7 +143,10 @@ public sealed class StartWithWindows
         catch (IOException) { return false; }   // not there
     }
 
-    /// <summary>True when <paramref name="command"/> starts with the quoted full path <paramref name="target"/>, as <see cref="CommandFor"/> writes it.</summary>
+    /// <summary>
+    /// True when <paramref name="command"/> starts with the quoted full path <paramref name="target"/>, as <see cref="CommandFor"/> writes
+    /// it.
+    /// </summary>
     private static bool StartsProgram(string? command, string target)
     {
         if (command is null || command.Length < 2 || command[0] != '"') { return false; }

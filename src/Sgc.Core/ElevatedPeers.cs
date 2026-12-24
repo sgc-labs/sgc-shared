@@ -36,7 +36,9 @@ public interface IPipePeers
     /// </summary>
     ElevatedPeer? ClientOf(NamedPipeServerStream server);
 
-    /// <summary>The process id of the program that connected to the pipe, seen from the app's end; null when Windows will not say (and by default).</summary>
+    /// <summary>
+    /// The process id of the program that connected to the pipe, seen from the app's end; null when Windows will not say (and by default).
+    /// </summary>
     int? ClientProcessId(NamedPipeServerStream server) => null;
 
     /// <summary>
@@ -46,10 +48,14 @@ public interface IPipePeers
     bool IsStartedBy(int processId, int parentId) => false;
 }
 
-/// <summary>What the helper requires of the program that made its pipe, and of the account a request names (docs/elevated-helper.md).</summary>
+/// <summary>
+/// What the helper requires of the program that made its pipe, and of the account a request names (docs/elevated-helper.md).
+/// </summary>
 public interface IElevatedPeerRule
 {
-    /// <summary>The only account a request's <c>userSid</c> may name: the one the app runs as, which is the one that started the helper.</summary>
+    /// <summary>
+    /// The only account a request's <c>userSid</c> may name: the one the app runs as, which is the one that started the helper.
+    /// </summary>
     string UserSid { get; }
 
     /// <summary>Null when the program at the other end of the pipe is the app; otherwise why not.</summary>
@@ -124,7 +130,8 @@ public sealed partial class AppPeerRule(string appFolder, string appExeName, str
         catch (Exception e) when (e is ArgumentException or SystemException) { return false; }
         char[] name = new char[MostName], domain = new char[MostName];
         uint nameLength = MostName, domainLength = MostName;
-        // false for a SID Windows has no account for (ERROR_NONE_MAPPED), and for a group's, an alias's, a computer's or a deleted account's
+        // false for a SID Windows has no account for (ERROR_NONE_MAPPED), and for a group's, an alias's, a computer's or a deleted
+        // account's
         return AccountLookup.LookupAccountSidW(null, binary, name, ref nameLength, domain, ref domainLength, out int use) && use == SidTypeUser;
     }
 
@@ -157,7 +164,8 @@ public sealed partial class AppPeerRule(string appFolder, string appExeName, str
         catch (Exception e) when (e is not OutOfMemoryException) { return false; }   // the sessions could not be read: not known
     }
 
-    private const int SessionUserName = 5, SessionDomainName = 7;   // WTS_INFO_CLASS: WTSUserName, WTSDomainName (Microsoft Learn, "WTS_INFO_CLASS enumeration")
+    // WTS_INFO_CLASS: WTSUserName, WTSDomainName (Microsoft Learn, "WTS_INFO_CLASS enumeration")
+    private const int SessionUserName = 5, SessionDomainName = 7;
 
     /// <summary>
     /// The SID of the account of every session a person is signed in to. One nobody is signed in to (the services' own, a sign-in screen)
@@ -176,7 +184,8 @@ public sealed partial class AppPeerRule(string appFolder, string appExeName, str
                 string? user = SessionText(id, SessionUserName), domain = SessionText(id, SessionDomainName);
                 if (string.IsNullOrEmpty(user) || string.IsNullOrEmpty(domain)) { continue; }
                 try { accounts.Add(((SecurityIdentifier)new NTAccount(domain, user).Translate(typeof(SecurityIdentifier))).Value); }
-                catch (Exception e) when (e is IdentityNotMappedException or SystemException) { }   // Windows has no account by that name now: nobody the helper can name
+                // Windows has no account by that name now: nobody the helper can name
+                catch (Exception e) when (e is IdentityNotMappedException or SystemException) { }
             }
         }
         finally { Sessions.WTSFreeMemory(list); }

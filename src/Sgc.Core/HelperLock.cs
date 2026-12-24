@@ -32,7 +32,10 @@ public sealed class HelperLock : IDisposable
 
     private const int SharingViolation = 32, FileExists = 80, AlreadyExists = 183;
 
-    /// <summary>ERROR_OPLOCK_BREAK_IN_PROGRESS: a program that holds an oplock on the file has not let go, though <see cref="SafeFs"/> gave it about a second.</summary>
+    /// <summary>
+    /// ERROR_OPLOCK_BREAK_IN_PROGRESS: a program that holds an oplock on the file has not let go, though <see cref="SafeFs"/> gave it about
+    /// a second.
+    /// </summary>
     internal const int StillHeld = SafeFs.StillHeld;
 
     private readonly SafeNode _folder;
@@ -120,7 +123,8 @@ public sealed class HelperLock : IDisposable
                 TryDelete(folder, SupportLogStore.FileName);
                 TryDelete(folder, SupportLogStore.GuardName);
             }
-            TryDelete(root, SupportLogStore.FolderName);   // a folder is deleted only when it is empty: one with the log (or a held lock) in it stays
+            // a folder is deleted only when it is empty: one with the log (or a held lock) in it stays
+            TryDelete(root, SupportLogStore.FolderName);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
         {

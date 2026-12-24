@@ -137,7 +137,8 @@ public sealed record UsageCorrection(DateTime PeriodStart, DateTime SetAt, doubl
             if (start.Day > 28 || start >= LastMonth || set < start || set >= start.AddMonths(1)) { return null; }
             return new UsageCorrection(start, set, provider, counted, nk.GetString() ?? string.Empty, cs.ValueKind == JsonValueKind.True);
         }
-        catch (Exception ex) when (ex is JsonException or InvalidOperationException or ArgumentException)    // the last two: a text that is not whole characters
+        // the last two: a text that is not whole characters
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or ArgumentException)
         {
             return null;
         }

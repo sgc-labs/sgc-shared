@@ -179,7 +179,9 @@ public sealed partial class HistoryStore
         return list;
     }
 
-    /// <summary>Ports Limit-History: drops minutes older than 24 hours, days older than 400 and hours of probes older than 90 days.</summary>
+    /// <summary>
+    /// Ports Limit-History: drops minutes older than 24 hours, days older than 400 and hours of probes older than 90 days.
+    /// </summary>
     public void Limit(DateTime? now = null)
     {
         DateTime n = now ?? _now();
@@ -277,7 +279,8 @@ public sealed partial class HistoryStore
             sb.Append('"').Append(k).Append("\":[");
             for (int i = 0; i < 6; i++) { sb.Append(F(d[i], "0")).Append(','); }
             sb.Append(F(d.Length >= 7 ? d[6] : 0, "0"));
-            if (d.Length >= 10 && d[9] > 0) { sb.Append(',').Append(F(d[7], "0.#")).Append(',').Append(F(d[8], "0")).Append(',').Append(F(d[9], "0")); }   // only days that have probes
+            // only days that have probes
+            if (d.Length >= 10 && d[9] > 0) { sb.Append(',').Append(F(d[7], "0.#")).Append(',').Append(F(d[8], "0")).Append(',').Append(F(d[9], "0")); }
             sb.Append(']');
         }
         sb.Append("},\"minutes\":{");

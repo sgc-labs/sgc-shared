@@ -225,7 +225,8 @@ internal static partial class SupportLogFormat
             // drop a whole run (or one refusal): from the first entry up to the next one that starts something
             int next = first + 1;
             while (next < lines.Count && !starts[next]) { next++; }
-            if (next >= lines.Count) { next = first + 1; }   // the newest block alone is too big: drop from its front a line at a time, never the newest line
+            // the newest block alone is too big: drop from its front a line at a time, never the newest line
+            if (next >= lines.Count) { next = first + 1; }
             for (int i = first; i < next; i++) { total -= lines[i].Length + 1; }
             first = next;
         }
@@ -381,7 +382,8 @@ public sealed class SupportLogFile : ISupportLog, IDisposable
                 if (!SupportLogFormat.TryParse(SupportLogFormat.Render(entry), out SupportEntry clean)) { return; }
                 // read again under the guard and added to, so what another helper wrote since is kept
                 using IDisposable? guard = _store.Guard();
-                if (guard is null) { return; }   // another helper kept the log for longer than the wait: this line is dropped, never the file's lines
+                // another helper kept the log for longer than the wait: this line is dropped, never the file's lines
+                if (guard is null) { return; }
                 List<SupportEntry> entries = SupportLogFormat.Read(_store.Read());
                 entries.Add(clean);
                 _store.Write(SupportLogFormat.Write(entries));

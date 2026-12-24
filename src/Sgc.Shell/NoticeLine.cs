@@ -42,11 +42,13 @@ public sealed class NoticeLine : ContentControl
         AutomationProperties.SetLiveSetting(_text, AutomationLiveSetting.Polite);
         Design.BrandParts.PressOnce(this);
         ButtonRow all = new() { Gap = 16, Centred = true, ClosedUp = true, VerticalAlignment = VerticalAlignment.Center };
-        MinHeight = LinkHeight;   // so a sentence without links is as high as one with them beside it, and the window does not move under the pointer
+        // so a sentence without links is as high as one with them beside it, and the window does not move under the pointer
+        MinHeight = LinkHeight;
         foreach (Button link in new[] { _first, _second })
         {
             link.SetResourceReference(StyleProperty, "Brand.Style.Button.Link");
-            link.SetResourceReference(TextScale.LineHeightProperty, "Brand.Line.Secondary");   // the sentence's own, so its letters and the links' stand on one line
+            // the sentence's own, so its letters and the links' stand on one line
+            link.SetResourceReference(TextScale.LineHeightProperty, "Brand.Line.Secondary");
             TextBlock.SetLineStackingStrategy(link, LineStackingStrategy.BlockLineHeight);
             link.Click += (_, _) => { if (link.Tag is NoticeLink pressed) { _notice?.Press(pressed); } };
             _ = _links.Children.Add(link);
@@ -99,14 +101,17 @@ public sealed class NoticeLine : ContentControl
         bool hadKeyboard = HasKeyboard();
         Dress(_first, now?.First);
         Dress(_second, now?.Second);
-        _links.Visibility = now is { First: null, Second: null } ? Visibility.Collapsed : Visibility.Visible;   // or its gap would push the sentence off the middle
+        // or its gap would push the sentence off the middle
+        _links.Visibility = now is { First: null, Second: null } ? Visibility.Collapsed : Visibility.Visible;
         Visibility = now is null ? Visibility.Collapsed : Visibility.Visible;
         _text.Text = Kept(now?.Text ?? string.Empty);
         if (now is null) { _heard = null; }   // the same one, come back, is news again
         if (now?.News != before?.News)
         {
-            _heldBack = now is not null && ModalOwner.IsHeld(_window);   // another window is over this one, and may be saying the same: it waits until that has closed
-            if (now is not null && !_heldBack && IsVisible) { Say(); }   // before its window is up nobody could find it: that is said as the window opens
+            // another window is over this one, and may be saying the same: it waits until that has closed
+            _heldBack = now is not null && ModalOwner.IsHeld(_window);
+            // before its window is up nobody could find it: that is said as the window opens
+            if (now is not null && !_heldBack && IsVisible) { Say(); }
         }
         if (hadKeyboard && (now?.First != before?.First || now?.Second != before?.Second)) { MoveKeyboard(); }
     }

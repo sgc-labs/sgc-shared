@@ -22,7 +22,9 @@ public sealed record PeriodStats(int Count, double Min, double Average, double P
 /// <summary>A reading at a local time.</summary>
 public sealed record TimedReading(DateTime Local, double Value);
 
-/// <summary>Connection drops in a period: how many, minutes in all, the longest, and how many were of the internet and of the local network.</summary>
+/// <summary>
+/// Connection drops in a period: how many, minutes in all, the longest, and how many were of the internet and of the local network.
+/// </summary>
 public sealed record DropStats(int Count, double Minutes, double LongestMinutes, int Internet, int LocalNetwork);
 
 /// <summary>
@@ -31,7 +33,10 @@ public sealed record DropStats(int Count, double Minutes, double LongestMinutes,
 /// </summary>
 public sealed record ProbeSlot(double SumMs, int Answered, int Sent, double WorstMs = -1);
 
-/// <summary>A period's internet latency and loss: probes sent and answered, average and slowest ms (-1 none), loss %, and 'good', 'fair', 'poor' or ''.</summary>
+/// <summary>
+/// A period's internet latency and loss: probes sent and answered, average and slowest ms (-1 none), loss %, and 'good', 'fair', 'poor' or
+/// ''.
+/// </summary>
 public sealed record LatencyStats(int Sent, int Answered, double Average, double Worst, double Loss, string Level);
 
 /// <summary>
@@ -85,7 +90,9 @@ public static class Statistics
         return (Of(all.Where(r => IsBusyHour(r.Local)).Select(r => r.Value)), Of(all.Where(r => !IsBusyHour(r.Local)).Select(r => r.Value)));
     }
 
-    /// <summary>A line of figures, each written by <paramref name="format"/>: 'lowest a, average b, peak c; 95% at or below d, 99% at or below e'.</summary>
+    /// <summary>
+    /// A line of figures, each written by <paramref name="format"/>: 'lowest a, average b, peak c; 95% at or below d, 99% at or below e'.
+    /// </summary>
     public static string Describe(PeriodStats stats, Func<double, string> format)
     {
         ArgumentNullException.ThrowIfNull(stats);

@@ -75,10 +75,13 @@ internal sealed class GitHubProofs(ReleaseSource source) : IReleaseProofs
                 ? new ProvenSetup(version, size, hash)
                 : null;
         }
-        catch (Exception e) when (e is JsonException or InvalidOperationException or KeyNotFoundException) { return null; }   // not JSON, another shape, or a part missing
+        // not JSON, another shape, or a part missing
+        catch (Exception e) when (e is JsonException or InvalidOperationException or KeyNotFoundException) { return null; }
     }
 
-    /// <summary>The SHA-256 a list of checksums gives for a file ("hash", two spaces or " *", "name"); null unless exactly one line names it.</summary>
+    /// <summary>
+    /// The SHA-256 a list of checksums gives for a file ("hash", two spaces or " *", "name"); null unless exactly one line names it.
+    /// </summary>
     private static byte[]? FromSums(string name, byte[] sums)
     {
         const int hashEnd = 64, nameStart = 66;

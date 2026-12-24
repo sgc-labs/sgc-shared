@@ -21,7 +21,9 @@ namespace Sgc.Core;
 /// <param name="Id">A GUID naming this run.</param>
 public sealed record ElevatedRequest(string Op, IReadOnlyDictionary<string, JsonElement> Args, string Id);
 
-/// <summary>One step of progress for the app's progress window. <paramref name="Say"/> is one plain sentence, never a path, name or error code.</summary>
+/// <summary>
+/// One step of progress for the app's progress window. <paramref name="Say"/> is one plain sentence, never a path, name or error code.
+/// </summary>
 /// <param name="Step">Counts from 1; 0 only in <see cref="Approved"/>.</param>
 /// <param name="Of">The total number of steps.</param>
 public sealed record ElevatedProgress(int Step, int Of, string Say)
@@ -41,7 +43,8 @@ public sealed record ElevatedProgress(int Step, int Of, string Say)
 /// <param name="Done">True when every step worked.</param>
 /// <param name="Reason">When not done, one plain sentence on why.</param>
 /// <param name="Undone">When not done, whether every step already taken was put back.</param>
-/// <param name="Why">When a check refused to go ahead, the reason from the closed list (<see cref="ElevatedReasons"/>); the <paramref name="Reason"/> is then the app's own sentence for it.</param>
+/// <param name="Why">When a check refused to go ahead, the reason from the closed list (<see cref="ElevatedReasons"/>); the
+/// <paramref name="Reason"/> is then the app's own sentence for it.</param>
 public sealed record ElevatedResult(bool Done, string? Reason, bool Undone, ElevatedWhy Why = ElevatedWhy.None);
 
 /// <summary>
@@ -170,7 +173,8 @@ public static partial class ElevatedMessage
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException or ArgumentException)
         {
-            // InvalidOperationException: a property name that is a lone surrogate parses, but reading it (as the check for a key given twice does) throws.
+            // InvalidOperationException: a property name that is a lone surrogate parses, but reading it (as the check for a key given
+            // twice does) throws.
             why = "not JSON";
             return false;
         }

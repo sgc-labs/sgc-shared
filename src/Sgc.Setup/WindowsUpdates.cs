@@ -34,7 +34,9 @@ public static class WindowsUpdates
     /// </summary>
     public const int LeastUpdate = 5007;
 
-    /// <summary>Where Windows keeps its build (<c>CurrentBuildNumber</c>, text) and update number (<c>UBR</c>, a number), under HKEY_LOCAL_MACHINE.</summary>
+    /// <summary>
+    /// Where Windows keeps its build (<c>CurrentBuildNumber</c>, text) and update number (<c>UBR</c>, a number), under HKEY_LOCAL_MACHINE.
+    /// </summary>
     public const string RegistryKey = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
 
     /// <summary>
@@ -43,13 +45,20 @@ public static class WindowsUpdates
     /// </summary>
     public const int FirstSupportedBuild = 14393;
 
-    /// <summary>Windows Update in Windows' Settings (Microsoft Learn, "Launch the Windows Settings app": ms-settings:windowsupdate).</summary>
+    /// <summary>
+    /// Windows Update in Windows' Settings (Microsoft Learn, "Launch the Windows Settings app": ms-settings:windowsupdate).
+    /// </summary>
     public const string SettingsPage = "ms-settings:windowsupdate";
 
-    /// <summary>Whether this build (such as 19045) and update number (such as 6456) lack the fix. Null means Windows gave no value; it passes.</summary>
+    /// <summary>
+    /// Whether this build (such as 19045) and update number (such as 6456) lack the fix. Null means Windows gave no value; it passes.
+    /// </summary>
     public static bool Missing(int? build, int? update) => build is >= FirstBuild and <= LastBuild && update is { } u && u < LeastUpdate;
 
-    /// <summary>Whether a Windows with this build is older than any the apps start on (<see cref="FirstSupportedBuild"/>). Null is a value Windows did not give, and passes.</summary>
+    /// <summary>
+    /// Whether a Windows with this build is older than any the apps start on (<see cref="FirstSupportedBuild"/>). Null is a value Windows
+    /// did not give, and passes.
+    /// </summary>
     /// <param name="build">The build, such as 9600 (Windows 8.1).</param>
     public static bool TooOld(int? build) => build is { } b && b < FirstSupportedBuild;
 

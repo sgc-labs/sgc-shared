@@ -14,7 +14,9 @@ using System;
 
 namespace Sgc.Core;
 
-/// <summary>How an app starts the setup of its own newer version. Compiled into the shared setup too, which looks for the same switch.</summary>
+/// <summary>
+/// How an app starts the setup of its own newer version. Compiled into the shared setup too, which looks for the same switch.
+/// </summary>
 internal static class SetupStart
 {
     /// <summary>

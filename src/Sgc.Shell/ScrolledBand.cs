@@ -49,7 +49,9 @@ public sealed class ScrolledBand : FrameworkElement
         set => SetValue(FillProperty, value);
     }
 
-    /// <summary>Follows <paramref name="band"/>, the first thing in <paramref name="viewer"/>, as it scrolls away and as it grows.</summary>
+    /// <summary>
+    /// Follows <paramref name="band"/>, the first thing in <paramref name="viewer"/>, as it scrolls away and as it grows.
+    /// </summary>
     public void Follow(ScrollViewer viewer, FrameworkElement band)
     {
         ArgumentNullException.ThrowIfNull(viewer);

@@ -27,7 +27,9 @@ namespace Sgc.Shell;
 /// </summary>
 public partial class ProgressWindow : Window
 {
-    /// <summary>The plain statement, and title, once the run has done everything, for a run that names no job (see <see cref="Headlines"/>).</summary>
+    /// <summary>
+    /// The plain statement, and title, once the run has done everything, for a run that names no job (see <see cref="Headlines"/>).
+    /// </summary>
     public const string DoneTitle = "Done";
 
     /// <summary>The plain statement, and title, once the run ended without finishing, for a run that names no job.</summary>
@@ -41,7 +43,10 @@ public partial class ProgressWindow : Window
     private string _appName = "";
     private ProgressHeadlines _headlines = ProgressHeadlines.Plain;
 
-    /// <summary>The statements the window ends with, which name the job; <see cref="ProgressHeadlines.Plain"/> unless the app sets them before the run ends.</summary>
+    /// <summary>
+    /// The statements the window ends with, which name the job; <see cref="ProgressHeadlines.Plain"/> unless the app sets them before the
+    /// run ends.
+    /// </summary>
     public ProgressHeadlines Headlines
     {
         get => _headlines;
@@ -69,14 +74,19 @@ public partial class ProgressWindow : Window
             LiveRegion.WhenOpened(this, heard =>
             {
                 _opening = false;
-                if (heard) { LiveRegion.Announce(_model.Finished ? AHero : ASay); }   // what it says by now, once: a step or the end that came since it opened is part of it
+                // what it says by now, once: a step or the end that came since it opened is part of it
+                if (heard) { LiveRegion.Announce(_model.Finished ? AHero : ASay); }
             });
         };
     }
 
-    private bool _opening = true;   // until the sentence it opens with is told: the window has nothing for the keyboard, so only this says what it waits for
+    // until the sentence it opens with is told: the window has nothing for the keyboard, so only this says what it waits for
+    private bool _opening = true;
 
-    /// <summary>Creates the window titled with the app's name, so the person knows whose window it is (the plain "Working" is for an app that gives none).</summary>
+    /// <summary>
+    /// Creates the window titled with the app's name, so the person knows whose window it is (the plain "Working" is for an app that gives
+    /// none).
+    /// </summary>
     /// <param name="appName">The app's name.</param>
     public ProgressWindow(string appName)
         : this()
@@ -89,7 +99,9 @@ public partial class ProgressWindow : Window
     /// <summary>The clock the waiting hint is timed by; a test sets one it moves by hand, before the window is shown.</summary>
     internal TimeProvider Clock { get; set; } = TimeProvider.System;
 
-    /// <summary>A step was announced, or Windows' question was answered (<see cref="ElevatedProgress.Approved"/>); call on the window's thread.</summary>
+    /// <summary>
+    /// A step was announced, or Windows' question was answered (<see cref="ElevatedProgress.Approved"/>); call on the window's thread.
+    /// </summary>
     public void Step(ElevatedProgress progress)
     {
         ArgumentNullException.ThrowIfNull(progress);
@@ -156,7 +168,8 @@ public partial class ProgressWindow : Window
             AutomationProperties.SetHelpText(AFix, fix.HelpText);
             AFix.IsDefault = true;
             AClose.IsDefault = false;
-            AClose.SetResourceReference(StyleProperty, "Brand.Style.Button.Secondary");   // the fix is the one primary button; Close stays, quieter
+            // the fix is the one primary button; Close stays, quieter
+            AClose.SetResourceReference(StyleProperty, "Brand.Style.Button.Secondary");
             AFix.Click += (_, _) =>
             {
                 Close();
@@ -173,7 +186,8 @@ public partial class ProgressWindow : Window
         bool wasFinished = AClose.Visibility == Visibility.Visible;
         ShowHint();   // a step or the end takes the hint away
         ShowEnd(model, announce: !wasFinished);
-        if (model.Finished) { Title = (_appName.Length > 0 ? _appName + ": " : "") + (model.Succeeded ? _headlines.Done : _headlines.Failed); }   // the title follows the sentence: a finished window is not "Working"
+        // the title follows the sentence: a finished window is not "Working"
+        if (model.Finished) { Title = (_appName.Length > 0 ? _appName + ": " : "") + (model.Succeeded ? _headlines.Done : _headlines.Failed); }
         AFooter.Visibility = model.Finished ? Visibility.Visible : Visibility.Collapsed;
         AClose.Visibility = model.Finished ? Visibility.Visible : Visibility.Collapsed;
         AFix.Visibility = model.Finished && _fix is not null ? Visibility.Visible : Visibility.Collapsed;
@@ -198,7 +212,8 @@ public partial class ProgressWindow : Window
     {
         if (!model.Finished) { return; }
         AHero.Level = !model.Succeeded ? SummaryLevel.Problem : model.Note is null ? SummaryLevel.Good : SummaryLevel.Warning;
-        AHero.Status = model.Succeeded ? FinishedStatus : NotFinishedStatus;   // what ended, not whether something is working: "Working" would be said of a window that has stopped
+        // what ended, not whether something is working: "Working" would be said of a window that has stopped
+        AHero.Status = model.Succeeded ? FinishedStatus : NotFinishedStatus;
         AHero.Headline = model.Succeeded ? _headlines.Done : _headlines.Failed;
         // Set before the statement is on show, so the end is one announcement.
         AHero.Line = model.Succeeded ? model.Note ?? string.Empty : model.OnShow;

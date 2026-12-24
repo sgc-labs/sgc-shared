@@ -45,11 +45,15 @@ public sealed class ButtonRow : Panel
         set => SetValue(CentredProperty, value);
     }
 
-    /// <summary>Lines right under each other, for words and links; under a line of links there are 4, so their outlines keep 8 between them.</summary>
+    /// <summary>
+    /// Lines right under each other, for words and links; under a line of links there are 4, so their outlines keep 8 between them.
+    /// </summary>
     public static readonly DependencyProperty ClosedUpProperty =
         DependencyProperty.Register(nameof(ClosedUp), typeof(bool), typeof(ButtonRow), new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsArrange));
 
-    /// <summary>Lines right under each other, for words and links; under a line of links there are 4, so their outlines keep 8 between them.</summary>
+    /// <summary>
+    /// Lines right under each other, for words and links; under a line of links there are 4, so their outlines keep 8 between them.
+    /// </summary>
     public bool ClosedUp
     {
         get => (bool)GetValue(ClosedUpProperty);

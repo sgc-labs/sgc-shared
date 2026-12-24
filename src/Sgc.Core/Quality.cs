@@ -131,7 +131,8 @@ public static class NetworkAddress
         IPNetwork.Parse("240.0.0.0/4"),         // reserved, broadcast included
     ];
 
-    // The only IPv6 space given out for the internet; loopback, link-local, unique local, multicast, mapped IPv4 and NAT64 all lie outside it
+    // The only IPv6 space given out for the internet; loopback, link-local, unique local, multicast, mapped IPv4 and NAT64 all lie outside
+    // it
     private static readonly IPNetwork GlobalV6 = IPNetwork.Parse("2000::/3");
 
     private static readonly IPNetwork[] SpecialV6 =
@@ -143,10 +144,16 @@ public static class NetworkAddress
         IPNetwork.Parse("3fff::/20"),           // documentation
     ];
 
-    /// <summary>An IPv4 address the internet could reach: four plain decimal parts, in no block set aside for a special purpose (private, CGNAT, documentation and the rest).</summary>
+    /// <summary>
+    /// An IPv4 address the internet could reach: four plain decimal parts, in no block set aside for a special purpose (private, CGNAT,
+    /// documentation and the rest).
+    /// </summary>
     public static bool IsPublicIPv4(string? text) => TryV4(text, out IPAddress? ip) && !SpecialV4.Any(n => n.Contains(ip));
 
-    /// <summary>An IPv6 address the internet could reach: in 2000::/3, in no block set aside for a special purpose, and written alone (no zone, brackets, prefix or port).</summary>
+    /// <summary>
+    /// An IPv6 address the internet could reach: in 2000::/3, in no block set aside for a special purpose, and written alone (no zone,
+    /// brackets, prefix or port).
+    /// </summary>
     public static bool IsPublicIPv6(string? text) => TryV6(text, out IPAddress? ip) && GlobalV6.Contains(ip) && !SpecialV6.Any(n => n.Contains(ip));
 
     /// <summary>The router after this home's: 'cgnat' (100.64.0.0/10), 'private', or '' (public, or unknown).</summary>
@@ -176,7 +183,8 @@ public static class NetworkAddress
         return true;
     }
 
-    // Hexadecimal digits, colons and the dots of an IPv4 ending only, so the zone, brackets, prefix and port TryParse also takes are refused
+    // Hexadecimal digits, colons and the dots of an IPv4 ending only, so the zone, brackets, prefix and port TryParse also takes are
+    // refused
     private static bool TryV6(string? text, [NotNullWhen(true)] out IPAddress? ip)
     {
         ip = null;

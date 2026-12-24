@@ -25,7 +25,8 @@ public static partial class SafeFs
 {
     private const uint ReadControl = 0x00020000, FileReadAttributes = 0x0080, Synchronize = 0x00100000;
     private const uint Meta = ReadControl | FileReadAttributes | Synchronize;
-    private const uint ListDirectory = 0x0001, ReadData = 0x0001, WriteData = 0x0002 | 0x0004 | 0x0100;   // WRITE_DATA, APPEND_DATA, WRITE_ATTRIBUTES
+    // WRITE_DATA, APPEND_DATA, WRITE_ATTRIBUTES
+    private const uint ListDirectory = 0x0001, ReadData = 0x0001, WriteData = 0x0002 | 0x0004 | 0x0100;
     private const uint ShareRead = 1, ShareWrite = 2, ShareDelete = 4, ShareAll = 7;
     private const uint FileOpen = 1, FileCreate = 2;
     private const uint OptionDirectory = 0x1, OptionNonDirectory = 0x40, OptionSynchronous = 0x20, OptionBackupIntent = 0x4000, OptionReparsePoint = 0x00200000, OptionCompleteIfOplocked = 0x100;
@@ -117,7 +118,8 @@ public static partial class SafeFs
             foreach (string name in PrivilegeNames)
             {
                 if (!NativeMethods.LookupPrivilegeValueW(null, name, out long luid)) { throw new Win32Exception(Marshal.GetLastWin32Error()); }
-                NativeMethods.TokenPrivileges privileges = new() { Count = 1, LuidLow = (uint)(luid & 0xffffffff), LuidHigh = (int)(luid >> 32), Attributes = enable ? 2u : 0u };   // SE_PRIVILEGE_ENABLED, or off
+                // SE_PRIVILEGE_ENABLED, or off
+                NativeMethods.TokenPrivileges privileges = new() { Count = 1, LuidLow = (uint)(luid & 0xffffffff), LuidHigh = (int)(luid >> 32), Attributes = enable ? 2u : 0u };
                 bool adjusted = NativeMethods.AdjustTokenPrivileges(token, false, ref privileges, 0, IntPtr.Zero, IntPtr.Zero);
                 int error = Marshal.GetLastWin32Error();
                 if (!adjusted || error != 0)   // 1300: the token does not hold it
@@ -283,7 +285,8 @@ public static partial class SafeFs
         }
         if (node.IsDirectory) { return node; }
         node.Dispose();
-        throw new IOException($"Cannot open {full} (error {PathNotFound}).", new Win32Exception(PathNotFound));   // what Windows says of a path through a file
+        // what Windows says of a path through a file
+        throw new IOException($"Cannot open {full} (error {PathNotFound}).", new Win32Exception(PathNotFound));
     }
 
     private static SafeFileHandle OpenStep(SafeNode parent, string name, string at, uint access, uint share, uint options) =>
@@ -377,7 +380,8 @@ public static partial class SafeFs
                 }
             }
             int error = Marshal.GetLastWin32Error();
-            if (error != 18) { throw new IOException($"Cannot list a folder (error {error}).", new Win32Exception(error)); }   // 18: no more files
+            // 18: no more files
+            if (error != 18) { throw new IOException($"Cannot list a folder (error {error}).", new Win32Exception(error)); }
         }
         finally
         {
@@ -518,7 +522,8 @@ public static partial class SafeFs
             folder.DangerousAddRef(ref added);
             byte[] information = RenameInformation(folder.DangerousGetHandle(), to, replace);
             int error = WithoutWaiting(() => Faults.Fails(NativeCall.Rename) ? Faults.Status()
-                : NativeMethods.NtSetInformationFile(file.Handle, out _, information, (uint)information.Length, 10), givesStatus: true);   // FileRenameInformation
+                // FileRenameInformation
+                : NativeMethods.NtSetInformationFile(file.Handle, out _, information, (uint)information.Length, 10), givesStatus: true);
             if (error != 0)
             {
                 throw new IOException($"Cannot rename {from} (error {error}).", new Win32Exception(error));
@@ -570,7 +575,9 @@ public static partial class SafeFs
     /// <summary>One GetKernelObjectSecurity call on a handle (replaceable in tests).</summary>
     internal delegate bool SecurityRead(byte[]? buffer, uint length, out uint needed);
 
-    /// <summary>How many times the read is tried while the permissions keep growing between sizing the buffer and reading into it.</summary>
+    /// <summary>
+    /// How many times the read is tried while the permissions keep growing between sizing the buffer and reading into it.
+    /// </summary>
     internal const int SecurityReadTries = 3;
 
     /// <summary>
@@ -715,7 +722,10 @@ public static partial class SafeFs
         return got == bytes.Length ? bytes : bytes[..got];
     }
 
-    /// <summary>Replaces a file's whole content through its handle and flushes it to disk; it must have been opened with <see cref="SafeAccess.ReadWrite"/>.</summary>
+    /// <summary>
+    /// Replaces a file's whole content through its handle and flushes it to disk; it must have been opened with
+    /// <see cref="SafeAccess.ReadWrite"/>.
+    /// </summary>
     public static void ReplaceAll(SafeNode file, ReadOnlySpan<byte> data)
     {
         // Overwrite, then cut to length: a kill, power loss or full disk in between leaves the new start, not an empty or short file.
@@ -880,7 +890,8 @@ public static partial class SafeFs
         }
     }
 
-    // FileDispositionInfoEx (21) and its flags: DELETE, POSIX_SEMANTICS, IGNORE_READONLY_ATTRIBUTE (Microsoft Learn, FILE_DISPOSITION_INFORMATION_EX)
+    // FileDispositionInfoEx (21) and its flags: DELETE, POSIX_SEMANTICS, IGNORE_READONLY_ATTRIBUTE (Microsoft Learn,
+    // FILE_DISPOSITION_INFORMATION_EX)
     private const int DispositionInfoEx = 21, DispositionInfo = 4;
     private const uint DispositionFlags = 0x1 | 0x2 | 0x10;
     private const uint ForceImageCheck = 0x4;   // FORCE_IMAGE_SECTION_CHECK: refused while the file is a running program

@@ -23,9 +23,12 @@ public static class WindowPlacesFile
 {
     private const string Family = "SGC Labs";
     private const string Name = "windows.json";
-    private const string Updates = "Updates", UpdateGoingOn = "busy";   // the names UpdateFolder gives, which this file's .NET Framework build does not have
+    // the names UpdateFolder gives, which this file's .NET Framework build does not have
+    private const string Updates = "Updates", UpdateGoingOn = "busy";
 
-    /// <summary>The file, for the person running this process, or null when Windows gives no full path for their local data folder.</summary>
+    /// <summary>
+    /// The file, for the person running this process, or null when Windows gives no full path for their local data folder.
+    /// </summary>
     /// <param name="app">The app's name, which is its folder's name.</param>
     public static string? PathFor(string app)
     {
@@ -142,7 +145,8 @@ public static class WindowPlacesFile
 
     private static string LocalAppData => Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify);
 
-    private static bool IsProfileFolder(string? folder) => folder is { Length: > 0 } && Path.IsPathFullyQualified(folder);   // a pattern, which the net48 build also reads as not null
+    // a pattern, which the net48 build also reads as not null
+    private static bool IsProfileFolder(string? folder) => folder is { Length: > 0 } && Path.IsPathFullyQualified(folder);
 
     private static bool IsFolderName(string? app) =>
         app is { Length: > 0 } && app.IndexOfAny(Path.GetInvalidFileNameChars()) < 0 && app.Trim(' ', '.').Length == app.Length;

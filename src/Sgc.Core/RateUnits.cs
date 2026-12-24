@@ -68,7 +68,9 @@ public static class RateUnits
     private static readonly string[] BitLabels = ["kbps", "Mbps", "Gbps"];
     private static readonly string[] ByteLabels = ["KB/s", "MB/s", "GB/s"];
 
-    /// <summary>The family an Automatic setting steps through; null for a fixed unit. Matched without regard to case, as the fixed units are.</summary>
+    /// <summary>
+    /// The family an Automatic setting steps through; null for a fixed unit. Matched without regard to case, as the fixed units are.
+    /// </summary>
     public static RateFamily? FamilyOf(string? unit)
     {
         if (string.Equals(unit, AutoBits, StringComparison.OrdinalIgnoreCase)) { return RateFamily.Bits; }

@@ -34,7 +34,9 @@ public sealed class CentredRow : Panel
         set => SetValue(GapProperty, value);
     }
 
-    /// <summary>A child this many times lower than its row stands at the row's foot, on the last line; otherwise it fills the row.</summary>
+    /// <summary>
+    /// A child this many times lower than its row stands at the row's foot, on the last line; otherwise it fills the row.
+    /// </summary>
     private const double SeveralLines = 1.5;
 
     private readonly record struct Row(List<UIElement> Children, double Width, double Height)

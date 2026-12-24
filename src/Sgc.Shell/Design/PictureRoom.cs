@@ -64,7 +64,8 @@ public sealed class PictureRoom : Panel
         if (InternalChildren.Count != 2) { throw new InvalidOperationException("A picture and the words under it, and nothing else."); }
         UIElement picture = InternalChildren[0], words = InternalChildren[1];
         words.Measure(availableSize);
-        double left = availableSize.Height - words.DesiredSize.Height;   // without an end to the room there is no picture to fit: it has the most it may
+        // without an end to the room there is no picture to fit: it has the most it may
+        double left = availableSize.Height - words.DesiredSize.Height;
         Picture = GivesWay || left < Least ? 0 : Math.Min(left, Most);
         picture.Measure(new Size(availableSize.Width, Picture));
         double wide = double.IsInfinity(availableSize.Width) ? words.DesiredSize.Width : availableSize.Width;

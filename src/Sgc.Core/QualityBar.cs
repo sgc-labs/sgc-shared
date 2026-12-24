@@ -59,7 +59,10 @@ public sealed record Footprint(long MemoryBytes, double CpuPercent)
         return "Idle, a release build uses about " + FrameworkNumber.Format(MemoryBytes / 1048576.0, "N0", c) + " MB of memory (Commit size in Task Manager's Details tab) and " + cpu + " of the processor.";
     }
 
-    /// <summary>Whether this is clearly heavier than <paramref name="previous"/>: memory up by more than 20%, or processor use by more than half a percentage point.</summary>
+    /// <summary>
+    /// Whether this is clearly heavier than <paramref name="previous"/>: memory up by more than 20%, or processor use by more than half a
+    /// percentage point.
+    /// </summary>
     public bool IsWorseThan(Footprint previous)
     {
         ArgumentNullException.ThrowIfNull(previous);

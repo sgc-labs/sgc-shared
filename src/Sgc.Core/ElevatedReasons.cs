@@ -67,7 +67,9 @@ public enum ElevatedWhy
     /// <summary>Another run of the helper is changing the proxy right now.</summary>
     Busy,
 
-    /// <summary>The settings saved for the proxy could not be read, so the program that comes with this app cannot be put in place with them.</summary>
+    /// <summary>
+    /// The settings saved for the proxy could not be read, so the program that comes with this app cannot be put in place with them.
+    /// </summary>
     SettingsNotUsable,
 
     /// <summary>
@@ -112,7 +114,10 @@ public enum ElevatedWhy
     /// <summary>The Tor relay on this PC is not set up in a way the app knows, so it is not touched.</summary>
     RelayNotRecognised,
 
-    /// <summary>The relay's files can be changed without administrator approval, so nothing in them is trusted. The app's "Restore folder protection" puts that right.</summary>
+    /// <summary>
+    /// The relay's files can be changed without administrator approval, so nothing in them is trusted. The app's "Restore folder
+    /// protection" puts that right.
+    /// </summary>
     RelayNotProtected,
 
     /// <summary>The relay's settings file could not be read.</summary>
@@ -136,7 +141,9 @@ public enum ElevatedWhy
     /// <summary>Tor was given the new settings and did not take them. The relay keeps the ones it had.</summary>
     RelaySettingsNotAccepted,
 
-    /// <summary>A port asked for is used by another program or by the relay for something else, is kept by Windows, or was asked for twice.</summary>
+    /// <summary>
+    /// A port asked for is used by another program or by the relay for something else, is kept by Windows, or was asked for twice.
+    /// </summary>
     RelayPortTaken,
 
     /// <summary>The relay's folders are not only its own, or hold something the app cannot protect.</summary>
@@ -174,7 +181,9 @@ public enum ElevatedWhy
     /// <summary>A file the app needs was held open, by another program or by the app's own. New at the end.</summary>
     FileInUse,
 
-    /// <summary>The numbers and settings are open to another account on this PC, and one account at a time has them. New at the end.</summary>
+    /// <summary>
+    /// The numbers and settings are open to another account on this PC, and one account at a time has them. New at the end.
+    /// </summary>
     AnotherAccountHasSettings,
 
     /// <summary>A Tor that the app did not set up is on this PC, running or not, so no bridge is set up beside it.</summary>
@@ -241,7 +250,8 @@ public static class ElevatedReasons
             "Tor is on this PC. Nothing was changed."),
         (ElevatedWhy.TorFoundNotChecked, "tor-found-not-checked", "Tor is on this PC and could not be fully checked, so nothing was changed.",
             "Tor is on this PC. Nothing was changed."),
-        (ElevatedWhy.SharedFolderBlocks, "shared-folder-blocks", "{app} could not make sure the SGC Labs folder is safe, so nothing was changed. Ask whoever looks after this PC to check it. Once they have renamed it, in ProgramData, try\u00A0again.",   // renamed, never deleted: it can hold another account's files
+        // renamed, never deleted: it can hold another account's files
+        (ElevatedWhy.SharedFolderBlocks, "shared-folder-blocks", "{app} could not make sure the SGC Labs folder is safe, so nothing was changed. Ask whoever looks after this PC to check it. Once they have renamed it, in ProgramData, try\u00A0again.",
             "Nothing was changed. Ask whoever looks after this PC to check the SGC Labs folder."),
         // The sentence names the button the launcher always gives it (ElevatedFix.FirewallSettings), as the install-again ones do
         (ElevatedWhy.FirewallNotRunning, "firewall-not-running", "Windows Firewall is turned off, so nothing was changed. Open firewall settings, turn it on, then try\u00A0again.",
@@ -345,7 +355,9 @@ public static class ElevatedReasons
     /// </summary>
     public const int MostWordsAskingForTheFolder = 15;
 
-    /// <summary>The plain sentence for a reason; empty for <see cref="ElevatedWhy.None"/> and for a value that is not a member of the list.</summary>
+    /// <summary>
+    /// The plain sentence for a reason; empty for <see cref="ElevatedWhy.None"/> and for a value that is not a member of the list.
+    /// </summary>
     public static string Say(ElevatedWhy why)
     {
         foreach ((ElevatedWhy w, _, string sentence, _) in Table) { if (w == why) { return AppIdentity.Fill(sentence); } }

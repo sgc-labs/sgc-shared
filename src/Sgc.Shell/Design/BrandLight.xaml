@@ -105,7 +105,8 @@
         <GradientStop Offset="1" Color="#E76624" />
     </LinearGradientBrush>
 
-    <!-- the picture in a main window (RingPicture): its sky and ground, and the ring lit and dark. The near ground is Window. Clear: not drawn in this set -->
+    <!-- the picture in a main window (RingPicture): its sky and ground, and the ring lit and dark. The near ground is Window. Clear: not
+         drawn in this set -->
     <SolidColorBrush x:Key="Brand.PictureSky" Color="#E1E9F3" />
     <SolidColorBrush x:Key="Brand.PictureFarGround" Color="#EBF0F7" />
     <SolidColorBrush x:Key="Brand.PictureStar" Color="#8FA2B9" />

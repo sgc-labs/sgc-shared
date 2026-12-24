@@ -20,7 +20,9 @@ public interface IElevatedEnvironment
     /// <summary>The helper's own program file, or null when Windows does not say.</summary>
     string? SelfPath { get; }
 
-    /// <summary>Why this folder or file may not be run as administrator from (it can be changed by others, or holds a link), or null.</summary>
+    /// <summary>
+    /// Why this folder or file may not be run as administrator from (it can be changed by others, or holds a link), or null.
+    /// </summary>
     string? CheckFolder(string path);
 
     /// <summary>Whether a file beside the helper is in use (<see cref="AdminOnly.AnyInUse"/>).</summary>
@@ -35,7 +37,9 @@ public interface IElevatedEnvironment
     /// <summary>True when this is a real person's account on this PC (see <see cref="AppPeerRule.IsRealUser"/>).</summary>
     bool IsRealUser(string sid);
 
-    /// <summary>True when the account is signed in at this PC now (<see cref="AppPeerRule.IsSignedIn(string?)"/>). Not known is false.</summary>
+    /// <summary>
+    /// True when the account is signed in at this PC now (<see cref="AppPeerRule.IsSignedIn(string?)"/>). Not known is false.
+    /// </summary>
     bool IsSignedIn(string sid) => false;
 
     /// <summary>Who is at the other end of a pipe.</summary>
@@ -164,8 +168,10 @@ public static partial class ElevatedEntry
 {
     /// <summary>Runs the helper for its command line.</summary>
     /// <param name="args"><c>--pipe &lt;name&gt; --op &lt;operation&gt;</c>.</param>
-    /// <param name="allowlist">The operations for the helper's folder. If it throws <see cref="InvalidOperationException"/> (odd Windows records), nothing is done.</param>
-    /// <param name="appExeName">File name of the only program trusted to call this helper (for example <c>Sample.App.exe</c>); it must be in the helper's folder.</param>
+    /// <param name="allowlist">The operations for the helper's folder. If it throws <see cref="InvalidOperationException"/> (odd Windows
+    /// records), nothing is done.</param>
+    /// <param name="appExeName">File name of the only program trusted to call this helper (for example <c>Sample.App.exe</c>); it must be
+    /// in the helper's folder.</param>
     /// <param name="environment">Defaults to the real process.</param>
     public static Task<int> RunAsync(string[] args, Func<string, IReadOnlyDictionary<string, IElevatedOperation>> allowlist, string appExeName, IElevatedEnvironment? environment = null, CancellationToken cancel = default) =>
         RunAsync(args, allowlist, appExeName, null, environment, cancel);
@@ -204,13 +210,15 @@ public static partial class ElevatedEntry
             // without administrator rights leaves no trace, because it could not be trusted with a log.
             if (!ElevatedHost.TryParseArgs(args, out string pipe, out string operation, out bool keepSupportLog)) { return ElevatedHost.Refused; }
             string? self = env.SelfPath;
-            if (self is null || !Path.IsPathFullyQualified(self) || env.CheckFolder(self) is not null) { return ElevatedHost.Refused; }   // never run from a folder others can change
+            // never run from a folder others can change
+            if (self is null || !Path.IsPathFullyQualified(self) || env.CheckFolder(self) is not null) { return ElevatedHost.Refused; }
             if (!env.IsAdministrator) { return ElevatedHost.Refused; }   // only ever with administrator rights
             string folder = Path.GetDirectoryName(self)!;
             // --support-log off, from the person's choice to keep no logs: an existing log is left as it is
             log = keepSupportLog ? env.OpenSupportLog(folder) : NoSupportLog.Instance;
             string? user = env.UserSid;
-            if (user is null || !env.IsRealUser(user))   // acts for a person's account, not for a service or an account Windows does not know
+            // acts for a person's account, not for a service or an account Windows does not know
+            if (user is null || !env.IsRealUser(user))
             {
                 log.Refused(SupportRefusal.NotARealAccount);
                 return ElevatedHost.Refused;

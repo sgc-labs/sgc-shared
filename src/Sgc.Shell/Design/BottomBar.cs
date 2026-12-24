@@ -127,8 +127,10 @@ public sealed class BottomBar : Control
     {
         if (_figure is null || _settings is null || _about is null || _number is null || _words is null || _keep is null || _keepNumber is null) { return; }
         _number.Text = Figure + " ";
-        if (Figure.Length > 0) { _keepNumber.Text = _number.Text; }   // the room of the last figure: with large text a wide one takes two lines
-        _words.Text = _keep.Text = FigureWords.Replace(' ', (char)0xA0);   // the only place a figure too wide for the window may break is before its words
+        // the room of the last figure: with large text a wide one takes two lines
+        if (Figure.Length > 0) { _keepNumber.Text = _number.Text; }
+        // the only place a figure too wide for the window may break is before its words
+        _words.Text = _keep.Text = FigureWords.Replace(' ', (char)0xA0);
         AutomationProperties.SetName(_figure, Figure + " " + FigureWords);
         AutomationProperties.SetHelpText(_figure, FigureHelp);
         if (_shield is not null) { _shield.Visibility = SettingsAsks && UacShield.Picture is not null ? Visibility.Visible : Visibility.Collapsed; }

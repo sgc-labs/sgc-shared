@@ -250,7 +250,8 @@ public sealed class StatusHero : Control
     {
         StatusHero hero = (StatusHero)d;
         if (e.Property == LevelProperty || e.Property == CheckingProperty) { hero.Breathes = hero.Level == SummaryLevel.Good && !hero.Checking; }
-        if (hero._quiet || hero._announcing || !hero.IsVisible) { return; }   // not while it is not on screen: a window that is built, or hidden, says nothing
+        // not while it is not on screen: a window that is built, or hidden, says nothing
+        if (hero._quiet || hero._announcing || !hero.IsVisible) { return; }
         hero.ScheduleAnnouncement();
     }
 
@@ -284,7 +285,8 @@ public sealed class StatusHero : Control
     private void FollowWindow()
     {
         Window? window = Window.GetWindow(this);
-        if (window is null || ReferenceEquals(window, _window)) { return; }   // Loaded comes again when a theme or a parent changes: not an opening
+        // Loaded comes again when a theme or a parent changes: not an opening
+        if (window is null || ReferenceEquals(window, _window)) { return; }
         if (_window is not null) { _window.IsVisibleChanged -= WindowShown; }
         _window = window;
         window.IsVisibleChanged += WindowShown;
@@ -345,7 +347,8 @@ public sealed class StatusHero : Control
         _quiet = true;
         try { change(); }
         finally { _quiet = false; }
-        if (!_announcing && !_heldBack) { _announced = AnnouncementKey(); }   // what is on show is what was last said, as far as the next change is concerned; news that waits is not
+        // what is on show is what was last said, as far as the next change is concerned; news that waits is not
+        if (!_announcing && !_heldBack) { _announced = AnnouncementKey(); }
     }
 
     private Window? _window;
@@ -370,13 +373,15 @@ public sealed class StatusHero : Control
         // a headline that already ends in a stop ("Checking…") is not given a second one
         protected override string GetNameCore()
         {
-            string line = owner.Line.Length == 0 ? string.Empty : owner.SpokenLine.Length > 0 ? owner.SpokenLine : owner.Line;   // the whole of a short line, where there is one
+            // the whole of a short line, where there is one
+            string line = owner.Line.Length == 0 ? string.Empty : owner.SpokenLine.Length > 0 ? owner.SpokenLine : owner.Line;
             string said = line.Length == 0 ? owner.Headline : Then(owner.Headline, line);
             foreach (string more in owner.More ?? []) { said = Then(said, more); }
             return said;
         }
 
-        private static string Then(string said, string next) => said + (EndsASentence(said) ? " " : ". ") + next;   // not "Checking…. It will be a moment."
+        // not "Checking…. It will be a moment."
+        private static string Then(string said, string next) => said + (EndsASentence(said) ? " " : ". ") + next;
 
         private static bool EndsASentence(string text) => text.EndsWith('.') || text.EndsWith('…') || text.EndsWith('!') || text.EndsWith('?');
 
@@ -510,9 +515,11 @@ public sealed class StatTile : HeaderedContentControl
     {
         Loaded += (_, _) => ShowWholeFigure();
         SizeChanged += (_, _) => ShowWholeFigure();
-        LostKeyboardFocus += (_, e) => { if (ReferenceEquals(e.OldFocus, this)) { ShowWholeFigure(losingFocus: true); } };   // a tab stop kept for the person who was on it ends when they leave
+        // a tab stop kept for the person who was on it ends when they leave
+        LostKeyboardFocus += (_, e) => { if (ReferenceEquals(e.OldFocus, this)) { ShowWholeFigure(losingFocus: true); } };
 #if NET
-        ToolTipService.SetShowsToolTipOnKeyboardFocus(this, true);   // .NET Framework 4.8 has no keyboard-focus tooltip (it came in 4.8.1); a setup window uses no figure
+        // .NET Framework 4.8 has no keyboard-focus tooltip (it came in 4.8.1); a setup window uses no figure
+        ToolTipService.SetShowsToolTipOnKeyboardFocus(this, true);
 #endif
     }
 
@@ -528,7 +535,8 @@ public sealed class StatTile : HeaderedContentControl
     protected override void OnContentChanged(object oldContent, object newContent)
     {
         base.OnContentChanged(oldContent, newContent);
-        _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => ShowWholeFigure());   // after the new figure has been laid out: whether it is cut is known only then
+        // after the new figure has been laid out: whether it is cut is known only then
+        _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => ShowWholeFigure());
     }
 
     /// <summary>
@@ -786,7 +794,10 @@ public sealed class StateMark : Control
     public static readonly DependencyProperty CheckingProperty =
         DependencyProperty.Register(nameof(Checking), typeof(bool), typeof(StateMark), new PropertyMetadata(false));
 
-    /// <summary>True while this line of a list is still being found out (DESIGN_SYSTEM.md section 12). Never beside a statement, which has no shape then.</summary>
+    /// <summary>
+    /// True while this line of a list is still being found out (DESIGN_SYSTEM.md section 12). Never beside a statement, which has no shape
+    /// then.
+    /// </summary>
     public bool Checking
     {
         get => (bool)GetValue(CheckingProperty);

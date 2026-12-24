@@ -155,7 +155,10 @@ public static class BrandTheme
         foreach (Follower follower in followers) { follower.Again(); }
     }
 
-    /// <summary>Delay before Windows is asked again after a report: system colours settle a moment after the change message (<c>LookWatcher</c> waits the same).</summary>
+    /// <summary>
+    /// Delay before Windows is asked again after a report: system colours settle a moment after the change message (<c>LookWatcher</c>
+    /// waits the same).
+    /// </summary>
     internal static readonly TimeSpan Settling = TimeSpan.FromSeconds(1);
 
     /// <summary>
@@ -269,7 +272,9 @@ public static class BrandTheme
         return resources.MergedDictionaries.Any(inner => Replace(inner, mode, reread));
     }
 
-    /// <summary>For the tests: answers as if Windows were in <paramref name="mode"/>, on this thread, until the result is disposed.</summary>
+    /// <summary>
+    /// For the tests: answers as if Windows were in <paramref name="mode"/>, on this thread, until the result is disposed.
+    /// </summary>
     /// <param name="mode">The set.</param>
     internal static IDisposable Force(BrandMode mode)
     {

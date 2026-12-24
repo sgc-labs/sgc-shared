@@ -108,7 +108,9 @@ public sealed class UpdateFolder
     /// <summary>True for what a file or folder that cannot be used throws.</summary>
     internal static bool IsRefused(Exception e) => e is IOException or UnauthorizedAccessException or UnsafePathException;
 
-    /// <summary>Opens a finished file so that nobody can change it, once whatever looks at a new file (a virus scanner) lets go of it.</summary>
+    /// <summary>
+    /// Opens a finished file so that nobody can change it, once whatever looks at a new file (a virus scanner) lets go of it.
+    /// </summary>
     internal static Task<SafeNode> HoldAsync(SafeNode room, string name, CancellationToken cancel) =>
         HoldAsync(() => SafeFs.HoldChild(room, name, directory: false), TimeProvider.System, cancel);
 
@@ -155,7 +157,8 @@ public sealed class UpdateFolder
         catch (IOException e) when (SafeFs.IsNotThere(e))
         {
             try { return SafeFs.CreateChild(updates, BusyName, directory: false, securityDescriptor: null, exclusive: true); }
-            catch (IOException) { return SafeFs.OpenChild(updates, BusyName, directory: false, SafeAccess.Read, exclusive: true); }   // another copy made it just now
+            // another copy made it just now
+            catch (IOException) { return SafeFs.OpenChild(updates, BusyName, directory: false, SafeAccess.Read, exclusive: true); }
         }
     }
 
@@ -232,7 +235,8 @@ internal sealed class UpdateFile : IDisposable
         try
         {
             SafeFs.OpenChild(_room, Name, directory: false).Dispose();   // refuses a link, which a held file can still be made into
-            using SafeNode opened = SafeFs.OpenRoot(_path, directory: false);   // the way Windows will find it: by the whole path, whose drive letter can lead elsewhere
+            // the way Windows will find it: by the whole path, whose drive letter can lead elsewhere
+            using SafeNode opened = SafeFs.OpenRoot(_path, directory: false);
             if (opened.FileId != held.FileId) { return null; }
             return string.Equals(SafeFs.RealPath(held), _path, StringComparison.OrdinalIgnoreCase) && SafeFs.ListChildren(_room).Count == 1 ? _path : null;
         }

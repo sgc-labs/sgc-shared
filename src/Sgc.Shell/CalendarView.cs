@@ -52,7 +52,8 @@ public sealed class CalendarView : UserControl
         head.Children.Add(_next);
         head.Children.Add(_title);
         AutomationProperties.SetHeadingLevel(_title, AutomationHeadingLevel.Level2);
-        AutomationProperties.SetLiveSetting(_title, AutomationLiveSetting.Polite);   // the new month is read when a button or a key changes it (Rebuild announces it)
+        // the new month is read when a button or a key changes it (Rebuild announces it)
+        AutomationProperties.SetLiveSetting(_title, AutomationLiveSetting.Polite);
         _previous.Click += (_, _) => Step(-1);
         _next.Click += (_, _) => Step(1);
         var all = new StackPanel();
@@ -78,7 +79,9 @@ public sealed class CalendarView : UserControl
     /// <summary>The first day the history holds, or null when it holds none; the calendar does not go before its month.</summary>
     public DateOnly? Earliest { get; set; }
 
-    /// <summary>Whether a day's hours can be shown (the 24-hour chart holds the last 24 hours only); the tooltip offers the click for those.</summary>
+    /// <summary>
+    /// Whether a day's hours can be shown (the 24-hour chart holds the last 24 hours only); the tooltip offers the click for those.
+    /// </summary>
     public Func<DateOnly, bool>? HoursAvailable { get; set; }
 
     /// <summary>The month shown, or null before one is given.</summary>
@@ -104,7 +107,9 @@ public sealed class CalendarView : UserControl
     /// <summary>The day that has the keyboard, or the one the keyboard goes to when Tab arrives.</summary>
     public DateOnly FocusDate => _focusDate;
 
-    /// <summary>Shows a month (<c>Source</c> must be set). The keyboard day moves into it: the same day number when it has one, else the last.</summary>
+    /// <summary>
+    /// Shows a month (<c>Source</c> must be set). The keyboard day moves into it: the same day number when it has one, else the last.
+    /// </summary>
     /// <param name="year">The year.</param>
     /// <param name="month">The month, 1 to 12.</param>
     public void Show(int year, int month)
@@ -116,7 +121,9 @@ public sealed class CalendarView : UserControl
         Rebuild();
     }
 
-    /// <summary>Moves the keyboard day by <paramref name="days"/>, into another month when it has to; stops at the first month and today.</summary>
+    /// <summary>
+    /// Moves the keyboard day by <paramref name="days"/>, into another month when it has to; stops at the first month and today.
+    /// </summary>
     /// <param name="days">Days later (earlier when negative).</param>
     /// <returns>True when it moved.</returns>
     public bool MoveDay(int days)
@@ -138,7 +145,8 @@ public sealed class CalendarView : UserControl
         if (_month is null || (by < 0 ? !CanGoBack : !CanGoForward)) { return; }
         DateOnly to = new DateOnly(_month.Year, _month.Month, 1).AddMonths(by);
         DateOnly day = new(to.Year, to.Month, Math.Min(_focusDate.Day, DateTime.DaysInMonth(to.Year, to.Month)));
-        _focusDate = day > Today ? Today : Earliest is { } first && day < first ? first : day;   // never a day not yet come, or before the history began
+        // never a day not yet come, or before the history began
+        _focusDate = day > Today ? Today : Earliest is { } first && day < first ? first : day;
         Show(to.Year, to.Month);
         Focus(_focusDate);
     }

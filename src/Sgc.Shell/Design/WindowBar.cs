@@ -57,7 +57,9 @@ public sealed class WindowBar : Grid
     public static readonly DependencyProperty BeyondProperty =
         DependencyProperty.RegisterAttached("Beyond", typeof(Thickness), typeof(WindowBar), new PropertyMetadata(default(Thickness)));
 
-    /// <summary>Whether the pointer is on a title bar button that Windows itself watches (<see cref="Watch"/>): WPF then does not know that it is.</summary>
+    /// <summary>
+    /// Whether the pointer is on a title bar button that Windows itself watches (<see cref="Watch"/>): WPF then does not know that it is.
+    /// </summary>
     public static readonly DependencyProperty PointedAtProperty =
         DependencyProperty.RegisterAttached("PointedAt", typeof(bool), typeof(WindowBar), new PropertyMetadata(false));
 
@@ -91,7 +93,8 @@ public sealed class WindowBar : Grid
     private readonly Border _tile;
     private readonly TextBlock _name;
     private readonly List<CaptionButton> _buttons = [];
-    private bool[] _hides = new bool[4];   // the edges of the screen (left, top, right, bottom) where a taskbar hides, for a maximised window
+    // the edges of the screen (left, top, right, bottom) where a taskbar hides, for a maximised window
+    private bool[] _hides = new bool[4];
 
     private readonly Func<ImageSource> _draw;
 
@@ -181,7 +184,8 @@ public sealed class WindowBar : Grid
             return;
         }
         Size before = default;
-        window.SourceInitialized += (_, _) => before = new Size(window.ActualWidth, window.ActualHeight);   // asked for before the chrome's own, which takes Windows' caption away then and there
+        // asked for before the chrome's own, which takes Windows' caption away then and there
+        window.SourceInitialized += (_, _) => before = new Size(window.ActualWidth, window.ActualHeight);
         WindowChrome.SetWindowChrome(window, bar._chrome);
         window.SourceInitialized += (_, _) => bar.Begin(before);
     }
@@ -195,7 +199,8 @@ public sealed class WindowBar : Grid
     {
         void Colour() => BrandTitleBar.Apply(_window, () => BrandWindow.Mode, hideTitle: false, _over);
         Colour();
-        IDisposable following = BrandTheme.FollowWhile(null, _ => { Colour(); _mark.Source = _draw(); });   // Windows' own colour in high contrast, also when it is switched while the window is open
+        // Windows' own colour in high contrast, also when it is switched while the window is open
+        IDisposable following = BrandTheme.FollowWhile(null, _ => { Colour(); _mark.Source = _draw(); });
         _window.Closed += (_, _) => following.Dispose();
         HwndSource.FromHwnd(new WindowInteropHelper(_window).Handle).AddHook(Watch);   // after the chrome's own, so it is asked first
         if (before is { } size) { PlaceAgain(size); }
@@ -301,7 +306,8 @@ public sealed class WindowBar : Grid
     {
         bool full = _window.WindowState == WindowState.Maximized;
         Thickness frame = full ? FrameBeyond() : default;
-        (int left, int right) = _window.FlowDirection == FlowDirection.RightToLeft ? (2, 0) : (0, 2);   // a margin is mirrored there, the screen is not
+        // a margin is mirrored there, the screen is not
+        (int left, int right) = _window.FlowDirection == FlowDirection.RightToLeft ? (2, 0) : (0, 2);
         _window.SetValue(BeyondProperty, full ? new Thickness(_hides[left] ? 0 : frame.Left, _hides[1] ? 0 : frame.Top, _hides[right] ? 0 : frame.Right, _hides[3] ? 0 : frame.Bottom) : frame);
         double above = frame.Top + (full && _hides[1] ? HiddenTaskbar.Room / VisualTreeHelper.GetDpi(_window).DpiScaleY : 0);
         _chrome.CaptionHeight = Math.Max(0, Tall + _window.BorderThickness.Top + above - _chrome.ResizeBorderThickness.Top);
@@ -315,7 +321,8 @@ public sealed class WindowBar : Grid
     {
         HiddenTaskbar.Box inside = Marshal.PtrToStructure<HiddenTaskbar.Box>(place);
         NativeMethods.Screen screen = new() { Size = Marshal.SizeOf<NativeMethods.Screen>() };
-        if (!NativeMethods.GetMonitorInfo(NativeMethods.MonitorFromRect(ref inside, 2), ref screen)) { return false; }   // 2: the nearest screen
+        // 2: the nearest screen
+        if (!NativeMethods.GetMonitorInfo(NativeMethods.MonitorFromRect(ref inside, 2), ref screen)) { return false; }
         HiddenTaskbar.Box whole = HiddenTaskbar.HidesAt is null ? screen.Whole : screen.Usable;
         _hides = HiddenTaskbar.Edges(whole, inside);
         if (!Array.Exists(_hides, static hides => hides)) { return false; }
@@ -331,7 +338,8 @@ public sealed class WindowBar : Grid
     /// </summary>
     private IntPtr Watch(IntPtr window, int message, IntPtr w, IntPtr l, ref bool handled)
     {
-        if (message == 0x0112 && ((long)w & 0xFFF0) == 0xF020 && InTheTaskbar(_window) is { } owner)   // WM_SYSCOMMAND, SC_MINIMIZE: from the button and from Windows' own menu
+        // WM_SYSCOMMAND, SC_MINIMIZE: from the button and from Windows' own menu
+        if (message == 0x0112 && ((long)w & 0xFFF0) == 0xF020 && InTheTaskbar(_window) is { } owner)
         {
             owner.WindowState = WindowState.Minimized;
             handled = true;
@@ -356,7 +364,8 @@ public sealed class WindowBar : Grid
             case 0x00A0:   // WM_NCMOUSEMOVE
                 if (onIt && !GetPointedAt(button))
                 {
-                    NativeMethods.Track track = new() { Size = Marshal.SizeOf<NativeMethods.Track>(), Flags = 0x12, Window = window };   // TME_LEAVE, TME_NONCLIENT
+                    // TME_LEAVE, TME_NONCLIENT
+                    NativeMethods.Track track = new() { Size = Marshal.SizeOf<NativeMethods.Track>(), Flags = 0x12, Window = window };
                     _ = NativeMethods.TrackMouseEvent(ref track);
                 }
                 button.Show(pointedAt: onIt, held: button.IsPressed && onIt);
@@ -406,7 +415,8 @@ public sealed class WindowBar : Grid
         (int x, int y) = PlaceOf(place);
         if (x < box.Left || x >= box.Right || y < box.Top || y >= box.Top + (Tall * dpi.DpiScaleY)) { return 0; }
         bool left = x < box.Left + (edge.Left * dpi.DpiScaleX), right = x >= box.Right - (edge.Right * dpi.DpiScaleX);
-        return y < box.Top + (edge.Top * dpi.DpiScaleY) ? (left ? 13 : right ? 14 : 12) : left ? 10 : right ? 11 : 0;   // HTTOPLEFT, HTTOPRIGHT, HTTOP, HTLEFT, HTRIGHT
+        // HTTOPLEFT, HTTOPRIGHT, HTTOP, HTLEFT, HTRIGHT
+        return y < box.Top + (edge.Top * dpi.DpiScaleY) ? (left ? 13 : right ? 14 : 12) : left ? 10 : right ? 11 : 0;
     }
 
     /// <summary>The point of the screen in a mouse message, in pixels.</summary>

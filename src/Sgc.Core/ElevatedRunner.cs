@@ -33,14 +33,22 @@ public interface IElevatedOperation
     /// <summary>The name on the allowlist (lowercase letters, digits, hyphens).</summary>
     string Name { get; }
 
-    /// <summary>The steps for these arguments, in order. Throws <see cref="ArgumentException"/> when an argument is missing or out of range; nothing has been changed then.</summary>
+    /// <summary>
+    /// The steps for these arguments, in order. Throws <see cref="ArgumentException"/> when an argument is missing or out of range; nothing
+    /// has been changed then.
+    /// </summary>
     IReadOnlyList<ElevatedStep> Plan(IReadOnlyDictionary<string, JsonElement> args);
 }
 
-/// <summary>An operation that takes away what an app put on the PC, while Windows Installer removes the app (<see cref="ElevatedUninstallJob"/>).</summary>
+/// <summary>
+/// An operation that takes away what an app put on the PC, while Windows Installer removes the app (<see cref="ElevatedUninstallJob"/>).
+/// </summary>
 public interface IRemovalOperation : IElevatedOperation
 {
-    /// <summary>False until the service that Windows Installer must stop is gone: it may otherwise keep the app. Read from another thread than the run's.</summary>
+    /// <summary>
+    /// False until the service that Windows Installer must stop is gone: it may otherwise keep the app. Read from another thread than the
+    /// run's.
+    /// </summary>
     bool AppCanGo { get; }
 }
 
@@ -87,14 +95,18 @@ public static class ElevatedRunner
         try { steps = operation.Plan(request.Args); }
         catch (ArgumentException) { return new ElevatedResult(false, NotUnderstood, Undone: true); }   // nothing was done
         catch (OperationCanceledException) { throw; }
-        catch (Exception) { return new ElevatedResult(false, CouldNotGoAhead, Undone: true); }   // a plan that could not be made, for whatever reason: nothing was done, and no unhandled exception ends the helper
-        if (steps.Count is < 1 or > 100) { return new ElevatedResult(false, CouldNotGoAhead, Undone: true); }   // a bug in the operation, found before anything is done
+        // a plan that could not be made, for whatever reason: nothing was done, and no unhandled exception ends the helper
+        catch (Exception) { return new ElevatedResult(false, CouldNotGoAhead, Undone: true); }
+        // a bug in the operation, found before anything is done
+        if (steps.Count is < 1 or > 100) { return new ElevatedResult(false, CouldNotGoAhead, Undone: true); }
         bool goesOn = false, anyGoesOn = steps.Any(s => s.GoesOn);
         foreach (ElevatedStep s in steps)
         {
             goesOn |= s.GoesOn;
-            if ((goesOn && !s.Irreversible) || (anyGoesOn && s.Undo is not null)) { return new ElevatedResult(false, CouldNotGoAhead, Undone: true); }   // a bug in the operation too
-            if (!ElevatedMessage.IsSentence(s.Say)) { return new ElevatedResult(false, CouldNotGoAhead, Undone: true); }   // a sentence the app would refuse is a bug here, found before anything is done
+            // a bug in the operation too
+            if ((goesOn && !s.Irreversible) || (anyGoesOn && s.Undo is not null)) { return new ElevatedResult(false, CouldNotGoAhead, Undone: true); }
+            // a sentence the app would refuse is a bug here, found before anything is done
+            if (!ElevatedMessage.IsSentence(s.Say)) { return new ElevatedResult(false, CouldNotGoAhead, Undone: true); }
         }
 
         int doneCount = 0;
@@ -109,7 +121,8 @@ public static class ElevatedRunner
                 if (!committed) { cancel.ThrowIfCancellationRequested(); }
                 try { await report(new ElevatedProgress(i + 1, steps.Count, steps[i].Say)).ConfigureAwait(false); }
                 catch (Exception) when (committed) { /* the app is gone or slow: carry on without it */ }
-                catch (IOException) { throw new OperationCanceledException("The app closed the pipe."); }   // only the pipe's own failure means "stopped": a step's own IOException is a failure
+                // only the pipe's own failure means "stopped": a step's own IOException is a failure
+                catch (IOException) { throw new OperationCanceledException("The app closed the pipe."); }
                 committed |= steps[i].Irreversible;   // from the moment the step is begun: nothing has been taken away yet
                 doneCount = i + 1;   // counted from here: a step that fails part-way is undone too
                 SupportStep name = SupportVocabulary.StepOf(steps[i].Say);
@@ -118,7 +131,8 @@ public static class ElevatedRunner
                 try { await steps[i].Do(committed ? CancellationToken.None : cancel).ConfigureAwait(false); }
                 catch (Exception e)
                 {
-                    log.StepEnded(i + 1, steps.Count, name, SupportVocabulary.ErrorOf(e), Stopwatch.GetElapsedTime(began));   // the kind of exception only, never its message
+                    // the kind of exception only, never its message
+                    log.StepEnded(i + 1, steps.Count, name, SupportVocabulary.ErrorOf(e), Stopwatch.GetElapsedTime(began));
                     if (!steps[i].GoesOn) { throw; }
                     left = true;
                     continue;

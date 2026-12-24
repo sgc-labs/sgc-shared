@@ -87,7 +87,9 @@ public sealed class ChoiceButton : Button
 #endif
     }
 
-    /// <summary>What the choice is about, as the words beside the button say it. A screen reader hears it before <see cref="Words"/>.</summary>
+    /// <summary>
+    /// What the choice is about, as the words beside the button say it. A screen reader hears it before <see cref="Words"/>.
+    /// </summary>
     public string Label
     {
         get => _label;
@@ -148,7 +150,8 @@ public sealed class ChoiceButton : Button
     protected override void OnPreviewMouseUp(MouseButtonEventArgs e)
     {
         ArgumentNullException.ThrowIfNull(e);
-        if (_closes && e.ChangedButton == MouseButton.Right) { e.Handled = true; }   // WPF opens a menu when the right button is let go, whatever became of the press
+        // WPF opens a menu when the right button is let go, whatever became of the press
+        if (_closes && e.ChangedButton == MouseButton.Right) { e.Handled = true; }
         _closes = false;
         base.OnPreviewMouseUp(e);
     }
@@ -320,7 +323,8 @@ public sealed class ChoiceButton : Button
             Header = choice.Words.Replace("_", "__");   // one underscore would mark an access key
             AutomationProperties.SetName(this, choice.Words);
             SetResourceReference(StyleProperty, "Brand.Style.MenuItem");
-            IsChecked = choice.Chosen == true;   // and never IsCheckable: WPF would switch the tick at the press, before the choice is made, and two rows could have one
+            // and never IsCheckable: WPF would switch the tick at the press, before the choice is made, and two rows could have one
+            IsChecked = choice.Chosen == true;
         }
 
         protected override AutomationPeer OnCreateAutomationPeer() => new RowPeer(this);

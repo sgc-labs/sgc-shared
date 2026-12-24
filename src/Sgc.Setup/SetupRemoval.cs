@@ -48,7 +48,9 @@ public sealed record SetupRemoval
     }
 }
 
-/// <summary>What a removal nobody was asked about could not do, found once it has ended well (<see cref="SetupFacts.LeftByRemoval"/>).</summary>
+/// <summary>
+/// What a removal nobody was asked about could not do, found once it has ended well (<see cref="SetupFacts.LeftByRemoval"/>).
+/// </summary>
 /// <param name="ExitCode">What the setup ends with in the place of 0: one of Windows' error numbers.</param>
 /// <param name="Said">One line for the setup's log.</param>
 public sealed record SetupLeft(int ExitCode, string Said);

@@ -20,7 +20,8 @@ namespace Sgc.Core;
 /// <param name="Out">Bytes uploaded (history day slot 1).</param>
 /// <param name="Outages">Outages that touched the day, so one across midnight counts on both; -1 when the log may have lost some.</param>
 /// <param name="OutageSeconds">Outage time within the day.</param>
-/// <param name="Quality">'poor' with an outage, else 'good', 'fair' or 'poor' from mean latency and total loss, so one bad hour may not show; '' when not measured.</param>
+/// <param name="Quality">'poor' with an outage, else 'good', 'fair' or 'poor' from mean latency and total loss, so one bad hour may not
+/// show; '' when not measured.</param>
 /// <param name="Band">Shade, 0 (nothing used) to <see cref="CalendarMonth.BandCount"/> (near the month's busiest day).</param>
 public sealed record CalendarDay(DateOnly Date, bool HasData, double In, double Out, int Outages, double OutageSeconds, string Quality, int Band)
 {

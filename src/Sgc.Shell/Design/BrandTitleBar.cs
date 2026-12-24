@@ -32,7 +32,8 @@ public static class BrandTitleBar
     private const int NoDrawCaption = 1;  // WTNCA_NODRAWCAPTION
     private const int NoDrawIcon = 2;     // WTNCA_NODRAWICON
     private const int FirstBuildWithCaptionColours = 22000;
-    private const int FirstBuildWithDarkTitleBar = 19041;   // Windows 10 version 2004: attribute 20 (earlier builds used 19, and are long out of support)
+    // Windows 10 version 2004: attribute 20 (earlier builds used 19, and are long out of support)
+    private const int FirstBuildWithDarkTitleBar = 19041;
 
     /// <summary>Brand surface <c>#1E2227</c> in the order Windows wants (blue, green, red).</summary>
     internal const int Surface = 0x27221E;
@@ -98,7 +99,10 @@ public static class BrandTitleBar
 
     internal const int AttributeTextColor = TextColor;
 
-    /// <summary>Not a DWM attribute: how the tests' record names the theme's non-client flags (<c>SetWindowThemeAttribute</c>, <c>WTA_NONCLIENT</c>), whose value is the flags set.</summary>
+    /// <summary>
+    /// Not a DWM attribute: how the tests' record names the theme's non-client flags (<c>SetWindowThemeAttribute</c>,
+    /// <c>WTA_NONCLIENT</c>), whose value is the flags set.
+    /// </summary>
     internal const int AttributeNonClientFlags = -1;
 
     /// <summary>The non-client flags that leave out the caption's text and icon (<c>WTNCA_NODRAWCAPTION | WTNCA_NODRAWICON</c>).</summary>

@@ -44,7 +44,10 @@ public sealed record ScResult(int ExitCode, string Output)
         return FailureNumbers(Output).Any(n => n.Number == number);
     }
 
-    /// <summary>Each number in the text written as sc.exe writes a failure, and whether its line is one of sc.exe's own (it starts with <c>[SC]</c>).</summary>
+    /// <summary>
+    /// Each number in the text written as sc.exe writes a failure, and whether its line is one of sc.exe's own (it starts with
+    /// <c>[SC]</c>).
+    /// </summary>
     private static IEnumerable<(string Number, bool OnScLine)> FailureNumbers(string text)
     {
         int line = 0;
@@ -72,7 +75,9 @@ public interface IScRunner
     Task<ScResult> RunAsync(IReadOnlyList<string> args, CancellationToken cancel);
 }
 
-/// <summary>The real sc.exe: System32's, by full path (never one found through PATH), no window, output read in full, 15 seconds at most.</summary>
+/// <summary>
+/// The real sc.exe: System32's, by full path (never one found through PATH), no window, output read in full, 15 seconds at most.
+/// </summary>
 public sealed class ScExe : IScRunner
 {
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(15);
@@ -123,7 +128,9 @@ public sealed class ScExe : IScRunner
     /// </summary>
     internal static int OemCodePage => (int)NativeMethods.GetOEMCP();
 
-    /// <summary>The encoding for a code page, from the code pages .NET carries; plain ASCII if there is none, which keeps the digits and the colon.</summary>
+    /// <summary>
+    /// The encoding for a code page, from the code pages .NET carries; plain ASCII if there is none, which keeps the digits and the colon.
+    /// </summary>
     internal static Encoding OutputEncoding(int codePage)
     {
         try

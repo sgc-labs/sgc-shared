@@ -28,7 +28,9 @@ namespace Sgc.Shell;
 /// </summary>
 public sealed class MonthChartView : FrameworkElement
 {
-    /// <summary>The text colour; inherited from the window, so the chart follows its theme (see <see cref="HistoryPalette.Resolve"/>).</summary>
+    /// <summary>
+    /// The text colour; inherited from the window, so the chart follows its theme (see <see cref="HistoryPalette.Resolve"/>).
+    /// </summary>
     public static readonly DependencyProperty ForegroundProperty =
         TextElement.ForegroundProperty.AddOwner(typeof(MonthChartView), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender | FrameworkPropertyMetadataOptions.Inherits));
 

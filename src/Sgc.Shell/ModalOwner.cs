@@ -28,7 +28,8 @@ public static class ModalOwner
     {
         internal int Holds;
         internal bool WasEnabled;
-        internal object? Local = DependencyProperty.UnsetValue;   // what the content's own IsEnabled was set to before it was switched off (nothing, usually)
+        // what the content's own IsEnabled was set to before it was switched off (nothing, usually)
+        internal object? Local = DependencyProperty.UnsetValue;
         internal IInputElement? Focus;
         internal bool RestoreFocus;   // a hold was taken from this window itself, not only because it is open under another
     }
@@ -109,7 +110,8 @@ public static class ModalOwner
         try { content.IsEnabled = false; }
         catch
         {
-            Everything.DisposeAll([release], quietly: true);   // a handler of the window's own threw: what was done is undone, and the count with it
+            // a handler of the window's own threw: what was done is undone, and the count with it
+            Everything.DisposeAll([release], quietly: true);
             throw;
         }
         return release;
@@ -152,7 +154,10 @@ public static class ModalOwner
     {
         public void Dispose() => DisposeAll(releases, quietly: false);
 
-        /// <summary>Gives every hold back, each one tried whatever became of the others; then the first failure is passed on (or dropped, when <paramref name="quietly"/>).</summary>
+        /// <summary>
+        /// Gives every hold back, each one tried whatever became of the others; then the first failure is passed on (or dropped, when
+        /// <paramref name="quietly"/>).
+        /// </summary>
         internal static void DisposeAll(List<Release> releases, bool quietly)
         {
             ExceptionDispatchInfo? first = null;

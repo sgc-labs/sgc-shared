@@ -12,7 +12,9 @@
 // as well as that of the covered work.
 namespace Sgc.Core;
 
-/// <summary>What is known for certain about one version's setup file: its exact size and SHA-256. Only an <see cref="IReleaseProofs"/> makes one.</summary>
+/// <summary>
+/// What is known for certain about one version's setup file: its exact size and SHA-256. Only an <see cref="IReleaseProofs"/> makes one.
+/// </summary>
 internal sealed class ProvenSetup
 {
     /// <summary>The largest setup file taken, whatever was said of it.</summary>

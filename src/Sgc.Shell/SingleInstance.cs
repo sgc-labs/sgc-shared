@@ -80,7 +80,8 @@ public sealed class SingleInstance : IDisposable
         }
         locked?.Invoke();
         RegisteredWaitHandle? wait = show is null ? null : ThreadPool.RegisterWaitForSingleObject(show, (_, _) => onShowRequested(), null, Timeout.Infinite, executeOnlyOnce: false);
-        (EventWaitHandle? close, RegisteredWaitHandle? closeWait) = onCloseRequested is null || held is null ? (null, null) : ListenForClose(name, onCloseRequested);   // only the copy holding the lock
+        // only the copy holding the lock
+        (EventWaitHandle? close, RegisteredWaitHandle? closeWait) = onCloseRequested is null || held is null ? (null, null) : ListenForClose(name, onCloseRequested);
         if (held is not null) { lock (s_heldHere) { _ = s_heldHere.Add(lockName); } }
         return new SingleInstance(held, show, wait, close, closeWait, held is null ? null : lockName);
     }
@@ -127,7 +128,8 @@ public sealed class SingleInstance : IDisposable
         }
     }
 
-    private static readonly HashSet<string> s_heldHere = new(StringComparer.OrdinalIgnoreCase);   // the locks this program holds (Windows' names are not case sensitive)
+    // the locks this program holds (Windows' names are not case sensitive)
+    private static readonly HashSet<string> s_heldHere = new(StringComparer.OrdinalIgnoreCase);
 
     private static bool HeldHere(string lockName)
     {

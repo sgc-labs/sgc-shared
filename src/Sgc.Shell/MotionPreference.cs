@@ -37,7 +37,9 @@ public static class MotionPreference
     /// </summary>
     internal static void HoldStill() => s_held = true;
 
-    /// <summary>For tests: on this thread, answers as if Windows asked for stillness (or motion) until disposed, so results match on every PC.</summary>
+    /// <summary>
+    /// For tests: on this thread, answers as if Windows asked for stillness (or motion) until disposed, so results match on every PC.
+    /// </summary>
     internal static IDisposable Force(bool still)
     {
         bool? before = s_forced;

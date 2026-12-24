@@ -27,7 +27,8 @@ public sealed class SupportLogStore : ISupportStore
     /// <summary>The file's name, inside <see cref="FolderName"/>.</summary>
     public const string FileName = "support.log";
 
-    // Administrators and SYSTEM full control, every account (Users) read only, nothing inherited, owned by Administrators; set when the thing is made.
+    // Administrators and SYSTEM full control, every account (Users) read only, nothing inherited, owned by Administrators; set when the
+    // thing is made.
     internal const string FolderSddl = "O:BAG:SYD:P(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)(A;OICI;FR;;;BU)";
     internal const string FileSddl = "O:BAG:SYD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;FR;;;BU)";
 
@@ -190,7 +191,8 @@ public sealed class SupportLogStore : ISupportStore
     internal static SafeNode OpenOrCreate(SafeNode parent, string name, bool directory, string? sddl, SafeAccess access, bool exclusive = false) =>
         OpenOrCreate(parent, name, directory, sddl, access, exclusive, beforeMake: null);
 
-    /// <param name="beforeMake">A test's seam: runs after the child was not found and before it is made, where another process can make it.</param>
+    /// <param name="beforeMake">A test's seam: runs after the child was not found and before it is made, where another process can make
+    /// it.</param>
     internal static SafeNode OpenOrCreate(SafeNode parent, string name, bool directory, string? sddl, SafeAccess access, bool exclusive, Action? beforeMake)
     {
         try

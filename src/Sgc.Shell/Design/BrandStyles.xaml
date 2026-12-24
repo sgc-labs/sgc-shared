@@ -78,7 +78,8 @@
         <Setter Property="shell:TextScale.LineHeight" Value="{StaticResource Brand.Line.Secondary}" />
         <Setter Property="Foreground" Value="{DynamicResource Brand.TextSecondary}" />
     </Style>
-    <!-- what is wrong with a number box, said directly under it, after a d:StateMark at its problem level; the box has d:InputError.HasError -->
+    <!-- what is wrong with a number box, said directly under it, after a d:StateMark at its problem level; the box has
+         d:InputError.HasError -->
     <Style x:Key="Brand.Style.Text.FieldError" TargetType="TextBlock" BasedOn="{StaticResource Brand.Style.Text.Body}">
         <Setter Property="shell:TextScale.FontSize" Value="{StaticResource Brand.Size.Secondary}" />
         <Setter Property="shell:TextScale.LineHeight" Value="{StaticResource Brand.Line.Secondary}" />
@@ -215,7 +216,8 @@
         <Setter Property="d:BrandMotion.HoverEdge" Value="{DynamicResource Brand.AccentHover}" />
         <Setter Property="d:BrandMotion.PressFill" Value="{DynamicResource Brand.AccentPressed}" />
         <Setter Property="d:BrandMotion.PressEdge" Value="{DynamicResource Brand.AccentPressed}" />
-        <Setter Property="shell:UacShield.Edged" Value="True" />   <!-- the shield's blue half on the accent fill: a keyline in the label's colour keeps its shape -->
+        <!-- the shield's blue half on the accent fill: a keyline in the label's colour keeps its shape -->
+        <Setter Property="shell:UacShield.Edged" Value="True" />
         <Style.Triggers>
             <Trigger Property="IsEnabled" Value="False">
                 <Setter Property="Background" Value="{DynamicResource Brand.Well}" />
@@ -575,7 +577,8 @@
                             <DockPanel LastChildFill="True">
                                 <ContentPresenter x:Name="AMark" DockPanel.Dock="Left" Content="{TemplateBinding Mark}" Width="{TemplateBinding MarkSize}" Height="{TemplateBinding MarkSize}" Margin="0,0,12,0" VerticalAlignment="Center"
                                                   shell:TextScale.Zoom="True" />
-                                <!-- the name wraps beside the mark when the window is narrow and the text big, never cut short (DESIGN_SYSTEM.md section 5) -->
+                                <!-- the name wraps beside the mark when the window is narrow and the text big, never cut short
+                                     (DESIGN_SYSTEM.md section 5) -->
                                 <TextBlock x:Name="AName" Text="{TemplateBinding Title}" VerticalAlignment="Center" TextWrapping="Wrap"
                                            FontFamily="{StaticResource Brand.Font.Display}" FontWeight="SemiBold" shell:TextScale.FontSize="{StaticResource Brand.Size.Title}" shell:TextScale.LineHeight="{StaticResource Brand.Line.Title}"
                                            Foreground="{DynamicResource Brand.HeaderText}" d:Heading.Level="1" />
@@ -1051,7 +1054,8 @@
     <Style x:Key="Brand.Style.Disclosure" TargetType="Expander">
         <Setter Property="IsExpanded" Value="False" />
         <Setter Property="shell:ScrollAccess.RevealWhenOpened" Value="True" />
-        <!-- the header is the one stop and the one element a reader finds (see Disclosure): the expander around it takes the keyboard in no way -->
+        <!-- the header is the one stop and the one element a reader finds (see Disclosure): the expander around it takes the keyboard in no
+             way -->
         <Setter Property="IsTabStop" Value="False" />
         <Setter Property="Focusable" Value="False" />
         <!-- where the header sits across the Learn more. A centred one is stretched to the width of what is above it and centres only its
@@ -1067,7 +1071,8 @@
                         <ContentPresenter x:Name="AContent" Margin="0,4,0,0" Visibility="Collapsed" />
                     </StackPanel>
                     <ControlTemplate.Triggers>
-                        <!-- shown at once and unfolded as it opens, folded away and then collapsed as it closes (DESIGN_SYSTEM section 9.2) -->
+                        <!-- shown at once and unfolded as it opens, folded away and then collapsed as it closes (DESIGN_SYSTEM section
+                             9.2) -->
                         <Trigger Property="IsExpanded" Value="True">
                             <Setter TargetName="AContent" Property="d:BrandMotion.Unfolded" Value="True" />
                         </Trigger>
@@ -1253,7 +1258,8 @@
 
     <Style x:Key="Brand.Style.ScrollViewer" TargetType="ScrollViewer">
         <Setter Property="FocusVisualStyle" Value="{StaticResource Brand.Style.FocusVisual.Inside}" />
-        <!-- draws nothing, but a template root with no brush takes no mouse: the wheel over a margin or a gap would then miss the area (sgc-labs/sgc-shared#84) -->
+        <!-- draws nothing, but a template root with no brush takes no mouse: the wheel over a margin or a gap would then miss the area
+             (sgc-labs/sgc-shared#84) -->
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Template">
             <Setter.Value>

@@ -66,7 +66,8 @@ public static partial class SupportReport
                 Line($"Entry {(++number).ToString(CultureInfo.InvariantCulture)}: {Say(e.Op)}, {Time(e.At)}");
                 List<SupportEntry> during = [];
                 i = Run(entries, i + 1, Line, during);
-                foreach (SupportEntry r in during) { Refusal(r); }   // another helper refused while this run was under way: told after the run, whole
+                // another helper refused while this run was under way: told after the run, whole
+                foreach (SupportEntry r in during) { Refusal(r); }
             }
         }
         return text.ToString();
@@ -187,11 +188,15 @@ public static partial class SupportReport
         _ => "it did not work, for another reason",
     };
 
-    /// <summary>What the person reads for the reason a check refused for: the reason's name on the closed list and a plain clause; a reason this version does not know is said so.</summary>
+    /// <summary>
+    /// What the person reads for the reason a check refused for: the reason's name on the closed list and a plain clause; a reason this
+    /// version does not know is said so.
+    /// </summary>
     internal static string Say(ElevatedWhy why)
     {
         string sentence = Sentence(why);
-        return ElevatedReasons.All.Contains(why) ? sentence[..^1] + " (" + ElevatedReasons.NameOf(why) + ")." : sentence;   // the word in brackets is the table's own, so the two cannot drift
+        // the word in brackets is the table's own, so the two cannot drift
+        return ElevatedReasons.All.Contains(why) ? sentence[..^1] + " (" + ElevatedReasons.NameOf(why) + ")." : sentence;
     }
 
     private static string Sentence(ElevatedWhy why) => why switch

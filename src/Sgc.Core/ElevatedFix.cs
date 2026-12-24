@@ -14,7 +14,9 @@ using System.Diagnostics;
 
 namespace Sgc.Core;
 
-/// <summary>What a button beside a refusal does. Kept in the app: a kind never goes over the helper's pipe. New kinds go at the end.</summary>
+/// <summary>
+/// What a button beside a refusal does. Kept in the app: a kind never goes over the helper's pipe. New kinds go at the end.
+/// </summary>
 public enum ElevatedFixKind
 {
     /// <summary>Opens the copy of the app that is installed on this PC, in place of this one.</summary>
@@ -48,8 +50,9 @@ public sealed record ElevatedFix
 
     /// <summary>A button of this kind with this target.</summary>
     /// <param name="kind">What it does; a value that is not on the list throws.</param>
-    /// <param name="target">Full path of the installed copy's program for <see cref="ElevatedFixKind.OpenInstalledCopy"/>, the web page address for <see cref="ElevatedFixKind.GetInstaller"/>,
-    /// and exactly <see cref="FirewallSettingsAddress"/> for <see cref="ElevatedFixKind.OpenFirewallSettings"/>.</param>
+    /// <param name="target">Full path of the installed copy's program for <see cref="ElevatedFixKind.OpenInstalledCopy"/>, the web page
+    /// address for <see cref="ElevatedFixKind.GetInstaller"/>, and exactly <see cref="FirewallSettingsAddress"/> for
+    /// <see cref="ElevatedFixKind.OpenFirewallSettings"/>.</param>
     public ElevatedFix(ElevatedFixKind kind, string target)
     {
         ArgumentNullException.ThrowIfNull(target);

@@ -23,7 +23,9 @@ public static class AppIdentity
 
     private static string _name = "This app";
 
-    /// <summary>The app's name as a person knows it. Set once at start-up; never blank. Until it is set, sentences say "This app".</summary>
+    /// <summary>
+    /// The app's name as a person knows it. Set once at start-up; never blank. Until it is set, sentences say "This app".
+    /// </summary>
     public static string Name
     {
         get => _name;
@@ -53,11 +55,17 @@ public static class AppIdentity
         }
     }
 
-    /// <summary>The sentence with the app's name where <see cref="Placeholder"/> stands and the speed limit's where <see cref="SpeedLimitPlaceholder"/> does.</summary>
+    /// <summary>
+    /// The sentence with the app's name where <see cref="Placeholder"/> stands and the speed limit's where
+    /// <see cref="SpeedLimitPlaceholder"/> does.
+    /// </summary>
     /// <param name="template">A sentence that holds <see cref="Placeholder"/> where the name goes.</param>
     public static string Fill(string template) => Fill(template, _name, _speedLimitName);
 
-    /// <summary>The sentence filled with the names given: <see cref="Fill(string)"/> with no shared state, so a test can try a speed limit that is not set.</summary>
+    /// <summary>
+    /// The sentence filled with the names given: <see cref="Fill(string)"/> with no shared state, so a test can try a speed limit that is
+    /// not set.
+    /// </summary>
     /// <param name="template">A sentence that may hold <see cref="Placeholder"/> and "named " <see cref="SpeedLimitPlaceholder"/>.</param>
     /// <param name="name">The app's name.</param>
     /// <param name="speedLimitName">The speed limit's name; empty when the app has none set.</param>
@@ -70,7 +78,10 @@ public static class AppIdentity
         return limited.Replace(Placeholder, name, StringComparison.Ordinal);
     }
 
-    /// <summary>The sentence with the app's name turned back into <see cref="Placeholder"/>: the same sentence whatever the app is called, so it can be looked up.</summary>
+    /// <summary>
+    /// The sentence with the app's name turned back into <see cref="Placeholder"/>: the same sentence whatever the app is called, so it can
+    /// be looked up.
+    /// </summary>
     /// <param name="sentence">A sentence that may hold the app's name.</param>
     public static string Neutral(string sentence)
     {

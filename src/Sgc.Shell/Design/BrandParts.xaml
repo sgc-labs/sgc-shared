@@ -83,7 +83,8 @@
         </Setter>
     </Style>
 
-    <!-- The figure and the links are of two sizes. Each link starts with an empty run at the figure's size, so all of them stand on one base line. -->
+    <!-- The figure and the links are of two sizes. Each link starts with an empty run at the figure's size, so all of them stand on one
+         base line. -->
     <Style x:Key="Brand.Style.BottomBar" TargetType="d:BottomBar">
         <Setter Property="IsTabStop" Value="False" />
         <Setter Property="Focusable" Value="False" />
@@ -93,7 +94,8 @@
                     <Border Style="{DynamicResource Brand.Style.FooterBar}" Padding="28,8">
                         <shell:EdgeRow Gap="24" MinHeight="36">
                             <Grid>
-                                <!-- holds the last figure's room while there is none: as high as the link, with its 2 px above and below the words -->
+                                <!-- holds the last figure's room while there is none: as high as the link, with its 2 px above and below
+                                     the words -->
                                 <TextBlock x:Name="AKeep" Visibility="Hidden" Margin="0,2" TextWrapping="Wrap" Style="{DynamicResource Brand.Style.Text.Numeric}" shell:TextScale.FontSize="{DynamicResource Brand.Size.Title}"
                                            shell:TextScale.LineHeight="{DynamicResource Brand.Line.Title}"><Run x:Name="AKeepNumber" Text="0 " /><Run x:Name="AKeepWords" FontFamily="{DynamicResource Brand.Font.Text}" shell:TextScale.FontSize="{DynamicResource Brand.Size.Secondary}" /></TextBlock>
                                 <Button x:Name="AFigure" Style="{DynamicResource Brand.Style.Button.Link}">

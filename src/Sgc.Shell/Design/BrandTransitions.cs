@@ -31,10 +31,15 @@ public static partial class BrandMotion
 {
     // ---- the tokens (section 9.1) ----
 
-    /// <summary>A control's own change (hover, press, the switch's knob) and anything leaving: Fluent's ControlFastAnimationDuration.</summary>
+    /// <summary>
+    /// A control's own change (hover, press, the switch's knob) and anything leaving: Fluent's ControlFastAnimationDuration.
+    /// </summary>
     public static readonly TimeSpan Fast = TimeSpan.FromMilliseconds(167);
 
-    /// <summary>Something arriving or moving (the hero's new state, Learn more opening, the progress bar, a dialog's entrance): Fluent's ControlNormalAnimationDuration.</summary>
+    /// <summary>
+    /// Something arriving or moving (the hero's new state, Learn more opening, the progress bar, a dialog's entrance): Fluent's
+    /// ControlNormalAnimationDuration.
+    /// </summary>
     public static readonly TimeSpan Normal = TimeSpan.FromMilliseconds(250);
 
     /// <summary>The longest the app's one signature moment may take (section 9.3).</summary>
@@ -43,7 +48,9 @@ public static partial class BrandMotion
     /// <summary>One way of the desk widget's alert flash; the edge goes there and back twice, then stays still (section 9.4).</summary>
     public static readonly TimeSpan AlertFlash = TimeSpan.FromMilliseconds(600);
 
-    /// <summary>The desk widget's fade the first time it is shown; later shows take <see cref="Normal"/> and hides <see cref="Fast"/> (section 9.2).</summary>
+    /// <summary>
+    /// The desk widget's fade the first time it is shown; later shows take <see cref="Normal"/> and hides <see cref="Fast"/> (section 9.2).
+    /// </summary>
     public static readonly TimeSpan WidgetAppear = TimeSpan.FromMilliseconds(380);
 
     /// <summary>Arriving, and coming back to rest: Fluent's "Fast Out, Slow In", cubic-bezier(0, 0, 0, 1).</summary>
@@ -136,7 +143,9 @@ public static partial class BrandMotion
     private static int Turn(DependencyObject target, DependencyProperty property) =>
         s_turns.TryGetValue(target, out Dictionary<DependencyProperty, int>? turns) ? turns.GetValueOrDefault(property) : 0;
 
-    /// <summary>The element's own transform of type <typeparamref name="T"/>, made for it if it has none (or a shared, frozen one).</summary>
+    /// <summary>
+    /// The element's own transform of type <typeparamref name="T"/>, made for it if it has none (or a shared, frozen one).
+    /// </summary>
     private static T Own<T>(UIElement element) where T : Transform, new()
     {
         if (element.RenderTransform is T mine && !mine.IsFrozen) { return mine; }
@@ -205,7 +214,9 @@ public static partial class BrandMotion
 
     // ---- the switch (section 9.2): the knob slides, and the track's colour changes with it ----
 
-    /// <summary>Where the switch's knob stands, across from its resting place: it slides there over <see cref="Fast"/> with <see cref="EaseMove"/>.</summary>
+    /// <summary>
+    /// Where the switch's knob stands, across from its resting place: it slides there over <see cref="Fast"/> with <see cref="EaseMove"/>.
+    /// </summary>
     public static readonly DependencyProperty SlideXProperty =
         DependencyProperty.RegisterAttached("SlideX", typeof(double), typeof(BrandMotion), new PropertyMetadata(0.0, OnSlideX));
 
@@ -220,7 +231,9 @@ public static partial class BrandMotion
         if (d is FrameworkElement knob) { Go(knob, Own<TranslateTransform>(knob), TranslateTransform.XProperty, (double)e.NewValue, Fast, EaseMove); }
     }
 
-    /// <summary>Set to true on the switch's "on" track to fade it in with the knob (<see cref="Fast"/>, <see cref="EaseMove"/>); false fades it out.</summary>
+    /// <summary>
+    /// Set to true on the switch's "on" track to fade it in with the knob (<see cref="Fast"/>, <see cref="EaseMove"/>); false fades it out.
+    /// </summary>
     public static readonly DependencyProperty SwitchedProperty =
         DependencyProperty.RegisterAttached("Switched", typeof(bool), typeof(BrandMotion), new PropertyMetadata(false, OnSwitched));
 
@@ -405,7 +418,9 @@ public static partial class BrandMotion
         Go(face, marks, UIElement.OpacityProperty, 1, Normal, EaseEnter, from: 0);
     }
 
-    /// <summary>What an element looks like now, for a transition that needs it after it has gone; null when it is not on a screen.</summary>
+    /// <summary>
+    /// What an element looks like now, for a transition that needs it after it has gone; null when it is not on a screen.
+    /// </summary>
     internal static RenderTargetBitmap? PictureOf(FrameworkElement face)
     {
         if (face.ActualWidth <= 0 || face.ActualHeight <= 0 || PresentationSource.FromVisual(face) is not { CompositionTarget: { } target, RootVisual: { } root }) { return null; }

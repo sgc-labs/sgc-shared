@@ -46,7 +46,8 @@ public sealed partial class SetupWindow : Window
         BrandWindow.Prepare(this);
         InitializeComponent();
         Title = facts.AppName + " setup";   // the app's own window may be beside it
-        WindowBar.Give(this, facts.Mark, moves: false, BarOver.Picture);   // the function, not the picture: the bar makes the mark again when Windows' theme or high contrast changes
+        // the function, not the picture: the bar makes the mark again when Windows' theme or high contrast changes
+        WindowBar.Give(this, facts.Mark, moves: false, BarOver.Picture);
         APicture.Craft = Safe(facts.Craft);
         ALineSaid.SaidBy = ASaid.SaidBy = ANotSaved.SaidBy = AHero;
         ShowLinkWords();
@@ -82,13 +83,17 @@ public sealed partial class SetupWindow : Window
         ASecondary.Click += (_, _) => Press(_screen?.Secondary ?? SetupButton.None);
         ADanger.Click += (_, _) => Press(_screen?.Danger ?? SetupButton.None);
         Closing += OnClosing;
-        AScroll.SizeChanged += (_, e) => AFill.MinHeight = Math.Floor(e.NewSize.Height);   // whole units: the exact height can round past the view, and a bar with nothing to scroll would stay
+        // whole units: the exact height can round past the view, and a bar with nothing to scroll would stay
+        AScroll.SizeChanged += (_, e) => AFill.MinHeight = Math.Floor(e.NewSize.Height);
         ScrollAccess.FitToScreen(this);   // at large text the page scrolls and the footer stays in view (DESIGN_SYSTEM.md section 5)
         ScrollAccess.KeyboardReachable(AScroll, facts.AppName + " setup, scrolling text");
         Present(SetupScreens.For(SetupStep.Checking, SetupJob.Install, SetupRefusal.None, facts.Words));
     }
 
-    /// <summary>Enter and Space press nothing for this long after the buttons change: a second press meant for the button before must not press the one that took its place.</summary>
+    /// <summary>
+    /// Enter and Space press nothing for this long after the buttons change: a second press meant for the button before must not press the
+    /// one that took its place.
+    /// </summary>
     internal static readonly TimeSpan Settle = TimeSpan.FromMilliseconds(500);
 
     internal Func<TimeSpan> Clock { get; set; } = () => TimeSpan.FromSeconds(Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency);
@@ -123,7 +128,10 @@ public sealed partial class SetupWindow : Window
     /// <summary>Where the tick boxes under Options stand; null when the window does not offer them.</summary>
     public SetupPicks? Picks => _offered ? new([.. _choices.Select(box => box.IsChecked == true)], [.. _additions.Select(box => box.IsChecked == true)]) : null;
 
-    /// <summary>Offers Options on the page before a first install, with nothing added. Null offers nothing, as does an app with no <see cref="SetupFacts.Options"/>.</summary>
+    /// <summary>
+    /// Offers Options on the page before a first install, with nothing added. Null offers nothing, as does an app with no
+    /// <see cref="SetupFacts.Options"/>.
+    /// </summary>
     /// <param name="choices">How the person last chose, one for each of <see cref="SetupOptions.Choices"/>, in its order.</param>
     public void Offer(IReadOnlyList<bool>? choices)
     {
@@ -138,7 +146,9 @@ public sealed partial class SetupWindow : Window
     /// <summary>Null when the Remove page did not ask.</summary>
     public bool? RemovalPicked => _removalOffered ? _removal!.IsChecked == true : null;
 
-    /// <summary>Asks on the Remove page about what the app made (<see cref="SetupFacts.Removal"/>), or does not. Call it before the page is shown.</summary>
+    /// <summary>
+    /// Asks on the Remove page about what the app made (<see cref="SetupFacts.Removal"/>), or does not. Call it before the page is shown.
+    /// </summary>
     /// <param name="kept">What the page says while the box is not ticked; null when the thing is not on this PC.</param>
     /// <param name="ticked">How the box stands: ticked, unless the person decided otherwise in an earlier try.</param>
     public void OfferRemoval(string? kept, bool ticked = true)
@@ -168,7 +178,9 @@ public sealed partial class SetupWindow : Window
         static Visibility Kept(bool on) => on ? Visibility.Visible : Visibility.Hidden;
     }
 
-    /// <summary>For the last page: one line for each choice that was not saved (<see cref="SetupChoice.NotSaved"/>), with where to set it instead.</summary>
+    /// <summary>
+    /// For the last page: one line for each choice that was not saved (<see cref="SetupChoice.NotSaved"/>), with where to set it instead.
+    /// </summary>
     public void SayNotSaved(IReadOnlyList<string> lines)
     {
         ArgumentNullException.ThrowIfNull(lines);
@@ -177,14 +189,18 @@ public sealed partial class SetupWindow : Window
     }
 
     /// <summary>
-    /// While one page is being opened the links ask for nothing more. They stay on, since a control that is turned off loses the keyboard and leaves a screen reader nowhere.
+    /// While one page is being opened the links ask for nothing more. They stay on, since a control that is turned off loses the keyboard
+    /// and leaves a screen reader nowhere.
     /// </summary>
     public void PageOpening(bool waiting) => _pageOpening = waiting;
 
-    /// <summary>For when Windows would not open the page: its address goes under the links and is announced. The keyboard stays on the link.</summary>
+    /// <summary>
+    /// For when Windows would not open the page: its address goes under the links and is announced. The keyboard stays on the link.
+    /// </summary>
     public void ShowAddress(SetupLink link)
     {
-        if (_screen is not { HasLinks: true } || _facts.PageOf(link) is not { Length: > 0 } address) { return; }   // another page is on show by now
+        // another page is on show by now
+        if (_screen is not { HasLinks: true } || _facts.PageOf(link) is not { Length: > 0 } address) { return; }
         AAddress.Visibility = Visibility.Visible;   // shown before it is said
         LiveRegion.Say(AAddress, address, always: true);
         Reveal(AAddress);
@@ -259,7 +275,8 @@ public sealed partial class SetupWindow : Window
         ANotSaved.Visibility = Shown(say);
         ANotSavedHeading.Text = _words.NotSavedHeading;
         ANotSavedLine.Text = string.Join(Environment.NewLine, _notSaved);
-        if (say) { AHero.More = [.. _screen!.Page.Facts, _words.NotSavedHeading, .. _notSaved]; }   // heard with the statement, the heading first
+        // heard with the statement, the heading first
+        if (say) { AHero.More = [.. _screen!.Page.Facts, _words.NotSavedHeading, .. _notSaved]; }
     }
 
     public void Present(SetupScreen screen)
@@ -276,7 +293,8 @@ public sealed partial class SetupWindow : Window
         AHero.Line = ALine.Text = screen.ShowsProgress ? string.Empty : screen.Page.Line;   // while a job runs its line is its step
         AHero.Status = screen.Status;
         ALineSaid.Visibility = Shown(ALine.Text.Length > 0);
-        // after a job its facts (the error number) are quieter than the line, as a note is; before one they are read. An install's are sentences, so they are read from the left
+        // after a job its facts (the error number) are quieter than the line, as a note is; before one they are read. An install's are
+        // sentences, so they are read from the left
         AFacts.ItemTemplate = (DataTemplate)FindResource(!screen.WithoutShape ? "ADoneFact" : screen.Job == SetupJob.Install ? "AConsentFact" : "AFact");
         AFacts.ItemsSource = screen.Page.Facts;
         AHero.More = screen.Page.Facts;
@@ -319,7 +337,8 @@ public sealed partial class SetupWindow : Window
         // the first was refused permission.
         ActionButton.Shield(APrimary, screen.Primary == SetupButton.Go);
         ActionButton.Shield(ASecondary, screen.Secondary == SetupButton.Go);
-        // on the removal question Remove sits where a plain button would, so it wears the quiet danger look, as the confirmation window's removal does
+        // on the removal question Remove sits where a plain button would, so it wears the quiet danger look, as the confirmation window's
+        // removal does
         ASecondary.SetResourceReference(StyleProperty, screen is { Job: SetupJob.Remove, Secondary: SetupButton.Go } ? "Brand.Style.Button.QuietDanger" : "Brand.Style.Button.Secondary");
         Dress(ADanger, screen.Danger, screen, words);
         MayClose = screen.Step != SetupStep.Working;
@@ -327,8 +346,8 @@ public sealed partial class SetupWindow : Window
     }
 
     /// <summary>
-    /// While something a button asked for opens, so a second press asks for nothing twice; the window still moves, redraws and closes. Afterwards the keyboard goes to the primary
-    /// button, since the pressed one may have been taken away.
+    /// While something a button asked for opens, so a second press asks for nothing twice; the window still moves, redraws and closes.
+    /// Afterwards the keyboard goes to the primary button, since the pressed one may have been taken away.
     /// </summary>
     public void Waiting(bool waiting)
     {
@@ -338,13 +357,16 @@ public sealed partial class SetupWindow : Window
     }
 
     /// <summary>
-    /// The job can no longer be stopped, only finished. The keyboard, if it was on Cancel, goes to the statement. The next screen has its buttons on again (<see cref="Waiting"/>).
+    /// The job can no longer be stopped, only finished. The keyboard, if it was on Cancel, goes to the statement. The next screen has its
+    /// buttons on again (<see cref="Waiting"/>).
     /// </summary>
-    /// <param name="dropped">Whether a cancel was asked for but not passed on: the job's step shows again in the place of <see cref="Cancelling"/>.</param>
+    /// <param name="dropped">Whether a cancel was asked for but not passed on: the job's step shows again in the place of
+    /// <see cref="Cancelling"/>.</param>
     public void TooLateToCancel(bool dropped)
     {
         if (_screen?.Step != SetupStep.Working) { return; }
-        if (ASecondary.IsFocused) { _ = AHero.Focus(); }   // also while another window is in front: the keyboard comes back to where it was left
+        // also while another window is in front: the keyboard comes back to where it was left
+        if (ASecondary.IsFocused) { _ = AHero.Focus(); }
         ASecondary.IsEnabled = false;
         if (dropped && _cancelling)   // said last, so that the keyboard's move comes before it
         {
@@ -364,8 +386,8 @@ public sealed partial class SetupWindow : Window
     }
 
     /// <summary>
-    /// In the step's place, until the run's end is shown or <see cref="TooLateToCancel"/> takes it back: Windows stops a job only between its steps, and may take a while to put
-    /// things back.
+    /// In the step's place, until the run's end is shown or <see cref="TooLateToCancel"/> takes it back: Windows stops a job only between
+    /// its steps, and may take a while to put things back.
     /// </summary>
     public void Cancelling()
     {
@@ -391,7 +413,8 @@ public sealed partial class SetupWindow : Window
         button.Visibility = Shown(what != SetupButton.None);
         string label = screen.Label(what, words);
         button.Content = label;
-        AutomationProperties.SetName(button, what == SetupButton.AskRemove ? words.RemoveButtonSpoken : label);   // there is more than one thing to remove on a PC
+        // there is more than one thing to remove on a PC
+        AutomationProperties.SetName(button, what == SetupButton.AskRemove ? words.RemoveButtonSpoken : label);
         AutomationProperties.SetHelpText(button, what == SetupButton.Go ? words.GoHelp : string.Empty);
         button.IsCancel = what is SetupButton.Cancel or SetupButton.Close;   // Esc is always the safe way out, whichever button carries it
     }

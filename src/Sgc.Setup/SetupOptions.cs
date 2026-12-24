@@ -27,7 +27,9 @@ public sealed record SetupOptions
     /// <summary>What the person may turn off: ticked unless they turned it off, saved as their own. Shown first, in this order.</summary>
     public IReadOnlyList<SetupChoice> Choices { get; init; } = [];
 
-    /// <summary>What the person may add to the install: not ticked, done by the app's installer. Shown after the choices, in this order.</summary>
+    /// <summary>
+    /// What the person may add to the install: not ticked, done by the app's installer. Shown after the choices, in this order.
+    /// </summary>
     public IReadOnlyList<SetupAddition> Additions { get; init; } = [];
 
     // as SetupChoice.Check: an app's mistake is found as its setup starts

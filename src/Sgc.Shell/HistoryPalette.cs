@@ -94,7 +94,10 @@ public sealed class HistoryPalette
     /// <param name="band">The day's shade.</param>
     public Color Shade(int band) => Shades[Math.Clamp(band, 0, Shades.Count - 1)];
 
-    /// <summary>The colour numbers and marks are drawn in on a cell: whichever of the text colour and the other set's text colour reads better on it.</summary>
+    /// <summary>
+    /// The colour numbers and marks are drawn in on a cell: whichever of the text colour and the other set's text colour reads better on
+    /// it.
+    /// </summary>
     /// <param name="background">The cell's colour.</param>
     public Color TextOn(Color background)
     {

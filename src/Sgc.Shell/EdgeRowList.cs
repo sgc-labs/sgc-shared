@@ -15,7 +15,9 @@ using System.Windows.Controls;
 
 namespace Sgc.Shell;
 
-/// <summary>A list of <see cref="EdgeRow"/>s that read alike: when one row does not fit on a line, every row takes two, each value under its name.</summary>
+/// <summary>
+/// A list of <see cref="EdgeRow"/>s that read alike: when one row does not fit on a line, every row takes two, each value under its name.
+/// </summary>
 public sealed class EdgeRowList : StackPanel
 {
     /// <inheritdoc />
@@ -27,7 +29,8 @@ public sealed class EdgeRowList : StackPanel
         {
             row.SetValue(EdgeRow.StackedProperty, false);
             row.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));   // what it would take on one line
-            bool hasButtons = row.Children.OfType<UIElement>().Count(c => c.Visibility != Visibility.Collapsed) > 1;   // words alone wrap in place and move nothing below
+            // words alone wrap in place and move nothing below
+            bool hasButtons = row.Children.OfType<UIElement>().Count(c => c.Visibility != Visibility.Collapsed) > 1;
             stack |= hasButtons && row.DesiredSize.Width > constraint.Width + 0.01;
         }
         for (int i = 0; i < rows.Length; i++)

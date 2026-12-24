@@ -29,7 +29,10 @@ public sealed class ReleaseSource
     /// <summary>The file in each release that lists its files' SHA-256.</summary>
     internal const string SumsName = "SHA256SUMS.txt";
 
-    /// <summary>What the hosts that hold GitHub's files end with (today release-assets.githubusercontent.com; GitHub has changed the first part before).</summary>
+    /// <summary>
+    /// What the hosts that hold GitHub's files end with (today release-assets.githubusercontent.com; GitHub has changed the first part
+    /// before).
+    /// </summary>
     internal const string FilesHostEnd = ".githubusercontent.com";
 
     private readonly Regex _name = new("^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\\z", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);

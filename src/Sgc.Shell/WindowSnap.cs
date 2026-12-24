@@ -142,7 +142,8 @@ public static class WindowSnap
             PixelRect seen = Seen(outer, HiddenBorder.Of(other));
             if (NativeMethods.GetProp(other, Mark) != 0 && !NativeMethods.IsZoomed(other) && NativeMethods.MonitorFromWindow(other, NearestScreen) == screen
                 && !inFront.Exists(front => front.Left <= seen.Left && front.Top <= seen.Top && front.Right >= seen.Right && front.Bottom >= seen.Bottom)) { found.Add(seen); }
-            if ((NativeMethods.GetWindowLong(other, ExtendedStyle) & (Layered | Transparent)) == 0) { inFront.Add(seen); }   // one that may be seen through hides nothing
+            // one that may be seen through hides nothing
+            if ((NativeMethods.GetWindowLong(other, ExtendedStyle) & (Layered | Transparent)) == 0) { inFront.Add(seen); }
             return true;
         };
         _ = NativeMethods.EnumWindows(each, 0);
@@ -247,7 +248,8 @@ public static class WindowSnap
         private IntPtr _handle;
         private bool _on;
         private bool _endingAlt;   // Windows is being told that the Alt of a drop was let go of
-        private bool _carried;   // the person has moved the window since they took hold of it: sizing it sends another message, and a click on the title bar none
+        // the person has moved the window since they took hold of it: sizing it sends another message, and a click on the title bar none
+        private bool _carried;
         private PixelRect _taken;   // where it was when they took hold of it
 
         internal Watcher(Window window)
@@ -280,7 +282,8 @@ public static class WindowSnap
 
         private void Detach()
         {
-            if (_handle != IntPtr.Zero) { _ = NativeMethods.RemoveProp(_handle, Mark); }   // before the window is gone (Microsoft Learn, SetProp)
+            // before the window is gone (Microsoft Learn, SetProp)
+            if (_handle != IntPtr.Zero) { _ = NativeMethods.RemoveProp(_handle, Mark); }
             _source?.RemoveHook(Hook);
             ComponentDispatcher.ThreadFilterMessage -= KeepAltQuiet;
             (_source, _handle, _on) = (null, IntPtr.Zero, false);
@@ -305,7 +308,8 @@ public static class WindowSnap
                 ComponentDispatcher.ThreadFilterMessage += KeepAltQuiet;
                 return;
             }
-            if (Outer(_handle) is not { } now || (now.Left == _taken.Left && now.Top == _taken.Top)) { return; }   // where it was: put back with Esc
+            // where it was: put back with Esc
+            if (Outer(_handle) is not { } now || (now.Left == _taken.Left && now.Top == _taken.Top)) { return; }
             // dropped as it came onto a screen of another scale, its size is still to be set. FancyZones marks a window only after placing
             // it, so one that something else has moved by then is left alone
             ScreenFollower follower = ScreenFollower.Of(_window);

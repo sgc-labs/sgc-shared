@@ -61,7 +61,9 @@ public sealed class ButtonPair : Panel
         if (visualAdded is UIElement come) { come.IsVisibleChanged += PassOn; }
     }
 
-    /// <summary>A button that goes while it has the keyboard gives it to the one that stays, or to the one that comes in its place.</summary>
+    /// <summary>
+    /// A button that goes while it has the keyboard gives it to the one that stays, or to the one that comes in its place.
+    /// </summary>
     private void PassOn(object sender, DependencyPropertyChangedEventArgs e)
     {
         if (InternalChildren.Cast<UIElement>().FirstOrDefault(c => c.IsFocused && c.Visibility != Visibility.Visible) is not { } gone) { return; }
@@ -86,7 +88,8 @@ public sealed class ButtonPair : Panel
         double side = (LastLeads ? seen.Sum(c => c.DesiredSize.Width) : widest * seen.Count) + (Gap * (seen.Count - 1));
         if (side <= availableSize.Width + 0.1) { return new Size(side, seen.Max(c => c.DesiredSize.Height)); }
         _stacked = seen.Count > 1;
-        foreach (UIElement child in seen) { child.Measure(new Size(availableSize.Width, double.PositiveInfinity)); }   // a label longer than the window wraps
+        // a label longer than the window wraps
+        foreach (UIElement child in seen) { child.Measure(new Size(availableSize.Width, double.PositiveInfinity)); }
         return new Size(Math.Min(widest, availableSize.Width), seen.Sum(c => c.DesiredSize.Height) + (Gap * (seen.Count - 1)));
     }
 
@@ -95,7 +98,8 @@ public sealed class ButtonPair : Panel
     {
         List<UIElement> seen = Seen();
         double along = 0, pixel = 1 / VisualTreeHelper.GetDpi(this).DpiScaleX;
-        double half = Math.Floor(((finalSize.Width - (Gap * (seen.Count - 1))) / Math.Max(1, seen.Count) / pixel) + 0.001) * pixel;   // a whole number of the screen's points
+        // a whole number of the screen's points
+        double half = Math.Floor(((finalSize.Width - (Gap * (seen.Count - 1))) / Math.Max(1, seen.Count) / pixel) + 0.001) * pixel;
         for (int i = 0; i < seen.Count; i++)
         {
             // the last has all that is left, so the pair ends where the window's other lines end

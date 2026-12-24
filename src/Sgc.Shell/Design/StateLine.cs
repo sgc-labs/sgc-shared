@@ -30,7 +30,10 @@ public sealed class StateLine : Control
     public static readonly DependencyProperty LevelProperty =
         DependencyProperty.Register(nameof(Level), typeof(SummaryLevel), typeof(StateLine), new PropertyMetadata(SummaryLevel.Paused));
 
-    /// <summary>No shape: the state is not known yet, or the words are a question. A screen reader then hears "Checking" unless <see cref="Status"/> says otherwise.</summary>
+    /// <summary>
+    /// No shape: the state is not known yet, or the words are a question. A screen reader then hears "Checking" unless <see cref="Status"/>
+    /// says otherwise.
+    /// </summary>
     public static readonly DependencyProperty CheckingProperty =
         DependencyProperty.Register(nameof(Checking), typeof(bool), typeof(StateLine), new PropertyMetadata(false, OnWords));
 
@@ -84,7 +87,10 @@ public sealed class StateLine : Control
         set => SetValue(LevelProperty, value);
     }
 
-    /// <summary>No shape: the state is not known yet, or the words are a question. A screen reader then hears "Checking" unless <see cref="Status"/> says otherwise.</summary>
+    /// <summary>
+    /// No shape: the state is not known yet, or the words are a question. A screen reader then hears "Checking" unless <see cref="Status"/>
+    /// says otherwise.
+    /// </summary>
     public bool Checking
     {
         get => (bool)GetValue(CheckingProperty);
@@ -187,7 +193,9 @@ public sealed class StateLine : Control
     /// <summary>"Learn more" was pressed, after the text it opens has come or gone.</summary>
     public event EventHandler? MorePressed;
 
-    /// <summary>Goes back to the state's own line after a note, without telling a screen reader (<see cref="StatusHero.SetLineQuietly"/>).</summary>
+    /// <summary>
+    /// Goes back to the state's own line after a note, without telling a screen reader (<see cref="StatusHero.SetLineQuietly"/>).
+    /// </summary>
     public void SetLineQuietly(string line)
     {
         _ = ApplyTemplate();
@@ -195,7 +203,9 @@ public sealed class StateLine : Control
         else { _statement.Quietly(() => Line = line); }
     }
 
-    /// <summary>Has a screen reader hear the statement again though nothing in it changed (<see cref="StatusHero.AnnounceAgain"/>).</summary>
+    /// <summary>
+    /// Has a screen reader hear the statement again though nothing in it changed (<see cref="StatusHero.AnnounceAgain"/>).
+    /// </summary>
     public void AnnounceAgain()
     {
         _ = ApplyTemplate();
@@ -239,11 +249,13 @@ public sealed class StateLine : Control
             if (IsOpen && _more is not null)
             {
                 UpdateLayout();
-                _more.BringIntoView(new Rect(0, 0, _more.ActualWidth, _more.ActualHeight + FirstLines));   // where it all scrolls, the way to close it stays in view with the first lines of the text
+                // where it all scrolls, the way to close it stays in view with the first lines of the text
+                _more.BringIntoView(new Rect(0, 0, _more.ActualWidth, _more.ActualHeight + FirstLines));
             }
         }
         MorePressed?.Invoke(this, EventArgs.Empty);
-        if (IsOpen && _details is not null) { LiveRegion.Announce(_details); }   // read at once: the keyboard stays on the link, and there is nothing in the text to go to
+        // read at once: the keyboard stays on the link, and there is nothing in the text to go to
+        if (IsOpen && _details is not null) { LiveRegion.Announce(_details); }
     }
 
     private static void OnWords(DependencyObject d, DependencyPropertyChangedEventArgs e) => ((StateLine)d).Put();
@@ -258,7 +270,8 @@ public sealed class StateLine : Control
         if (_statement is null || _row is null || _line is null || _fix is null || _more is null || _details is null) { return; }
         _statement.Focusable = _statement.IsTabStop = Alone;
         bool line = Line.Length > 0, fix = Fix.Length > 0, more = About.Length > 0;
-        _line.Text = line ? Together(Line) : NoBreak.ToString();   // while checking the line's place is kept, so nothing moves when the answer comes
+        // while checking the line's place is kept, so nothing moves when the answer comes
+        _line.Text = line ? Together(Line) : NoBreak.ToString();
         ((UIElement)_line.Parent).Visibility = Shown(line || (Checking && !fix && !more));
         AutomationProperties.SetHelpText(_fix, FixHelp);
         _more.Content = IsOpen ? ShowLess : LearnMore;

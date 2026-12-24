@@ -45,7 +45,9 @@ internal readonly record struct DownloadLimits(TimeSpan Silence, TimeSpan Whole)
 /// <summary>Downloads a proven setup file into an <see cref="UpdateFolder"/>. Whatever ends it early, nothing of it stays.</summary>
 internal static class UpdateDownload
 {
-    /// <summary>Downloads and proves the file. The file is the caller's to dispose, and is given only with <see cref="DownloadEnd.Ready"/>.</summary>
+    /// <summary>
+    /// Downloads and proves the file. The file is the caller's to dispose, and is given only with <see cref="DownloadEnd.Ready"/>.
+    /// </summary>
     /// <param name="progress">Told how many bytes have arrived.</param>
     /// <param name="cancel">Ends it, and is thrown.</param>
     internal static async Task<(DownloadEnd End, UpdateFile? File)> RunAsync(
@@ -53,7 +55,8 @@ internal static class UpdateDownload
     {
         UpdateFile file;
         try { file = folder.NewFile(setup); }
-        catch (Exception e) when (UpdateFolder.IsRefused(e)) { return (EndOf(e, DownloadEnd.NoFolder), null); }   // in use: another copy's update
+        // in use: another copy's update
+        catch (Exception e) when (UpdateFolder.IsRefused(e)) { return (EndOf(e, DownloadEnd.NoFolder), null); }
         bool keep = false;
         try
         {
@@ -107,7 +110,8 @@ internal static class UpdateDownload
             return DownloadEnd.Stopped;
         }
         try { return await file.ProveAsync(cancel).ConfigureAwait(false) ? DownloadEnd.Ready : DownloadEnd.FailedCheck; }
-        catch (Exception e) when (UpdateFolder.IsRefused(e)) { return EndOf(e, DownloadEnd.FailedCheck); }   // kept open by something else, or taken away
+        // kept open by something else, or taken away
+        catch (Exception e) when (UpdateFolder.IsRefused(e)) { return EndOf(e, DownloadEnd.FailedCheck); }
     }
 
     private static DownloadEnd? OnDisk(Action write)

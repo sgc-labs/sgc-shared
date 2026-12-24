@@ -128,7 +128,8 @@ public static class AppLook
         IntPtr handle = new WindowInteropHelper(window).Handle;
         if (handle == IntPtr.Zero) { return; }   // not shown yet: it starts in front
         _ = NativeMethods.SetWindowPos(handle, new IntPtr(-1), 0, 0, 0, 0, NoSize | NoMove | NoActivate | NoOwnerOrder);
-        foreach (Window owned in window.OwnedWindows.Cast<Window>().OrderBy(w => w.IsActive)) { BringForward(owned); }   // the one in use last, so on top
+        // the one in use last, so on top
+        foreach (Window owned in window.OwnedWindows.Cast<Window>().OrderBy(w => w.IsActive)) { BringForward(owned); }
     }
 
     private static void OnKeepsOnTopChanged(DependencyObject element, DependencyPropertyChangedEventArgs e)

@@ -24,7 +24,10 @@ public static class EarlierInstalls
 {
     private const int Success = 0;
 
-    /// <summary>Whether any of <paramref name="upgradeCodes"/> has a product installed. What cannot be read is not refused: a setup is never blocked on a guess.</summary>
+    /// <summary>
+    /// Whether any of <paramref name="upgradeCodes"/> has a product installed. What cannot be read is not refused: a setup is never blocked
+    /// on a guess.
+    /// </summary>
     /// <param name="upgradeCodes">The earlier installers' upgrade codes, in braces.</param>
     public static bool AnyOnThisPc(IEnumerable<string> upgradeCodes) => Any(upgradeCodes, Installed);
 

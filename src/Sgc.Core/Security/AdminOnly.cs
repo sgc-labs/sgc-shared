@@ -127,7 +127,9 @@ public static class AdminOnly
         return folder is null ? $"{programPath} is not in a folder" : CheckTree(folder);
     }
 
-    /// <summary>The most entries <see cref="CheckTree"/> will look at, and how deep it goes: a folder with more than that is refused, not skipped.</summary>
+    /// <summary>
+    /// The most entries <see cref="CheckTree"/> will look at, and how deep it goes: a folder with more than that is refused, not skipped.
+    /// </summary>
     internal const int TreeMostEntries = 20000, TreeMostDepth = 32;
 
     /// <summary>
@@ -219,7 +221,8 @@ public static class AdminOnly
         SafeFs.EnablePrivileges();
         using SafeNode parent = SafeFs.OpenRoot(parentPath, directory: true);
         using SafeNode made = SafeFs.CreateChild(parent, name, directory: true, SafeFs.FromSddl(FolderSddl));
-        string? reason = CheckDescriptor(full, SafeFs.GetSecurity(made));   // through the handle it was made by: the path is not looked up again
+        // through the handle it was made by: the path is not looked up again
+        string? reason = CheckDescriptor(full, SafeFs.GetSecurity(made));
         if (reason is not null) { throw new UnsafePathException($"Refusing {full}: {reason}"); }
     }
 
