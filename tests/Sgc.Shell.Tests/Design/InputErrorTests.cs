@@ -8,7 +8,8 @@ using Sgc.TestSupport;
 
 namespace Sgc.Shell.Tests.Design;
 
-/// <summary>A number box that holds something unusable shows it as a heavier edge in the danger colour (a 2 px line in Windows' text colour in high contrast), and the sentence under it has its own style.</summary>
+/// <summary>A number box that holds something unusable shows it as a heavier edge in the danger colour (a 2 px line in Windows' text colour
+/// in high contrast), and the sentence under it has its own style.</summary>
 [Trait("Tier", "Window")]
 public sealed class InputErrorTests
 {
@@ -79,6 +80,7 @@ public sealed class InputErrorTests
         sentence.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Text.FieldError");
         Border host = Host(mode, sentence);
         Assert.Equal(TextWrapping.Wrap, sentence.TextWrapping);
-        Assert.Equal(Assert.IsType<SolidColorBrush>(host.FindResource("Brand.DangerText")).Color, Assert.IsType<SolidColorBrush>(sentence.Foreground).Color);
+        Assert.Equal(Assert.IsType<SolidColorBrush>(host.FindResource("Brand.DangerText")).Color,
+            Assert.IsType<SolidColorBrush>(sentence.Foreground).Color);
     });
 }

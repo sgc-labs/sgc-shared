@@ -32,7 +32,8 @@ public sealed class Net48BuildTests
         "WixToolset.BootstrapperApplicationApi", "Sgc.Shell",
     };
 
-    /// <summary>The 4.8 build of a library: beside its project (this repository) or in an app's artifacts folder (the library as a submodule).</summary>
+    /// <summary>The 4.8 build of a library: beside its project (this repository) or in an app's
+    /// artifacts folder (the library as a submodule).</summary>
     private static string Built(string project)
     {
         string[] places =
@@ -41,10 +42,11 @@ public sealed class Net48BuildTests
             Path.Combine(Repo.Root, "artifacts", "bin", project, Configuration.ToLowerInvariant() + "_net48", project + ".dll"),
         ];
         string? found = places.FirstOrDefault(File.Exists);
-        Assert.True(found is not null, $"no .NET Framework 4.8 build of {project}; the build makes one (TargetFrameworks). Looked in: " + string.Join("; ", places));
-        // what this reads is the 4.8 build as the last build of the solution left it: a test run of this project alone rebuilds only its .NET 11 build,
-        // so after a change, build the solution first (tests\check.ps1 does). An age check is no help: an incremental build that changes a file only
-        // the .NET 11 build compiles rightly leaves the 4.8 build older.
+        Assert.True(found is not null,
+            $"no .NET Framework 4.8 build of {project}; the build makes one (TargetFrameworks). Looked in: " + string.Join("; ", places));
+        // what this reads is the 4.8 build as the last build of the solution left it: a test run of this project alone rebuilds only its
+        // .NET 11 build, so after a change, build the solution first (tests\check.ps1 does). An age check is no help: an incremental build
+        // that changes a file only the .NET 11 build compiles rightly leaves the 4.8 build older.
         return found!;
     }
 
@@ -57,9 +59,11 @@ public sealed class Net48BuildTests
         using FileStream file = File.OpenRead(Built(project));
         using PEReader pe = new(file);
         MetadataReader md = pe.GetMetadataReader();
-        string[] references = [.. md.AssemblyReferences.Select(h => md.GetString(md.GetAssemblyReference(h).Name)).Order(StringComparer.Ordinal)];
+        string[] references = [.. md.AssemblyReferences.Select(h => md.GetString(md.GetAssemblyReference(h).Name))
+            .Order(StringComparer.Ordinal)];
         string[] unexpected = [.. references.Where(r => !Allowed.Contains(r))];
-        Assert.True(unexpected.Length == 0, $"{project} (4.8) references {string.Join(", ", unexpected)}; it references {string.Join(", ", references)}");
+        Assert.True(unexpected.Length == 0,
+            $"{project} (4.8) references {string.Join(", ", unexpected)}; it references {string.Join(", ", references)}");
         Assert.DoesNotContain("System.Runtime", references);   // a .NET (Core) reference assembly: the build would not run on 4.8
 
         string? framework = md.GetAssemblyDefinition().GetCustomAttributes()
@@ -72,9 +76,9 @@ public sealed class Net48BuildTests
 
     /// <summary>
     /// The check for .NET Framework 4.8 itself names nothing outside mscorlib: everything its code calls, reads or makes is in
-    /// mscorlib or in the check, never WPF, WiX or another library. Read from the IL of every method of the 4.8 build. This is all it proves. Whether the whole
-    /// path to the check (the app's Main, the setup's facts, the setup's own start, WiX's start of it) and the removal without the window run on 4.6.2 and 4.7.2
-    /// is proven only on the Windows 10 LTSC 1809 test machine.
+    /// mscorlib or in the check, never WPF, WiX or another library. Read from the IL of every method of the 4.8 build. This is all it
+    /// proves. Whether the whole path to the check (the app's Main, the setup's facts, the setup's own start, WiX's start of it) and the
+    /// removal without the window run on 4.6.2 and 4.7.2 is proven only on the Windows 10 LTSC 1809 test machine.
     /// </summary>
     [Fact]
     public void TheFrameworkCheckCallsOnlyMscorlib()
@@ -101,9 +105,10 @@ public sealed class Net48BuildTests
     }
 
     /// <summary>
-    /// The setup's library names no tuple type. The setup's config takes any 4.x runtime, so on a PC with only .NET Framework 4.6.2 (Windows 10 1607 LTSB) its
-    /// code up to the framework check, and the removal without the window, run there. System.ValueTuple and TupleElementNamesAttribute are in mscorlib only
-    /// from 4.7, so a method that names one throws a TypeLoadException when it is compiled, and the run ends in a crash instead of the check's quiet answer.
+    /// The setup's library names no tuple type. The setup's config takes any 4.x runtime, so on a PC with only .NET Framework 4.6.2
+    /// (Windows 10 1607 LTSB) its code up to the framework check, and the removal without the window, run there. System.ValueTuple and
+    /// TupleElementNamesAttribute are in mscorlib only from 4.7, so a method that names one throws a TypeLoadException when it is compiled,
+    /// and the run ends in a crash instead of the check's quiet answer.
     /// Read from the 4.8 build's type references, so it holds for every method, not only those a test reaches.
     /// </summary>
     [Fact]
@@ -114,7 +119,8 @@ public sealed class Net48BuildTests
         MetadataReader md = pe.GetMetadataReader();
         string[] named = [.. md.TypeReferences.Select(h => Full(md, md.GetTypeReference(h)))];
         Assert.Contains("System.Object", named);   // the references were read
-        string[] tuples = [.. named.Where(n => n.StartsWith("System.ValueTuple", StringComparison.Ordinal) || n.EndsWith(".TupleElementNamesAttribute", StringComparison.Ordinal))];
+        string[] tuples = [.. named.Where(n => n.StartsWith("System.ValueTuple", StringComparison.Ordinal)
+            || n.EndsWith(".TupleElementNamesAttribute", StringComparison.Ordinal))];
         Assert.True(tuples.Length == 0, "Sgc.Setup (4.8) names " + string.Join(", ", tuples) + ", which .NET Framework 4.6.2 lacks");
     }
 
@@ -142,7 +148,8 @@ public sealed class Net48BuildTests
                 short value = two ? unchecked((short)(0xFE00 | il[i + 1])) : il[i];
                 i += two ? 2 : 1;
                 OpCode op = Codes[value];
-                if (op.OperandType is OperandType.InlineField or OperandType.InlineMethod or OperandType.InlineTok or OperandType.InlineType)
+                if (op.OperandType is OperandType.InlineField or OperandType.InlineMethod
+                    or OperandType.InlineTok or OperandType.InlineType)
                 {
                     yield return MetadataTokens.EntityHandle(BitConverter.ToInt32(il, i));
                 }
@@ -168,7 +175,8 @@ public sealed class Net48BuildTests
                 HandleKind.MethodDefinition => of.Of(md, md.GetMethodDefinition((MethodDefinitionHandle)h).GetDeclaringType()),
                 HandleKind.FieldDefinition => of.Of(md, md.GetFieldDefinition((FieldDefinitionHandle)h).GetDeclaringType()),
                 HandleKind.MemberReference => string.Join("|", Scopes(md, md.GetMemberReference((MemberReferenceHandle)h).Parent, self)),
-                HandleKind.MethodSpecification => string.Join("|", Scopes(md, md.GetMethodSpecification((MethodSpecificationHandle)h).Method, self)
+                HandleKind.MethodSpecification => string.Join("|",
+                    Scopes(md, md.GetMethodSpecification((MethodSpecificationHandle)h).Method, self)
                     .Concat(md.GetMethodSpecification((MethodSpecificationHandle)h).DecodeSignature(of, null))),
                 _ => "unknown " + h.Kind,
             };
@@ -192,9 +200,11 @@ public sealed class Net48BuildTests
 
             public string GetByReferenceType(string elementType) => elementType;
 
-            public string GetFunctionPointerType(MethodSignature<string> signature) => Join([signature.ReturnType, .. signature.ParameterTypes]);
+            public string GetFunctionPointerType(MethodSignature<string> signature) =>
+                Join([signature.ReturnType, .. signature.ParameterTypes]);
 
-            public string GetGenericInstantiation(string genericType, ImmutableArray<string> typeArguments) => Join([genericType, .. typeArguments]);
+            public string GetGenericInstantiation(string genericType, ImmutableArray<string> typeArguments) =>
+                Join([genericType, .. typeArguments]);
 
             public string GetGenericMethodParameter(object? genericContext, int index) => string.Empty;
 
@@ -218,13 +228,15 @@ public sealed class Net48BuildTests
                 TypeReference t = reader.GetTypeReference(handle);
                 return t.ResolutionScope.Kind switch
                 {
-                    HandleKind.AssemblyReference => reader.GetString(reader.GetAssemblyReference((AssemblyReferenceHandle)t.ResolutionScope).Name),
+                    HandleKind.AssemblyReference =>
+                        reader.GetString(reader.GetAssemblyReference((AssemblyReferenceHandle)t.ResolutionScope).Name),
                     HandleKind.TypeReference => GetTypeFromReference(reader, (TypeReferenceHandle)t.ResolutionScope, rawTypeKind),
                     _ => "Sgc.Setup:" + reader.GetString(t.Name),
                 };
             }
 
-            public string GetTypeFromSpecification(MetadataReader reader, object? genericContext, TypeSpecificationHandle handle, byte rawTypeKind) =>
+            public string GetTypeFromSpecification(MetadataReader reader, object? genericContext,
+                TypeSpecificationHandle handle, byte rawTypeKind) =>
                 reader.GetTypeSpecification(handle).DecodeSignature(this, genericContext);
         }
     }

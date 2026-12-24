@@ -6,14 +6,16 @@ using System.Text;
 namespace Sgc.Core.Tests;
 
 /// <summary>
-/// Finding the newest published Puddle Jumper: the shape a version must have and how versions are ordered, reading GitHub's Atom feed of the
-/// repository's releases, and the one request, with its limits. No test reaches the internet: every request goes to a stand-in.
+/// Finding the newest published Puddle Jumper: the shape a version must have and how versions are ordered, reading GitHub's Atom feed of
+/// the repository's releases, and the one request, with its limits. No test reaches the internet: every request goes to a stand-in.
 /// </summary>
 public sealed class ReleaseFeedTests
 {
-    private static ReleaseVersion V(string text) => ReleaseVersion.TryParse(text, out ReleaseVersion? v) ? v! : throw new ArgumentException(text, nameof(text));
+    private static ReleaseVersion V(string text) =>
+        ReleaseVersion.TryParse(text, out ReleaseVersion? v) ? v! : throw new ArgumentException(text, nameof(text));
 
-    private static readonly ReleaseSource Source = new("sgc-labs", "PuddleJumper", "puddle-jumper-v", "PuddleJumperSetup-", "PuddleJumper", "Puddle Jumper");
+    private static readonly ReleaseSource Source = new("sgc-labs", "PuddleJumper", "puddle-jumper-v", "PuddleJumperSetup-",
+        "PuddleJumper", "Puddle Jumper");
     private static readonly ReleaseFeed TheFeed = new(Source);
 
     /// <summary>The newest version a feed offers.</summary>
@@ -75,7 +77,8 @@ public sealed class ReleaseFeedTests
     public void VersionsAreOrderedAsSemanticVersioningOrdersThem()
     {
         // Semantic Versioning 2.0.0, section 11: its own example, in order
-        string[] order = ["1.0.0-alpha", "1.0.0-alpha.1", "1.0.0-alpha.beta", "1.0.0-beta", "1.0.0-beta.2", "1.0.0-beta.11", "1.0.0-rc.1", "1.0.0", "2.0.0", "2.1.0", "2.1.1"];
+        string[] order = ["1.0.0-alpha", "1.0.0-alpha.1", "1.0.0-alpha.beta", "1.0.0-beta", "1.0.0-beta.2", "1.0.0-beta.11", "1.0.0-rc.1",
+            "1.0.0", "2.0.0", "2.1.0", "2.1.1"];
         for (int i = 0; i < order.Length; i++)
         {
             for (int j = 0; j < order.Length; j++)
@@ -95,7 +98,8 @@ public sealed class ReleaseFeedTests
 
     // --- the feed ---
 
-    private const string Head = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<feed xmlns=\"http://www.w3.org/2005/Atom\" xmlns:media=\"http://search.yahoo.com/mrss/\" xml:lang=\"en-US\">\n"
+    private const string Head = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<feed xmlns=\"http://www.w3.org/2005/Atom\" "
+        + "xmlns:media=\"http://search.yahoo.com/mrss/\" xml:lang=\"en-US\">\n"
         + "  <id>tag:github.com,2008:https://github.com/sgc-labs/PuddleJumper/releases</id>\n"
         + "  <link type=\"text/html\" rel=\"alternate\" href=\"https://github.com/sgc-labs/PuddleJumper/releases\"/>\n"
         + "  <link type=\"application/atom+xml\" rel=\"self\" href=\"https://github.com/sgc-labs/PuddleJumper/releases.atom\"/>\n"
@@ -104,11 +108,14 @@ public sealed class ReleaseFeedTests
     private const string Tail = "</feed>\n";
 
     /// <summary>One entry as GitHub writes them: its id names the repository's number and the tag, its link the release's page.</summary>
-    private static string Entry(string tag, string? repo = "sgc-labs/PuddleJumper", bool withId = true, bool withLink = true, string? idTag = null) =>
+    private static string Entry(string tag, string? repo = "sgc-labs/PuddleJumper", bool withId = true,
+        bool withLink = true, string? idTag = null) =>
         "  <entry>\n"
         + (withId ? $"    <id>tag:github.com,2008:Repository/912345678/{idTag ?? tag}</id>\n" : string.Empty)
         + "    <updated>2026-12-14T11:29:00Z</updated>\n"
-        + (withLink ? $"    <link rel=\"alternate\" type=\"text/html\" href=\"https://github.com/{repo}/releases/tag/{tag}\"/>\n" : string.Empty)
+        + (withLink
+            ? $"    <link rel=\"alternate\" type=\"text/html\" href=\"https://github.com/{repo}/releases/tag/{tag}\"/>\n"
+            : string.Empty)
         + $"    <title>{tag}</title>\n"
         + "    <content type=\"html\">&lt;p&gt;Notes&lt;/p&gt;</content>\n"
         + "    <author>\n      <name>someone</name>\n    </author>\n"
@@ -124,11 +131,15 @@ public sealed class ReleaseFeedTests
     {
         Assert.Equal(new Uri("https://github.com/sgc-labs/PuddleJumper/releases.atom"), Source.Feed);
         Assert.Equal("PuddleJumperSetup-0.9.4.exe", Source.SetupName(V("0.9.4")));
-        Assert.Equal(new Uri("https://github.com/sgc-labs/PuddleJumper/releases/download/puddle-jumper-v0.9.4/PuddleJumperSetup-0.9.4.exe"), Source.SetupAddress(V("0.9.4")));
-        Assert.Equal(new Uri("https://github.com/sgc-labs/PuddleJumper/releases/download/puddle-jumper-v0.9.4/SHA256SUMS.txt"), Source.SumsAddress(V("0.9.4")));
-        Assert.Equal(new Uri("https://api.github.com/repos/sgc-labs/PuddleJumper/releases/tags/puddle-jumper-v0.9.4"), Source.ReleaseAddress(V("0.9.4")));
+        Assert.Equal(new Uri("https://github.com/sgc-labs/PuddleJumper/releases/download/puddle-jumper-v0.9.4/PuddleJumperSetup-0.9.4.exe"),
+            Source.SetupAddress(V("0.9.4")));
+        Assert.Equal(new Uri("https://github.com/sgc-labs/PuddleJumper/releases/download/puddle-jumper-v0.9.4/SHA256SUMS.txt"),
+            Source.SumsAddress(V("0.9.4")));
+        Assert.Equal(new Uri("https://api.github.com/repos/sgc-labs/PuddleJumper/releases/tags/puddle-jumper-v0.9.4"),
+            Source.ReleaseAddress(V("0.9.4")));
         Assert.True(Source.IsSetupName("PuddleJumperSetup-1.0.0-rc.1.exe"));
-        foreach (string other in new[] { "PuddleJumperSetup-.exe", "PuddleJumperSetup-0.9.exe", "puddlejumpersetup-0.9.4.exe", "PuddleJumperSetup-0.9.4.exe.txt", "x.exe", "busy" })
+        foreach (string other in new[] { "PuddleJumperSetup-.exe", "PuddleJumperSetup-0.9.exe", "puddlejumpersetup-0.9.4.exe",
+            "PuddleJumperSetup-0.9.4.exe.txt", "x.exe", "busy" })
         {
             Assert.False(Source.IsSetupName(other), other);
         }
@@ -144,7 +155,8 @@ public sealed class ReleaseFeedTests
     [InlineData("Puddle.")]
     [InlineData("")]
     public void AFolderIsOnePlainName(string folder) =>
-        Assert.Throws<ArgumentException>(() => new ReleaseSource("sgc-labs", "PuddleJumper", "puddle-jumper-v", "PuddleJumperSetup-", "PuddleJumper", folder));
+        Assert.Throws<ArgumentException>(() => new ReleaseSource("sgc-labs", "PuddleJumper", "puddle-jumper-v",
+            "PuddleJumperSetup-", "PuddleJumper", folder));
 
     [Theory]
     [InlineData("https://release-assets.githubusercontent.com/x?y=z", true)]
@@ -167,7 +179,9 @@ public sealed class ReleaseFeedTests
     // --- withdrawn ---
 
     private static string Titled(string version, params string[] titles) =>
-        Entry("puddle-jumper-v" + version).Replace($"<title>puddle-jumper-v{version}</title>", string.Concat(titles.Select(t => $"<title>{t}</title>")), StringComparison.Ordinal);
+        Entry("puddle-jumper-v" + version)
+            .Replace($"<title>puddle-jumper-v{version}</title>",
+                string.Concat(titles.Select(t => $"<title>{t}</title>")), StringComparison.Ordinal);
 
     [Theory]
     [InlineData("Puddle Jumper 0.9.4 (withdrawn)")]
@@ -182,8 +196,11 @@ public sealed class ReleaseFeedTests
     [Fact]
     public void AllVersionsAreListedNewestFirstAndAWithdrawnOneApart()
     {
-        string feed = Feed(Titled("0.9.1", "Puddle Jumper 0.9.1"), Titled("0.9.3", "Puddle Jumper 0.9.3"), Titled("0.9.2", "Puddle Jumper 0.9.2 (withdrawn)"),
-            Titled("0.9.3", "Puddle Jumper 0.9.3"), Titled("0.9.0", "Puddle Jumper 0.9.0 (withdrawn)"), Titled("0.9.0", "Puddle Jumper 0.9.0"));   // two entries that disagree: withdrawn
+        string feed = Feed(Titled("0.9.1", "Puddle Jumper 0.9.1"), Titled("0.9.3", "Puddle Jumper 0.9.3"),
+            Titled("0.9.2", "Puddle Jumper 0.9.2 (withdrawn)"),
+            // two entries that disagree: withdrawn
+            Titled("0.9.3", "Puddle Jumper 0.9.3"), Titled("0.9.0", "Puddle Jumper 0.9.0 (withdrawn)"),
+            Titled("0.9.0", "Puddle Jumper 0.9.0"));
         ReleaseList? list = TheFeed.Read(feed);
         Assert.NotNull(list);
         Assert.Equal(["0.9.3", "0.9.1"], list.Versions.Select(v => v.Text));
@@ -199,7 +216,8 @@ public sealed class ReleaseFeedTests
     [Fact]
     public void TheNewestIsFoundInAnyOrder()
     {
-        string feed = Feed(Entry("puddle-jumper-v0.9.0"), Entry("puddle-jumper-v0.9.2"), Entry("puddle-jumper-v0.8.0-beta"), Entry("puddle-jumper-v0.9.1"));
+        string feed = Feed(Entry("puddle-jumper-v0.9.0"), Entry("puddle-jumper-v0.9.2"), Entry("puddle-jumper-v0.8.0-beta"),
+            Entry("puddle-jumper-v0.9.1"));
         Assert.Equal("0.9.2", Newest(feed)?.Text);
     }
 
@@ -246,15 +264,19 @@ public sealed class ReleaseFeedTests
     [Fact]
     public void LinkAndIdOnDifferentVersionsIsLeftOut()
     {
-        Assert.Equal("0.9.0", Newest(Feed(Entry("puddle-jumper-v0.9.0"), Entry("puddle-jumper-v9.0.0", idTag: "puddle-jumper-v0.9.5")))?.Text);
+        Assert.Equal("0.9.0",
+            Newest(Feed(Entry("puddle-jumper-v0.9.0"), Entry("puddle-jumper-v9.0.0", idTag: "puddle-jumper-v0.9.5")))?.Text);
     }
 
     [Fact]
     public void AnEntryWithTwoIdsOrTwoPagesIsLeftOut()
     {
-        string twoIds = "  <entry>\n    <id>tag:github.com,2008:Repository/1/puddle-jumper-v9.0.0</id>\n    <id>tag:github.com,2008:Repository/1/puddle-jumper-v9.0.0</id>\n  </entry>\n";
+        string twoIds =
+            "  <entry>\n    <id>tag:github.com,2008:Repository/1/puddle-jumper-v9.0.0</id>\n    "
+            + "<id>tag:github.com,2008:Repository/1/puddle-jumper-v9.0.0</id>\n  </entry>\n";
         string twoLinks = "  <entry>\n    <link href=\"https://github.com/sgc-labs/PuddleJumper/releases/tag/puddle-jumper-v9.0.0\"/>\n"
-            + "    <link rel=\"alternate\" href=\"https://github.com/sgc-labs/PuddleJumper/releases/tag/puddle-jumper-v9.0.1\"/>\n  </entry>\n";
+            + "    <link rel=\"alternate\" "
+            + "href=\"https://github.com/sgc-labs/PuddleJumper/releases/tag/puddle-jumper-v9.0.1\"/>\n  </entry>\n";
         Assert.Equal("0.9.0", Newest(Feed(Entry("puddle-jumper-v0.9.0"), twoIds, twoLinks))?.Text);
     }
 
@@ -287,9 +309,11 @@ public sealed class ReleaseFeedTests
     public void ADocumentTypeIsRefusedSoNoEntityIsEverExpanded()
     {
         string bomb = "<?xml version=\"1.0\"?>\n<!DOCTYPE feed [<!ENTITY a \"aaaaaaaaaa\"><!ENTITY b \"&a;&a;&a;&a;&a;&a;&a;&a;&a;&a;\">"
-            + "<!ENTITY v \"puddle-jumper-v9.0.0\">]>\n<feed xmlns=\"http://www.w3.org/2005/Atom\"><entry><id>tag:github.com,2008:Repository/1/&v;</id></entry><title>&b;</title></feed>";
+            + "<!ENTITY v \"puddle-jumper-v9.0.0\">]>\n<feed xmlns=\"http://www.w3.org/2005/Atom\"><entry><id>"
+            + "tag:github.com,2008:Repository/1/&v;</id></entry><title>&b;</title></feed>";
         Assert.Null(Newest(bomb));
-        string outside = "<?xml version=\"1.0\"?>\n<!DOCTYPE feed SYSTEM \"https://example.invalid/x.dtd\">\n" + Feed(Entry("puddle-jumper-v9.0.0"));
+        string outside = "<?xml version=\"1.0\"?>\n<!DOCTYPE feed SYSTEM \"https://example.invalid/x.dtd\">\n"
+            + Feed(Entry("puddle-jumper-v9.0.0"));
         Assert.Null(Newest(outside));
         Assert.Equal("9.0.0", Newest(Feed(Entry("puddle-jumper-v9.0.0")))?.Text);   // the same list without it is read
     }
@@ -334,7 +358,10 @@ public sealed class ReleaseFeedTests
         {
             byte[] piece = new byte[4096];
             Array.Fill(piece, (byte)'x');
-            for (int sent = 0; sent < bytes; sent += piece.Length) { await stream.WriteAsync(piece.AsMemory(0, Math.Min(piece.Length, bytes - sent))); }
+            for (int sent = 0; sent < bytes; sent += piece.Length)
+            {
+                await stream.WriteAsync(piece.AsMemory(0, Math.Min(piece.Length, bytes - sent)));
+            }
         }
 
         protected override bool TryComputeLength(out long length)
@@ -345,8 +372,8 @@ public sealed class ReleaseFeedTests
     }
 
     /// <summary>
-    /// A body read as a stream, as the real handler's is: made as it is read, and counted, so a test sees how much of it was taken. Read whole by a client
-    /// that buffers (<see cref="SerializeToStreamAsync"/>), it is all taken.
+    /// A body read as a stream, as the real handler's is: made as it is read, and counted, so a test sees how much of it was taken. Read
+    /// whole by a client that buffers (<see cref="SerializeToStreamAsync"/>), it is all taken.
     /// </summary>
     private sealed class Streamed(long bytes) : HttpContent
     {
@@ -391,7 +418,8 @@ public sealed class ReleaseFeedTests
         }
     }
 
-    private static HttpResponseMessage Ok(string body) => new(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/atom+xml") };
+    private static HttpResponseMessage Ok(string body) =>
+        new(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/atom+xml") };
 
     private static HttpResponseMessage Redirect(string to, HttpStatusCode code = HttpStatusCode.Found)
     {
@@ -443,7 +471,8 @@ public sealed class ReleaseFeedTests
     [InlineData("https://api.github.com/repos/sgc-labs/PuddleJumper/releases")]
     [InlineData("http://github.com/sgc-labs/PuddleJumper/releases.atom")]
     [InlineData("https://github.com:8443/sgc-labs/PuddleJumper/releases.atom")]
-    [InlineData("https://user:pass" + "@github.com/sgc-labs/PuddleJumper/releases.atom")]   // a sign-in in the address (written in two so it is not read as an e-mail address)
+    // a sign-in in the address (written in two so it is not read as an e-mail address)
+    [InlineData("https://user:pass" + "@github.com/sgc-labs/PuddleJumper/releases.atom")]
     [InlineData("//example.com/releases.atom")]
     [InlineData("file:///C:/Windows/win.ini")]
     public async Task ARedirectAnywhereButGithubByHttpsIsNotFollowed(string to)
@@ -499,7 +528,8 @@ public sealed class ReleaseFeedTests
     [Fact]
     public async Task ARealHttpClientStopsALongBodyAtTheLimitYetReadsAFeed()
     {
-        // the app sends through an HttpClient, whose plain SendAsync reads the whole body before it returns: the limit must hold through one too
+        // the app sends through an HttpClient, whose plain SendAsync reads the whole body before it returns:
+        // the limit must hold through one too
         Streamed long32 = new(32L << 20);
         Stand stand = new(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = long32 });
         using (HttpClient client = new(stand, disposeHandler: false))
@@ -523,7 +553,11 @@ public sealed class ReleaseFeedTests
     [Fact]
     public async Task AnAnswerThatTakesTooLongFindsNothing()
     {
-        Stand stand = new(async (_, c) => { await Task.Delay(Timeout.Infinite, c); return Ok(string.Empty); });
+        Stand stand = new(async (_, c) =>
+        {
+            await Task.Delay(Timeout.Infinite, c);
+            return Ok(string.Empty);
+        });
         Assert.Null(await Ask(stand, TimeSpan.FromMilliseconds(100)));
     }
 
@@ -531,7 +565,12 @@ public sealed class ReleaseFeedTests
     public async Task ACancelTheCallerAskedForIsThrown()
     {
         using CancellationTokenSource stop = new();
-        Stand stand = new(async (_, c) => { await stop.CancelAsync(); await Task.Delay(Timeout.Infinite, c); return Ok(string.Empty); });
+        Stand stand = new(async (_, c) =>
+        {
+            await stop.CancelAsync();
+            await Task.Delay(Timeout.Infinite, c);
+            return Ok(string.Empty);
+        });
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Ask(stand, cancel: stop.Token));
     }
 

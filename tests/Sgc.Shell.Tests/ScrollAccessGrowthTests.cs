@@ -6,7 +6,8 @@ using Sgc.TestSupport;
 
 namespace Sgc.Shell.Tests;
 
-/// <summary>What <see cref="ScrollAccess"/> does for a window: keeps it on the screen as it grows, and makes its scroll area a tab stop only when there is something to scroll to.</summary>
+/// <summary>What <see cref="ScrollAccess"/> does for a window: keeps it on the screen as it grows, and makes its scroll area a tab stop
+/// only when there is something to scroll to.</summary>
 [Trait("Screen", "Size")]   // also run on the runner's small screen emulated (tests\check.ps1, Sgc.TestSupport's ScreenLimits)
 [Trait("Tier", "Window")]
 public sealed class ScrollAccessGrowthTests
@@ -24,7 +25,12 @@ public sealed class ScrollAccessGrowthTests
 
         internal Probe(SizeToContent size, double left, double top)
         {
-            Scroll = new ScrollViewer { Content = Filler, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+            Scroll = new ScrollViewer
+            {
+                Content = Filler,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
+            };
             Grid grid = new();
             grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -63,7 +69,8 @@ public sealed class ScrollAccessGrowthTests
     public void AWindowThatGrowsAfterItIsPlacedIsMovedUpSoItsButtonIsStillOnTheScreen() => Sta.Run(() =>
     {
         using IDisposable area = ScrollAccess.UseWorkArea(_ => Area);
-        Probe p = new(SizeToContent.Height, Area.Left + 100, Area.Top + 200);   // 200 below the top, as About is placed in the middle of its owner
+        // 200 below the top, as About is placed in the middle of its owner
+        Probe p = new(SizeToContent.Height, Area.Left + 100, Area.Top + 200);
         p.Window.Show();
         p.Window.UpdateLayout();
         double placed = p.Window.Top;
@@ -113,7 +120,8 @@ public sealed class ScrollAccessGrowthTests
     [Fact]
     public void AWindowThatGrowsSidewaysIsHeldToTheScreenItIsOn() => Sta.Run(() =>
     {
-        using IDisposable area = ScrollAccess.UseWorkArea(_ => new Rect(Area.Left, Area.Top, 800, 300));   // a small second screen, 800 by 300
+        // a small second screen, 800 by 300
+        using IDisposable area = ScrollAccess.UseWorkArea(_ => new Rect(Area.Left, Area.Top, 800, 300));
         Probe p = new(SizeToContent.Height, Area.Left + 100, Area.Top);
         p.Window.MaxHeight = double.PositiveInfinity;   // as a window that was made for a bigger screen (FitToScreen set the main one's)
         p.Window.Show();
@@ -130,7 +138,15 @@ public sealed class ScrollAccessGrowthTests
     {
         Window unshown = new();
         Assert.Equal(SystemParameters.WorkArea, ScrollAccess.WorkAreaOf(unshown));
-        Window shown = new() { Width = 100, Height = 100, WindowStartupLocation = WindowStartupLocation.Manual, Left = -10000, Top = -10000, ShowActivated = false };
+        Window shown = new()
+        {
+            Width = 100,
+            Height = 100,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            Left = -10000,
+            Top = -10000,
+            ShowActivated = false
+        };
         shown.Show();
         Rect there = ScrollAccess.WorkAreaOf(shown);   // the real screen the window is on: a window far off every screen is on the nearest
         Assert.True(there.Width > 300 && there.Height > 200, $"{there.Width} x {there.Height}");
@@ -141,9 +157,24 @@ public sealed class ScrollAccessGrowthTests
 
     private static ScrollViewer Viewer(double contentHeight, double viewportHeight, out Window host)
     {
-        ScrollViewer viewer = new() { Content = new Border { Height = contentHeight }, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Height = viewportHeight, Width = 200 };
+        ScrollViewer viewer = new()
+        {
+            Content = new Border { Height = contentHeight },
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Height = viewportHeight,
+            Width = 200
+        };
         ScrollAccess.KeyboardReachable(viewer, "Text, scrolling text");
-        host = new Window { Content = viewer, Width = 300, Height = viewportHeight + 100, WindowStartupLocation = WindowStartupLocation.Manual, Left = -10000, Top = -10000, ShowActivated = false };
+        host = new Window
+        {
+            Content = viewer,
+            Width = 300,
+            Height = viewportHeight + 100,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            Left = -10000,
+            Top = -10000,
+            ShowActivated = false
+        };
         host.Show();
         host.UpdateLayout();
         return viewer;
@@ -182,7 +213,8 @@ public sealed class ScrollAccessGrowthTests
     {
         double content = Math.BitIncrement(301.0);   // one unit more than the 300 shown, and the next number after it
         ScrollViewer viewer = Viewer(content, 300, out Window host);
-        Assert.True(viewer.ScrollableHeight > ScrollAccess.ScrollTolerance, $"{viewer.ScrollableHeight:R}: the test is only worth something if the sum really comes out above 1");
+        Assert.True(viewer.ScrollableHeight > ScrollAccess.ScrollTolerance,
+            $"{viewer.ScrollableHeight:R}: the test is only worth something if the sum really comes out above 1");
         Assert.False(viewer.IsTabStop);
         Assert.Equal(Visibility.Collapsed, viewer.ComputedVerticalScrollBarVisibility);
         ((Border)viewer.Content).Height = 301.01;
@@ -192,7 +224,8 @@ public sealed class ScrollAccessGrowthTests
         host.Close();
     });
 
-    /// <summary>Text that takes a line more when something narrows it, as a scroll bar does: 301 units tall at the viewer's whole width, 319 beside a bar.</summary>
+    /// <summary>Text that takes a line more when something narrows it, as a scroll bar does:
+    /// 301 units tall at the viewer's whole width, 319 beside a bar.</summary>
     private sealed class Wrapping : FrameworkElement
     {
         protected override Size MeasureOverride(Size availableSize) => new(0, availableSize.Width < 199 ? 319 : 301);
@@ -206,7 +239,13 @@ public sealed class ScrollAccessGrowthTests
     [InlineData(true)]    // it is as tall as its text, up to a most (a window sized to its content)
     public void ABarThatWasUpForAShorterViewerDoesNotKeepItselfUpByNarrowingTheText(bool sizedToContent) => Sta.Run(() =>
     {
-        ScrollViewer viewer = new() { Content = new Wrapping(), VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Width = 200, VerticalAlignment = VerticalAlignment.Top };
+        ScrollViewer viewer = new()
+        {
+            Content = new Wrapping(),
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Width = 200,
+            VerticalAlignment = VerticalAlignment.Top
+        };
         void Tall(double height)
         {
             if (sizedToContent) { viewer.MaxHeight = height; } else { viewer.Height = height; }
@@ -214,7 +253,16 @@ public sealed class ScrollAccessGrowthTests
 
         Tall(200);
         ScrollAccess.KeyboardReachable(viewer, "Text, scrolling text");
-        Window host = new() { Content = viewer, Width = 300, Height = 500, WindowStartupLocation = WindowStartupLocation.Manual, Left = -10000, Top = -10000, ShowActivated = false };
+        Window host = new()
+        {
+            Content = viewer,
+            Width = 300,
+            Height = 500,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            Left = -10000,
+            Top = -10000,
+            ShowActivated = false
+        };
         host.Show();
         host.UpdateLayout();
         Assert.Equal(Visibility.Visible, viewer.ComputedVerticalScrollBarVisibility);
@@ -243,21 +291,38 @@ public sealed class ScrollAccessGrowthTests
     [Theory]
     [InlineData(ScrollBarVisibility.Hidden)]
     [InlineData(ScrollBarVisibility.Visible)]
-    public void AViewerThatWasGivenNoBarOrAlwaysOneKeepsWhatItWasGivenWhileItsStopStillFollowsWhatThereIsToScrollTo(ScrollBarVisibility given) => Sta.Run(() =>
-    {
-        ScrollViewer viewer = new() { Content = new Border { Height = 500 }, VerticalScrollBarVisibility = given, Height = 300, Width = 200 };
-        ScrollAccess.KeyboardReachable(viewer, "Text, scrolling text");
-        Window host = new() { Content = viewer, Width = 300, Height = 400, WindowStartupLocation = WindowStartupLocation.Manual, Left = -10000, Top = -10000, ShowActivated = false };
-        host.Show();
-        host.UpdateLayout();
-        Assert.Equal(given, viewer.VerticalScrollBarVisibility);
-        Assert.True(viewer.IsTabStop);   // there is something to scroll to, so the keyboard reaches it, bar or not
-        ((Border)viewer.Content).Height = 100;
-        host.UpdateLayout();
-        Assert.Equal(given, viewer.VerticalScrollBarVisibility);
-        Assert.False(viewer.IsTabStop);
-        host.Close();
-    });
+    public void AViewerThatWasGivenNoBarOrAlwaysOneKeepsWhatItWasGivenWhileItsStopStillFollowsWhatThereIsToScrollTo(
+        ScrollBarVisibility given) =>
+        Sta.Run(() =>
+        {
+            ScrollViewer viewer = new()
+            {
+                Content = new Border { Height = 500 },
+                VerticalScrollBarVisibility = given,
+                Height = 300,
+                Width = 200
+            };
+            ScrollAccess.KeyboardReachable(viewer, "Text, scrolling text");
+            Window host = new()
+            {
+                Content = viewer,
+                Width = 300,
+                Height = 400,
+                WindowStartupLocation = WindowStartupLocation.Manual,
+                Left = -10000,
+                Top = -10000,
+                ShowActivated = false
+            };
+            host.Show();
+            host.UpdateLayout();
+            Assert.Equal(given, viewer.VerticalScrollBarVisibility);
+            Assert.True(viewer.IsTabStop);   // there is something to scroll to, so the keyboard reaches it, bar or not
+            ((Border)viewer.Content).Height = 100;
+            host.UpdateLayout();
+            Assert.Equal(given, viewer.VerticalScrollBarVisibility);
+            Assert.False(viewer.IsTabStop);
+            host.Close();
+        });
 
     [Fact]
     public void TheScrollAreaBecomesAStopAndShowsItsBarWhenTheContentGrowsAndNotWhenItShrinksBack() => Sta.Run(() =>

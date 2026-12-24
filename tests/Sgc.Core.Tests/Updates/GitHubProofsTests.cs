@@ -8,8 +8,8 @@ using System.Text.Json.Nodes;
 namespace Sgc.Core.Tests;
 
 /// <summary>
-/// What a release's setup file is taken to be: only what GitHub's API and the release's own list of checksums both say, asked at fixed addresses. Anything missing,
-/// odd, too long or too slow vouches for nothing. No test reaches the internet.
+/// What a release's setup file is taken to be: only what GitHub's API and the release's own list of checksums both say, asked at fixed
+/// addresses. Anything missing, odd, too long or too slow vouches for nothing. No test reaches the internet.
 /// </summary>
 public sealed class GitHubProofsTests
 {
@@ -20,9 +20,11 @@ public sealed class GitHubProofsTests
     private static readonly string Hash = string.Concat(Enumerable.Repeat("0a1B2c3D", 8));
     private static readonly string Other = new('7', 64);
     private static readonly string Sums = $"{Hash.ToUpperInvariant()}  {Setup}\n{Other}  setup-window/{Setup}\n{Other}  Sgc.Setup.dll\n";
-    private static readonly ReleaseSource Source = new("sgc-labs", "PuddleJumper", "puddle-jumper-v", "PuddleJumperSetup-", "PuddleJumper", "Puddle Jumper");
+    private static readonly ReleaseSource Source = new("sgc-labs", "PuddleJumper", "puddle-jumper-v", "PuddleJumperSetup-",
+        "PuddleJumper", "Puddle Jumper");
 
-    private static ReleaseVersion V(string text) => ReleaseVersion.TryParse(text, out ReleaseVersion? v) ? v! : throw new ArgumentException(text, nameof(text));
+    private static ReleaseVersion V(string text) =>
+        ReleaseVersion.TryParse(text, out ReleaseVersion? v) ? v! : throw new ArgumentException(text, nameof(text));
 
     /// <summary>A release as the API describes one, with the parts that are read and some that are not.</summary>
     private static JsonObject Release() => new()
@@ -238,7 +240,9 @@ public sealed class GitHubProofsTests
     [InlineData("", false)]
     public async Task TheListMustNameTheSetupOnceWithTheSameHash(string list, bool good)
     {
-        string sums = list.Replace("S", Setup, StringComparison.Ordinal).Replace("H", Hash, StringComparison.Ordinal).Replace("O", Other, StringComparison.Ordinal);
+        string sums = list.Replace("S", Setup, StringComparison.Ordinal)
+            .Replace("H", Hash, StringComparison.Ordinal)
+            .Replace("O", Other, StringComparison.Ordinal);
         Assert.Equal(good, await Ask(Release().ToJsonString(), sums) is not null);
     }
 
@@ -255,7 +259,10 @@ public sealed class GitHubProofsTests
         {
             Stand good = Answers(Release().ToJsonString(), Sums);
             using HttpMessageInvoker through = new(good);
-            Assert.Null(await Ask(new Stand((at, cancel) => at == bad ? Task.FromResult(new HttpResponseMessage(code)) : through.SendAsync(new HttpRequestMessage(HttpMethod.Get, at), cancel))));
+            Assert.Null(await Ask(new Stand((at,
+                cancel) => at == bad
+                    ? Task.FromResult(new HttpResponseMessage(code))
+                    : through.SendAsync(new HttpRequestMessage(HttpMethod.Get, at), cancel))));
         }
     }
 
@@ -268,7 +275,8 @@ public sealed class GitHubProofsTests
     {
         Stand stand = new((at, _) => Task.FromResult(at == Api ? Redirect(to) : Ok(Sums)));
         Assert.Null(await Ask(stand));
-        Assert.Equal([Api, List], stand.Asked.Select(r => r.RequestUri!.OriginalString));   // the hashes are asked for next, and nothing where the redirect points
+        // the hashes are asked for next, and nothing where the redirect points
+        Assert.Equal([Api, List], stand.Asked.Select(r => r.RequestUri!.OriginalString));
     }
 
     [Theory]
@@ -322,7 +330,8 @@ public sealed class GitHubProofsTests
     private static HttpResponseMessage Missing(bool github, HttpStatusCode status = HttpStatusCode.NotFound)
     {
         HttpResponseMessage r = new(status);
-        if (github) { r.Headers.Add("X-GitHub-Request-Id", "9D42:1A2B:3C4D5E:6F7A8B:69490000"); }   // as api.github.com and github.com answer, 23 December 2026
+        // as api.github.com and github.com answer, 23 December 2026
+        if (github) { r.Headers.Add("X-GitHub-Request-Id", "9D42:1A2B:3C4D5E:6F7A8B:69490000"); }
         return r;
     }
 
@@ -350,7 +359,8 @@ public sealed class GitHubProofsTests
         {
             "missing" => Missing(github: true),
             "a proxy's" => Missing(github: false),
-            "403" or "429" or "500" => Missing(github: true, (HttpStatusCode)int.Parse(at == Api ? api : sums, CultureInfo.InvariantCulture)),
+            "403" or "429" or "500" =>
+                Missing(github: true, (HttpStatusCode)int.Parse(at == Api ? api : sums, CultureInfo.InvariantCulture)),
             "files missing" => at == List ? Redirect(Files) : Missing(github: true),
             _ => at switch { Api => Ok(Release().ToJsonString()), List => Redirect(Files), _ => Ok(Sums) },
         }));

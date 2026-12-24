@@ -14,7 +14,8 @@ namespace Sgc.Shell.Tests.Design;
 
 /// <summary>
 /// Draws the notice and state mark in a real window in every mode at 100% and 150%.
-/// Checks that the ring mark is hollow and the others filled, and that neither control takes keyboard focus or adds its own content for a screen reader.
+/// Checks that the ring mark is hollow and the others filled,
+/// and that neither control takes keyboard focus or adds its own content for a screen reader.
 /// </summary>
 [Trait("Tier", "Window")]
 public sealed class NoticePictureTests
@@ -25,7 +26,12 @@ public sealed class NoticePictureTests
 
     private static (Window Window, StackPanel Root, ContentControl Notice, List<StateMark> Marks) Build(BrandMode mode)
     {
-        TextBlock line = new() { Text = "A newer version is ready.", FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+        TextBlock line = new()
+        {
+            Text = "A newer version is ready.",
+            FontWeight = FontWeights.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center
+        };
         line.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Text.Body");
         Button button = new() { Content = "Update" };
         button.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Button.Secondary");
@@ -51,7 +57,13 @@ public sealed class NoticePictureTests
             _ = said.Children.Add(words);
             _ = root.Children.Add(said);
         }
-        Window window = new() { Content = root, SizeToContent = SizeToContent.WidthAndHeight, WindowStyle = WindowStyle.None, ShowInTaskbar = false };
+        Window window = new()
+        {
+            Content = root,
+            SizeToContent = SizeToContent.WidthAndHeight,
+            WindowStyle = WindowStyle.None,
+            ShowInTaskbar = false
+        };
         BrandTheme.Use(window, mode);
         window.SetResourceReference(Control.BackgroundProperty, "Brand.Window");
         return (window, root, notice, marks);
@@ -60,7 +72,8 @@ public sealed class NoticePictureTests
     [Fact]
     public void EachMarkShowsItsShapeInEverySetAndScaleAndThePicturesAreWrittenForTheGallery() => Sta.Run(() =>
     {
-        string? dir = Environment.GetEnvironmentVariable("SGC_LOOKS_DIR") is { Length: > 0 } d ? d : null;   // set it to look at the pictures: nothing is written otherwise
+        // set it to look at the pictures: nothing is written otherwise
+        string? dir = Environment.GetEnvironmentVariable("SGC_LOOKS_DIR") is { Length: > 0 } d ? d : null;
         foreach (BrandMode mode in Modes)
         {
             (Window window, StackPanel root, ContentControl notice, List<StateMark> marks) = Build(mode);
@@ -80,22 +93,32 @@ public sealed class NoticePictureTests
                         Point at = mark.TransformToAncestor(root).Transform(new Point(9, 10));
                         int x = (int)((at.X + root.Margin.Left) * scale), y = (int)((at.Y + root.Margin.Top) * scale);
                         int middle = pixels.NotBackground(back, x - 1, y - 1, x + 1, y + 1);
-                        if (mark.Level == SummaryLevel.Paused) { Assert.True(middle == 0, $"{mode} at {scale:0.#}: the ring is not hollow"); }
+                        if (mark.Level == SummaryLevel.Paused)
+                        {
+                            Assert.True(middle == 0, $"{mode} at {scale:0.#}: the ring is not hollow");
+                        }
                         else { Assert.True(middle > 0, $"{mode} at {scale:0.#}: the {mark.Level} mark shows no shape"); }
-                        Point edge = mark.TransformToAncestor(root).Transform(new Point(2.5, 9));   // where the ring's line runs, inside the diamond and the disc
+                        // where the ring's line runs, inside the diamond and the disc
+                        Point edge = mark.TransformToAncestor(root).Transform(new Point(2.5, 9));
                         int ex = (int)((edge.X + root.Margin.Left) * scale), ey = (int)((edge.Y + root.Margin.Top) * scale);
-                        if (mark.Level != SummaryLevel.Warning) { Assert.True(pixels.NotBackground(back, ex - 1, ey - 1, ex + 1, ey + 1) > 0, $"{mode} at {scale:0.#}: the {mark.Level} mark has no edge"); }
+                        if (mark.Level != SummaryLevel.Warning)
+                        {
+                            Assert.True(pixels.NotBackground(back, ex - 1, ey - 1, ex + 1, ey + 1) > 0,
+                                $"{mode} at {scale:0.#}: the {mark.Level} mark has no edge");
+                        }
                     }
 
                     // the notice is a box in the window: its frame is drawn where it starts
                     Point corner = notice.TransformToAncestor(root).Transform(new Point(0, notice.ActualHeight / 2));
                     int cx = (int)((corner.X + root.Margin.Left) * scale), cy = (int)((corner.Y + root.Margin.Top) * scale);
-                    Assert.True(pixels.NotBackground(back, cx, cy - 1, cx + 2, cy + 1) > 0, $"{mode} at {scale:0.#}: the notice has no frame");
+                    Assert.True(pixels.NotBackground(back, cx, cy - 1, cx + 2, cy + 1) > 0,
+                        $"{mode} at {scale:0.#}: the notice has no frame");
 
                     if (dir is null) { continue; }
                     PngBitmapEncoder png = new();
                     png.Frames.Add(BitmapFrame.Create(picture));
-                    using FileStream file = File.Create(Path.Combine(dir, $"notice-and-marks-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}.png"));
+                    using FileStream file = File.Create(Path.Combine(dir,
+                        $"notice-and-marks-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}.png"));
                     png.Save(file);
                 }
             }
@@ -125,7 +148,13 @@ public sealed class NoticePictureTests
             }
             Border band = new() { Padding = new Thickness(16), Child = row };
             band.SetResourceReference(Border.BackgroundProperty, "Brand.Header");
-            Window window = new() { Content = band, SizeToContent = SizeToContent.WidthAndHeight, WindowStyle = WindowStyle.None, ShowInTaskbar = false };
+            Window window = new()
+            {
+                Content = band,
+                SizeToContent = SizeToContent.WidthAndHeight,
+                WindowStyle = WindowStyle.None,
+                ShowInTaskbar = false
+            };
             BrandTheme.Use(window, mode);
             Looks.ShowOutOfSight(window);
             try
@@ -139,16 +168,20 @@ public sealed class NoticePictureTests
                     foreach (StateMark mark in marks)
                     {
                         Color token = ((SolidColorBrush)window.FindResource($"Brand.{mark.Level}OnHeader")).Color;
-                        Point at = mark.TransformToAncestor(band).Transform(mark.Level == SummaryLevel.Paused ? new Point(2.5, 9) : new Point(9, 11));
+                        Point at = mark.TransformToAncestor(band)
+                            .Transform(mark.Level == SummaryLevel.Paused ? new Point(2.5, 9) : new Point(9, 11));
                         Color drawn = pixels.At((int)(at.X * scale), (int)(at.Y * scale));
-                        Assert.True(drawn == token, $"{mode} at {scale:0.#}: the {mark.Level} mark is drawn in {drawn}, not Brand.{mark.Level}OnHeader {token}");
+                        Assert.True(drawn == token,
+                            $"{mode} at {scale:0.#}: the {mark.Level} mark is drawn in {drawn}, not Brand.{mark.Level}OnHeader {token}");
                         double ratio = Looks.Ratio(drawn, header);
-                        Assert.True(ratio >= BrandContrast.Shape, $"{mode} at {scale:0.#}: the {mark.Level} mark on the band is {ratio:0.00} to 1");
+                        Assert.True(ratio >= BrandContrast.Shape,
+                            $"{mode} at {scale:0.#}: the {mark.Level} mark on the band is {ratio:0.00} to 1");
                     }
                     if (dir is null) { continue; }
                     PngBitmapEncoder png = new();
                     png.Frames.Add(BitmapFrame.Create(picture));
-                    using FileStream file = File.Create(Path.Combine(dir, $"marks-on-header-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}.png"));
+                    using FileStream file = File.Create(Path.Combine(dir,
+                        $"marks-on-header-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}.png"));
                     png.Save(file);
                 }
             }

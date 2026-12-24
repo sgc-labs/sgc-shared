@@ -10,7 +10,8 @@ namespace Sgc.Shell.Tests;
 /// <summary>One copy at a time, a second copy waking the first one's window, and the app's setup asking the first copy to close.</summary>
 public sealed class SingleInstanceTests
 {
-    private static readonly TimeSpan Late = TimeSpan.FromSeconds(45);   // a wait that succeeds returns at once; this is only how long a loaded build machine may take before it counts as stuck
+    // a wait that succeeds returns at once; this is only how long a loaded build machine may take before it counts as stuck
+    private static readonly TimeSpan Late = TimeSpan.FromSeconds(45);
 
     private static string Name() => "SGCLabsTest" + Guid.NewGuid().ToString("N");
 
@@ -101,7 +102,13 @@ public sealed class SingleInstanceTests
         string name = Name();
         using ManualResetEventSlim running = new(), goOn = new();
         bool answered = false;
-        void Answer() { running.Set(); _ = goOn.Wait(Late); Thread.Sleep(50); answered = true; }
+        void Answer()
+        {
+            running.Set();
+            _ = goOn.Wait(Late);
+            Thread.Sleep(50);
+            answered = true;
+        }
         SingleInstance? first = null;
         using ManualResetEventSlim letGo = new();
         Thread owner = new(() =>
@@ -125,14 +132,16 @@ public sealed class SingleInstanceTests
     [Fact]
     public void ACopyThatLetsGoWhileAnotherStillHasTheLockOpenLeavesItFreeForTheNext()
     {
-        // a copy handing over to a new version lets go while a second copy, between opening the lock and giving up, still has it open (the hand-over)
+        // a copy handing over to a new version lets go while a second copy,
+        // between opening the lock and giving up, still has it open (the hand-over)
         string name = Name();
         SingleInstance? first = SingleInstance.TryAcquire(name, () => { });
         Assert.NotNull(first);
         using Mutex lingering = Mutex.OpenExisting(@"Local\" + name);
         first.Dispose();
         SingleInstance? next = null;
-        Thread other = new(() => next = SingleInstance.TryAcquire(name, () => { }));   // the next copy: another thread, as the lock's owner is a thread
+        // the next copy: another thread, as the lock's owner is a thread
+        Thread other = new(() => next = SingleInstance.TryAcquire(name, () => { }));
         other.Start();
         Assert.True(other.Join(Late));
         Assert.NotNull(next);
@@ -198,7 +207,8 @@ public sealed class SingleInstanceTests
         string name = Name();
         MutexSecurity shut = new();
         shut.AddAccessRule(new MutexAccessRule(WindowsIdentity.GetCurrent().User!, MutexRights.FullControl, AccessControlType.Deny));
-        using Mutex other = MutexAcl.Create(false, @"Local\" + name, out bool made, shut);   // another account's lock, which this one may not open
+        // another account's lock, which this one may not open
+        using Mutex other = MutexAcl.Create(false, @"Local\" + name, out bool made, shut);
         Assert.True(made);
         using ManualResetEventSlim closed = new();
         using SingleInstance? unlocked = SingleInstance.TryAcquire(name, () => { }, closed.Set);
@@ -224,7 +234,8 @@ public sealed class SingleInstanceTests
     {
         string name = Name();
         using ManualResetEventSlim closed = new();
-        using EventWaitHandle left = new(true, EventResetMode.AutoReset, AppCloseSignal.EventName(name));   // made and set before the copy starts
+        // made and set before the copy starts
+        using EventWaitHandle left = new(true, EventResetMode.AutoReset, AppCloseSignal.EventName(name));
         using SingleInstance? first = SingleInstance.TryAcquire(name, () => { }, closed.Set);
         Assert.NotNull(first);
         Assert.False(closed.Wait(TimeSpan.FromSeconds(1)));   // the old request was cleared, not answered

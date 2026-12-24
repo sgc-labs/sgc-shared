@@ -8,8 +8,8 @@ using Sgc.TestSupport;
 namespace Sgc.Shell.Tests;
 
 /// <summary>
-/// The pictures of a window's client area show the edge Windows draws round it, as the high contrast ones must (sgc-labs/sgc-shared#178): the setup window's black page
-/// on a black picture had no edge at all.
+/// The pictures of a window's client area show the edge Windows draws round it, as the high contrast ones must (sgc-labs/sgc-shared#178):
+/// the setup window's black page on a black picture had no edge at all.
 /// </summary>
 [Trait("Tier", "Window")]
 public sealed class WindowEdgeTests
@@ -19,7 +19,8 @@ public sealed class WindowEdgeTests
     [InlineData(1.25, 1)]
     [InlineData(1.5, 2)]
     [InlineData(2.25, 2)]
-    public void TheEdgeIsOnePixelAt100PercentAndGrowsWithTheScale(double scale, int pixels) => Assert.Equal(pixels, WindowEdge.Thickness(scale));
+    public void TheEdgeIsOnePixelAt100PercentAndGrowsWithTheScale(double scale, int pixels) =>
+        Assert.Equal(pixels, WindowEdge.Thickness(scale));
 
     [Theory]
     [InlineData(1.0)]

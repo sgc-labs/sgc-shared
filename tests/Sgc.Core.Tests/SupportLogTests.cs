@@ -10,9 +10,11 @@ public sealed class SupportLogTests
 {
     private static readonly DateTime At = new(2026, 12, 2, 10, 15, 42, DateTimeKind.Utc);
 
-    /// <summary>What every line of the log may look like, whatever was put in: a word of letters, small numbers, and the marks of the shapes.</summary>
+    /// <summary>What every line of the log may look like, whatever was put in:
+    /// a word of letters, small numbers, and the marks of the shapes.</summary>
     private static readonly Regex Allowed = new(
-        @"^(run \d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z [A-Za-z]+|begin \d{1,3}/\d{1,3} [A-Za-z]+|(step|undo) \d{1,3}/\d{1,3} [A-Za-z]+ [A-Za-z]+ \d{1,8}|end [A-Za-z]+ exit=[0-2] \d{1,8}|refused \d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z [A-Za-z]+)$",
+        @"^(run \d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z [A-Za-z]+|begin \d{1,3}/\d{1,3} [A-Za-z]+|(step|undo) \d{1,3}/\d{1,3} [A-Za-z]+ [A-Za-z]+ "
+            + @"\d{1,8}|end [A-Za-z]+ exit=[0-2] \d{1,8}|refused \d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z [A-Za-z]+)$",
         RegexOptions.CultureInvariant);
 
     private static void AssertEveryLineIsInTheVocabulary(string text)
@@ -38,7 +40,8 @@ public sealed class SupportLogTests
         log.RunEnded(SupportOutcome.PutBack, 1, TimeSpan.FromMilliseconds(1250));
         log.Refused(SupportRefusal.NotTheApp);
         Assert.Equal(
-            "run 2026-12-02T10:15Z SnowflakeSetup\nbegin 1/3 CheckPc\nstep 1/3 CheckPc ok 12\nbegin 2/3 MakeService\nstep 2/3 MakeService AccessDenied 40\nundo 2/3 MakeService ok 3\nend PutBack exit=1 1250\nrefused 2026-12-02T10:15Z NotTheApp\n",
+            "run 2026-12-02T10:15Z SnowflakeSetup\nbegin 1/3 CheckPc\nstep 1/3 CheckPc ok 12\nbegin 2/3 MakeService\nstep 2/3 MakeService "
+                + "AccessDenied 40\nundo 2/3 MakeService ok 3\nend PutBack exit=1 1250\nrefused 2026-12-02T10:15Z NotTheApp\n",
             store.Text);
         AssertEveryLineIsInTheVocabulary(store.Text);
     }
@@ -56,7 +59,8 @@ public sealed class SupportLogTests
         busy.Refused(SupportRefusal.Busy);
         running.StepEnded(1, 2, SupportStep.CheckPc, SupportError.None, TimeSpan.FromMilliseconds(5));
         Assert.Equal(
-            "refused 2026-12-01T09:00Z NotTheApp\nrun 2026-12-02T10:15Z SnowflakeSetup\nbegin 1/2 CheckPc\nrefused 2026-12-02T10:15Z Busy\nstep 1/2 CheckPc ok 5\n",
+            "refused 2026-12-01T09:00Z NotTheApp\nrun 2026-12-02T10:15Z SnowflakeSetup\nbegin 1/2 CheckPc\nrefused 2026-12-02T10:15Z "
+                + "Busy\nstep 1/2 CheckPc ok 5\n",
             store.Text);
     }
 
@@ -135,7 +139,8 @@ public sealed class SupportLogTests
         log.RunEnded((SupportOutcome)31337, 1, TimeSpan.Zero);
         log.Refused((SupportRefusal)1_000_000);
         Assert.Equal(
-            "run 2026-12-02T10:15Z Other\nbegin 1/2 Unnamed\nstep 1/2 Unnamed Other 0\nend Other exit=1 0\nrefused 2026-12-02T10:15Z Unexpected\n",
+            "run 2026-12-02T10:15Z Other\nbegin 1/2 Unnamed\nstep 1/2 Unnamed Other 0\nend Other exit=1 0\nrefused "
+                + "2026-12-02T10:15Z Unexpected\n",
             store.Text);
         Assert.DoesNotContain("12345", store.Text, StringComparison.Ordinal);
         AssertEveryLineIsInTheVocabulary(store.Text);
@@ -206,8 +211,12 @@ public sealed class SupportLogTests
         MemoryStore store = new(Encoding.Latin1.GetBytes(tampered));
         using SupportLogFile log = new(store, () => At);
         log.Refused(SupportRefusal.NoRequest);   // the next write rewrites the whole file from what was read
-        Assert.Equal("run 2026-12-02T10:15Z SnowflakeSetup\nstep 1/3 CheckPc ok 12\nend Worked exit=0 30\nrefused 2026-12-02T10:15Z NoRequest\n", store.Text);
-        foreach (string leaked in new[] { "alice", "secret", "hunter2", "DESKTOP", "10.0.0.7", "S-1-5-21", "9001" }) { Assert.DoesNotContain(leaked, store.Text, StringComparison.Ordinal); }
+        Assert.Equal("run 2026-12-02T10:15Z SnowflakeSetup\nstep 1/3 CheckPc ok 12\nend Worked exit=0 30\nrefused "
+            + "2026-12-02T10:15Z NoRequest\n", store.Text);
+        foreach (string leaked in new[] { "alice", "secret", "hunter2", "DESKTOP", "10.0.0.7", "S-1-5-21", "9001" })
+        {
+            Assert.DoesNotContain(leaked, store.Text, StringComparison.Ordinal);
+        }
     }
 
     [Fact]
@@ -239,9 +248,15 @@ public sealed class SupportLogTests
         string[] lines = store.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries);
         Assert.StartsWith("run ", lines[0], StringComparison.Ordinal);   // cut at a run boundary
         Assert.StartsWith("end Worked", lines[^1], StringComparison.Ordinal);
-        Assert.Contains(At.AddMinutes(599).ToString("yyyy-MM-dd'T'HH:mm'Z'", System.Globalization.CultureInfo.InvariantCulture), store.Text, StringComparison.Ordinal);   // the newest is there
-        Assert.DoesNotContain(At.ToString("yyyy-MM-dd'T'HH:mm'Z'", System.Globalization.CultureInfo.InvariantCulture), store.Text, StringComparison.Ordinal);   // the oldest is not
-        Assert.Equal(lines.Count(l => l.StartsWith("run ", StringComparison.Ordinal)), lines.Count(l => l.StartsWith("end ", StringComparison.Ordinal)));   // no run cut in half
+        // the newest is there
+        Assert.Contains(At.AddMinutes(599).ToString("yyyy-MM-dd'T'HH:mm'Z'", System.Globalization.CultureInfo.InvariantCulture),
+            store.Text, StringComparison.Ordinal);
+        // the oldest is not
+        Assert.DoesNotContain(At.ToString("yyyy-MM-dd'T'HH:mm'Z'", System.Globalization.CultureInfo.InvariantCulture),
+            store.Text, StringComparison.Ordinal);
+        // no run cut in half
+        Assert.Equal(lines.Count(l => l.StartsWith("run ", StringComparison.Ordinal)),
+            lines.Count(l => l.StartsWith("end ", StringComparison.Ordinal)));
         AssertEveryLineIsInTheVocabulary(store.Text);
     }
 
@@ -250,11 +265,13 @@ public sealed class SupportLogTests
     {
         // The oldest run had a busy refusal written part-way through it; when it is cut, it goes whole, refusal and all
         List<SupportEntry> entries = SupportLogFormat.Read(Encoding.ASCII.GetBytes(
-            "run 2026-12-01T09:00Z SnowflakeSetup\nbegin 1/2 CheckPc\nrefused 2026-12-01T09:00Z Busy\nstep 1/2 CheckPc ok 5\nend Worked exit=0 40\n" +
+            "run 2026-12-01T09:00Z SnowflakeSetup\nbegin 1/2 CheckPc\nrefused 2026-12-01T09:00Z Busy\nstep 1/2 "
+                + "CheckPc ok 5\nend Worked exit=0 40\n" +
             "refused 2026-12-01T10:00Z NotTheApp\n" +
             "run 2026-12-02T10:15Z SnowflakeRemove\nend Worked exit=0 7\n"));
         Assert.Equal(8, entries.Count);
-        string kept = Encoding.ASCII.GetString(SupportLogFormat.Write(entries, maxBytes: 170));   // 223 bytes in all: the oldest run must go, and only it
+        // 223 bytes in all: the oldest run must go, and only it
+        string kept = Encoding.ASCII.GetString(SupportLogFormat.Write(entries, maxBytes: 170));
         Assert.Equal("refused 2026-12-01T10:00Z NotTheApp\nrun 2026-12-02T10:15Z SnowflakeRemove\nend Worked exit=0 7\n", kept);
     }
 
@@ -266,14 +283,16 @@ public sealed class SupportLogTests
             "run 2026-12-01T09:00Z SnowflakeSetup\nbegin 1/2 CheckPc\n" +
             "refused 2026-12-01T10:00Z NotTheApp\nrefused 2026-12-01T11:00Z NotTheApp\nrefused 2026-12-01T12:00Z NotTheApp\n"));
         Assert.Equal(5, entries.Count);
-        string kept = Encoding.ASCII.GetString(SupportLogFormat.Write(entries, maxBytes: 80));   // 163 bytes in all: the run and the oldest refusal go
+        // 163 bytes in all: the run and the oldest refusal go
+        string kept = Encoding.ASCII.GetString(SupportLogFormat.Write(entries, maxBytes: 80));
         Assert.Equal("refused 2026-12-01T11:00Z NotTheApp\nrefused 2026-12-01T12:00Z NotTheApp\n", kept);
     }
 
     [Fact]
     public void TheNewestLineIsNeverCutEvenWhenItsRunAloneIsTooBig()
     {
-        List<SupportEntry> entries = SupportLogFormat.Read(Encoding.ASCII.GetBytes("run 2026-12-01T09:00Z SnowflakeSetup\nbegin 1/2 CheckPc\n"));
+        List<SupportEntry> entries =
+            SupportLogFormat.Read(Encoding.ASCII.GetBytes("run 2026-12-01T09:00Z SnowflakeSetup\nbegin 1/2 CheckPc\n"));
         string kept = Encoding.ASCII.GetString(SupportLogFormat.Write(entries, maxBytes: 20));   // 55 bytes, all one run
         Assert.Equal("begin 1/2 CheckPc\n", kept);
     }
@@ -344,11 +363,27 @@ public sealed class SupportLogTests
     [Fact]
     public void EveryWordOfTheVocabularyIsOneALineCanHoldAndReadsBackAsItself()
     {
-        foreach (SupportOp op in Enum.GetValues<SupportOp>()) { AssertRoundTrip(new SupportEntry(SupportEntryKind.Run, At, op, 0, 0, default, default, default, 0, default, 0)); }
-        foreach (SupportStep step in Enum.GetValues<SupportStep>()) { AssertRoundTrip(new SupportEntry(SupportEntryKind.Begin, default, default, 2, 4, step, default, default, 0, default, 0)); }
-        foreach (SupportError error in Enum.GetValues<SupportError>()) { AssertRoundTrip(new SupportEntry(SupportEntryKind.Step, default, default, 2, 4, SupportStep.CheckPc, error, default, 0, default, 9)); }
-        foreach (SupportOutcome outcome in Enum.GetValues<SupportOutcome>()) { AssertRoundTrip(new SupportEntry(SupportEntryKind.End, default, default, 0, 0, default, default, outcome, 2, default, 9)); }
-        foreach (SupportRefusal why in Enum.GetValues<SupportRefusal>()) { AssertRoundTrip(new SupportEntry(SupportEntryKind.Refused, At, default, 0, 0, default, default, default, 0, why, 0)); }
+        foreach (SupportOp op in Enum.GetValues<SupportOp>())
+        {
+            AssertRoundTrip(new SupportEntry(SupportEntryKind.Run, At, op, 0, 0, default, default, default, 0, default, 0));
+        }
+        foreach (SupportStep step in Enum.GetValues<SupportStep>())
+        {
+            AssertRoundTrip(new SupportEntry(SupportEntryKind.Begin, default, default, 2, 4, step, default, default, 0, default, 0));
+        }
+        foreach (SupportError error in Enum.GetValues<SupportError>())
+        {
+            AssertRoundTrip(new SupportEntry(SupportEntryKind.Step, default, default, 2, 4, SupportStep.CheckPc,
+                error, default, 0, default, 9));
+        }
+        foreach (SupportOutcome outcome in Enum.GetValues<SupportOutcome>())
+        {
+            AssertRoundTrip(new SupportEntry(SupportEntryKind.End, default, default, 0, 0, default, default, outcome, 2, default, 9));
+        }
+        foreach (SupportRefusal why in Enum.GetValues<SupportRefusal>())
+        {
+            AssertRoundTrip(new SupportEntry(SupportEntryKind.Refused, At, default, 0, 0, default, default, default, 0, why, 0));
+        }
     }
 
     private static void AssertRoundTrip(SupportEntry entry)
@@ -361,7 +396,11 @@ public sealed class SupportLogTests
     [Fact]
     public void NoStepAndNoOperationNameIsAnythingButAPlainWord()
     {
-        Assert.All(Enum.GetNames<SupportStep>().Concat(Enum.GetNames<SupportOp>()).Concat(Enum.GetNames<SupportError>()).Concat(Enum.GetNames<SupportOutcome>()).Concat(Enum.GetNames<SupportRefusal>()),
+        Assert.All(Enum.GetNames<SupportStep>()
+            .Concat(Enum.GetNames<SupportOp>())
+            .Concat(Enum.GetNames<SupportError>())
+            .Concat(Enum.GetNames<SupportOutcome>())
+            .Concat(Enum.GetNames<SupportRefusal>()),
             name => Assert.Matches("^[A-Z][A-Za-z]{1,31}$", name));
     }
 }

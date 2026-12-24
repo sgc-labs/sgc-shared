@@ -12,7 +12,8 @@ public sealed class LookWatcherTests
 {
     private static Delegate[] ParameterListeners()
     {
-        FieldInfo? f = typeof(SystemParameters).GetField(nameof(SystemParameters.StaticPropertyChanged), BindingFlags.NonPublic | BindingFlags.Static);
+        FieldInfo? f = typeof(SystemParameters).GetField(nameof(SystemParameters.StaticPropertyChanged),
+            BindingFlags.NonPublic | BindingFlags.Static);
         Assert.NotNull(f);
         return (f.GetValue(null) as Delegate)?.GetInvocationList() ?? [];
     }

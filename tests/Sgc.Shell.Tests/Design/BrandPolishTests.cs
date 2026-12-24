@@ -33,7 +33,9 @@ public sealed class BrandPolishTests
     }
 
     private static string Dump(DependencyObject n, int depth = 0) =>
-        new string(' ', depth * 2) + n.GetType().Name + "|" + string.Concat(Enumerable.Range(0, VisualTreeHelper.GetChildrenCount(n)).Select(i => Dump(VisualTreeHelper.GetChild(n, i), depth + 1)));
+        new string(' ', depth * 2) + n.GetType().Name + "|"
+        + string.Concat(Enumerable.Range(0, VisualTreeHelper.GetChildrenCount(n))
+            .Select(i => Dump(VisualTreeHelper.GetChild(n, i), depth + 1)));
 
     private static T? Find<T>(DependencyObject root) where T : DependencyObject
     {
@@ -52,7 +54,8 @@ public sealed class BrandPolishTests
     [InlineData("Brand.Style.Button.Header", BrandMode.Light, false)]
     [InlineData("Brand.Style.Button.Header", BrandMode.Dark, false)]
     [InlineData("Brand.Style.Button.Header", BrandMode.HighContrast, true)]
-    public void AHeaderLinkHasNoEdgeInLightAndDarkAndWindowsTextColourEdgeInHighContrast(string style, BrandMode mode, bool edge) => Sta.Run(() =>
+    public void AHeaderLinkHasNoEdgeInLightAndDarkAndWindowsTextColourEdgeInHighContrast(string style,
+        BrandMode mode, bool edge) => Sta.Run(() =>
     {
         Button button = new() { Content = "Settings" };
         button.SetResourceReference(FrameworkElement.StyleProperty, style);
@@ -85,7 +88,8 @@ public sealed class BrandPolishTests
             foreach (string surface in (string[])["Window", "Card", "Well"])
             {
                 Color on = ((SolidColorBrush)host.FindResource("Brand." + surface)).Color;
-                Assert.True(BrandContrast.Ratio(edge.Color, on) >= BrandContrast.Shape, $"{mode}: the outline {edge.Color} on {surface} {on}");
+                Assert.True(BrandContrast.Ratio(edge.Color, on) >= BrandContrast.Shape,
+                    $"{mode}: the outline {edge.Color} on {surface} {on}");
             }
         }
     });
@@ -100,10 +104,12 @@ public sealed class BrandPolishTests
         Assert.Equal(Colors.Transparent, ((SolidColorBrush)button.BorderBrush).Color);
     });
 
-    /// <summary>Sets a state WPF only lets the input system set (the pointer over a button, the keyboard on it), as the input system does.</summary>
+    /// <summary>Sets a state WPF only lets the input system set (the pointer over a button,
+    /// the keyboard on it), as the input system does.</summary>
     private static void SetReadOnly(UIElement element, string keyField, bool value)
     {
-        System.Reflection.FieldInfo field = typeof(UIElement).GetField(keyField, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
+        System.Reflection.FieldInfo field = typeof(UIElement).GetField(keyField,
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
             ?? throw new InvalidOperationException(keyField + " is not on UIElement in this version of WPF");
         element.SetValue((DependencyPropertyKey)field.GetValue(null)!, value);
     }
@@ -193,11 +199,17 @@ public sealed class BrandPolishTests
         SolidColorBrush band = Assert.IsType<SolidColorBrush>(host.FindResource("Brand.Header"));
         Assert.Equal(1, button.BorderThickness.Left);
         Assert.Same(host.FindResource("Brand.Style.FocusVisual.OnHeader"), button.FocusVisualStyle);
-        if (mode == BrandMode.HighContrast) { Assert.Equal(SystemColors.WindowTextColor, edge.Color); Assert.Equal(SystemColors.WindowTextColor, label.Color); }
+        if (mode == BrandMode.HighContrast)
+        {
+            Assert.Equal(SystemColors.WindowTextColor, edge.Color);
+            Assert.Equal(SystemColors.WindowTextColor, label.Color);
+        }
         else
         {
-            Assert.True(BrandContrast.Ratio(edge.Color, band.Color) >= BrandContrast.Shape, $"{mode}: the edge {edge.Color} on the band {band.Color}");
-            Assert.True(BrandContrast.Ratio(label.Color, band.Color) >= BrandContrast.Text, $"{mode}: the words {label.Color} on the band {band.Color}");
+            Assert.True(BrandContrast.Ratio(edge.Color, band.Color) >= BrandContrast.Shape,
+                $"{mode}: the edge {edge.Color} on the band {band.Color}");
+            Assert.True(BrandContrast.Ratio(label.Color, band.Color) >= BrandContrast.Text,
+                $"{mode}: the words {label.Color} on the band {band.Color}");
         }
     });
 
@@ -218,9 +230,15 @@ public sealed class BrandPolishTests
         SolidColorBrush window = Assert.IsType<SolidColorBrush>(host.FindResource("Brand.Window"));
         Assert.Equal(label.Color, edge.Color);
         Assert.NotEqual(Colors.Transparent, edge.Color);
-        if (mode == BrandMode.HighContrast) { Assert.Equal(SystemColors.WindowTextColor, edge.Color); }   // Windows' colour, not the design's red
-        else { Assert.True(BrandContrast.Ratio(edge.Color, window.Color) >= BrandContrast.Shape, $"{mode}: the outline {edge.Color} on the window {window.Color}"); }
-        // a quiet button that is not a removal one has an outline in its own colour (the accent) in light and dark, so a removal is told apart by its colour and its second line
+        // Windows' colour, not the design's red
+        if (mode == BrandMode.HighContrast) { Assert.Equal(SystemColors.WindowTextColor, edge.Color); }
+        else
+        {
+            Assert.True(BrandContrast.Ratio(edge.Color, window.Color) >= BrandContrast.Shape,
+                $"{mode}: the outline {edge.Color} on the window {window.Color}");
+        }
+        // a quiet button that is not a removal one has an outline in its own colour (the accent) in light and dark,
+        // so a removal is told apart by its colour and its second line
         Button quiet = new() { Content = "Quiet" };
         quiet.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Button.Quiet");
         _ = Host(mode, 300, quiet);
@@ -250,7 +268,8 @@ public sealed class BrandPolishTests
         Assert.Equal(Visibility.Visible, Part("ALetter").Visibility);
         Assert.Equal(Visibility.Collapsed, Part("ASolid").Visibility);
         glyph.IsChecked = true;
-        Assert.Equal(Visibility.Collapsed, Part("AOutline").Visibility);   // the same "i", cut out of a solid disc: never a cross, which reads as "clear the box"
+        // the same "i", cut out of a solid disc: never a cross, which reads as "clear the box"
+        Assert.Equal(Visibility.Collapsed, Part("AOutline").Visibility);
         Assert.Equal(Visibility.Collapsed, Part("ALetter").Visibility);
         Assert.Equal(Visibility.Visible, Part("ASolid").Visibility);
         Assert.Equal(16, Part("AIcon").ActualWidth, 0.01);   // Windows' standard 16 px icon size, inside the zoomed target
@@ -270,14 +289,16 @@ public sealed class BrandPolishTests
             _ = Host(BrandMode.Light, 300, glyph);
             Assert.Equal(44 * scale, glyph.ActualWidth, 1);
             Assert.Equal(44 * scale, glyph.ActualHeight, 1);   // the hit area is square and at least 44 at 100 percent
-            System.Windows.Shapes.Ellipse circle = Find<System.Windows.Shapes.Ellipse>(glyph) ?? throw new InvalidOperationException(Dump(glyph));
+            System.Windows.Shapes.Ellipse circle = Find<System.Windows.Shapes.Ellipse>(glyph)
+                ?? throw new InvalidOperationException(Dump(glyph));
             Rect drawn = circle.TransformToAncestor(glyph).TransformBounds(new Rect(circle.RenderSize));
             Assert.Equal(32 * scale, drawn.Width, 1);          // the circle is the size it always was
             Assert.Equal(32 * scale, drawn.Height, 1);
             // a press in the margin outside the circle but inside 44 lands on the glyph; one outside the 44 does not
             double edge = (44 * scale - 32 * scale) / 4;
             Assert.True(HitTest(glyph, new Point(edge, glyph.ActualHeight / 2)), "a press in the margin misses the glyph");
-            Assert.False(HitTest(glyph, new Point(glyph.ActualWidth + 2, glyph.ActualHeight / 2)), "a press outside the target hits the glyph");
+            Assert.False(HitTest(glyph, new Point(glyph.ActualWidth + 2, glyph.ActualHeight / 2)),
+                "a press outside the target hits the glyph");
         }
     });
 
@@ -295,26 +316,39 @@ public sealed class BrandPolishTests
             Border host = Host(mode, 300, glyph);
             Style ring = Assert.IsType<Style>(glyph.FocusVisualStyle);
             Assert.Same(host.FindResource("Brand.Style.FocusVisual.Round"), ring);
-            Control adorned = new() { Template = (ControlTemplate)ring.Setters.OfType<Setter>().Single(t => t.Property == Control.TemplateProperty).Value, Width = glyph.ActualWidth, Height = glyph.ActualHeight };
+            Control adorned = new()
+            {
+                Template = (ControlTemplate)ring.Setters.OfType<Setter>().Single(t => t.Property == Control.TemplateProperty).Value,
+                Width = glyph.ActualWidth,
+                Height = glyph.ActualHeight
+            };
             host.Child = adorned;
             host.Measure(new Size(300, 800));
             host.Arrange(new Rect(0, 0, 300, 800));
             host.UpdateLayout();
-            System.Windows.Shapes.Ellipse line = Find<System.Windows.Shapes.Ellipse>(adorned) ?? throw new InvalidOperationException(Dump(adorned));
+            System.Windows.Shapes.Ellipse line = Find<System.Windows.Shapes.Ellipse>(adorned)
+                ?? throw new InvalidOperationException(Dump(adorned));
             Rect drawn = line.TransformToAncestor(adorned).TransformBounds(new Rect(line.RenderSize));
             Assert.Equal(36 * scale, drawn.Width, 1);        // the 32 circle and 2 clear around it, not the 44 target
             Assert.Equal(36 * scale, drawn.Height, 1);
             SolidColorBrush stroke = Assert.IsType<SolidColorBrush>(line.Stroke);
             SolidColorBrush window = Assert.IsType<SolidColorBrush>(host.FindResource("Brand.Window"));
             if (mode == BrandMode.HighContrast) { Assert.Equal(SystemColors.HighlightColor, stroke.Color); }   // Windows' own focus colour
-            else { Assert.True(BrandContrast.Ratio(stroke.Color, window.Color) >= BrandContrast.Shape, $"{mode}: the ring {stroke.Color} on the window {window.Color}"); }
+            else
+            {
+                Assert.True(BrandContrast.Ratio(stroke.Color, window.Color) >= BrandContrast.Shape,
+                    $"{mode}: the ring {stroke.Color} on the window {window.Color}");
+            }
         }
     });
 
     private static bool HitTest(UIElement element, Point at)
     {
         HitTestResult? result = VisualTreeHelper.HitTest(element, at);
-        for (DependencyObject? n = result?.VisualHit; n is not null; n = VisualTreeHelper.GetParent(n)) { if (ReferenceEquals(n, element)) { return true; } }
+        for (DependencyObject? n = result?.VisualHit; n is not null; n = VisualTreeHelper.GetParent(n))
+        {
+            if (ReferenceEquals(n, element)) { return true; }
+        }
         return false;
     }
 
@@ -332,7 +366,8 @@ public sealed class BrandPolishTests
 
     // ---- a figure too big for its tile is drawn smaller, to half, then cut with an ellipsis ----
 
-    private static (Border Host, StatTile Stat, FigureFit Fit, TextBlock Text) Tile(string figure, double tile, BrandMode mode = BrandMode.Light)
+    private static (Border Host, StatTile Stat, FigureFit Fit, TextBlock Text) Tile(string figure, double tile,
+        BrandMode mode = BrandMode.Light)
     {
         StatTile stat = new() { Header = "Today", Content = figure, Detail = "connections" };
         stat.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Stat");
@@ -430,7 +465,8 @@ public sealed class BrandPolishTests
             Assert.True(stat.IsKeyboardFocused, "the person's place was not taken from them");
             Assert.True(stat.Focusable && stat.IsTabStop);
             _ = other.Focus();                                             // they leave
-            Assert.True(Sta.Until(() => !stat.Focusable && !stat.IsTabStop, TimeSpan.FromSeconds(5)), "once they have left, a whole figure is not a tab stop");
+            Assert.True(Sta.Until(() => !stat.Focusable && !stat.IsTabStop, TimeSpan.FromSeconds(5)),
+                "once they have left, a whole figure is not a tab stop");
             window.Close();
         }
     });
@@ -440,7 +476,14 @@ public sealed class BrandPolishTests
     {
         using (TextScale.Force(225))
         {
-            StatTile stat = new() { Header = "Today", Content = "123,456,789,012", Detail = "connections", Width = 90 + 36 + 2, ToolTip = "Today's connections" };
+            StatTile stat = new()
+            {
+                Header = "Today",
+                Content = "123,456,789,012",
+                Detail = "connections",
+                Width = 90 + 36 + 2,
+                ToolTip = "Today's connections"
+            };
             stat.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Stat");
             Window window = new() { Content = stat, Width = 400, Height = 300, ShowInTaskbar = false };
             BrandTheme.Use(window, BrandMode.Light);
@@ -489,7 +532,8 @@ public sealed class BrandPolishTests
                 Looks.Settle(window);
                 double Top(FrameworkElement e) => e.TransformToAncestor(row).Transform(default).Y;
                 TextBlock Name(StatTile t) => Find<TextBlock>(t)!;
-                Assert.True(Name(second).DesiredSize.Height > Name(first).DesiredSize.Height * 1.5, "the second name takes more lines, so the test means something");
+                Assert.True(Name(second).DesiredSize.Height > Name(first).DesiredSize.Height * 1.5,
+                    "the second name takes more lines, so the test means something");
                 Assert.Equal(Top(Find<FigureFit>(first)!), Top(Find<FigureFit>(second)!), 0.5);
             }
             finally { window.Close(); }
@@ -523,13 +567,15 @@ public sealed class BrandPolishTests
                 Looks.Settle(window);
                 double Top(FrameworkElement e) => e.TransformToAncestor(row).Transform(default).Y;
                 TextBlock Name(StatTile t) => Find<TextBlock>(t)!;
-                Assert.True(Name(second).DesiredSize.Height > Name(first).DesiredSize.Height * 1.5, "one name takes two lines, so the test means something");
+                Assert.True(Name(second).DesiredSize.Height > Name(first).DesiredSize.Height * 1.5,
+                    "one name takes two lines, so the test means something");
                 FigureFit one = Find<FigureFit>(first)!, two = Find<FigureFit>(second)!;
                 Assert.Equal(Top(one), Top(two), 0.5);
                 foreach ((StatTile tile, FigureFit fit) in new[] { (first, one), (second, two) })
                 {
                     TextBlock text = (TextBlock)fit.Child;
-                    Assert.True(text.ActualHeight < text.FontSize * 2, $"\"{text.Text}\" takes more than one line: {text.ActualHeight} high at {text.FontSize}");
+                    Assert.True(text.ActualHeight < text.FontSize * 2,
+                        $"\"{text.Text}\" takes more than one line: {text.ActualHeight} high at {text.FontSize}");
                     Rect drawn = text.TransformToAncestor(row).TransformBounds(new Rect(text.RenderSize));
                     Rect room = tile.TransformToAncestor(row).TransformBounds(new Rect(tile.RenderSize));
                     Assert.True(drawn.Right <= room.Right + 0.5 && drawn.Left >= room.Left - 0.5, $"\"{text.Text}\" runs out of its card");
@@ -571,7 +617,14 @@ public sealed class BrandPolishTests
             StackPanel row = new() { Orientation = Orientation.Horizontal };
             foreach ((string header, string figure) in new[] { ("Today", "5"), ("Helping now", "1,234"), ("All time", "123,456,789") })
             {
-                StatTile stat = new() { Header = header, Content = figure, Detail = "connections", Width = 150, Margin = new Thickness(0, 0, 8, 0) };
+                StatTile stat = new()
+                {
+                    Header = header,
+                    Content = figure,
+                    Detail = "connections",
+                    Width = 150,
+                    Margin = new Thickness(0, 0, 8, 0)
+                };
                 stat.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Stat");
                 _ = row.Children.Add(stat);
             }
@@ -581,7 +634,8 @@ public sealed class BrandPolishTests
             host.Measure(new Size(760, 400));
             host.Arrange(new Rect(0, 0, 760, 400));
             host.UpdateLayout();
-            if (Environment.GetEnvironmentVariable("SGC_LOOKS_DIR") is { Length: > 0 } dir)   // set it to look at the picture: nothing is written otherwise
+            // set it to look at the picture: nothing is written otherwise
+            if (Environment.GetEnvironmentVariable("SGC_LOOKS_DIR") is { Length: > 0 } dir)
             {
                 RenderTargetBitmap picture = new(760, 400, 96, 96, PixelFormats.Pbgra32);
                 picture.Render(host);
@@ -592,13 +646,20 @@ public sealed class BrandPolishTests
             }
             Assert.All(row.Children.OfType<StatTile>(), t =>
             {
-                // the text itself, where it is drawn (a Decorator's own box can never be wider than the room it was given, so that proves nothing): inside the tile's padding
+                // the text itself, where it is drawn (a Decorator's own box can never be wider than the room it was given,
+                // so that proves nothing): inside the tile's padding
                 FigureFit fit = Find<FigureFit>(t)!;
                 TextBlock text = (TextBlock)fit.Child;
                 Rect drawn = text.TransformToAncestor(host).TransformBounds(new Rect(text.RenderSize));
                 Rect tile = t.TransformToAncestor(host).TransformBounds(new Rect(t.RenderSize));
-                Assert.True(drawn.Right <= tile.Right - 19 + 0.5, $"a figure runs out of its tile: it ends at {drawn.Right}, the tile's room at {tile.Right - 19}");   // 18 of padding and the 1 of edge
-                if (t.Content is not "5") { Assert.True(fit.Scale < 1.0, $"\"{t.Content}\" needs to be drawn smaller in a tile this narrow at 225%"); }   // the tiles are narrow enough for the test to mean something
+                // 18 of padding and the 1 of edge
+                Assert.True(drawn.Right <= tile.Right - 19 + 0.5,
+                    $"a figure runs out of its tile: it ends at {drawn.Right}, the tile's room at {tile.Right - 19}");
+                // the tiles are narrow enough for the test to mean something
+                if (t.Content is not "5")
+                {
+                    Assert.True(fit.Scale < 1.0, $"\"{t.Content}\" needs to be drawn smaller in a tile this narrow at 225%");
+                }
             });
         }
     });
@@ -629,23 +690,26 @@ public sealed class BrandPolishTests
     }
 
     [Fact]
-    public void ADisclosureOpenedFromTheKeyboardKeepsTheFocusOnItsHeaderAndTheHeaderInViewEvenWhenWhatOpenedIsTallerThanTheWindow() => Sta.Run(() =>
-    {
-        Scrolling s = new(reveal: true);
-        s.Expander.Content = new Border { Height = 900, Width = 100 };   // taller than the view: the window can show only a part of it
-        ((Border)((StackPanel)s.Viewer.Content).Children[0]).Height = 165;   // and the header is at the foot of the view, half out of it
-        s.Window.UpdateLayout();
-        DisclosureHeader header = FindHeader(s.Expander) ?? throw new InvalidOperationException("no header");
-        Assert.True(header.Focus());
-        Assert.True(header.IsKeyboardFocused);
-        header.IsChecked = true;   // Enter or Space on the header
-        Assert.True(Sta.Until(() => s.Viewer.VerticalOffset > 10), "the window did not scroll to what opened");
-        s.Window.UpdateLayout();
-        Assert.True(header.IsKeyboardFocused, "the focus moved away from the control the person pressed");
-        Rect where = header.TransformToAncestor(s.Viewer).TransformBounds(new Rect(header.RenderSize));
-        Assert.True(where.Top >= -0.5 && where.Bottom <= s.Viewer.ViewportHeight + 0.5, $"the header is at {where.Top} to {where.Bottom} in a view {s.Viewer.ViewportHeight} tall");
-        s.Window.Close();
-    });
+    public void ADisclosureOpenedFromTheKeyboardKeepsTheFocusOnItsHeaderAndTheHeaderInViewEvenWhenWhatOpenedIsTallerThanTheWindow() =>
+        Sta.Run(() =>
+        {
+            Scrolling s = new(reveal: true);
+            s.Expander.Content = new Border { Height = 900, Width = 100 };   // taller than the view: the window can show only a part of it
+            // and the header is at the foot of the view, half out of it
+            ((Border)((StackPanel)s.Viewer.Content).Children[0]).Height = 165;
+            s.Window.UpdateLayout();
+            DisclosureHeader header = FindHeader(s.Expander) ?? throw new InvalidOperationException("no header");
+            Assert.True(header.Focus());
+            Assert.True(header.IsKeyboardFocused);
+            header.IsChecked = true;   // Enter or Space on the header
+            Assert.True(Sta.Until(() => s.Viewer.VerticalOffset > 10), "the window did not scroll to what opened");
+            s.Window.UpdateLayout();
+            Assert.True(header.IsKeyboardFocused, "the focus moved away from the control the person pressed");
+            Rect where = header.TransformToAncestor(s.Viewer).TransformBounds(new Rect(header.RenderSize));
+            Assert.True(where.Top >= -0.5 && where.Bottom <= s.Viewer.ViewportHeight + 0.5,
+                $"the header is at {where.Top} to {where.Bottom} in a view {s.Viewer.ViewportHeight} tall");
+            s.Window.Close();
+        });
 
     private static DisclosureHeader? FindHeader(DependencyObject root)
     {
@@ -665,7 +729,8 @@ public sealed class BrandPolishTests
         Assert.True(ScrollAccess.GetRevealWhenOpened(s.Expander));   // the shared style asks for it
         Assert.Equal(0, s.Viewer.VerticalOffset);
         s.Expander.IsExpanded = true;
-        Assert.True(Sta.Until(() => s.Viewer.VerticalOffset > 10), $"the offset is {s.Viewer.VerticalOffset}: what was opened is still below the fold");
+        Assert.True(Sta.Until(() => s.Viewer.VerticalOffset > 10),
+            $"the offset is {s.Viewer.VerticalOffset}: what was opened is still below the fold");
         s.Window.Close();
     });
 
@@ -725,7 +790,10 @@ public sealed class BrandPolishTests
         using IDisposable high = Contrast.Force(mode == BrandMode.HighContrast);
         MenuItem row = new() { Header = "Open" };
         MenuItem next = new() { Header = "Second entry" };
-        foreach (MenuItem item in new[] { row, next }) { item.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.MenuItem"); }
+        foreach (MenuItem item in new[] { row, next })
+        {
+            item.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.MenuItem");
+        }
         Menu menu = new() { Items = { row, next }, ItemsPanel = new ItemsPanelTemplate(new FrameworkElementFactory(typeof(StackPanel))) };
         Border host = Host(mode, 400, menu);
         Border ring = (Border)row.Template.FindName("ARing", row), plate = (Border)row.Template.FindName("APlate", row);
@@ -767,7 +835,10 @@ public sealed class BrandPolishTests
         Border host = Host(mode, 400, new Menu { Items = { row } });
         Border ring = (Border)row.Template.FindName("ARing", row), plate = (Border)row.Template.FindName("APlate", row);
         (Point Words, Size Row) Where() =>
-            (Tree.Descendants<ContentPresenter>(row).First(p => p.ContentSource == "Header").TransformToAncestor(host).Transform(new Point(0, 0)), row.RenderSize);
+            (Tree.Descendants<ContentPresenter>(row)
+                .First(p => p.ContentSource == "Header")
+                .TransformToAncestor(host)
+                .Transform(new Point(0, 0)), row.RenderSize);
 
         (Point Words, Size Row) still = Where();
         Assert.Equal(Visibility.Collapsed, ring.Visibility);
@@ -779,7 +850,9 @@ public sealed class BrandPolishTests
         Assert.Equal(new Thickness(0), plate.BorderThickness);
         Assert.Same(row.FindResource("Brand.BorderControl"), ring.BorderBrush);
         Assert.Same(row.FindResource("Brand.Well"), plate.Background);
-        Assert.All(["Card", "Well"], under => Assert.Contains(BrandContrast.Pairings, p => (p.Foreground, p.Background) == ("BorderControl", under) && p.Minimum >= 3));
+        Assert.All(["Card", "Well"],
+            under => Assert.Contains(BrandContrast.Pairings,
+                p => (p.Foreground, p.Background) == ("BorderControl", under) && p.Minimum >= 3));
         row.Highlight(false);
         host.UpdateLayout();
         Assert.Equal(still, Where());
@@ -826,7 +899,10 @@ public sealed class BrandPolishTests
         MenuItem first = new() { Header = "First choice", IsChecked = true };   // the current choice: a click does not untick it
         MenuItem second = new() { Header = "Second choice" };
         MenuItem added = new() { Header = "Added later" };
-        foreach (MenuItem m in new[] { first, second, added }) { m.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.MenuItem"); }
+        foreach (MenuItem m in new[] { first, second, added })
+        {
+            m.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.MenuItem");
+        }
         Menu menu = new() { Items = { first, second } };
         _ = Host(BrandMode.Light, 400, menu);
         static FrameworkElement Column(MenuItem item) => (FrameworkElement)item.Template.FindName("ATickColumn", item);

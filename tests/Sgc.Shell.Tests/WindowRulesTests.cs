@@ -9,7 +9,8 @@ using Sgc.TestSupport;
 
 namespace Sgc.Shell.Tests;
 
-/// <summary>The library's own windows keep the rules of <see cref="WindowRules"/>, and the checks find a window or a menu that does not.</summary>
+/// <summary>The library's own windows keep the rules of <see cref="WindowRules"/>, and the checks find a window or a menu that does
+/// not.</summary>
 [Trait("Tier", "Window")]
 [Trait("Screen", "Size")]
 public class WindowRulesTests
@@ -37,7 +38,8 @@ public class WindowRulesTests
         _ = Directory.CreateDirectory(Path.Combine(folder, "obj"));
         try
         {
-            const string Head = "<Window xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:shell='clr-namespace:Sgc.Shell'";
+            const string Head =
+                "<Window xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:shell='clr-namespace:Sgc.Shell'";
             const string Family = " Style='{DynamicResource Brand.Style.Window}'";
             File.WriteAllText(Path.Combine(folder, "Good.xaml"), Head + Family + "/>");
             File.WriteAllText(Path.Combine(folder, "Said.xaml"), Head + Family + " shell:TextScale.Grows='True'/>");
@@ -53,7 +55,8 @@ public class WindowRulesTests
     [Fact]
     public void LinksStandOnlyWhereTheFamilyAllowsThemAndOneElsewhereIsFound()
     {
-        string[] places = ["BrandStyles.xaml", "BrandParts.xaml", "NoticeLine.cs", "SetupWindow.xaml"];   // the style; the state line and the bottom bar; the notice; setup's links
+        // the style; the state line and the bottom bar; the notice; setup's links
+        string[] places = ["BrandStyles.xaml", "BrandParts.xaml", "NoticeLine.cs", "SetupWindow.xaml"];
         string source = Path.Combine(Repo.Library, "src");
         Assert.Empty(WindowRules.LinksElsewhere(source, places));
         Assert.Equal(places.Order(StringComparer.Ordinal), WindowRules.LinksElsewhere(source).Order(StringComparer.Ordinal));
@@ -69,7 +72,9 @@ public class WindowRulesTests
             ("a question whose yes leads", () => new("Sample App", asks with { GoesAheadIsMain = true })),
             ("a question that removes", () => new("Sample App", asks with { Removes = true })),
             ("a notice", () => ConfirmWindow.Notice("Sample App", "It was not removed", "Open it to check.", null)),
-            ("a notice with a fix", () => ConfirmWindow.Notice("Sample App", "It was not removed", "Remove it from Windows' list of apps.", "Open installed apps")),
+            ("a notice with a fix",
+                () => ConfirmWindow.Notice("Sample App", "It was not removed",
+                    "Remove it from Windows' list of apps.", "Open installed apps")),
         ];
         foreach ((string name, Func<ConfirmWindow> make) in windows)
         {
@@ -83,7 +88,9 @@ public class WindowRulesTests
             ("working", 0, w => w.Step(new ElevatedProgress(2, 4, "Setting the speed limit"))),
             ("done", 1, w => w.End(new ElevatedResult(true, null, false))),
             ("not finished", 1, w => w.End(new ElevatedResult(false, ElevatedRunner.PutBack, true))),
-            ("not finished, with a fix", 1, w => w.End(new ElevatedResult(false, "It did not work.", true), new ElevatedFix(ElevatedFixKind.GetInstaller, "https://example.test/"), _ => { })),
+            ("not finished, with a fix", 1,
+                w => w.End(new ElevatedResult(false, "It did not work.", true),
+                    new ElevatedFix(ElevatedFixKind.GetInstaller, "https://example.test/"), _ => { })),
         ];
         foreach ((string name, int main, Action<ProgressWindow> put) in states)
         {
@@ -99,7 +106,8 @@ public class WindowRulesTests
     [Fact]
     public void TwoFilledButtonsInViewAreBothNamedAndOneOutOfViewIsNot() => Sta.Run(() =>
     {
-        ConfirmWindow w = ConfirmWindow.Notice("Sample App", "It was not removed", "Remove it from Windows' list of apps.", "Open installed apps");
+        ConfirmWindow w = ConfirmWindow.Notice("Sample App", "It was not removed",
+            "Remove it from Windows' list of apps.", "Open installed apps");
         Looks.ShowOutOfSight(w);
         w.ANo.SetResourceReference(FrameworkElement.StyleProperty, WindowRules.MainButtonStyle);
         w.UpdateLayout();
@@ -113,7 +121,8 @@ public class WindowRulesTests
     public void EachLetterIsUsedOnceInAMenuAndEveryEntryHasOne() => Sta.Run(() =>
     {
         Assert.Empty(WindowRules.AccessKeyFaults(Menu("_Open", "_Stop sharing", "S_ettings", "_About", "_Close")));
-        Assert.Equal(["_settings: S is already _Stop sharing's", "About: no letter"], WindowRules.AccessKeyFaults(Menu("_Stop sharing", "_settings", "About")));
+        Assert.Equal(["_settings: S is already _Stop sharing's", "About: no letter"],
+            WindowRules.AccessKeyFaults(Menu("_Stop sharing", "_settings", "About")));
     });
 
     private static ContextMenu Menu(params string[] labels)

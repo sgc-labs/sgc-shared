@@ -41,7 +41,8 @@ public sealed class PictureRoomTests
     {
         (double at, Rect text) = Laid(room, words);
         Assert.Equal(picture, at, 0.01);
-        Assert.Equal((picture, room), (Math.Round(text.Top, 2), Math.Round(text.Bottom, 2)));   // the words start under it, and are never outside the room
+        // the words start under it, and are never outside the room
+        Assert.Equal((picture, room), (Math.Round(text.Top, 2), Math.Round(text.Bottom, 2)));
     }
 
     [Fact]
@@ -52,5 +53,6 @@ public sealed class PictureRoomTests
     }
 
     [Fact]
-    public void AnythingButAPictureAndItsWordsIsRefused() => Sta.Run(() => Assert.Throws<InvalidOperationException>(() => new PictureRoom().Measure(new Size(420, 300))));
+    public void AnythingButAPictureAndItsWordsIsRefused() =>
+        Sta.Run(() => Assert.Throws<InvalidOperationException>(() => new PictureRoom().Measure(new Size(420, 300))));
 }

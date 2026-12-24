@@ -9,8 +9,9 @@ using Sgc.TestSupport;
 namespace Sgc.Shell.Tests.Design;
 
 /// <summary>
-/// <see cref="Heading.LevelProperty"/>: one way to make a heading that builds for .NET 11 and .NET Framework 4.8. On .NET 11, which these tests run on,
-/// it must set Narrator's heading level exactly as <c>AutomationProperties.HeadingLevel</c> did, so every window keeps its headings.
+/// <see cref="Heading.LevelProperty"/>: one way to make a heading that builds for .NET 11 and .NET Framework 4.8. On .NET 11, which these
+/// tests run on, it must set Narrator's heading level exactly as <c>AutomationProperties.HeadingLevel</c> did,
+/// so every window keeps its headings.
 /// </summary>
 [Trait("Tier", "Window")]
 public sealed class HeadingTests
@@ -45,7 +46,9 @@ public sealed class HeadingTests
     [Fact]
     public void XamlSetsItAsAnAttachedProperty() => Sta.Run(() =>
     {
-        const string Xaml = "<TextBlock xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:d=\"clr-namespace:Sgc.Shell.Design;assembly=Sgc.Shell\" d:Heading.Level=\"2\" />";
+        const string Xaml =
+            "<TextBlock xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" "
+            + "xmlns:d=\"clr-namespace:Sgc.Shell.Design;assembly=Sgc.Shell\" d:Heading.Level=\"2\" />";
         TextBlock text = (TextBlock)System.Windows.Markup.XamlReader.Parse(Xaml);
         Assert.Equal(AutomationHeadingLevel.Level2, AutomationProperties.GetHeadingLevel(text));
     });
@@ -53,7 +56,8 @@ public sealed class HeadingTests
     [Fact]
     public void NoSharedXamlSetsTheHeadingLevelDirectly()
     {
-        // AutomationProperties.HeadingLevel does not exist on .NET Framework 4.8, so a shared file that set it would stop the setup window building
+        // AutomationProperties.HeadingLevel does not exist on .NET Framework 4.8,
+        // so a shared file that set it would stop the setup window building
         string[] direct = [.. SharedProjects
             .SelectMany(p => Repo.SourceFiles(Repo.Src(p), ".xaml"))
             .Where(f => File.ReadAllText(f).Contains("AutomationProperties.HeadingLevel", StringComparison.Ordinal))

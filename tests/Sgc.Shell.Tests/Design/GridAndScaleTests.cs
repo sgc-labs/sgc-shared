@@ -14,30 +14,36 @@ namespace Sgc.Shell.Tests.Design;
 /// </summary>
 public sealed partial class GridAndScaleTests
 {
-    /// <summary>Inner geometry, by "element#name.Property=value" (the name left out where the element has none), and why it is not on the grid.</summary>
+    /// <summary>Inner geometry, by "element#name.Property=value" (the name left out where the element has none),
+    /// and why it is not on the grid.</summary>
     private static readonly Dictionary<string, string> Geometry = new(StringComparer.Ordinal)
     {
         ["Ellipse#ADisc.Margin=14"] = "the status emblem's disc, inset in its 92 px halo so the halo's breath shows round it",
         ["Ellipse#AEmblemRing.Margin=14"] = "the status emblem's ring, drawn on the disc's edge",
         ["Ellipse#AKnob.Margin=6,0,0,0"] = "the switch's knob, centred in the 24 px track's left end ((24 - 12) / 2)",
         ["ContentPresenter.Margin=0,2,0,0"] = "the switch's words, lined up with the middle of its 24 px track ((24 - 20) / 2)",
-        ["Path#AChevron.Margin=8,2,0,0"] = "the disclosure's chevron: 8 px from its words, 2 px down so it sits on their middle, not their top",
+        ["Path#AChevron.Margin=8,2,0,0"] =
+            "the disclosure's chevron: 8 px from its words, 2 px down so it sits on their middle, not their top",
         ["Ellipse#APlate.Margin=6"] = "the info glyph's round plate, inset in its 44 px target",
         ["Ellipse#ARing.Margin=6"] = "the info glyph's focus ring, on the plate's edge",
-        ["Rectangle#ARing.Margin=2"] = "the title bar button's keyboard ring, just inside its edge: the buttons beside it leave no room round it",
+        ["Rectangle#ARing.Margin=2"] =
+            "the title bar button's keyboard ring, just inside its edge: the buttons beside it leave no room round it",
         ["Border#APlate.Margin=3"] = "the scroll thumb: 6 px drawn in the middle of its 12 px bar ((12 - 6) / 2)",
         ["Border#ATrack.Margin=3,0"] = "the scroll bar's track: 6 px drawn in the middle of its 12 px bar ((12 - 6) / 2), under the thumb",
         ["Border#ATrack.Margin=0,3"] = "the horizontal scroll bar's track: the same 6 px in the middle of its 12 px bar",
         ["Border#AHover.Margin=-4,2"] = "a link's fill, its outline's own place",
         ["Border#APress.Margin=-4,2"] = "a link's fill while it is pressed, its outline's own place",
-        ["Border#ARing.Margin=-4,2"] = "a link's outline: 4 px outside the words, and 2 px inside the height, so links under one another do not touch",
+        ["Border#ARing.Margin=-4,2"] =
+            "a link's outline: 4 px outside the words, and 2 px inside the height, so links under one another do not touch",
         ["ContentPresenter.Margin=0,2"] = "a link's words: 2 px to the ends of its height, where the outline stands",
         ["TextBlock#AKeep.Margin=0,2"] = "the words that hold the bottom bar's figure's room: as high as the link they stand for",
         ["Rectangle.Margin=-8,-2"] = "a link's keyboard ring: 2 px wide and 2 px outside its outline",
         ["Setter#APlate.Margin=2"] = "the scroll thumb under the pointer or dragged: 8 px of its 12 px bar",
         ["TextBlock#ALine.Padding=0,6"] = "the state line's sentence: as high as the 32 px link beside it ((32 - 20) / 2)",
-        ["new Thickness(8, 2, 0, 0)"] = "the choice button's chevron, the disclosure's own drawn in code: 8 px from its words, 2 px down so it sits on their middle",
-        ["new Thickness(0, 0, 0, 1)"] = "the one pixel of Windows' frame a window with the family's title bar keeps, for its shadow and round corners; nobody sees it",
+        ["new Thickness(8, 2, 0, 0)"] =
+            "the choice button's chevron, the disclosure's own drawn in code: 8 px from its words, 2 px down so it sits on their middle",
+        ["new Thickness(0, 0, 0, 1)"] =
+            "the one pixel of Windows' frame a window with the family's title bar keeps, for its shadow and round corners; nobody sees it",
         ["new Thickness(1)"] ="the 2 px seam between two days of the calendar, part of the calendar's picture",
     };
 
@@ -77,7 +83,9 @@ public sealed partial class GridAndScaleTests
         }
     }
 
-    private static bool OnGrid(string value) => value.Split(',').All(part => double.TryParse(part.Trim(), System.Globalization.CultureInfo.InvariantCulture, out double v) && v % 4 == 0);
+    private static bool OnGrid(string value) =>
+        value.Split(',')
+            .All(part => double.TryParse(part.Trim(), System.Globalization.CultureInfo.InvariantCulture, out double v) && v % 4 == 0);
 
     [Fact]
     public void EverySpaceInTheSharedLookIsOnTheFourPixelGridOrIsAControlsOwnGeometryWithAReason()
@@ -89,7 +97,11 @@ public sealed partial class GridAndScaleTests
             foreach (string spacing in Spacings(XDocument.Load(file)))
             {
                 string value = spacing[(spacing.IndexOf('=', StringComparison.Ordinal) + 1)..];
-                if (Geometry.ContainsKey(spacing)) { _ = seen.Add(spacing); continue; }
+                if (Geometry.ContainsKey(spacing))
+                {
+                    _ = seen.Add(spacing);
+                    continue;
+                }
                 if (!OnGrid(value)) { off.Add($"{Path.GetFileName(file)}: {spacing}"); }
             }
         }
@@ -98,13 +110,18 @@ public sealed partial class GridAndScaleTests
         {
             foreach (Match m in ThicknessInCode().Matches(File.ReadAllText(file)))
             {
-                if (Geometry.ContainsKey(m.Value)) { _ = seen.Add(m.Value); continue; }
+                if (Geometry.ContainsKey(m.Value))
+                {
+                    _ = seen.Add(m.Value);
+                    continue;
+                }
                 if (!OnGrid(m.Groups["v"].Value)) { off.Add($"{Path.GetFileName(file)}: {m.Value}"); }
             }
         }
 
         Assert.True(off.Count == 0, "off the 4 px grid: " + string.Join("; ", off));
-        Assert.Equal(Geometry.Keys.Order(StringComparer.Ordinal), seen.Order(StringComparer.Ordinal));   // every reason still has its place: none is left over
+        // every reason still has its place: none is left over
+        Assert.Equal(Geometry.Keys.Order(StringComparer.Ordinal), seen.Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -116,15 +133,23 @@ public sealed partial class GridAndScaleTests
         {
             foreach (XElement e in XDocument.Load(file).Descendants())
             {
-                foreach (XAttribute a in e.Attributes().Where(a => a.Name.LocalName is "FontSize" or "TextScale.FontSize" or "TextScale.LineHeight" && !a.Value.StartsWith('{')))
+                foreach (XAttribute a in e.Attributes()
+                    .Where(a => a.Name.LocalName is "FontSize" or "TextScale.FontSize" or "TextScale.LineHeight"
+                        && !a.Value.StartsWith('{')))
                 {
                     string name = (string?)e.Attribute(X + "Name") is { } n ? "#" + n : "";
                     string key = $"{e.Name.LocalName}{name}.{a.Name.LocalName}={a.Value}";
-                    if (GlyphSizes.ContainsKey(key)) { _ = seen.Add(key); continue; }
+                    if (GlyphSizes.ContainsKey(key))
+                    {
+                        _ = seen.Add(key);
+                        continue;
+                    }
                     own.Add($"{Path.GetFileName(file)}: {key}");
                 }
 
-                if (e.Name.LocalName == "Setter" && ((string?)e.Attribute("Property"))?.EndsWith("FontSize", StringComparison.Ordinal) == true && ((string?)e.Attribute("Value"))?.StartsWith('{') == false)
+                if (e.Name.LocalName == "Setter"
+                    && ((string?)e.Attribute("Property"))?.EndsWith("FontSize", StringComparison.Ordinal) == true
+                    && ((string?)e.Attribute("Value"))?.StartsWith('{') == false)
                 {
                     own.Add($"{Path.GetFileName(file)}: Setter.{e.Attribute("Property")!.Value}={e.Attribute("Value")!.Value}");
                 }
@@ -139,9 +164,13 @@ public sealed partial class GridAndScaleTests
     public void TheScanFindsSpacingHoweverItIsWritten()
     {
         XDocument d = XDocument.Parse("""
-            <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+            <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
               <Border x:Name="A" Margin="6" Padding="{TemplateBinding Padding}" />
-              <Style TargetType="Button"><Setter Property="Padding" Value="10,6" /><Setter TargetName="K" Property="Margin" Value="0,0,5,0" /></Style>
+              <Style TargetType="Button">
+                <Setter Property="Padding" Value="10,6" />
+                <Setter TargetName="K" Property="Margin" Value="0,0,5,0" />
+              </Style>
               <EdgeRow Gap="6" />
             </ResourceDictionary>
             """);

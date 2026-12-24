@@ -32,23 +32,32 @@ public sealed class SwitchPictureTests
     public void ASwitchThatIsOnAndGreyedOutIsFilledGreyInEverySetAndThePicturesAreWrittenForTheGallery() => Sta.Run(() =>
     {
         using IDisposable motion = MotionPreference.Force(still: true);
-        string? dir = Environment.GetEnvironmentVariable("SGC_LOOKS_DIR") is { Length: > 0 } d ? d : null;   // set it to look at the pictures: nothing is written otherwise
+        // set it to look at the pictures: nothing is written otherwise
+        string? dir = Environment.GetEnvironmentVariable("SGC_LOOKS_DIR") is { Length: > 0 } d ? d : null;
         foreach (BrandMode mode in Modes)
         {
             CheckBox on = Switch("Pause on battery", on: true, enabled: true), off = Switch("Limit speed", on: false, enabled: true);
-            CheckBox onGreyed = Switch("On, and not to be changed", on: true, enabled: false), offGreyed = Switch("Off, and not to be changed", on: false, enabled: false);
+            CheckBox onGreyed = Switch("On, and not to be changed", on: true, enabled: false),
+                offGreyed = Switch("Off, and not to be changed", on: false, enabled: false);
             StackPanel stack = new();
             foreach (CheckBox child in new[] { on, off, onGreyed, offGreyed }) { _ = stack.Children.Add(child); }
             Border page = new() { Child = stack, Padding = new Thickness(24), Width = 320 };
             page.SetResourceReference(Border.BackgroundProperty, "Brand.Card");
-            Window window = new() { Content = page, SizeToContent = SizeToContent.WidthAndHeight, WindowStyle = WindowStyle.None, ShowInTaskbar = false };
+            Window window = new()
+            {
+                Content = page,
+                SizeToContent = SizeToContent.WidthAndHeight,
+                WindowStyle = WindowStyle.None,
+                ShowInTaskbar = false
+            };
             BrandTheme.Use(window, mode);
             Looks.ShowOutOfSight(window);
             try
             {
                 if (mode == BrandMode.HighContrast)
                 {
-                    // a real contrast theme cannot be switched on from a test: the stand-in gives the system colour keys "High contrast black"'s colours
+                    // a real contrast theme cannot be switched on from a test:
+                    // the stand-in gives the system colour keys "High contrast black"'s colours
                     ContrastStandIn.Set(window.Resources, on: true);
                     Looks.Settle(window);
                 }
@@ -68,15 +77,18 @@ public sealed class SwitchPictureTests
                     }
                     string where = $"{mode} at {scale:0.#}";
                     Assert.True(At(on, 10) == accent, $"{where}: the track of a switch that is on is {At(on, 10)}, not the accent");
-                    Assert.True(At(onGreyed, 10) == greyed, $"{where}: the track of a greyed switch that is on is {At(onGreyed, 10)}, not the disabled colour");
-                    Assert.True(BrandContrast.Ratio(At(onGreyed, 32), At(onGreyed, 10)) >= BrandContrast.Shape, $"{where}: the knob does not show on the grey track");
+                    Assert.True(At(onGreyed, 10) == greyed,
+                        $"{where}: the track of a greyed switch that is on is {At(onGreyed, 10)}, not the disabled colour");
+                    Assert.True(BrandContrast.Ratio(At(onGreyed, 32), At(onGreyed, 10)) >= BrandContrast.Shape,
+                        $"{where}: the knob does not show on the grey track");
                     Assert.True(At(offGreyed, 12) == greyed, $"{where}: the knob of a greyed switch that is off is {At(offGreyed, 12)}");
                     Assert.True(At(offGreyed, 32) == back, $"{where}: a greyed switch that is off is filled");
 
                     if (dir is null) { continue; }
                     PngBitmapEncoder png = new();
                     png.Frames.Add(BitmapFrame.Create(picture));
-                    using FileStream file = File.Create(Path.Combine(dir, $"switch-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}.png"));
+                    using FileStream file = File.Create(Path.Combine(dir,
+                        $"switch-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}.png"));
                     png.Save(file);
                 }
             }

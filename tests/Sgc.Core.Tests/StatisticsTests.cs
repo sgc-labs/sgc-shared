@@ -53,7 +53,8 @@ public sealed class StatisticsTests : IDisposable
     {
         Assert.Equal("lowest 2 ms, average 5 ms, peak 9 ms", Statistics.Describe(Statistics.Of([2, 4, 9])!, Ms));
         PeriodStats s = Statistics.Of(Enumerable.Range(1, 1000).Select(i => (double)i))!;
-        Assert.Equal("lowest 1 ms, average 501 ms, peak 1,000 ms; 95% at or below 950 ms, 99% at or below 990 ms", Statistics.Describe(s, Ms));
+        Assert.Equal("lowest 1 ms, average 501 ms, peak 1,000 ms; 95% at or below 950 ms, 99% at or below 990 ms",
+            Statistics.Describe(s, Ms));
         PeriodStats only95 = Statistics.Of(Enumerable.Range(1, 200).Select(i => (double)i))!;
         Assert.EndsWith("; 95% at or below 190 ms", Statistics.Describe(only95, Ms), StringComparison.Ordinal);
     }

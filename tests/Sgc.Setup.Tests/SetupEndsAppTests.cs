@@ -5,7 +5,8 @@ using Sgc.Setup;
 
 namespace Sgc.Setup.Tests;
 
-/// <summary>The setup's own ender asks the app's copy in this session to close through the app's close signal, named by its one-copy lock, before it ends anything.</summary>
+/// <summary>The setup's own ender asks the app's copy in this session to close through the app's close signal,
+/// named by its one-copy lock, before it ends anything.</summary>
 public sealed class SetupEndsAppTests
 {
     private const string App = @"C:\Program Files\Fake\current\Fake.App.exe";
@@ -35,9 +36,11 @@ public sealed class SetupEndsAppTests
     public void TheSetupAsksTheAppsCopyToCloseByItsOneCopyNameAndEndsNothingThatClosed()
     {
         string name = "SgcSetupEndsAppTest" + Guid.NewGuid().ToString("N");
-        using EventWaitHandle request = new(false, EventResetMode.AutoReset, AppCloseSignal.EventName(name));   // where the app's copy listens
+        // where the app's copy listens
+        using EventWaitHandle request = new(false, EventResetMode.AutoReset, AppCloseSignal.EventName(name));
         ListeningCopy copy = new(request);
-        Assert.Equal(1, SetupApplication.EnderFor(SampleSetup.Facts with { OneCopyName = name }, copy).EndRunning(App, TimeSpan.FromSeconds(10)));
+        Assert.Equal(1,
+            SetupApplication.EnderFor(SampleSetup.Facts with { OneCopyName = name }, copy).EndRunning(App, TimeSpan.FromSeconds(10)));
         Assert.True(copy.Asked);
         Assert.False(copy.Ended);
     }

@@ -7,8 +7,9 @@ namespace Sgc.TestSupport;
 
 /// <summary>
 /// The release gate, for the projects of one app (or of the shared library): no built .dll, .exe or .pdb, and no SourceLink map, names the
-/// user folder it was built in, and each project's own PDB, .dll and SourceLink map write /_/ for the build folder (Directory.Build.props), so a build
-/// made outside any user folder, as on GitHub, is checked too. Each app's tests name their own projects, so a repository carries only its own part.
+/// user folder it was built in, and each project's own PDB, .dll and SourceLink map write /_/ for the build folder (Directory.Build.props),
+/// so a build made outside any user folder, as on GitHub, is checked too.
+/// Each app's tests name their own projects, so a repository carries only its own part.
 /// </summary>
 public static class OwnBuildOutput
 {
@@ -19,7 +20,8 @@ public static class OwnBuildOutput
     private const string Configuration = "Release";
 #endif
 
-    // and the framework, from the folder the test runs in (bin\<configuration>\net11.0-windows), so an older framework's build left on disk is never checked instead
+    // and the framework, from the folder the test runs in (bin\<configuration>\net11.0-windows),
+    // so an older framework's build left on disk is never checked instead
     private static readonly string Framework = new DirectoryInfo(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar)).Name;
 
     /// <summary>Without the record, <see cref="MappedBuildFactAttribute"/> would pick the wrong build.</summary>
@@ -31,7 +33,8 @@ public static class OwnBuildOutput
 #endif
     }
 
-    /// <summary>Nothing the projects built names a user folder, and each project's own PDB, .dll and SourceLink map write /_/, wherever the build was made.</summary>
+    /// <summary>Nothing the projects built names a user folder, and each project's own PDB,
+    /// .dll and SourceLink map write /_/, wherever the build was made.</summary>
     public static void AssertNamesNoUserFolder(params string[] projects)
     {
         List<string> found = [.. BuildOutput(projects).SelectMany(BuildOutputCheck.CheckFile)];
@@ -51,7 +54,8 @@ public static class OwnBuildOutput
     public static void AssertADebugBuildStillNamesItsFolder(string app, params string[] projects)
     {
         (string appPdb, string appDll, _) = OwnOutput(projects).Single(o => Path.GetFileName(o.Dll) == app + ".dll");
-        List<string> unmapped = [.. BuildOutputCheck.CheckMapped(app + ".pdb", File.ReadAllBytes(appPdb)), .. BuildOutputCheck.CheckMapped(app + ".dll", File.ReadAllBytes(appDll))];
+        List<string> unmapped = [.. BuildOutputCheck.CheckMapped(app + ".pdb", File.ReadAllBytes(appPdb)),
+            .. BuildOutputCheck.CheckMapped(app + ".dll", File.ReadAllBytes(appDll))];
         Assert.Contains(unmapped, f => f.StartsWith(app + ".pdb: PDB document", StringComparison.Ordinal));
         Assert.Contains(unmapped, f => f.StartsWith(app + ".dll: debug directory PDB path", StringComparison.Ordinal));
         if (!BuildOutputCheck.NamesUserFolder(Repo.Root + Path.DirectorySeparatorChar)) { return; }
@@ -61,9 +65,9 @@ public static class OwnBuildOutput
     }
 
     /// <summary>
-    /// Every file each project built in this test's configuration, and each project's SourceLink map in obj\. Each project's own .dll and .pdb must be
-    /// there, so the check is never empty. WPF's throwaway markup project leaves a map under a new random name (*_wpftmp) at every build and none
-    /// is ever removed, so those are not checked: one from a build before the fix would stay forever.
+    /// Every file each project built in this test's configuration, and each project's SourceLink map in obj\. Each project's own .dll and
+    /// .pdb must be there, so the check is never empty. WPF's throwaway markup project leaves a map under a new random name (*_wpftmp) at
+    /// every build and none is ever removed, so those are not checked: one from a build before the fix would stay forever.
     /// </summary>
     private static List<string> BuildOutput(string[] projects)
     {
@@ -71,7 +75,8 @@ public static class OwnBuildOutput
         List<string> files = [];
         foreach (string project in projects)
         {
-            files.AddRange(Directory.GetFiles(Path.Combine(Repo.Src(project), "bin", Configuration, Framework), "*", SearchOption.AllDirectories));
+            files.AddRange(Directory.GetFiles(Path.Combine(Repo.Src(project), "bin", Configuration, Framework), "*",
+                SearchOption.AllDirectories));
         }
         files.AddRange(own.Where(o => o.Map is not null).Select(o => o.Map!));
         return files;

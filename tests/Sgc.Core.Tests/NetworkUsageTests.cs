@@ -103,7 +103,8 @@ public sealed class NetworkUsageTests : IDisposable
         var back = new NetworkUsage();
         back.Import(u.ToJson());
         Assert.Equal(u.Days(cut.Key), back.Days(cut.Key));
-        Assert.Throws<InvalidDataException>(() => back.Import(u.ToJson().Replace("\\uFFFD", "\ud83d", StringComparison.Ordinal)));    // the half itself in the text
+        // the half itself in the text
+        Assert.Throws<InvalidDataException>(() => back.Import(u.ToJson().Replace("\\uFFFD", "\ud83d", StringComparison.Ordinal)));
         UsageCorrection c = u.Correction(cut.Key, 12, 1, true, new DateTime(2026, 11, 10));
         Assert.Equal(c, UsageCorrection.FromJson(c.ToJson()));
     }
@@ -123,7 +124,8 @@ public sealed class NetworkUsageTests : IDisposable
         Assert.Null(u.Status("Phone hotspot", 0, 1, true, new DateTime(2026, 11, 10)));   // off until a limit is set
         Assert.Equal(0, u.Status("Office", 20, 1, true, new DateTime(2026, 11, 10))!.Used);
         Assert.Equal("Data allowance: 0 KB of 20 GB used (0%), starts again 1 Dec",
-            Allowance.Status(new Dictionary<string, double[]>(), 20, 1, true, new DateTime(2026, 11, 10))!.Text(20));   // all networks: no name
+            // all networks: no name
+            Allowance.Status(new Dictionary<string, double[]>(), 20, 1, true, new DateTime(2026, 11, 10))!.Text(20));
     }
 
     [Fact]
@@ -148,7 +150,8 @@ public sealed class NetworkUsageTests : IDisposable
         u.Add(Home, 100e9, 0, 0, 0, new DateTime(2026, 11, 3));
         var now = new DateTime(2026, 11, 10);
         // made for all networks: not for the hotspot's own allowance
-        UsageCorrection all = UsageCorrection.Create(new Dictionary<string, double[]> { ["2026-11-03"] = [110e9, 0, 4e9, 0] }, 120, 1, true, now);
+        UsageCorrection all = UsageCorrection.Create(new Dictionary<string, double[]> { ["2026-11-03"] = [110e9, 0, 4e9, 0] },
+            120, 1, true, now);
         AllowanceStatus s = u.Status(Hotspot.Key, 20, 1, true, now, all)!;
         Assert.Equal(10e9, s.Used);
         Assert.Null(s.Correction);
@@ -194,7 +197,8 @@ public sealed class NetworkUsageTests : IDisposable
     {
         var u = new NetworkUsage();
         u.Import("{\"v\":1,\"networks\":{\"A\":{\"name\":\"A\",\"days\":{" +
-                 "\"2026-11-01\":[1,0,0,0],\"2026-02-30\":[1,0,0,0],\"2026-11-02\\n\":[1,0,0,0],\"\\u0662\\u0660\\u0662\\u0666-\\u0661\\u0661-\\u0660\\u0663\":[1,0,0,0]}}}}");
+                 "\"2026-11-01\":[1,0,0,0],\"2026-02-30\":[1,0,0,0],\"2026-11-02\\n\":[1,0,0,0],"
+                     + "\"\\u0662\\u0660\\u0662\\u0666-\\u0661\\u0661-\\u0660\\u0663\":[1,0,0,0]}}}}");
         Assert.Equal(["2026-11-01"], u.Days("A").Keys);
     }
 
@@ -227,8 +231,10 @@ public sealed class NetworkUsageTests : IDisposable
     public void WhetherItIsCountingNow()
     {
         Assert.Equal("Counting now: this PC is on Phone hotspot", NetworkAllowance.NowLine("Phone hotspot", "Phone hotspot", Hotspot));
-        Assert.Equal("Not counting now: this PC is on Home, not Phone hotspot", NetworkAllowance.NowLine("Phone hotspot", "Phone hotspot", Home));
-        Assert.Equal("Not counting now: this PC's network is not known", NetworkAllowance.NowLine("Phone hotspot", "Phone hotspot", new NetworkIdentity("", "")));
+        Assert.Equal("Not counting now: this PC is on Home, not Phone hotspot",
+            NetworkAllowance.NowLine("Phone hotspot", "Phone hotspot", Home));
+        Assert.Equal("Not counting now: this PC's network is not known",
+            NetworkAllowance.NowLine("Phone hotspot", "Phone hotspot", new NetworkIdentity("", "")));
         Assert.Equal("Not counting now: this PC's network is not known", NetworkAllowance.NowLine("Phone hotspot", "Phone hotspot", null));
         Assert.Equal("", NetworkAllowance.NowLine("", "All networks", Home));     // all networks: nothing to say
     }
@@ -253,8 +259,10 @@ public sealed class NetworkUsageTests : IDisposable
         u.Add(Hotspot, 1e12, 0, 0, 0, new DateTime(2026, 11, 1));
         u.Add(new NetworkIdentity(null, "aabbccddee03"), 5, 6, 7, 8, new DateTime(2026, 11, 1));
         string json = u.ToJson();
-        Assert.Equal("{\"v\":1,\"networks\":{\"Phone hotspot\":{\"name\":\"Phone hotspot\",\"days\":{\"2026-11-01\":[1000000000000,0,0,0],\"2026-11-02\":[1,2,3,4]}}," +
-                     "\"gateway AA-BB-CC-DD-EE-03\":{\"name\":\"Unnamed network (AA-BB-CC-DD-EE-03)\",\"days\":{\"2026-11-01\":[5,6,7,8]}}}}", json);
+        Assert.Equal("{\"v\":1,\"networks\":{\"Phone hotspot\":{\"name\":\"Phone "
+            + "hotspot\",\"days\":{\"2026-11-01\":[1000000000000,0,0,0],\"2026-11-02\":[1,2,3,4]}}," +
+                     "\"gateway AA-BB-CC-DD-EE-03\":{\"name\":\"Unnamed network "
+                         + "(AA-BB-CC-DD-EE-03)\",\"days\":{\"2026-11-01\":[5,6,7,8]}}}}", json);
         var back = new NetworkUsage();
         back.Import(json);
         Assert.Equal(json, back.ToJson());
@@ -268,7 +276,8 @@ public sealed class NetworkUsageTests : IDisposable
     {
         var u = new NetworkUsage();
         u.Import("{\"v\":1,\"networks\":{" +
-                 "\"A\":{\"name\":\"\",\"days\":{\"2026-11-01\":[1,2,3,4],\"1 Nov\":[1,2,3,4],\"2026-11-02\":[1,2,3],\"2026-11-03\":[1,-2,3,4],\"2026-11-04\":[1,\"2\",3,4]}}," +
+                 "\"A\":{\"name\":\"\",\"days\":{\"2026-11-01\":[1,2,3,4],\"1 Nov\":[1,2,3,4],\"2026-11-02\":[1,2,3],\"2026-11-03\":[1,-2,"
+                     + "3,4],\"2026-11-04\":[1,\"2\",3,4]}}," +
                  "\"B\":{\"name\":\"B\",\"days\":{}},\"C\":[],\" \":{\"days\":{\"2026-11-01\":[1,2,3,4]}}}}");
         Assert.Equal(["A"], u.Networks.Select(n => n.Name));                     // a blank name falls back to the key
         Assert.Equal(["2026-11-01"], u.Days("A").Keys);
@@ -280,7 +289,8 @@ public sealed class NetworkUsageTests : IDisposable
     [InlineData("{}")]
     [InlineData("{\"v\":2,\"networks\":{}}")]
     [InlineData("{\"v\":\"1\",\"networks\":{}}")]
-    [InlineData("{\"v\":1,\"networks\":{\"\\ude00\":{\"days\":{\"2026-11-01\":[1,2,3,4]}}}}")]                    // half a character in the key
+    // half a character in the key
+    [InlineData("{\"v\":1,\"networks\":{\"\\ude00\":{\"days\":{\"2026-11-01\":[1,2,3,4]}}}}")]
     [InlineData("{\"v\":1,\"networks\":{\"A\":{\"name\":\"\\ude00\",\"days\":{\"2026-11-01\":[1,2,3,4]}}}}")]     // and in the name
     public void TextThatIsNotSuchAFileThrowsAndChangesNothing(string text)
     {

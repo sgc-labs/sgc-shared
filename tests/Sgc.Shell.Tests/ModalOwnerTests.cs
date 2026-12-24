@@ -39,7 +39,8 @@ public sealed class ModalOwnerTests
 
     private static Closer Closing(Window window) => new(window);
 
-    /// <summary>A main window and a window owned by it, both shown where nobody sees them, each with a content that can be switched off.</summary>
+    /// <summary>A main window and a window owned by it, both shown where nobody sees them,
+    /// each with a content that can be switched off.</summary>
     private static (Window Main, Grid MainContent, Window Second, Grid SecondContent) TwoWindows()
     {
         Grid mainContent = new() { Children = { new Button { Content = "m" } } };
@@ -54,38 +55,40 @@ public sealed class ModalOwnerTests
     }
 
     [Fact]
-    public void AWindowThatIsSwitchedOffOnlyBecauseTheOneAboveIsStaysSwitchedOffByThatAloneAndAWindowWithAValueOfItsOwnGetsItBack() => Sta.Run(() =>
-    {
-        using IDisposable room = ScreenLimits.ShowingOutOfSight();
-        Sta.UseDispatcherContext();
-        // the content has no value of its own and is off only because the window is: after the hold it must not be left off by a value of its own once the window is on again
-        Grid inherited = new();
-        Window w = new() { Content = inherited };
-        using Closer closeW = Closing(w);
-        Looks.ShowOutOfSight(w);
-        w.IsEnabled = false;
-        Assert.False(inherited.IsEnabled);                        // off only by inheritance
-        Assert.Equal(DependencyProperty.UnsetValue, inherited.ReadLocalValue(UIElement.IsEnabledProperty));
-        using (ModalOwner.Hold(w)) { Assert.False(inherited.IsEnabled); }
-        Assert.Equal(DependencyProperty.UnsetValue, inherited.ReadLocalValue(UIElement.IsEnabledProperty));
-        w.IsEnabled = true;
-        Assert.True(inherited.IsEnabled);
-        w.Close();
-        // a content that was switched off by its own value is back exactly so
-        Grid own = new() { IsEnabled = false };
-        Window v = new() { Content = own };
-        using Closer closeV = Closing(v);
-        using (ModalOwner.Hold(v)) { Assert.False(own.IsEnabled); }
-        Assert.Equal(false, own.ReadLocalValue(UIElement.IsEnabledProperty));
-        Assert.False(own.IsEnabled);
-        // and a content with none comes back with none
-        Grid plain = new();
-        Window x = new() { Content = plain };
-        using Closer closeX = Closing(x);
-        using (ModalOwner.Hold(x)) { Assert.False(plain.IsEnabled); }
-        Assert.Equal(DependencyProperty.UnsetValue, plain.ReadLocalValue(UIElement.IsEnabledProperty));
-        Assert.True(plain.IsEnabled);
-    });
+    public void AWindowThatIsSwitchedOffOnlyBecauseTheOneAboveIsStaysSwitchedOffByThatAloneAndAWindowWithAValueOfItsOwnGetsItBack() =>
+        Sta.Run(() =>
+        {
+            using IDisposable room = ScreenLimits.ShowingOutOfSight();
+            Sta.UseDispatcherContext();
+            // the content has no value of its own and is off only because the window is:
+            // after the hold it must not be left off by a value of its own once the window is on again
+            Grid inherited = new();
+            Window w = new() { Content = inherited };
+            using Closer closeW = Closing(w);
+            Looks.ShowOutOfSight(w);
+            w.IsEnabled = false;
+            Assert.False(inherited.IsEnabled);                        // off only by inheritance
+            Assert.Equal(DependencyProperty.UnsetValue, inherited.ReadLocalValue(UIElement.IsEnabledProperty));
+            using (ModalOwner.Hold(w)) { Assert.False(inherited.IsEnabled); }
+            Assert.Equal(DependencyProperty.UnsetValue, inherited.ReadLocalValue(UIElement.IsEnabledProperty));
+            w.IsEnabled = true;
+            Assert.True(inherited.IsEnabled);
+            w.Close();
+            // a content that was switched off by its own value is back exactly so
+            Grid own = new() { IsEnabled = false };
+            Window v = new() { Content = own };
+            using Closer closeV = Closing(v);
+            using (ModalOwner.Hold(v)) { Assert.False(own.IsEnabled); }
+            Assert.Equal(false, own.ReadLocalValue(UIElement.IsEnabledProperty));
+            Assert.False(own.IsEnabled);
+            // and a content with none comes back with none
+            Grid plain = new();
+            Window x = new() { Content = plain };
+            using Closer closeX = Closing(x);
+            using (ModalOwner.Hold(x)) { Assert.False(plain.IsEnabled); }
+            Assert.Equal(DependencyProperty.UnsetValue, plain.ReadLocalValue(UIElement.IsEnabledProperty));
+            Assert.True(plain.IsEnabled);
+        });
 
     // Only the window the question was asked from gets its keyboard focus back. Focus() brings its window forward,
     // so doing it in every window briefly raised the main window, and a screen reader announced it.
@@ -112,42 +115,62 @@ public sealed class ModalOwnerTests
             hold.Dispose();
             Assert.Equal(0, mainActivated);                         // the main window was not brought forward
             Assert.Equal(0, mainFocused);                           // and was not given the keyboard
-            Assert.Same(keyboardWas, System.Windows.Input.FocusManager.GetFocusedElement(second));   // the window the question was asked from has its keyboard back
+            // the window the question was asked from has its keyboard back
+            Assert.Same(keyboardWas, System.Windows.Input.FocusManager.GetFocusedElement(second));
             Assert.False(ModalOwner.IsHeld(main) || ModalOwner.IsHeld(second));
         }
-        finally { second.Close(); main.Close(); }
+        finally
+        {
+            second.Close();
+            main.Close();
+        }
     });
 
     // One window failing to come back (a handler of its own throws) must not leave the others, the owner above all, switched off for good.
     [Fact]
-    public void AWindowThatFailsToComeBackDoesNotKeepTheOthersSwitchedOffAndTheFailureIsStillToldAndAHoldThatFailsPartWayIsUndone() => Sta.Run(() =>
-    {
-        using IDisposable room = ScreenLimits.ShowingOutOfSight();
-        Sta.UseDispatcherContext();
-        (Window main, Grid mainContent, Window second, Grid secondContent) = TwoWindows();
-        try
+    public void AWindowThatFailsToComeBackDoesNotKeepTheOthersSwitchedOffAndTheFailureIsStillToldAndAHoldThatFailsPartWayIsUndone() =>
+        Sta.Run(() =>
         {
-            // giving back: the main window's own handler throws when it comes back on (it is given back before the owner, the last held being the first given back)
-            DependencyPropertyChangedEventHandler throwsOn = (_, e) => { if ((bool)e.NewValue) { throw new InvalidOperationException("a handler of its own"); } };
-            mainContent.IsEnabledChanged += throwsOn;
-            IDisposable hold = ModalOwner.Hold(second);
-            Assert.False(mainContent.IsEnabled || secondContent.IsEnabled);
-            _ = Assert.Throws<InvalidOperationException>(hold.Dispose);   // the failure is told ...
-            Assert.False(ModalOwner.IsHeld(second) || ModalOwner.IsHeld(main));   // ... and nothing is held any more, the owner included
-            Assert.True(secondContent.IsEnabled);                    // the owner is back, so it can be closed and pressed
-            mainContent.IsEnabledChanged -= throwsOn;
-            Assert.True(mainContent.IsEnabled);                      // and the window whose handler threw has its value back too (the handler ran after the change)
+            using IDisposable room = ScreenLimits.ShowingOutOfSight();
+            Sta.UseDispatcherContext();
+            (Window main, Grid mainContent, Window second, Grid secondContent) = TwoWindows();
+            try
+            {
+                // giving back: the main window's own handler throws when it comes back on (it is given back before the owner,
+                // the last held being the first given back)
+                DependencyPropertyChangedEventHandler throwsOn = (_, e) =>
+                {
+                    if ((bool)e.NewValue) { throw new InvalidOperationException("a handler of its own"); }
+                };
+                mainContent.IsEnabledChanged += throwsOn;
+                IDisposable hold = ModalOwner.Hold(second);
+                Assert.False(mainContent.IsEnabled || secondContent.IsEnabled);
+                _ = Assert.Throws<InvalidOperationException>(hold.Dispose);   // the failure is told ...
+                // ... and nothing is held any more, the owner included
+                Assert.False(ModalOwner.IsHeld(second) || ModalOwner.IsHeld(main));
+                Assert.True(secondContent.IsEnabled);                    // the owner is back, so it can be closed and pressed
+                mainContent.IsEnabledChanged -= throwsOn;
+                // and the window whose handler threw has its value back too (the handler ran after the change)
+                Assert.True(mainContent.IsEnabled);
 
-            // taking: the main window's handler throws when it goes off, after the second window was already held: it is given back, nothing is left held, and the failure is told
-            DependencyPropertyChangedEventHandler throwsOff = (_, e) => { if (!(bool)e.NewValue) { throw new InvalidOperationException("a handler of its own"); } };
-            mainContent.IsEnabledChanged += throwsOff;
-            _ = Assert.Throws<InvalidOperationException>(() => ModalOwner.Hold(second));
-            mainContent.IsEnabledChanged -= throwsOff;
-            Assert.False(ModalOwner.IsHeld(second) || ModalOwner.IsHeld(main));
-            Assert.True(secondContent.IsEnabled && mainContent.IsEnabled);
-        }
-        finally { second.Close(); main.Close(); }
-    });
+                // taking: the main window's handler throws when it goes off, after the second window was already held:
+                // it is given back, nothing is left held, and the failure is told
+                DependencyPropertyChangedEventHandler throwsOff = (_, e) =>
+                {
+                    if (!(bool)e.NewValue) { throw new InvalidOperationException("a handler of its own"); }
+                };
+                mainContent.IsEnabledChanged += throwsOff;
+                _ = Assert.Throws<InvalidOperationException>(() => ModalOwner.Hold(second));
+                mainContent.IsEnabledChanged -= throwsOff;
+                Assert.False(ModalOwner.IsHeld(second) || ModalOwner.IsHeld(main));
+                Assert.True(secondContent.IsEnabled && mainContent.IsEnabled);
+            }
+            finally
+            {
+                second.Close();
+                main.Close();
+            }
+        });
 
     [Fact]
     public void HoldsOnTheSameWindowNestAndAreGivenBackInAnyOrderAndEachOnlyOnce() => Sta.Run(() =>

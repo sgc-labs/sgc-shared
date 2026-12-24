@@ -18,8 +18,8 @@ using Sgc.TestSupport;
 namespace Sgc.Shell.Tests.Design;
 
 /// <summary>
-/// The Move window button (<see cref="MoveWindowButton"/>): what a screen reader is told, its menu by keyboard and by mouse, its looks and its picture of a screen.
-/// The tests that open the menu run on the hidden desktop: a menu opens on a real screen, wherever its window is.
+/// The Move window button (<see cref="MoveWindowButton"/>): what a screen reader is told, its menu by keyboard and by mouse, its looks and
+/// its picture of a screen. The tests that open the menu run on the hidden desktop: a menu opens on a real screen, wherever its window is.
 /// </summary>
 [Collection("TextScale")]
 [Trait("Screen", "Size")]
@@ -40,11 +40,20 @@ public sealed class MoveWindowButtonTests
         DockPanel.SetDock(band, Dock.Top);
         _ = page.Children.Add(band);
         page.SetResourceReference(Panel.BackgroundProperty, "Brand.Window");
-        Window window = new() { Content = page, Width = 420, Height = 260, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false };
+        Window window = new()
+        {
+            Content = page,
+            Width = 420,
+            Height = 260,
+            WindowStyle = WindowStyle.None,
+            ResizeMode = ResizeMode.NoResize,
+            ShowInTaskbar = false
+        };
         BrandTheme.Use(window, mode);
         if (at is { } place)
         {
-            (window.WindowStartupLocation, window.Left, window.Top, window.ShowActivated) = (WindowStartupLocation.Manual, place.X, place.Y, false);
+            (window.WindowStartupLocation, window.Left, window.Top, window.ShowActivated) = (WindowStartupLocation.Manual,
+                place.X, place.Y, false);
             window.Show();
         }
         else { Looks.ShowOutOfSight(window); }
@@ -59,33 +68,41 @@ public sealed class MoveWindowButtonTests
 
     private static void SetReadOnly(DependencyObject element, Type owner, string key, bool value)
     {
-        FieldInfo field = owner.GetField(key, BindingFlags.NonPublic | BindingFlags.Static) ?? throw new InvalidOperationException($"{key} is not on {owner.Name} in this version of WPF");
+        FieldInfo field = owner.GetField(key, BindingFlags.NonPublic | BindingFlags.Static)
+            ?? throw new InvalidOperationException($"{key} is not on {owner.Name} in this version of WPF");
         element.SetValue((DependencyPropertyKey)field.GetValue(null)!, value);
     }
 
     /// <summary>
-    /// The rows the keyboard is sent to, last one last. Windows gives a menu no keyboard on a desktop nobody sees (a plain menu of WPF's neither), so what can be tested there is
-    /// which row is asked for; that the row then has it is on the list to try by hand.
+    /// The rows the keyboard is sent to, last one last. Windows gives a menu no keyboard on a desktop nobody sees (a plain menu of WPF's
+    /// neither), so what can be tested there is which row is asked for; that the row then has it is on the list to try by hand.
     /// </summary>
     private static List<string> AskedFor(MoveWindowButton button)
     {
         List<string> asked = [];
-        MenuOf(button).AddHandler(Keyboard.PreviewGotKeyboardFocusEvent, new KeyboardFocusChangedEventHandler((_, e) => { if (e.NewFocus is MenuItem row) { asked.Add(NameOf(row)); } }), handledEventsToo: true);
+        MenuOf(button).AddHandler(Keyboard.PreviewGotKeyboardFocusEvent, new KeyboardFocusChangedEventHandler((_, e) =>
+        {
+            if (e.NewFocus is MenuItem row) { asked.Add(NameOf(row)); }
+        }), handledEventsToo: true);
         return asked;
     }
 
     private static string NameOf(MenuItem row) => AutomationProperties.GetName(row);
 
-    /// <summary>Presses and lets go of a key on what has the keyboard, or, held, only sends the press Windows sends again while a key stays down.</summary>
+    /// <summary>Presses and lets go of a key on what has the keyboard, or, held,
+    /// only sends the press Windows sends again while a key stays down.</summary>
     private static void Key(IInputElement on, Key key, bool held = false)
     {
         PresentationSource source = PresentationSource.FromDependencyObject((DependencyObject)on)!;
-        foreach ((RoutedEvent tunnel, RoutedEvent bubble) in new[] { (Keyboard.PreviewKeyDownEvent, Keyboard.KeyDownEvent), (Keyboard.PreviewKeyUpEvent, Keyboard.KeyUpEvent) }.Take(held ? 1 : 2))
+        foreach ((RoutedEvent tunnel,
+            RoutedEvent bubble) in new[] { (Keyboard.PreviewKeyDownEvent, Keyboard.KeyDownEvent),
+                (Keyboard.PreviewKeyUpEvent, Keyboard.KeyUpEvent) }.Take(held ? 1 : 2))
         {
             KeyEventArgs args = new(Keyboard.PrimaryDevice, source, Environment.TickCount, key) { RoutedEvent = tunnel };
             if (held)
             {
-                MethodInfo again = typeof(KeyEventArgs).GetMethod("SetRepeat", BindingFlags.NonPublic | BindingFlags.Instance) ?? throw new InvalidOperationException("SetRepeat is not in this version of WPF");
+                MethodInfo again = typeof(KeyEventArgs).GetMethod("SetRepeat", BindingFlags.NonPublic | BindingFlags.Instance)
+                    ?? throw new InvalidOperationException("SetRepeat is not in this version of WPF");
                 _ = again.Invoke(args, [true]);
                 Assert.True(args.IsRepeat);
             }
@@ -108,7 +125,8 @@ public sealed class MoveWindowButtonTests
             Assert.Equal("Move window", button.ToolTip);
             Assert.True(WindowChrome.GetIsHitTestVisibleInChrome(button));   // in a title bar the app draws, a click reaches it
             Assert.Equal("", peer.GetHelpText());   // not the name a second time
-            Assert.Equal(ExpandCollapseState.Collapsed, ((IExpandCollapseProvider)peer.GetPattern(PatternInterface.ExpandCollapse)).ExpandCollapseState);
+            Assert.Equal(ExpandCollapseState.Collapsed,
+                ((IExpandCollapseProvider)peer.GetPattern(PatternInterface.ExpandCollapse)).ExpandCollapseState);
             Assert.NotNull(peer.GetPattern(PatternInterface.Invoke));
             Assert.Empty(peer.GetChildren() ?? []);   // its picture is not a thing of its own
             Assert.Equal(Places, Rows(button).Select(AutomationProperties.GetName));
@@ -126,7 +144,10 @@ public sealed class MoveWindowButtonTests
         try
         {
             _ = window.Activate();
-            foreach ((Key opens, Key leaves) in new[] { (System.Windows.Input.Key.Enter, System.Windows.Input.Key.Escape), (System.Windows.Input.Key.Space, System.Windows.Input.Key.Tab), (System.Windows.Input.Key.Down, System.Windows.Input.Key.Escape) })
+            foreach ((Key opens,
+                Key leaves) in new[] { (System.Windows.Input.Key.Enter, System.Windows.Input.Key.Escape),
+                    (System.Windows.Input.Key.Space, System.Windows.Input.Key.Tab),
+                    (System.Windows.Input.Key.Down, System.Windows.Input.Key.Escape) })
             {
                 asked.Clear();
                 _ = Keyboard.Focus(button);
@@ -195,7 +216,8 @@ public sealed class MoveWindowButtonTests
                 Assert.Equal(["Expanded"], heard);
                 Key(Rows(button)[0], key);
                 Looks.Settle(window);
-                foreach (Key down in (Key[])[key, System.Windows.Input.Key.Down]) { Key(button, down, held: true); }   // still down, back on the button: it opens nothing
+                // still down, back on the button: it opens nothing
+                foreach (Key down in (Key[])[key, System.Windows.Input.Key.Down]) { Key(button, down, held: true); }
                 Looks.Settle(window);
                 Assert.Equal(["Expanded", "Collapsed", "Top left"], heard);
                 Assert.False(MenuOf(button).IsOpen);
@@ -221,7 +243,8 @@ public sealed class MoveWindowButtonTests
             {
                 asked.Clear();
                 _ = Keyboard.Focus(button);   // the menu key is pressed on it; and where nothing has the keyboard, WPF asks for a row twice
-                ContextMenuEventArgs args = (ContextMenuEventArgs)Activator.CreateInstance(typeof(ContextMenuEventArgs), BindingFlags.NonPublic | BindingFlags.Instance, null, [button, true, pointer, pointer], null)!;
+                ContextMenuEventArgs args = (ContextMenuEventArgs)Activator.CreateInstance(typeof(ContextMenuEventArgs),
+                    BindingFlags.NonPublic | BindingFlags.Instance, null, [button, true, pointer, pointer], null)!;
                 args.RoutedEvent = FrameworkElement.ContextMenuOpeningEvent;
                 button.RaiseEvent(args);
                 Looks.Settle(window);
@@ -238,7 +261,8 @@ public sealed class MoveWindowButtonTests
     [HiddenDesktopFact]
     public void TheKeyboardRingIsSeenOnEveryFill() => Sta.Run(() =>
     {
-        PropertyInfo always = typeof(KeyboardNavigation).GetProperty("AlwaysShowFocusVisual", BindingFlags.NonPublic | BindingFlags.Static) ?? throw new InvalidOperationException("AlwaysShowFocusVisual is not in this version of WPF");
+        PropertyInfo always = typeof(KeyboardNavigation).GetProperty("AlwaysShowFocusVisual", BindingFlags.NonPublic | BindingFlags.Static)
+            ?? throw new InvalidOperationException("AlwaysShowFocusVisual is not in this version of WPF");
         object? was = always.GetValue(null);
         string? dir = Environment.GetEnvironmentVariable("SGC_LOOKS_DIR") is { Length: > 0 } d ? d : null;
         always.SetValue(null, true);
@@ -252,21 +276,29 @@ public sealed class MoveWindowButtonTests
                 {
                     _ = window.Activate();
                     _ = Keyboard.Focus(button);
-                    Border hover = (Border)button.Template.FindName("AHover", button), press = (Border)button.Template.FindName("APress", button);
-                    foreach ((string state, string token) in new[] { ("rest", "FocusOnTitleBar"), ("pointer", "OnTitleBarButton"), ("pressed", "OnTitleBarButton") })
+                    Border hover = (Border)button.Template.FindName("AHover", button),
+                        press = (Border)button.Template.FindName("APress", button);
+                    foreach ((string state,
+                        string token) in new[] { ("rest", "FocusOnTitleBar"), ("pointer", "OnTitleBarButton"),
+                            ("pressed", "OnTitleBarButton") })
                     {
                         SetReadOnly(button, typeof(UIElement), "IsMouseOverPropertyKey", state != "rest");
                         SetReadOnly(button, typeof(ButtonBase), "IsPressedPropertyKey", state == "pressed");
                         Looks.Settle(window);
                         hover.BeginAnimation(UIElement.OpacityProperty, null);
                         press.BeginAnimation(UIElement.OpacityProperty, null);
-                        System.Windows.Shapes.Rectangle ring = Assert.Single(Drawn(window).OfType<System.Windows.Shapes.Rectangle>(), each => each.Name == "ARing");
+                        System.Windows.Shapes.Rectangle ring = Assert.Single(Drawn(window).OfType<System.Windows.Shapes.Rectangle>(),
+                            each => each.Name == "ARing");
                         Color ink = ((SolidColorBrush)ring.Stroke).Color;
                         Assert.Equal(((SolidColorBrush)window.FindResource("Brand." + token)).Color, ink);
                         Border fill = state == "pressed" ? press : hover;
                         if (state != "rest") { Assert.NotEqual(((SolidColorBrush)fill.Background).Color, ink); }
                         if (dir is null) { continue; }
-                        foreach (double scale in Scales) { Save(Looks.Picture(window, scale, ((SolidColorBrush)window.FindResource("Brand.TitleBar")).Color), dir, $"move-window-ring-{state}-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}.png"); }
+                        foreach (double scale in Scales)
+                        {
+                            Save(Looks.Picture(window, scale, ((SolidColorBrush)window.FindResource("Brand.TitleBar")).Color), dir,
+                                $"move-window-ring-{state}-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}.png");
+                        }
                     }
                 }
                 finally { window.Close(); }
@@ -284,9 +316,11 @@ public sealed class MoveWindowButtonTests
         try
         {
             _ = window.Activate();
-            button.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 1000, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonDownEvent });
+            button.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 1000,
+                MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonDownEvent });
             SetReadOnly(button, typeof(System.Windows.Controls.Primitives.ButtonBase), "IsPressedPropertyKey", true);
-            button.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 1100, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent });
+            button.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 1100,
+                MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent });
             Looks.Settle(window);
             Assert.True(MenuOf(button).IsOpen);
             Assert.Empty(asked);
@@ -338,7 +372,8 @@ public sealed class MoveWindowButtonTests
         MoveWindowButton.Hear(heard.Add);
         try
         {
-            IExpandCollapseProvider peer = (IExpandCollapseProvider)UIElementAutomationPeer.CreatePeerForElement(button).GetPattern(PatternInterface.ExpandCollapse);
+            IExpandCollapseProvider peer = (IExpandCollapseProvider)UIElementAutomationPeer.CreatePeerForElement(button)
+                .GetPattern(PatternInterface.ExpandCollapse);
             peer.Expand();
             Looks.Settle(window);
             Assert.True(MenuOf(button).IsOpen);
@@ -368,7 +403,8 @@ public sealed class MoveWindowButtonTests
             MenuOf(button).IsOpen = true;
             Looks.Settle(window);
             // Windows' own order: the open menu hears of a press outside it and closes, then the same press reaches the button
-            MouseButtonEventArgs Press(int time, RoutedEvent routed) => new(Mouse.PrimaryDevice, time, MouseButton.Left) { RoutedEvent = routed };
+            MouseButtonEventArgs Press(int time,
+                RoutedEvent routed) => new(Mouse.PrimaryDevice, time, MouseButton.Left) { RoutedEvent = routed };
             MenuOf(button).RaiseEvent(Press(1000, Mouse.PreviewMouseDownOutsideCapturedElementEvent));
             MenuOf(button).IsOpen = false;
             MouseButtonEventArgs same = Press(1000, UIElement.PreviewMouseLeftButtonDownEvent);
@@ -394,8 +430,10 @@ public sealed class MoveWindowButtonTests
                 MenuOf(button).IsOpen = true;
                 Looks.Settle(window);
                 Border card = (Border)MenuOf(button).Template.FindName("AShadow", MenuOf(button));
-                Point start = button.PointToScreen(new Point(0, 0)), end = button.PointToScreen(new Point(button.ActualWidth, button.ActualHeight));
-                Point cardStart = card.PointToScreen(new Point(0, 0)), cardEnd = card.PointToScreen(new Point(card.ActualWidth, card.ActualHeight));
+                Point start = button.PointToScreen(new Point(0, 0)),
+                    end = button.PointToScreen(new Point(button.ActualWidth, button.ActualHeight));
+                Point cardStart = card.PointToScreen(new Point(0, 0)),
+                    cardEnd = card.PointToScreen(new Point(card.ActualWidth, card.ActualHeight));
                 Assert.Equal(end.X, cardEnd.X, 1.01);
                 Assert.Equal(low ? start.Y : end.Y, low ? cardEnd.Y : cardStart.Y, 1.01);
             }
@@ -438,15 +476,19 @@ public sealed class MoveWindowButtonTests
             SetReadOnly(window, typeof(Window), "IsActivePropertyKey", true);
             Looks.Settle(window);
             Looks.LayOutAt(window, scale);
-            Color back = ((SolidColorBrush)window.FindResource("Brand.TitleBar")).Color, ink = ((SolidColorBrush)window.FindResource("Brand.TitleBarText")).Color;
+            Color back = ((SolidColorBrush)window.FindResource("Brand.TitleBar")).Color,
+                ink = ((SolidColorBrush)window.FindResource("Brand.TitleBarText")).Color;
             Looks.Pixels pixels = new(Looks.Picture(window, scale, back));
             int right = pixels.Width, bar = (int)(32 * scale), from = right - (int)(46 * scale);
-            List<(int X, int Y)> drawn = [.. from y in Enumerable.Range(0, bar) from x in Enumerable.Range(@from, right - @from) where pixels.At(x, y) != back select (x, y)];
+            List<(int X, int Y)> drawn = [.. from y in Enumerable.Range(0,
+                bar) from x in Enumerable.Range(@from, right - @from) where pixels.At(x, y) != back select (x, y)];
             (int left, int top) = (drawn.Min(p => p.X), drawn.Min(p => p.Y));
             Assert.Equal((width, height), (drawn.Max(p => p.X) - left + 1, drawn.Max(p => p.Y) - top + 1));
-            // down the middle of it: the line, whole pixels of it, then nothing until the line at the other side (the block is to the right)
+            // down the middle of it: the line, whole pixels of it,
+            // then nothing until the line at the other side (the block is to the right)
             int middle = left + (int)(4 * scale);
-            Assert.Equal([.. Enumerable.Range(0, line), .. Enumerable.Range(height - line, line)], Enumerable.Range(0, height).Where(y => pixels.At(middle, top + y) != back));
+            Assert.Equal([.. Enumerable.Range(0, line), .. Enumerable.Range(height - line, line)],
+                Enumerable.Range(0, height).Where(y => pixels.At(middle, top + y) != back));
             Assert.All(Enumerable.Range(0, line), y => Assert.Equal(ink, pixels.At(middle, top + y)));
             // the block is solid, and clear of the line
             int block = left + width - line - (int)Math.Round(1 * scale, MidpointRounding.AwayFromZero);
@@ -474,13 +516,15 @@ public sealed class MoveWindowButtonTests
                     Point at = picture.TranslatePoint(new Point(0, 0), MenuOf(button));
                     (double left, double top) = (at.X * scale, at.Y * scale);
                     Assert.Equal((Math.Round(left), Math.Round(top)), (Math.Round(left, 3), Math.Round(top, 3)));
-                    int corner = (int)Math.Ceiling(3 * scale), wide = (int)Math.Round(picture.ActualWidth * scale), high = (int)Math.Round(picture.ActualHeight * scale);
+                    int corner = (int)Math.Ceiling(3 * scale), wide = (int)Math.Round(picture.ActualWidth * scale),
+                        high = (int)Math.Round(picture.ActualHeight * scale);
                     HashSet<Color> colours = [];
                     for (int x = corner; x < wide - corner; x++)
                     {
                         for (int y = 0; y < high; y++) { _ = colours.Add(pixels.At((int)Math.Round(left) + x, (int)Math.Round(top) + y)); }
                     }
-                    Assert.True(colours.Count == 2, $"{AutomationProperties.GetName(row)} at {scale}: {string.Join(", ", colours)}");   // the ink and the card, nothing between them
+                    // the ink and the card, nothing between them
+                    Assert.True(colours.Count == 2, $"{AutomationProperties.GetName(row)} at {scale}: {string.Join(", ", colours)}");
                 }
             }
         }
@@ -498,7 +542,8 @@ public sealed class MoveWindowButtonTests
             {
                 MoveWindowButton button = new();
                 Window window = Open(button, mode, new Point(200, 100));
-                Border hover = (Border)button.Template.FindName("AHover", button), press = (Border)button.Template.FindName("APress", button);
+                Border hover = (Border)button.Template.FindName("AHover", button),
+                    press = (Border)button.Template.FindName("APress", button);
                 Color Of(string token) => ((SolidColorBrush)window.FindResource("Brand." + token)).Color;
                 void Look(string name, string icon, bool lit, bool pressed)
                 {
@@ -508,7 +553,12 @@ public sealed class MoveWindowButtonTests
                     Assert.Equal((lit, pressed), (BrandMotion.GetLit(hover), BrandMotion.GetLit(press)));
                     Assert.Equal(Of(icon), ((SolidColorBrush)button.Foreground).Color);
                     if (dir is null) { return; }
-                    foreach (double scale in Scales) { Save(Looks.Picture(window, scale, Of("TitleBar")), dir, $"move-window-{name}-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}{(percent > 100 ? "-text" + percent : "")}.png"); }
+                    foreach (double scale in Scales)
+                    {
+                        Save(Looks.Picture(window, scale, Of("TitleBar")), dir,
+                            $"move-window-{name}-{mode.ToString().ToLowerInvariant()}-"
+                                + $"{scale * 100:0}{(percent > 100 ? "-text" + percent : "")}.png");
+                    }
                 }
                 try
                 {
@@ -529,7 +579,15 @@ public sealed class MoveWindowButtonTests
                     Looks.Settle(window);
                     Tree.Mark(Rows(button)[1]);   // the row the keyboard or the pointer is on
                     Looks.Settle(window);
-                    if (dir is not null) { foreach (double scale in Scales) { Save(MenuPicture(window, MenuOf(button), scale, Of("Window")), dir, $"move-window-menu-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}{(percent > 100 ? "-text" + percent : "")}.png"); } }
+                    if (dir is not null)
+                    {
+                        foreach (double scale in Scales)
+                        {
+                            Save(MenuPicture(window, MenuOf(button), scale, Of("Window")), dir,
+                                $"move-window-menu-{mode.ToString().ToLowerInvariant()}-"
+                                    + $"{scale * 100:0}{(percent > 100 ? "-text" + percent : "")}.png");
+                        }
+                    }
                 }
                 finally { window.Close(); }
             }
@@ -559,9 +617,13 @@ public sealed class MoveWindowButtonTests
         }
         ((UIElement)root).UpdateLayout();
         window.UpdateLayout();
-        RenderTargetBitmap bitmap = new((int)Math.Ceiling(menu.ActualWidth * scale), (int)Math.Ceiling(menu.ActualHeight * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
+        RenderTargetBitmap bitmap = new((int)Math.Ceiling(menu.ActualWidth * scale), (int)Math.Ceiling(menu.ActualHeight * scale),
+            96 * scale, 96 * scale, PixelFormats.Pbgra32);
         DrawingVisual page = new();
-        using (DrawingContext draw = page.RenderOpen()) { draw.DrawRectangle(new SolidColorBrush(back), null, new Rect(0, 0, menu.ActualWidth, menu.ActualHeight)); }
+        using (DrawingContext draw = page.RenderOpen())
+        {
+            draw.DrawRectangle(new SolidColorBrush(back), null, new Rect(0, 0, menu.ActualWidth, menu.ActualHeight));
+        }
         bitmap.Render(page);
         bitmap.Render(menu);
         return bitmap;

@@ -8,7 +8,8 @@ using Sgc.TestSupport;
 
 namespace Sgc.Shell.Tests.Design;
 
-/// <summary>The picture at the top of a window: what each state shows, in every set, scale and text size, and that it moves once and only where it may.</summary>
+/// <summary>The picture at the top of a window: what each state shows, in every set, scale and text size,
+/// and that it moves once and only where it may.</summary>
 [Trait("Tier", "Window")]
 [Collection("TextScale")]
 public sealed class RingPictureTests
@@ -22,7 +23,8 @@ public sealed class RingPictureTests
 
     /// <summary>A made-up shape, no app's: a dart about 100 long.</summary>
     private static GeometryDrawing Dart(CraftLook look) => new GeometryDrawing(
-        look.Mode == BrandMode.HighContrast ? look.Ink : new SolidColorBrush(look.Flying ? s_flying : s_parked), null, Geometry.Parse("M 50,0 L -50,-36 L -30,0 L -50,36 Z"));
+        look.Mode == BrandMode.HighContrast ? look.Ink : new SolidColorBrush(look.Flying ? s_flying : s_parked), null,
+        Geometry.Parse("M 50,0 L -50,-36 L -30,0 L -50,36 Z"));
 
     private static RingPicture Picture(RingState state, double height = 160)
     {
@@ -60,7 +62,8 @@ public sealed class RingPictureTests
                     double reach = Math.Min(40 * grown, 160 * 0.30), cx = 104 * grown, cy = 160 * 0.55;
                     Color rim = pixels.At((int)((cx - (reach * 0.5)) * scale), (int)((cy - (reach * 0.866)) * scale));
                     Color sky = pixels.At((int)(8 * scale), (int)(8 * scale));
-                    Assert.True(Looks.Ratio(rim, sky) >= 3, $"{where}: the ring does not stand out from the sky ({Looks.Ratio(rim, sky):0.0} to 1)");
+                    Assert.True(Looks.Ratio(rim, sky) >= 3,
+                        $"{where}: the ring does not stand out from the sky ({Looks.Ratio(rim, sky):0.0} to 1)");
                     if (mode == BrandMode.HighContrast) { continue; }
                     Assert.True(pixels.Count(state == RingState.On ? s_flying : s_parked) > 60 * scale, $"{where}: the craft is not there");
                     Assert.True(pixels.Count(state == RingState.On ? s_parked : s_flying) == 0, $"{where}: the other craft is there too");
@@ -82,7 +85,8 @@ public sealed class RingPictureTests
                 for (int x = 0; x < pixels.Width; x++)
                 {
                     Color c = pixels.At(x, y);
-                    Assert.True(Between(c.R, page.R, ink.R) && Between(c.G, page.G, ink.G) && Between(c.B, page.B, ink.B), $"{state}: {c} at {x}, {y}");
+                    Assert.True(Between(c.R, page.R, ink.R) && Between(c.G, page.G, ink.G) && Between(c.B, page.B, ink.B),
+                        $"{state}: {c} at {x}, {y}");
                 }
             }
             Assert.True(pixels.NotBackground(page, 0, 0, pixels.Width, pixels.Height) > 100, $"{state}: nothing is drawn");
@@ -90,7 +94,8 @@ public sealed class RingPictureTests
         static bool Between(byte c, byte a, byte b) => c >= Math.Min(a, b) - 1 && c <= Math.Max(a, b) + 1;
     });
 
-    /// <summary>The ground is the page the words stand on: the picture's lowest row is the page's colour all the way across, whatever the window's size.</summary>
+    /// <summary>The ground is the page the words stand on: the picture's lowest row is the page's colour all the way across,
+    /// whatever the window's size.</summary>
     [Fact]
     public void ThePictureEndsInThePageAtEverySize() => Sta.Run(() =>
     {
@@ -101,12 +106,14 @@ public sealed class RingPictureTests
                 using PartSheet sheet = new(Picture(RingState.On, height), mode, width);
                 Looks.Pixels pixels = sheet.Draw($"ring-{width:0}x{height:0}", 1);
                 Color page = sheet.Colour("Brand.Window");
-                Assert.True(pixels.NotBackground(page, 0, pixels.Height - 1, pixels.Width, pixels.Height) == 0, $"{mode}, {width} by {height}: the picture has a lower edge");
+                Assert.True(pixels.NotBackground(page, 0, pixels.Height - 1, pixels.Width, pixels.Height) == 0,
+                    $"{mode}, {width} by {height}: the picture has a lower edge");
             }
         }
     });
 
-    /// <summary>The first person helped is the signature moment, a second long; whoever comes later only fades in, as every other change does.</summary>
+    /// <summary>The first person helped is the signature moment, a second long;
+    /// whoever comes later only fades in, as every other change does.</summary>
     [Fact]
     public void OnlyTheFirstChangeToOnIsTheSignatureMoment() => Sta.Run(() =>
     {
@@ -127,7 +134,8 @@ public sealed class RingPictureTests
         }
     });
 
-    /// <summary>In high contrast the path starts past the ring: nothing but the ring's own line is drawn from its middle to its rim.</summary>
+    /// <summary>In high contrast the path starts past the ring:
+    /// nothing but the ring's own line is drawn from its middle to its rim.</summary>
     [Fact]
     public void NoLineCutsTheRingInHighContrast() => Sta.Run(() =>
     {
@@ -166,7 +174,8 @@ public sealed class RingPictureTests
         Assert.Null(sheet.Window.InputHitTest(new Point(104, 60)) as RingPicture);
     });
 
-    /// <summary>One change is one even run of the clock, a second when the craft sets out and a quarter otherwise, never repeated; before a change and after it nothing runs.</summary>
+    /// <summary>One change is one even run of the clock, a second when the craft sets out and a quarter otherwise, never repeated;
+    /// before a change and after it nothing runs.</summary>
     [Fact]
     public void AChangeMovesOnceAndThenNothingRuns() => Sta.Run(() =>
     {
@@ -222,7 +231,8 @@ public sealed class RingPictureTests
         Assert.Equal(0, started);
     });
 
-    /// <summary>A state put while a change is on its way takes its place: the change that was cut short does not come back at its end.</summary>
+    /// <summary>A state put while a change is on its way takes its place:
+    /// the change that was cut short does not come back at its end.</summary>
     [Fact]
     public void AStatePutDuringAChangeStays() => Sta.Run(() =>
     {
@@ -237,15 +247,21 @@ public sealed class RingPictureTests
             picture.Put(put);
             Assert.False(picture.Moving);
             DateTime end = DateTime.UtcNow + BrandMotion.Signature + TimeSpan.FromMilliseconds(200);
-            while (DateTime.UtcNow < end) { Looks.Settle(sheet.Window); Thread.Sleep(10); }
+            while (DateTime.UtcNow < end)
+            {
+                Looks.Settle(sheet.Window);
+                Thread.Sleep(10);
+            }
             Assert.Equal(put, picture.State);
             Assert.False(picture.Moving || picture.HasAnimatedProperties);
             Looks.Pixels pixels = sheet.Draw("ring-put", 1);
-            Assert.True(pixels.Count(put == RingState.On ? s_flying : s_parked) > 60 && pixels.Count(put == RingState.On ? s_parked : s_flying) == 0, $"{put} is not what is drawn");
+            Assert.True(pixels.Count(put == RingState.On ? s_flying : s_parked) > 60
+                && pixels.Count(put == RingState.On ? s_parked : s_flying) == 0, $"{put} is not what is drawn");
         }
     });
 
-    /// <summary>The moments of the way up and the way down. The ring lights after the light has gone round, and the craft comes out of it, never from behind it.</summary>
+    /// <summary>The moments of the way up and the way down. The ring lights after the light has gone round,
+    /// and the craft comes out of it, never from behind it.</summary>
     [Fact]
     public void TheMomentsOfAChangeFollowOneAnother() => Sta.Run(() =>
     {
@@ -271,7 +287,8 @@ public sealed class RingPictureTests
             Assert.True(at[0.4].Count(s_flying) == 0, $"{mode}: the craft is out before the ring is lit");
             Assert.True(at[0.8].Count(s_flying) > 60, $"{mode}: the craft has not come out");
             Assert.NotEqual(at[0.1].At(84, 53), at[0.6].At(84, 53));   // the rim, dark and then lit
-            Assert.True(down.Count(s_parked) == 0 && down.NotBackground(at[0.1].At(140, 140), 140, 120, 220, 150) > 0, $"{mode}: half way back shows neither craft");
+            Assert.True(down.Count(s_parked) == 0 && down.NotBackground(at[0.1].At(140, 140), 140, 120, 220, 150) > 0,
+                $"{mode}: half way back shows neither craft");
         }
     });
 
@@ -295,7 +312,11 @@ public sealed class RingPictureTests
     public void TheCraftIsAskedForOnceForEachLookAndAgainForANewTheme() => Sta.Run(() =>
     {
         List<CraftLook> asked = [];
-        RingPicture picture = new() { Height = 120, Craft = look => { asked.Add(look); return Dart(look); } };
+        RingPicture picture = new() { Height = 120, Craft = look =>
+        {
+            asked.Add(look);
+            return Dart(look);
+        } };
         using PartSheet sheet = new(picture, BrandMode.Light, 420);
         picture.InvalidateVisual();
         sheet.Window.UpdateLayout();
@@ -310,7 +331,11 @@ public sealed class RingPictureTests
     private static void WaitTill(Window window, Func<bool> done)
     {
         DateTime end = DateTime.UtcNow.AddSeconds(20);
-        while (!done() && DateTime.UtcNow < end) { Looks.Settle(window); Thread.Sleep(10); }
+        while (!done() && DateTime.UtcNow < end)
+        {
+            Looks.Settle(window);
+            Thread.Sleep(10);
+        }
         Assert.True(done(), "the movement did not end");
     }
 }

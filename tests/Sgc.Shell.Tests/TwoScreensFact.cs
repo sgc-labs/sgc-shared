@@ -17,7 +17,8 @@ internal sealed class TwoScreensFactAttribute : FactAttribute
         if (NativeMethods.GetSystemMetrics(MonitorCount) < 2) { Skip = "needs a second screen, and this PC has one"; }
     }
 
-    /// <summary>The test also needs Windows' real screens, as <see cref="RealScreenFactAttribute"/> does: with the small one emulated a window is on a made-up screen, which has no taskbar.</summary>
+    /// <summary>The test also needs Windows' real screens, as <see cref="RealScreenFactAttribute"/> does: with the small one emulated a
+    /// window is on a made-up screen, which has no taskbar.</summary>
     public bool RealScreen
     {
         get;
@@ -53,16 +54,19 @@ internal sealed class TwoScreensFactAttribute : FactAttribute
     }
 
     /// <summary>
-    /// Has the windows of this thread drawn at each screen's own scale, as the apps' are (src/app.manifest): the test program's are not, and Windows gives such a program made-up numbers for a screen
-    /// of another scale. First of all in a test, on a thread of its own (<see cref="Sta.RunOnNewThread"/>), because the thread's dispatcher keeps the way it was made.
+    /// Has the windows of this thread drawn at each screen's own scale, as the apps' are (src/app.manifest): the test program's are not,
+    /// and Windows gives such a program made-up numbers for a screen of another scale. First of all in a test, on a thread of its own
+    /// (<see cref="Sta.RunOnNewThread"/>), because the thread's dispatcher keeps the way it was made.
     /// </summary>
-    internal static void ScaleAsTheAppsDo() => Assert.NotEqual(0, NativeMethods.SetThreadDpiAwarenessContext(-4));   // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
+    // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
+    internal static void ScaleAsTheAppsDo() => Assert.NotEqual(0, NativeMethods.SetThreadDpiAwarenessContext(-4));
 
     /// <summary>Puts the window's top left at a point given in device pixels, without activating it.</summary>
     internal static bool PutAt(Window window, double x, double y)
     {
         const uint NoSize = 0x1, NoZOrder = 0x4, NoActivate = 0x10;
-        return NativeMethods.SetWindowPos(new WindowInteropHelper(window).Handle, IntPtr.Zero, (int)x, (int)y, 0, 0, NoSize | NoZOrder | NoActivate);
+        return NativeMethods.SetWindowPos(new WindowInteropHelper(window).Handle, IntPtr.Zero, (int)x, (int)y, 0, 0,
+            NoSize | NoZOrder | NoActivate);
     }
 
     [StructLayout(LayoutKind.Sequential)]

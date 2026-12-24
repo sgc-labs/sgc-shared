@@ -32,28 +32,44 @@ public sealed class BannerPictureTests
         stars.Arrange(new Rect(0, 0, width, height));
         stars.UpdateLayout();
         Rect drawn = VisualTreeHelper.GetDrawing(stars).Bounds;
-        Assert.True(drawn.Left < width * 0.15 && drawn.Right > width * 0.85, $"the stars reach from {drawn.Left:0} to {drawn.Right:0} of {width}");
-        Assert.True(drawn.Top < height * 0.15 && drawn.Bottom > height * 0.8, $"the stars reach from {drawn.Top:0} to {drawn.Bottom:0} of {height}");
+        Assert.True(drawn.Left < width * 0.15 && drawn.Right > width * 0.85,
+            $"the stars reach from {drawn.Left:0} to {drawn.Right:0} of {width}");
+        Assert.True(drawn.Top < height * 0.15 && drawn.Bottom > height * 0.8,
+            $"the stars reach from {drawn.Top:0} to {drawn.Bottom:0} of {height}");
         Assert.True(new Rect(0, 0, width, height).Contains(drawn));
     });
 
     [Fact]
     public void AtTheLargestTextTheBannersMarkStopsAtOneAndAHalfTimesInEverySetAndThePicturesAreWrittenForTheGallery() => Sta.Run(() =>
     {
-        string? dir = Environment.GetEnvironmentVariable("SGC_LOOKS_DIR") is { Length: > 0 } d ? d : null;   // set it to look at the pictures: nothing is written otherwise
+        // set it to look at the pictures: nothing is written otherwise
+        string? dir = Environment.GetEnvironmentVariable("SGC_LOOKS_DIR") is { Length: > 0 } d ? d : null;
         using IDisposable text = TextScale.Force(225);
         foreach (BrandMode mode in Modes)
         {
-            Viewbox mark = new() { Child = new Ellipse { Width = 10, Height = 10, StrokeThickness = 1.5 } };     // a plain ring: the library holds no app's mark
+            // a plain ring: the library holds no app's mark
+            Viewbox mark = new() { Child = new Ellipse { Width = 10, Height = 10, StrokeThickness = 1.5 } };
             ((Ellipse)mark.Child).SetResourceReference(Shape.StrokeProperty, "Brand.HeaderText");
             BrandHeader banner = new() { Title = "Sample App", Mark = mark, Actions = new TextBlock { Text = "Version 1.0.0" } };
             banner.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Banner");
-            TextBlock body = new() { Text = "The words under the banner start here.", Margin = new Thickness(28, 16, 28, 28), TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center };
+            TextBlock body = new()
+            {
+                Text = "The words under the banner start here.",
+                Margin = new Thickness(28, 16, 28, 28),
+                TextWrapping = TextWrapping.Wrap,
+                TextAlignment = TextAlignment.Center
+            };
             body.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Text.Body");
             StackPanel page = new() { Width = 440 };
             _ = page.Children.Add(banner);
             _ = page.Children.Add(body);
-            Window window = new() { Content = page, SizeToContent = SizeToContent.WidthAndHeight, WindowStyle = WindowStyle.None, ShowInTaskbar = false };
+            Window window = new()
+            {
+                Content = page,
+                SizeToContent = SizeToContent.WidthAndHeight,
+                WindowStyle = WindowStyle.None,
+                ShowInTaskbar = false
+            };
             BrandTheme.Use(window, mode);
             window.SetResourceReference(Control.BackgroundProperty, "Brand.Window");
             Looks.ShowOutOfSight(window);
@@ -65,14 +81,17 @@ public sealed class BannerPictureTests
                 {
                     Looks.LayOutAt(window, scale);
                     double drawn = mark.TransformToAncestor(page).TransformBounds(new Rect(mark.RenderSize)).Height;
-                    Assert.True(Math.Abs(drawn - (token * 1.5)) < 0.5, $"{mode} at {scale:0.#}: the mark is {drawn:0.#} px, not {token * 1.5:0.#}");
-                    Assert.True(banner.ActualHeight < 360, $"{mode} at {scale:0.#}: the banner is {banner.ActualHeight:0} px, half a 720-high screen or more");
+                    Assert.True(Math.Abs(drawn - (token * 1.5)) < 0.5,
+                        $"{mode} at {scale:0.#}: the mark is {drawn:0.#} px, not {token * 1.5:0.#}");
+                    Assert.True(banner.ActualHeight < 360,
+                        $"{mode} at {scale:0.#}: the banner is {banner.ActualHeight:0} px, half a 720-high screen or more");
 
                     BitmapSource picture = Looks.Picture(window, scale, back);
                     if (dir is null) { continue; }
                     PngBitmapEncoder png = new();
                     png.Frames.Add(BitmapFrame.Create(picture));
-                    using FileStream file = File.Create(System.IO.Path.Combine(dir, $"banner-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}-text225.png"));
+                    using FileStream file = File.Create(System.IO.Path.Combine(dir,
+                        $"banner-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}-text225.png"));
                     png.Save(file);
                 }
             }

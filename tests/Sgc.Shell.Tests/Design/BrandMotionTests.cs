@@ -21,7 +21,16 @@ public sealed class BrandMotionTests
     {
         Border halo = new() { Width = 40, Height = 40 };
         BrandMotion.SetBreathe(halo, true);
-        Window window = new() { Content = halo, Width = 200, Height = 200, WindowStartupLocation = WindowStartupLocation.Manual, Left = -5000, Top = -5000, ShowActivated = false };
+        Window window = new()
+        {
+            Content = halo,
+            Width = 200,
+            Height = 200,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            Left = -5000,
+            Top = -5000,
+            ShowActivated = false
+        };
         window.Show();
         window.UpdateLayout();
         return (window, halo, Assert.IsType<ScaleTransform>(halo.RenderTransform));
@@ -37,10 +46,12 @@ public sealed class BrandMotionTests
             Assert.True(scale.HasAnimatedProperties && halo.HasAnimatedProperties, "it breathes while the window is shown");
             window.WindowState = WindowState.Minimized;
             Assert.True(window.IsVisible, "WPF still calls a minimised window visible: this is the case that needs its own check");
-            Assert.True(Sta.Until(() => !scale.HasAnimatedProperties && !halo.HasAnimatedProperties), "it stops while the window is minimised");
+            Assert.True(Sta.Until(() => !scale.HasAnimatedProperties && !halo.HasAnimatedProperties),
+                "it stops while the window is minimised");
             Assert.Equal(1.0, halo.Opacity);   // back to the steady drawing, not stopped half faded
             window.WindowState = WindowState.Normal;
-            Assert.True(Sta.Until(() => scale.HasAnimatedProperties && halo.HasAnimatedProperties), "and breathes again when it is restored");
+            Assert.True(Sta.Until(() => scale.HasAnimatedProperties && halo.HasAnimatedProperties),
+                "and breathes again when it is restored");
             window.Hide();
             Assert.False(scale.HasAnimatedProperties || halo.HasAnimatedProperties, "it stops when the window is hidden");
             window.Show();
@@ -82,7 +93,8 @@ public sealed class BrandMotionTests
         {
             DoubleAnimation cycle = BrandMotion.Cycle(from, to);
             Assert.Equal(BrandMotion.FramesPerSecond, Timeline.GetDesiredFrameRate(cycle));
-            Assert.InRange(BrandMotion.FramesPerSecond, 10, 30);   // slow enough to save the work, fast enough for a 5 second breath to look smooth
+            // slow enough to save the work, fast enough for a 5 second breath to look smooth
+            Assert.InRange(BrandMotion.FramesPerSecond, 10, 30);
             Assert.Equal(RepeatBehavior.Forever, cycle.RepeatBehavior);
             Assert.True(cycle.AutoReverse);
         }
@@ -99,7 +111,8 @@ public sealed class BrandMotionTests
                 Assert.Equal(BrandMotion.FramesPerSecond, Timeline.GetDesiredFrameRate(c.Timeline));   // the rate WPF ticks this clock at
             });
             // they are what moves the element: the halo swells and fades as the clocks run
-            Assert.True(Sta.Until(() => scale.ScaleX > 1.01 && scale.ScaleY > 1.01 && halo.Opacity < 0.98), $"it does not move: scale {scale.ScaleX}, opacity {halo.Opacity}");
+            Assert.True(Sta.Until(() => scale.ScaleX > 1.01 && scale.ScaleY > 1.01 && halo.Opacity < 0.98),
+                $"it does not move: scale {scale.ScaleX}, opacity {halo.Opacity}");
             Assert.InRange(scale.ScaleX, 1.0, BrandMotion.Swell + 0.0001);
             Assert.InRange(halo.Opacity, BrandMotion.Faint - 0.0001, 1.0);
             // and how often WPF really moves them: each tick of a running clock gives it a new time, counted here over two seconds
@@ -110,10 +123,13 @@ public sealed class BrandMotionTests
             _ = Sta.Until(() => false, TimeSpan.FromSeconds(2));
             running[0].CurrentTimeInvalidated -= tick;
             double perSecond = ticks / (DateTime.UtcNow - from).TotalSeconds;
-            Assert.InRange(perSecond, 2, BrandMotion.FramesPerSecond * 1.25);   // at about the breath's rate (a busy PC draws fewer, never more), not at WPF's 60 (32 a second on the hidden test desktop without the setting)
+            // at about the breath's rate (a busy PC draws fewer, never more), not at WPF's 60 (32 a second on the hidden test desktop
+            // without the setting)
+            Assert.InRange(perSecond, 2, BrandMotion.FramesPerSecond * 1.25);
             window.WindowState = WindowState.Minimized;
             Assert.True(Sta.Until(() => BrandMotion.Clocks(halo).Length == 0), "none while minimised");
-            Assert.True(Sta.Until(() => running.All(c => c.CurrentState != ClockState.Active)), "the clocks are still ticking for nobody");   // out of WPF's timing tree, at its next tick
+            // out of WPF's timing tree, at its next tick
+            Assert.True(Sta.Until(() => running.All(c => c.CurrentState != ClockState.Active)), "the clocks are still ticking for nobody");
             Assert.Equal(1.0, scale.ScaleX);
             Assert.Equal(1.0, halo.Opacity);
         }
@@ -121,7 +137,8 @@ public sealed class BrandMotionTests
     });
 
     private static Delegate[] MotionListeners() =>
-        ((Delegate?)typeof(SystemParameters).GetField(nameof(SystemParameters.StaticPropertyChanged), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null))?.GetInvocationList()
+        ((Delegate?)typeof(SystemParameters).GetField(nameof(SystemParameters.StaticPropertyChanged),
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null))?.GetInvocationList()
             .Where(d => d.Target?.GetType().DeclaringType == typeof(BrandMotion)).ToArray() ?? [];
 
     [Fact]
@@ -132,10 +149,15 @@ public sealed class BrandMotionTests
         try
         {
             AnimationClock[] before = BrandMotion.Clocks(halo);
-            Assert.True(Sta.Until(() => scale.ScaleX > 1.02), $"it did not get going ({scale.ScaleX})");   // well into the first swell, so a restart would be a visible jump back to 1
+            // well into the first swell, so a restart would be a visible jump back to 1
+            Assert.True(Sta.Until(() => scale.ScaleX > 1.02), $"it did not get going ({scale.ScaleX})");
             double was = scale.ScaleX;
-            // Windows says its animation setting changed (or the window went from normal to maximised): the same answer, asked again, through the real subscriptions
-            foreach (Delegate d in MotionListeners()) { _ = d.DynamicInvoke(null, new System.ComponentModel.PropertyChangedEventArgs(nameof(SystemParameters.ClientAreaAnimation))); }
+            // Windows says its animation setting changed (or the window went from normal to maximised):
+            // the same answer, asked again, through the real subscriptions
+            foreach (Delegate d in MotionListeners())
+            {
+                _ = d.DynamicInvoke(null, new System.ComponentModel.PropertyChangedEventArgs(nameof(SystemParameters.ClientAreaAnimation)));
+            }
             _ = Sta.Until(() => false, TimeSpan.FromMilliseconds(200));   // the asking is done on the dispatcher
             AnimationClock[] after = BrandMotion.Clocks(halo);
             Assert.Equal(3, after.Length);
@@ -152,10 +174,12 @@ public sealed class BrandMotionTests
     });
 
     // ---- the session locked or disconnected, through Windows' real subscription ----
-    // These reach into Microsoft.Win32.SystemEvents' private members (s_handlers, s_onSessionSwitchEvent, RaiseEvent(object, object[]) and SystemEventInvokeInfo._delegate)
-    // as they are in the Microsoft.WindowsDesktop.App 10.0 shared framework. A later version that renames them makes these throw, not pass.
+    // These reach into Microsoft.Win32.SystemEvents' private members (s_handlers, s_onSessionSwitchEvent, RaiseEvent(object, object[]) and
+    // SystemEventInvokeInfo._delegate) as they are in the Microsoft.WindowsDesktop.App 10.0 shared framework.
+    // A later version that renames them makes these throw, not pass.
 
-    /// <summary>Has Windows say <paramref name="now"/> of the session while <paramref name="body"/> runs, then puts back what it said before.</summary>
+    /// <summary>Has Windows say <paramref name="now"/> of the session while <paramref name="body"/> runs, then puts back what it said
+    /// before.</summary>
     private static void Saying(BrandMotion.SessionNow now, Action body)
     {
         Func<BrandMotion.SessionNow> was = BrandMotion.SessionReader;
@@ -164,20 +188,25 @@ public sealed class BrandMotionTests
         finally { BrandMotion.SessionReader = was; }
     }
 
-    private static object SessionSwitchKey() => typeof(SystemEvents).GetField("s_onSessionSwitchEvent", BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null)!;
+    private static object SessionSwitchKey() =>
+        typeof(SystemEvents).GetField("s_onSessionSwitchEvent", BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null)!;
 
     /// <summary>The breath's own handlers among those <see cref="SystemEvents.SessionSwitch"/> calls.</summary>
     private static int SessionSubscriptions()
     {
         object handlers = typeof(SystemEvents).GetField("s_handlers", BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null)!;
         if (((System.Collections.IDictionary)handlers)[SessionSwitchKey()] is not System.Collections.IList list) { return 0; }
-        return list.Cast<object>().Count(info => info.GetType().GetField("_delegate", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(info) is Delegate d && d.Method.DeclaringType == typeof(BrandMotion));
+        return list.Cast<object>()
+            .Count(info => info.GetType()
+                .GetField("_delegate", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(info) is Delegate d
+                && d.Method.DeclaringType == typeof(BrandMotion));
     }
 
     /// <summary>What SystemEvents does when Windows sends WM_WTSSESSION_CHANGE.</summary>
     private static void Switch(SessionSwitchReason reason)
     {
-        MethodInfo raise = typeof(SystemEvents).GetMethod("RaiseEvent", BindingFlags.NonPublic | BindingFlags.Static, [typeof(object), typeof(object[])])!;
+        MethodInfo raise = typeof(SystemEvents).GetMethod("RaiseEvent", BindingFlags.NonPublic | BindingFlags.Static,
+            [typeof(object), typeof(object[])])!;
         _ = raise.Invoke(null, [SessionSwitchKey(), new object?[] { null, new SessionSwitchEventArgs(reason) }]);
     }
 
@@ -190,7 +219,9 @@ public sealed class BrandMotionTests
 
     private static bool Breathing(Border halo, ScaleTransform scale) => scale.HasAnimatedProperties && halo.HasAnimatedProperties;
 
-    private static bool StaysStill(Border halo, ScaleTransform scale) => !Sta.Until(() => scale.HasAnimatedProperties || halo.HasAnimatedProperties, TimeSpan.FromMilliseconds(300));
+    private static bool StaysStill(Border halo,
+        ScaleTransform scale) =>
+            !Sta.Until(() => scale.HasAnimatedProperties || halo.HasAnimatedProperties, TimeSpan.FromMilliseconds(300));
 
     [Fact]
     public void TheBreathStopsWhileTheSessionIsLockedOrDisconnectedAndStartsWhenItIsBack() => Sta.Run(() =>
@@ -266,7 +297,8 @@ public sealed class BrandMotionTests
         {
             Switch(SessionSwitchReason.SessionLock);
             Assert.True(Sta.Until(() => !scale.HasAnimatedProperties));
-            // the window's status went from good to something else and back while the PC is locked (a network that drops for a moment): the breath is turned off and on
+            // the window's status went from good to something else and back while the PC is locked (a network that drops for a moment):
+            // the breath is turned off and on
             BrandMotion.SetBreathe(halo, false);
             BrandMotion.SetBreathe(halo, true);
             Assert.True(StaysStill(halo, scale), "turning it on again while the PC is locked started it");
@@ -276,7 +308,8 @@ public sealed class BrandMotionTests
             window.Content = halo;
             Assert.True(Sta.Until(() => halo.IsLoaded));
             Assert.True(StaysStill(halo, scale), "loading it again while the PC is locked started it");
-            // the screen is switched away and back (fast user switching, or a console reconnect): connected again, and Windows says it is still locked
+            // the screen is switched away and back (fast user switching, or a console reconnect):
+            // connected again, and Windows says it is still locked
             Saying(new(true, false), () =>
             {
                 Switch(SessionSwitchReason.ConsoleDisconnect);
@@ -340,7 +373,8 @@ public sealed class BrandMotionTests
         Func<BrandMotion.SessionNow> was = BrandMotion.SessionReader;
         try
         {
-            // the app starts following the session while it is locked (started, or updated and started again, with nobody at the PC): Windows is asked
+            // the app starts following the session while it is locked (started, or updated and started again,
+            // with nobody at the PC): Windows is asked
             BrandMotion.SessionReader = () => new(true, false);
             BrandMotion.WatchSessionAgain();
             Assert.Equal(1, SessionSubscriptions());
@@ -353,7 +387,8 @@ public sealed class BrandMotionTests
                 Assert.True(Sta.Until(() => Breathing(halo, scale)));
             }
             finally { window.Close(); }
-            // or unlocked but disconnected (a Remote Desktop that was closed without signing out, and the app updated and started again in it)
+            // or unlocked but disconnected (a Remote Desktop that was closed without signing out,
+            // and the app updated and started again in it)
             BrandMotion.SessionReader = () => new(false, true);
             BrandMotion.WatchSessionAgain();
             (window, halo, scale) = Shown();
@@ -364,7 +399,8 @@ public sealed class BrandMotionTests
                 Assert.True(Sta.Until(() => Breathing(halo, scale)));
             }
             finally { window.Close(); }
-            BrandMotion.SessionReader = () => default;   // Windows cannot say: taken as unlocked and connected, so the breath is not lost for good
+            // Windows cannot say: taken as unlocked and connected, so the breath is not lost for good
+            BrandMotion.SessionReader = () => default;
             BrandMotion.WatchSessionAgain();
             (window, halo, scale) = Shown();
             try { Assert.True(Breathing(halo, scale)); }
@@ -378,7 +414,8 @@ public sealed class BrandMotionTests
         }
     });
 
-    /// <summary>A <c>WTSINFOEXW</c> record as Windows lays it out: Level, 4 bytes of padding, then SessionId, SessionState and SessionFlags.</summary>
+    /// <summary>A <c>WTSINFOEXW</c> record as Windows lays it out:
+    /// Level, 4 bytes of padding, then SessionId, SessionState and SessionFlags.</summary>
     private static byte[] Record(int level, int session, int state, int flags, int length = 232)
     {
         byte[] record = new byte[232];
@@ -391,7 +428,8 @@ public sealed class BrandMotionTests
     }
 
     [Theory]
-    [InlineData(0, 1, false, false)]    // active (0) and unlocked (1): the two numbers differ from what the other field would give, so a field read at the wrong place shows
+    // active (0) and unlocked (1): the two numbers differ from what the other field would give, so a field read at the wrong place shows
+    [InlineData(0, 1, false, false)]
     [InlineData(0, 0, true, false)]     // active and locked (the lock screen on the console)
     [InlineData(4, 1, false, true)]     // disconnected and unlocked
     [InlineData(4, 0, true, true)]      // disconnected and locked
@@ -409,25 +447,32 @@ public sealed class BrandMotionTests
     [Fact]
     public void TheSessionIsReportedOnSystemEventsOwnThreadNotSentToTheThreadOfTheFirstWindowThatBreathed() => Sta.Run(() =>
     {
-        // following starts as it does in the app: the first breath is set on a window's thread while its dispatcher runs, so that thread's context is the current one
+        // following starts as it does in the app: the first breath is set on a window's thread while its dispatcher runs,
+        // so that thread's context is the current one
         SynchronizationContext? was = SynchronizationContext.Current;
-        SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext(System.Windows.Threading.Dispatcher.CurrentDispatcher));
+        SynchronizationContext.SetSynchronizationContext(
+                    new System.Windows.Threading.DispatcherSynchronizationContext(System.Windows.Threading.Dispatcher.CurrentDispatcher));
         try
         {
             BrandMotion.WatchSessionAgain();
-            Assert.IsType<System.Windows.Threading.DispatcherSynchronizationContext>(SynchronizationContext.Current);   // and is left as it was
+            // and is left as it was
+            Assert.IsType<System.Windows.Threading.DispatcherSynchronizationContext>(SynchronizationContext.Current);
             // SystemEvents' hidden window gets the session messages on its own thread, not a window's thread.
             // WindowsDesktop.App 10.0 makes that thread even for an STA subscriber.
-            Thread events = Assert.IsType<Thread>(typeof(SystemEvents).GetField("s_windowThread", BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null));
+            Thread events = Assert.IsType<Thread>(typeof(SystemEvents).GetField("s_windowThread",
+                BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null));
             Assert.True(events.IsAlive);
             Assert.NotSame(Thread.CurrentThread, events);
             // The breath's handler was subscribed with no window's context, so SystemEvents keeps a plain one
             // and runs the handler on its own thread, not the subscriber's thread, which may have ended.
             object handlers = typeof(SystemEvents).GetField("s_handlers", BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null)!;
-            object info = Assert.Single(((System.Collections.IList)((System.Collections.IDictionary)handlers)[SessionSwitchKey()]!).Cast<object>(),
-                i => i.GetType().GetField("_delegate", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(i) is Delegate d && d.Method.DeclaringType == typeof(BrandMotion));
+            object info = Assert.Single(
+                ((System.Collections.IList)((System.Collections.IDictionary)handlers)[SessionSwitchKey()]!).Cast<object>(),
+                i => i.GetType().GetField("_delegate", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(i) is Delegate d
+                    && d.Method.DeclaringType == typeof(BrandMotion));
             object? context = info.GetType().GetField("_syncContext", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(info);
-            Assert.True(context is null || context.GetType() == typeof(SynchronizationContext), $"the session reports are sent through {context?.GetType().Name}");
+            Assert.True(context is null || context.GetType() == typeof(SynchronizationContext),
+                $"the session reports are sent through {context?.GetType().Name}");
         }
         finally
         {
@@ -445,12 +490,15 @@ public sealed class BrandMotionTests
         Assert.NotNull(record);
         ReadOnlySpan<byte> r = record;
         Assert.Equal(1, BinaryPrimitives.ReadInt32LittleEndian(r));                                                  // level 1
-        Assert.Equal(System.Diagnostics.Process.GetCurrentProcess().SessionId, BinaryPrimitives.ReadInt32LittleEndian(r[8..]));   // the fields are where they are read: this one is this session's number
-        Assert.InRange(BinaryPrimitives.ReadInt32LittleEndian(r[12..]), 0, 9);                                     // a WTS_CONNECTSTATE_CLASS
+        // the fields are where they are read: this one is this session's number
+        Assert.Equal(System.Diagnostics.Process.GetCurrentProcess().SessionId, BinaryPrimitives.ReadInt32LittleEndian(r[8..]));
+        // a WTS_CONNECTSTATE_CLASS
+        Assert.InRange(BinaryPrimitives.ReadInt32LittleEndian(r[12..]), 0, 9);
         BrandMotion.SessionNow now = BrandMotion.FromRecord(record);
         Assert.NotNull(now.Locked);
         Assert.NotNull(now.Disconnected);
-        // a session whose input desktop this process can open is one someone is at: not locked, not disconnected (a locked PC's input desktop is Windows' own, closed to it)
+        // a session whose input desktop this process can open is one someone is at:
+        // not locked, not disconnected (a locked PC's input desktop is Windows' own, closed to it)
         IntPtr desktop = NativeMethods.OpenInputDesktop(0, false, 0x0001 /* DESKTOP_READOBJECTS */);
         if (desktop != IntPtr.Zero)
         {
@@ -481,7 +529,8 @@ public sealed class BrandMotionTests
         int told = BrandMotion.SessionListeners;
         Assert.Equal(listeners + 1, MotionListeners().Length);
         window.Close();
-        Assert.True(Sta.Until(() => MotionListeners().Length == listeners), "it listens to Windows after its window has gone");   // the element is told it is unloaded when WPF next runs
+        // the element is told it is unloaded when WPF next runs
+        Assert.True(Sta.Until(() => MotionListeners().Length == listeners), "it listens to Windows after its window has gone");
         Assert.Equal(told - 1, BrandMotion.SessionListeners);   // nor is it told when the PC is locked
         Assert.Equal(1, SessionSubscriptions());
         Assert.Empty(BrandMotion.Clocks(halo));
@@ -494,7 +543,15 @@ public sealed class BrandMotionTests
     {
         using IDisposable motion = MotionPreference.Force(still: false);
         (Window first, Border halo, ScaleTransform scale) = Shown();
-        Window second = new() { Width = 200, Height = 200, WindowStartupLocation = WindowStartupLocation.Manual, Left = -5000, Top = -4000, ShowActivated = false };
+        Window second = new()
+        {
+            Width = 200,
+            Height = 200,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            Left = -5000,
+            Top = -4000,
+            ShowActivated = false
+        };
         try
         {
             first.Content = null;
@@ -520,7 +577,15 @@ public sealed class BrandMotionTests
     {
         using IDisposable motion = MotionPreference.Force(still: false);
         (Window first, Border halo, ScaleTransform scale) = Shown();
-        Window second = new() { Width = 200, Height = 200, WindowStartupLocation = WindowStartupLocation.Manual, Left = -5000, Top = -4000, ShowActivated = false };
+        Window second = new()
+        {
+            Width = 200,
+            Height = 200,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            Left = -5000,
+            Top = -4000,
+            ShowActivated = false
+        };
         second.Show();
         List<string> told = [];
         halo.Loaded += (_, _) => told.Add("Loaded");
@@ -528,11 +593,14 @@ public sealed class BrandMotionTests
         try
         {
             first.Content = null;
-            second.Content = halo;   // both windows open, in one go: WPF tells the element it was unloaded, then loaded, and it listens to the new window then
-            Assert.True(Sta.Until(() => told.Count == 2 && halo.IsLoaded && scale.HasAnimatedProperties), $"told {string.Join(", ", told)}");
+            // both windows open, in one go: WPF tells the element it was unloaded, then loaded, and it listens to the new window then
+            second.Content = halo;
+            Assert.True(Sta.Until(() => told.Count == 2 && halo.IsLoaded && scale.HasAnimatedProperties),
+                $"told {string.Join(", ", told)}");
             Assert.Equal(["Unloaded", "Loaded"], told);
             first.WindowState = WindowState.Minimized;   // the window it left
-            Assert.False(Sta.Until(() => !scale.HasAnimatedProperties, TimeSpan.FromMilliseconds(300)), "it stopped for a window it is no longer in");
+            Assert.False(Sta.Until(() => !scale.HasAnimatedProperties, TimeSpan.FromMilliseconds(300)),
+                "it stopped for a window it is no longer in");
             first.WindowState = WindowState.Normal;
             second.WindowState = WindowState.Minimized;
             Assert.True(Sta.Until(() => !scale.HasAnimatedProperties), "it did not stop for the window it is in");

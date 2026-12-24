@@ -5,7 +5,8 @@ using Xunit;
 
 namespace Sgc.Shell.Tests;
 
-/// <summary>Window tests are never seen: the thread a test body runs on is on a desktop of its own unless the windows were asked for.</summary>
+/// <summary>Window tests are never seen: the thread a test body runs on is on a desktop
+/// of its own unless the windows were asked for.</summary>
 [Trait("Tier", "Window")]
 public class HiddenDesktopTests
 {

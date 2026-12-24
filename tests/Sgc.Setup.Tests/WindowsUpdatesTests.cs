@@ -24,7 +24,8 @@ public sealed class WindowsUpdatesTests
     public void OnlyWindows10WithAnUpdateBelowTheFirstFixedOneIsMissingThem(int? build, int? update, bool missing) =>
         Assert.Equal(missing, WindowsUpdates.Missing(build, update));
 
-    /// <summary>Nothing older than Windows 10 version 1607 (build 14393), the oldest .NET 11 lists, is started on: Windows 8.1 (9600) and Windows 10 1507 and 1511 are refused.</summary>
+    /// <summary>Nothing older than Windows 10 version 1607 (build 14393), the oldest .NET 11 lists, is started on:
+    /// Windows 8.1 (9600) and Windows 10 1507 and 1511 are refused.</summary>
     [Theory]
     [InlineData(9600, true)]
     [InlineData(10240, true)]

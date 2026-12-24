@@ -22,8 +22,9 @@ public static class HiddenDesktop
     public static bool Wanted => Environment.GetEnvironmentVariable(VisibleVariable) != "1";
 
     /// <summary>
-    /// Runs <paramref name="work"/> on a new thread that is on the hidden desktop, and waits for it. The thread is made by Windows and not by .NET, which gives its
-    /// own threads an apartment, and so a window, before any code of ours runs; <paramref name="work"/> chooses the apartment.
+    /// Runs <paramref name="work"/> on a new thread that is on the hidden desktop, and waits for it. The thread is made by Windows and not
+    /// by .NET, which gives its own threads an apartment, and so a window, before any code of ours runs; <paramref name="work"/> chooses
+    /// the apartment.
     /// </summary>
     public static void RunThread(Action work)
     {
@@ -32,7 +33,10 @@ public static class HiddenDesktop
         {
             try
             {
-                if (Wanted && !SetThreadDesktop(Desktop.Value)) { throw new Win32Exception(Marshal.GetLastPInvokeError(), "The test thread could not be put on the hidden desktop"); }
+                if (Wanted && !SetThreadDesktop(Desktop.Value))
+                {
+                    throw new Win32Exception(Marshal.GetLastPInvokeError(), "The test thread could not be put on the hidden desktop");
+                }
                 using IDisposable limits = ScreenLimits.Install();   // the size a window here can reach (ScreenLimits)
                 work();
             }
@@ -44,7 +48,10 @@ public static class HiddenDesktop
         if (thread == IntPtr.Zero) { throw new Win32Exception(Marshal.GetLastPInvokeError(), "No thread for the window test"); }
         try
         {
-            if (WaitForSingleObject(thread, uint.MaxValue) != 0) { throw new Win32Exception(Marshal.GetLastPInvokeError(), "The window test's thread could not be waited for"); }
+            if (WaitForSingleObject(thread, uint.MaxValue) != 0)
+            {
+                throw new Win32Exception(Marshal.GetLastPInvokeError(), "The window test's thread could not be waited for");
+            }
         }
         finally
         {
@@ -63,10 +70,13 @@ public static class HiddenDesktop
     {
         const uint GenericAll = 0x10000000;
         IntPtr desktop = CreateDesktopW("sgc-tests-" + Environment.ProcessId, null, IntPtr.Zero, 0, GenericAll, IntPtr.Zero);
-        return desktop != IntPtr.Zero ? desktop : throw new Win32Exception(Marshal.GetLastPInvokeError(), "No hidden desktop for the window tests");
+        return desktop != IntPtr.Zero
+            ? desktop
+            : throw new Win32Exception(Marshal.GetLastPInvokeError(), "No hidden desktop for the window tests");
     }
 
-    [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode, ExactSpelling = true), DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode,
+        ExactSpelling = true), DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern IntPtr CreateDesktopW(string name, string? device, IntPtr devmode, uint flags, uint access, IntPtr security);
 
     [DllImport("user32.dll", SetLastError = true, ExactSpelling = true), DefaultDllImportSearchPaths(DllImportSearchPath.System32)]

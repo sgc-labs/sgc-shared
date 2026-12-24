@@ -19,7 +19,8 @@ public static partial class AssetOwnershipRules
         [".cs", ".csproj", ".props", ".targets", ".ps1", ".vbs", ".yml", ".md", ".txt", ".xaml", ".json", ".html", ".sln"];
 
     // folders that are build output, tools' own state, or somebody else's code
-    private static readonly string[] SkippedFolders = ["bin", "obj", ".git", ".vs", ".claude", "node_modules", "TestResults", "dist", "packages", "host"];
+    private static readonly string[] SkippedFolders = ["bin", "obj", ".git", ".vs", ".claude", "node_modules",
+        "TestResults", "dist", "packages", "host"];
 
     // assets\logo-<app>\<path>: the path may end in a wildcard or a placeholder, which stops the match
     [GeneratedRegex(@"assets[\\/]logo-(?<app>[a-z0-9]+)(?<rest>(?:[\\/][A-Za-z0-9._\-]+)*)(?<next>.?)", RegexOptions.CultureInvariant)]
@@ -30,9 +31,9 @@ public static partial class AssetOwnershipRules
     private static partial Regex OldFolderName();
 
     /// <summary>
-    /// Fails if a project file (.csproj, .props, .targets) in <paramref name="ownerFolders"/> (such as <c>src/Chappaai.App</c>, <c>tests/Chappaai.App.Tests</c>)
-    /// names another app's assets, or one outside them names this app's <c>assets\logo-<paramref name="app"/></c>.
-    /// Run by all three apps, this covers the whole repository.
+    /// Fails if a project file (.csproj, .props, .targets) in <paramref name="ownerFolders"/> (such as <c>src/Chappaai.App</c>,
+    /// <c>tests/Chappaai.App.Tests</c>) names another app's assets, or one outside them names this app's
+    /// <c>assets\logo-<paramref name="app"/></c>. Run by all three apps, this covers the whole repository.
     /// </summary>
     public static void AssertProjectsOnlyNameTheirOwnAppsAssets(string app, params string[] ownerFolders)
     {
@@ -48,7 +49,8 @@ public static partial class AssetOwnershipRules
             }
             if (mine && named.Any(n => n != app))
             {
-                wrong.Add($"{relative} names the assets of another app ({string.Join(", ", named.Where(n => n != app))}), which belong to that app only");
+                wrong.Add($"{relative} names the assets of another app ({string.Join(", ", named.Where(n => n != app))}), "
+                    + "which belong to that app only");
             }
         }
         Assert.Empty(wrong);
@@ -67,7 +69,8 @@ public static partial class AssetOwnershipRules
         Assert.Empty(wrong);
     }
 
-    /// <summary>Every path of this app's assets (<c>assets\logo-<paramref name="app"/></c>) that is written anywhere in the repository is a path that exists.</summary>
+    /// <summary>Every path of this app's assets (<c>assets\logo-<paramref name="app"/></c>) that is written anywhere in the repository is a
+    /// path that exists.</summary>
     public static void AssertEveryAssetPathOfTheAppExists(string app)
     {
         List<string> missing = [];
@@ -111,7 +114,8 @@ public static partial class AssetOwnershipRules
     private static IEnumerable<(string App, string Path, int Line)> References(string file)
         => References(File.ReadAllText(file), file);
 
-    /// <summary>Every asset path written in the text, as (app, path from the repository root with / separators, line). Files of these checks themselves are not read.</summary>
+    /// <summary>Every asset path written in the text, as (app, path from the repository root with / separators, line).
+    /// Files of these checks themselves are not read.</summary>
     public static IEnumerable<(string App, string Path, int Line)> References(string text, string file)
     {
         if (System.IO.Path.GetFileName(file).StartsWith("AssetOwnership", StringComparison.Ordinal)) { yield break; }
@@ -134,7 +138,8 @@ public static partial class AssetOwnershipRules
     {
         try
         {
-            System.Diagnostics.ProcessStartInfo start = new("git", ["-C", Repo.Root, "ls-files", "-z"]) { RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true };
+            System.Diagnostics.ProcessStartInfo start = new("git",
+                ["-C", Repo.Root, "ls-files", "-z"]) { RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true };
             using System.Diagnostics.Process? git = System.Diagnostics.Process.Start(start);
             if (git is null) { return null; }
             string output = git.StandardOutput.ReadToEnd();
@@ -142,7 +147,8 @@ public static partial class AssetOwnershipRules
             if (git.ExitCode != 0 || output.Length == 0) { return null; }
             return output.Split('\0', StringSplitOptions.RemoveEmptyEntries)
                 .Where(f => TextFiles.Contains(System.IO.Path.GetExtension(f), StringComparer.OrdinalIgnoreCase))
-                .Where(f => !f.StartsWith("templates/", StringComparison.Ordinal) && !f.Split('/').Take(f.Count(c => c == '/')).Any(d => SkippedFolders.Contains(d, StringComparer.OrdinalIgnoreCase)))
+                .Where(f => !f.StartsWith("templates/", StringComparison.Ordinal)
+                    && !f.Split('/').Take(f.Count(c => c == '/')).Any(d => SkippedFolders.Contains(d, StringComparer.OrdinalIgnoreCase)))
                 .Select(f => System.IO.Path.Combine(Repo.Root, f.Replace('/', System.IO.Path.DirectorySeparatorChar)))
                 .Where(File.Exists)
                 .ToList();
@@ -155,7 +161,8 @@ public static partial class AssetOwnershipRules
 
     private static string Relative(string file) => System.IO.Path.GetRelativePath(Repo.Root, file).Replace('\\', '/');
 
-    // the repository's text files: what git tracks (so scratch folders git ignores are not checked), else a walk without build output and without following any link
+    // the repository's text files: what git tracks (so scratch folders git ignores are not checked),
+    // else a walk without build output and without following any link
     private static List<string> Files()
     {
         List<string>? tracked = TrackedFiles();

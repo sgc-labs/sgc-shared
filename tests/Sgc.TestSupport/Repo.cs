@@ -6,16 +6,18 @@ using System.IO.Enumeration;
 namespace Sgc.TestSupport;
 
 /// <summary>
-/// Files in the repository the tests were built from, so a test can check the code against them. The same tests run in the one repository that
-/// holds everything and, after the split (docs/repo-split-plan.md), in each app's repository, where the shared library is the git submodule
-/// <c>lib\sgc-shared</c>, and in the library's own.
+/// Files in the repository the tests were built from, so a test can check the code against them. The same tests run in the one repository
+/// that holds everything and, after the split (docs/repo-split-plan.md), in each app's repository, where the shared library is the git
+/// submodule <c>lib\sgc-shared</c>, and in the library's own.
 /// </summary>
 public static class Repo
 {
-    /// <summary>The folder holding the solution (<c>*.sln</c>: Chappaai.sln, PuddleJumper.sln, MALP.sln or Sgc.sln), found by walking up from the test's own folder.</summary>
+    /// <summary>The folder holding the solution (<c>*.sln</c>: Chappaai.sln, PuddleJumper.sln, MALP.sln or Sgc.sln),
+    /// found by walking up from the test's own folder.</summary>
     public static string Root { get; } = FindRoot();
 
-    /// <summary>The shared library's folder: <c>lib\sgc-shared</c> in a repository that has it as a submodule, else the repository itself.</summary>
+    /// <summary>The shared library's folder: <c>lib\sgc-shared</c> in a repository that has it as a submodule,
+    /// else the repository itself.</summary>
     public static string Library { get; } = FindLibrary(Root);
 
     /// <summary>A file's full path from its path in the repository, such as 'docs/decisions.md'.</summary>
@@ -35,13 +37,16 @@ public static class Repo
     public static bool LibraryIsASubmodule => !string.Equals(Root, Library, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
-    /// The files under a folder whose name ends in one of <paramref name="endings"/>, its <c>bin</c> and <c>obj</c> folders never entered: a build at work makes and
-    /// deletes folders there, and Windows refuses a folder that is being deleted, which would stop a walk that only leaves their files out afterwards.
+    /// The files under a folder whose name ends in one of <paramref name="endings"/>, its <c>bin</c> and <c>obj</c> folders never entered:
+    /// a build at work makes and deletes folders there, and Windows refuses a folder that is being deleted,
+    /// which would stop a walk that only leaves their files out afterwards.
     /// </summary>
     public static IEnumerable<string> SourceFiles(string folder, params string[] endings) =>
-        new FileSystemEnumerable<string>(folder, (ref FileSystemEntry e) => e.ToFullPath(), new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0, IgnoreInaccessible = false })
+        new FileSystemEnumerable<string>(folder, (ref FileSystemEntry e) => e.ToFullPath(),
+            new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0, IgnoreInaccessible = false })
         {
-            ShouldRecursePredicate = (ref FileSystemEntry e) => !e.FileName.Equals("bin", StringComparison.OrdinalIgnoreCase) && !e.FileName.Equals("obj", StringComparison.OrdinalIgnoreCase),
+            ShouldRecursePredicate = (ref FileSystemEntry e) => !e.FileName.Equals("bin", StringComparison.OrdinalIgnoreCase)
+                && !e.FileName.Equals("obj", StringComparison.OrdinalIgnoreCase),
             ShouldIncludePredicate = (ref FileSystemEntry e) => !e.IsDirectory && EndsInOne(e.FileName, endings),
         };
 

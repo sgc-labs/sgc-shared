@@ -59,7 +59,8 @@ public class ButtonPairTests
     {
         foreach (BrandMode mode in PartSheet.Modes)
         {
-            Button second = Labelled("Stop sharing", "Secondary"), action = Labelled("Open network settings", "Primary");   // the action's label is too long for a half
+            // the action's label is too long for a half
+            Button second = Labelled("Stop sharing", "Secondary"), action = Labelled("Open network settings", "Primary");
             using PartSheet sheet = Sheet(mode, true, second, action);
             foreach (double scale in PartSheet.Scales) { _ = sheet.Draw("pair", scale); }
             Rect a = sheet.Place(second), b = sheet.Place(action);
@@ -131,7 +132,8 @@ public class ButtonPairTests
     [Fact]
     public void WhileAnotherWindowOfTheProgramIsUsedItKeepsTheKeyboard() => Sta.Run(() =>
     {
-        Button left = Labelled("Save a log file", "Secondary"), right = Labelled("Report a problem", "Secondary"), used = Labelled("Close", "Secondary");
+        Button left = Labelled("Save a log file", "Secondary"), right = Labelled("Report a problem", "Secondary"),
+            used = Labelled("Close", "Secondary");
         using PartSheet sheet = Sheet(BrandMode.Light, false, left, right);
         Assert.True(left.Focus());
         using PartSheet other = Sheet(BrandMode.Light, false, used);
@@ -200,6 +202,9 @@ public class ButtonPairTests
         Assert.True(first.Focus());
         Assert.True(first.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next)));
         Assert.Same(last, Keyboard.FocusedElement);
-        Assert.Equal([(string)first.Content, (string)last.Content], Looks.ControlView(sheet.Window).Where(p => p.GetAutomationControlType() == AutomationControlType.Button).Select(p => p.GetName()));
+        Assert.Equal([(string)first.Content, (string)last.Content],
+            Looks.ControlView(sheet.Window)
+                .Where(p => p.GetAutomationControlType() == AutomationControlType.Button)
+                .Select(p => p.GetName()));
     }
 }

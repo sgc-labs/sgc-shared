@@ -57,7 +57,8 @@ public sealed class FigureFitTests
         }
     }
 
-    /// <summary>A window with the family's look and a column of tiles, every figure at every width from <paramref name="from"/> to <paramref name="to"/>.</summary>
+    /// <summary>A window with the family's look and a column of tiles, every figure at every width from <paramref name="from"/> to
+    /// <paramref name="to"/>.</summary>
     private static (Window Window, List<StatTile> Tiles) Column(BrandMode mode, bool rounding, double from, double to, double step)
     {
         StackPanel column = new();
@@ -81,11 +82,13 @@ public sealed class FigureFitTests
         return (window, tiles);
     }
 
-    public static TheoryData<int, bool> Sizes => new() { { 100, true }, { 125, true }, { 150, true }, { 225, true }, { 100, false }, { 225, false } };
+    public static TheoryData<int, bool> Sizes =>
+        new() { { 100, true }, { 125, true }, { 150, true }, { 225, true }, { 100, false }, { 225, false } };
 
     [Theory]
     [MemberData(nameof(Sizes))]
-    public void AFigureIsDrawnWholeUnlessItIsCutAndACutFigureIsShownWholeInATooltipAndReachedByTheKeyboard(int percent, bool rounding) => Sta.Run(() =>
+    public void AFigureIsDrawnWholeUnlessItIsCutAndACutFigureIsShownWholeInATooltipAndReachedByTheKeyboard(int percent,
+        bool rounding) => Sta.Run(() =>
     {
         using (TextScale.Force(percent))
         {
@@ -100,13 +103,18 @@ public sealed class FigureFitTests
                     FigureFit fit = Find<FigureFit>(tile);
                     TextBlock text = (TextBlock)fit.Child;
                     string figure = (string)tile.Content, drawn = Drawn(text);
-                    string where = $"\"{figure}\" in a {tile.Width}-wide tile at {percent}% (scale {fit.Scale:0.###}, cut {fit.IsCut}) is drawn \"{drawn}\"";
+                    string where =
+                        $"\"{figure}\" in a {tile.Width}-wide tile at {percent}% (scale {fit.Scale:0.###}, cut "
+                            + $"{fit.IsCut}) is drawn \"{drawn}\"";
                     if (fit.IsCut)
                     {
                         cut++;
                         if (fit.Scale > fit.MinScale + 0.001) { wrong.Add(where + ": cut above the floor"); }
                         if (!drawn.EndsWith('…')) { wrong.Add(where + ": said to be cut, and drawn whole"); }
-                        if (!Equals(tile.ToolTip, figure) || !tile.Focusable || !tile.IsTabStop) { wrong.Add(where + ": cut, with no tooltip of the whole figure or no tab stop"); }
+                        if (!Equals(tile.ToolTip, figure) || !tile.Focusable || !tile.IsTabStop)
+                        {
+                            wrong.Add(where + ": cut, with no tooltip of the whole figure or no tab stop");
+                        }
                     }
                     else
                     {
@@ -115,8 +123,12 @@ public sealed class FigureFitTests
                         if (tile.ToolTip is not null || tile.Focusable) { wrong.Add(where + ": whole, with a tooltip or a tab stop"); }
                     }
                     // and drawn inside the tile's own room, whatever its size
-                    Rect drawnAt = text.TransformToAncestor(tile).TransformBounds(new Rect(new Size(Math.Min(text.ActualWidth, text.DesiredSize.Width), text.ActualHeight)));
-                    if (drawnAt.Right > tile.ActualWidth - 19 + 0.75) { wrong.Add(where + $": it ends at {drawnAt.Right:0.##}, past the tile's room at {tile.ActualWidth - 19}"); }
+                    Rect drawnAt = text.TransformToAncestor(tile)
+                        .TransformBounds(new Rect(new Size(Math.Min(text.ActualWidth, text.DesiredSize.Width), text.ActualHeight)));
+                    if (drawnAt.Right > tile.ActualWidth - 19 + 0.75)
+                    {
+                        wrong.Add(where + $": it ends at {drawnAt.Right:0.##}, past the tile's room at {tile.ActualWidth - 19}");
+                    }
                 }
                 Assert.True(shrunk > 0, "no figure was drawn smaller: the widths mean nothing at this text size");
                 if (percent >= 150) { Assert.True(cut > 0, "no figure was cut: the widths mean nothing at this text size"); }
@@ -143,11 +155,29 @@ public sealed class FigureFitTests
             {
                 foreach (double width in ChangeWidths)
                 {
-                    StatTile changing = new() { Header = "Today", Content = before, Width = width, HorizontalAlignment = HorizontalAlignment.Left };
-                    StatTile fresh = new() { Header = "Today", Content = after, Width = width, HorizontalAlignment = HorizontalAlignment.Left };
+                    StatTile changing = new()
+                    {
+                        Header = "Today",
+                        Content = before,
+                        Width = width,
+                        HorizontalAlignment = HorizontalAlignment.Left
+                    };
+                    StatTile fresh = new()
+                    {
+                        Header = "Today",
+                        Content = after,
+                        Width = width,
+                        HorizontalAlignment = HorizontalAlignment.Left
+                    };
                     changing.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Stat");
                     fresh.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Stat");
-                    Window window = new() { Content = new StackPanel { Children = { changing, fresh } }, Width = 600, Height = 600, ShowInTaskbar = false };
+                    Window window = new()
+                    {
+                        Content = new StackPanel { Children = { changing, fresh } },
+                        Width = 600,
+                        Height = 600,
+                        ShowInTaskbar = false
+                    };
                     BrandTheme.Use(window, BrandMode.Light);
                     window.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Window");
                     try
@@ -158,7 +188,8 @@ public sealed class FigureFitTests
                         Looks.Settle(window);
                         FigureFit now = Find<FigureFit>(changing), want = Find<FigureFit>(fresh);
                         string where = $"\"{before}\" became \"{after}\" in a {width}-wide tile at {percent}%";
-                        Assert.True(Math.Abs(want.Scale - now.Scale) < 0.001, $"{where}: drawn at {now.Scale:0.###}, where a tile that had it from the start draws it at {want.Scale:0.###}");
+                        Assert.True(Math.Abs(want.Scale - now.Scale) < 0.001,
+                            $"{where}: drawn at {now.Scale:0.###}, where a tile that had it from the start draws it at {want.Scale:0.###}");
                         Assert.Equal(want.IsCut, now.IsCut);
                         Assert.Equal(Drawn((TextBlock)want.Child), Drawn((TextBlock)now.Child));
                         Assert.Equal(fresh.ToolTip, changing.ToolTip);
@@ -174,7 +205,13 @@ public sealed class FigureFitTests
     {
         using (TextScale.Force(225))
         {
-            StatTile tile = new() { Header = "Today", Content = "123,456,789,012", Width = 128, HorizontalAlignment = HorizontalAlignment.Left };
+            StatTile tile = new()
+            {
+                Header = "Today",
+                Content = "123,456,789,012",
+                Width = 128,
+                HorizontalAlignment = HorizontalAlignment.Left
+            };
             tile.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Stat");
             Window window = new() { Content = tile, Width = 400, Height = 300, ShowInTaskbar = false };
             BrandTheme.Use(window, BrandMode.Light);
@@ -184,7 +221,8 @@ public sealed class FigureFitTests
                 Looks.ShowOutOfSight(window);
                 Looks.Settle(window);
                 Assert.True(tile.IsTabStop, "the figure is cut, so the tile is a tab stop");
-                Assert.Same(window.FindResource("Brand.Style.FocusVisual"), tile.FocusVisualStyle);   // the ring every other control of the family has, not WPF's dotted one
+                // the ring every other control of the family has, not WPF's dotted one
+                Assert.Same(window.FindResource("Brand.Style.FocusVisual"), tile.FocusVisualStyle);
             }
             finally { window.Close(); }
         }

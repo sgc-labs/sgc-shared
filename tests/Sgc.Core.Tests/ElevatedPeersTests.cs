@@ -6,15 +6,18 @@ using System.Security.Principal;
 
 namespace Sgc.Core.Tests;
 
-/// <summary>Who is at the other end of the elevated helper's pipe, and what the helper requires of them (docs/elevated-helper.md).</summary>
+/// <summary>Who is at the other end of the elevated helper's pipe,
+/// and what the helper requires of them (docs/elevated-helper.md).</summary>
 public sealed class ElevatedPeersTests
 {
-    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(45);   // a wait that succeeds returns at once; this is only how long a loaded build machine may take before it counts as stuck
+    // a wait that succeeds returns at once; this is only how long a loaded build machine may take before it counts as stuck
+    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(45);
     private const string AppFolder = @"C:\Program Files\Fake";
 
     private static string Me => WindowsIdentity.GetCurrent().User!.Value;
 
-    private static AppPeerRule Rule(ElevatedPeer? server, string? user = null) => new(AppFolder, "PuddleJumper.App.exe", user ?? Me, new FakePeers(server: server));
+    private static AppPeerRule Rule(ElevatedPeer? server, string? user = null) =>
+        new(AppFolder, "PuddleJumper.App.exe", user ?? Me, new FakePeers(server: server));
 
     private static async Task<(NamedPipeServerStream Server, NamedPipeClientStream Client)> ConnectedPair()
     {
@@ -50,7 +53,8 @@ public sealed class ElevatedPeersTests
     [Fact]
     public void WindowsSaysWhichProcessStartedAnother()
     {
-        ProcessStartInfo start = new(Path.Combine(Environment.SystemDirectory, "ping.exe"), "-n 30 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
+        ProcessStartInfo start = new(Path.Combine(Environment.SystemDirectory, "ping.exe"),
+            "-n 30 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
         using Process child = Process.Start(start)!;
         try
         {
@@ -84,7 +88,12 @@ public sealed class ElevatedPeersTests
         {
             string? seen = null;
             try { server.RunAsClient(() => seen = WindowsIdentity.GetCurrent().User?.Value); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or System.Security.SecurityException) { seen = "refused"; }   // "Cannot open an anonymous level security token"
+            // "Cannot open an anonymous level security token"
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException
+                or System.Security.SecurityException)
+            {
+                seen = "refused";
+            }
             Assert.NotNull(seen);
             Assert.NotEqual(Me, seen);   // anonymous (S-1-5-7) or refused outright, never the helper's account
         }
@@ -95,7 +104,8 @@ public sealed class ElevatedPeersTests
     {
         string name = ElevatedPipe.NewName();
         await using NamedPipeServerStream server = ElevatedPipe.CreateServer(name);
-        await using NamedPipeClientStream client = new(".", name, PipeDirection.InOut, PipeOptions.Asynchronous, TokenImpersonationLevel.Impersonation);
+        await using NamedPipeClientStream client = new(".", name, PipeDirection.InOut, PipeOptions.Asynchronous,
+            TokenImpersonationLevel.Impersonation);
         using CancellationTokenSource limit = new(Wait);
         Task accept = server.WaitForConnectionAsync(limit.Token);
         await client.ConnectAsync(limit.Token);
@@ -110,7 +120,8 @@ public sealed class ElevatedPeersTests
     {
         using NamedPipeClientStream any = ElevatedPipe.CreateClient(ElevatedPipe.NewName());
         Assert.Null(Rule(new ElevatedPeer(Me, AppFolder + @"\PuddleJumper.App.exe")).Problem(any));
-        Assert.Null(Rule(new ElevatedPeer(Me.ToLowerInvariant(), AppFolder.ToUpperInvariant() + @"\PUDDLEJUMPER.APP.EXE")).Problem(any));   // case does not matter on Windows
+        // case does not matter on Windows
+        Assert.Null(Rule(new ElevatedPeer(Me.ToLowerInvariant(), AppFolder.ToUpperInvariant() + @"\PUDDLEJUMPER.APP.EXE")).Problem(any));
     }
 
     [Theory]
@@ -151,12 +162,17 @@ public sealed class ElevatedPeersTests
         const string sid = "S-1-5-21-1111111111-2222222222-3333333333-1002";
         using ManualResetEventSlim neverAnswers = new();
         System.Diagnostics.Stopwatch took = System.Diagnostics.Stopwatch.StartNew();
-        Assert.False(AppPeerRule.IsRealUser(sid, _ => { neverAnswers.Wait(TimeSpan.FromSeconds(20)); return true; }, TimeSpan.FromMilliseconds(300)));
+        Assert.False(AppPeerRule.IsRealUser(sid, _ =>
+        {
+            neverAnswers.Wait(TimeSpan.FromSeconds(20));
+            return true;
+        }, TimeSpan.FromMilliseconds(300)));
         Assert.True(took.Elapsed < TimeSpan.FromSeconds(10), $"the helper waited {took.Elapsed} for a lookup that was given 300 ms");
         neverAnswers.Set();
         Assert.True(AppPeerRule.IsRealUser(sid, _ => true, TimeSpan.FromSeconds(5)));
         Assert.False(AppPeerRule.IsRealUser(sid, _ => false, TimeSpan.FromSeconds(5)));
-        Assert.False(AppPeerRule.IsRealUser(sid, _ => throw new InvalidOperationException("the domain would not say"), TimeSpan.FromSeconds(5)));
+        Assert.False(AppPeerRule.IsRealUser(sid,
+            _ => throw new InvalidOperationException("the domain would not say"), TimeSpan.FromSeconds(5)));
     }
 
     [Fact]
@@ -166,9 +182,16 @@ public sealed class ElevatedPeersTests
         Assert.True(AppPeerRule.IsSignedIn(mine, () => [other, mine], TimeSpan.FromSeconds(5)));
         Assert.False(AppPeerRule.IsSignedIn(mine, () => [other], TimeSpan.FromSeconds(5)));
         Assert.False(AppPeerRule.IsSignedIn(mine, () => [], TimeSpan.FromSeconds(5)));
-        Assert.False(AppPeerRule.IsSignedIn(mine, () => throw new InvalidOperationException("the sessions cannot be read"), TimeSpan.FromSeconds(5)));
-        Assert.False(AppPeerRule.IsSignedIn(mine, () => { Thread.Sleep(TimeSpan.FromSeconds(30)); return [mine]; }, TimeSpan.FromMilliseconds(50)));   // Windows does not answer in time: not known
-        Assert.False(AppPeerRule.IsSignedIn("S-1-5-18", () => ["S-1-5-18"], TimeSpan.FromSeconds(5)));   // the system is in a session of its own, and is nobody's account
+        Assert.False(AppPeerRule.IsSignedIn(mine,
+            () => throw new InvalidOperationException("the sessions cannot be read"), TimeSpan.FromSeconds(5)));
+        // Windows does not answer in time: not known
+        Assert.False(AppPeerRule.IsSignedIn(mine, () =>
+        {
+            Thread.Sleep(TimeSpan.FromSeconds(30));
+            return [mine];
+        }, TimeSpan.FromMilliseconds(50)));
+        // the system is in a session of its own, and is nobody's account
+        Assert.False(AppPeerRule.IsSignedIn("S-1-5-18", () => ["S-1-5-18"], TimeSpan.FromSeconds(5)));
         Assert.False(AppPeerRule.IsSignedIn(null, () => [mine], TimeSpan.FromSeconds(5)));
     }
 
@@ -191,8 +214,8 @@ public sealed class ElevatedPeersTests
     [Fact]
     public void AGroupWithAnAccountsShapeAndANameIsNotAPersonsAccount()
     {
-        // Every PC and every domain has the group whose last number is 513 ("None" on a PC, "Domain Users" in a domain): Windows knows it by name,
-        // and its SID has the same shape as a person's.
+        // Every PC and every domain has the group whose last number is 513 ("None" on a PC, "Domain Users" in a domain): Windows knows it
+        // by name, and its SID has the same shape as a person's.
         if (WindowsIdentity.GetCurrent().User!.AccountDomainSid is not { } domain) { return; }   // a container's account has no such part
         string group = domain.Value + "-513";
         Assert.True(AppPeerRule.HasUserSidShape(group));
@@ -203,10 +226,13 @@ public sealed class ElevatedPeersTests
     [Fact]
     public void OnlyARealPersonsAccountCountsAsOne()
     {
-        if (Me.StartsWith("S-1-5-21-", StringComparison.Ordinal)) { Assert.True(AppPeerRule.IsRealUser(Me)); }   // (a container's account is not an S-1-5-21 one)
+        // (a container's account is not an S-1-5-21 one)
+        if (Me.StartsWith("S-1-5-21-", StringComparison.Ordinal)) { Assert.True(AppPeerRule.IsRealUser(Me)); }
         foreach (string? bad in new[]
         {
-            null, string.Empty, "S-1-5-18", "S-1-5-19", "S-1-5-20", "S-1-1-0", "S-1-5-32-544", "S-1-5-80-1111111111-2222222222-3333333333-4444444444-5555555555",   // system accounts, groups, a service's own identity
+            // system accounts, groups, a service's own identity
+            null, string.Empty, "S-1-5-18", "S-1-5-19", "S-1-5-20", "S-1-1-0", "S-1-5-32-544",
+            "S-1-5-80-1111111111-2222222222-3333333333-4444444444-5555555555",
             "S-1-5-21-1-2-3", "S-1-5-21-1-2-3-4-5", Me + "\n", " " + Me, Me + "-1", "s-1-5-21-1-2-3-4",
             "S-1-5-21-1111111111-2222222222-3333333333-1002",   // well formed, but no account of this PC or its domain has it
         })

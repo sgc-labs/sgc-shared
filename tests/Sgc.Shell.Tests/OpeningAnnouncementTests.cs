@@ -13,11 +13,13 @@ using Sgc.Shell.Design;
 namespace Sgc.Shell.Tests;
 
 /// <summary>
-/// A window that already knows its state says it when it opens: a screen reader reads out a new window's title and the control in focus, and neither is the state.
+/// A window that already knows its state says it when it opens:
+/// a screen reader reads out a new window's title and the control in focus, and neither is the state.
 /// </summary>
 public sealed class OpeningAnnouncementTests
 {
-    private static readonly TimeSpan Quiet = LiveRegion.OpeningStep + LiveRegion.OpeningStep + LiveRegion.OpeningStep;   // long enough for an opening to have been said
+    // long enough for an opening to have been said
+    private static readonly TimeSpan Quiet = LiveRegion.OpeningStep + LiveRegion.OpeningStep + LiveRegion.OpeningStep;
 
     private static (Window Window, StatusHero Hero, Button Button) Sample()
     {
@@ -51,7 +53,8 @@ public sealed class OpeningAnnouncementTests
         {
             Assert.True(Sta.Until(() => !heard.IsEmpty), "the state was not said as the window opened");
             _ = Sta.Until(() => false, Quiet);
-            UIElementAutomationPeer.CreatePeerForElement(button).RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);   // one event, by WPF alone: a client in the program it listens to is handed it more than once
+            // one event, by WPF alone: a client in the program it listens to is handed it more than once
+            UIElementAutomationPeer.CreatePeerForElement(button).RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
             Assert.True(Sta.Until(() => heard.Contains("Start")));
             _ = Sta.Until(() => false, Quiet);
             Assert.Equal(["Start", "Stopped. Start when you are ready."], heard.Distinct().Order(StringComparer.Ordinal));
@@ -59,7 +62,8 @@ public sealed class OpeningAnnouncementTests
         }
         finally
         {
-            Task leaving = Task.Run(() => Automation.RemoveAutomationEventHandler(AutomationElementIdentifiers.LiveRegionChangedEvent, root!, told));
+            Task leaving = Task.Run(() => Automation.RemoveAutomationEventHandler(AutomationElementIdentifiers.LiveRegionChangedEvent,
+                root!, told));
             _ = Sta.Until(() => leaving.IsCompleted);
             window.Close();
         }
@@ -72,7 +76,8 @@ public sealed class OpeningAnnouncementTests
         List<UIElement> heard = [];
         using IDisposable watch = LiveRegion.Watch(heard);
         Looks.ShowOutOfSight(window);
-        hero.Headline = "Ready";                                  // known a moment after it opened: part of the opening, not a second announcement
+        // known a moment after it opened: part of the opening, not a second announcement
+        hero.Headline = "Ready";
         Assert.True(Sta.Until(() => heard.Count > 0));
         _ = Sta.Until(() => heard.Count > 1, Quiet);
         Assert.Same(hero, Assert.Single(heard));

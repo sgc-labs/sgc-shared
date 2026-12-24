@@ -14,7 +14,8 @@ namespace Sgc.TestSupport;
 /// </summary>
 public static class SetupProgramProject
 {
-    /// <summary>The projects of this repository (not the library's, where it is a submodule) that build the setup window for .NET Framework 4.8.</summary>
+    /// <summary>The projects of this repository (not the library's,
+    /// where it is a submodule) that build the setup window for .NET Framework 4.8.</summary>
     public static IReadOnlyList<string> SetupPrograms()
     {
         string library = Repo.LibraryIsASubmodule ? Path.GetFullPath(Repo.Library) + Path.DirectorySeparatorChar : "\0";
@@ -28,7 +29,8 @@ public static class SetupProgramProject
                 if (Path.GetFullPath(project).StartsWith(library, StringComparison.OrdinalIgnoreCase)) { continue; }
                 XDocument xml = XDocument.Load(project);
                 bool setup = xml.Descendants("ProjectReference")
-                    .Any(r => ((string?)r.Attribute("Include") ?? string.Empty).Replace('/', '\\').EndsWith(@"\Sgc.Setup.csproj", StringComparison.OrdinalIgnoreCase));
+                    .Any(r => ((string?)r.Attribute("Include") ?? string.Empty).Replace('/', '\\')
+                        .EndsWith(@"\Sgc.Setup.csproj", StringComparison.OrdinalIgnoreCase));
                 bool net48 = xml.Descendants().Where(e => e.Name.LocalName is "TargetFramework" or "TargetFrameworks")
                     .Any(e => e.Value.Split(';').Any(f => f.Trim() == "net48"));
                 if (setup && net48) { found.Add(project); }
@@ -37,7 +39,8 @@ public static class SetupProgramProject
         return found;
     }
 
-    /// <summary>This repository has at least one setup program, and each takes the shared configuration and its check, and nothing of its own.</summary>
+    /// <summary>This repository has at least one setup program, and each takes the shared configuration and its check,
+    /// and nothing of its own.</summary>
     public static void AssertEverySetupProgramTakesTheSharedConfig()
     {
         IReadOnlyList<string> programs = SetupPrograms();
@@ -46,10 +49,13 @@ public static class SetupProgramProject
         {
             XDocument xml = XDocument.Load(project);
             XElement[] imports = [.. xml.Descendants("Import")
-                .Where(i => ((string?)i.Attribute("Project") ?? string.Empty).Replace('/', '\\').EndsWith(@"\Sgc.SetupProgram.props", StringComparison.Ordinal))];
+                .Where(i => ((string?)i.Attribute("Project") ?? string.Empty).Replace('/', '\\')
+                    .EndsWith(@"\Sgc.SetupProgram.props", StringComparison.Ordinal))];
             Assert.True(imports.Length == 1, $"{project} does not import src\\Sgc.SetupProgram.props once");
-            Assert.True(imports[0].Attribute("Condition") is null, $"{project} imports src\\Sgc.SetupProgram.props under a condition (the props choose .NET Framework builds themselves)");
-            Assert.True(imports[0].Parent == xml.Root, $"{project} imports src\\Sgc.SetupProgram.props inside something that can turn it off");
+            Assert.True(imports[0].Attribute("Condition") is null,
+                $"{project} imports src\\Sgc.SetupProgram.props under a condition (the props choose .NET Framework builds themselves)");
+            Assert.True(imports[0].Parent == xml.Root,
+                $"{project} imports src\\Sgc.SetupProgram.props inside something that can turn it off");
             Assert.False(xml.Descendants("AppConfig").Any(), $"{project} names an AppConfig of its own");
             string folder = Path.GetDirectoryName(project)!;
             Assert.False(File.Exists(Path.Combine(folder, "App.config")), $"{project} has an App.config beside it");

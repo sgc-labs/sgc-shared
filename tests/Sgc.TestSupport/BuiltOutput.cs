@@ -37,12 +37,14 @@ public static class BuiltOutput
         return path;
     }
 
-    /// <summary>The project's code names no assembly of Velopack, the installer library: only an app that has an installer may, and no helper (which runs as administrator).</summary>
+    /// <summary>The project's code names no assembly of Velopack, the installer library:
+    /// only an app that has an installer may, and no helper (which runs as administrator).</summary>
     public static void AssertReferencesNoVelopack(string project)
     {
         using FileStream file = File.OpenRead(Dll(project));
         using PEReader pe = new(file);
         MetadataReader reader = pe.GetMetadataReader();
-        Assert.DoesNotContain(reader.AssemblyReferences, h => reader.GetString(reader.GetAssemblyReference(h).Name).Contains("Velopack", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(reader.AssemblyReferences,
+            h => reader.GetString(reader.GetAssemblyReference(h).Name).Contains("Velopack", StringComparison.OrdinalIgnoreCase));
     }
 }

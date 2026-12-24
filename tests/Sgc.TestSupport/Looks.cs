@@ -20,7 +20,8 @@ public static class Looks
     /// <summary>The colour of the base layer of the Fluent theme, which Windows' backdrop shows behind a window of that theme.</summary>
     public static Color Backdrop(Theme theme) => theme == Theme.Light ? Color.FromRgb(0xF3, 0xF3, 0xF3) : Color.FromRgb(0x20, 0x20, 0x20);
 
-    /// <summary>Makes the <c>pack:</c> addresses WPF's own theme files are named by work without an Application (touching the type does it).</summary>
+    /// <summary>Makes the <c>pack:</c> addresses WPF's own theme files are named by work
+    /// without an Application (touching the type does it).</summary>
     private static void PackAddresses() => _ = Application.Current;
 
     private static ResourceDictionary Load(string file)
@@ -29,7 +30,8 @@ public static class Looks
         return new ResourceDictionary { Source = new Uri("pack://application:,,,/PresentationFramework.Fluent;component/Themes/" + file) };
     }
 
-    /// <summary>Gives the window the theme the app gives it (<c>ThemeMode="System"</c> on the Application): the Fluent control styles and its light or dark colours.</summary>
+    /// <summary>Gives the window the theme the app gives it (<c>ThemeMode="System"</c> on the Application):
+    /// the Fluent control styles and its light or dark colours.</summary>
     public static void UseFluent(Window window, Theme theme)
     {
 #pragma warning disable WPF0001 // the theme switch the apps themselves use (ThemeMode on the Application), here on one window
@@ -37,10 +39,12 @@ public static class Looks
 #pragma warning restore WPF0001
     }
 
-    /// <summary>Shows the window where nobody can see it and without taking the keyboard, with its layout done. It is on a roomy screen of its own, not on the real one (<see cref="ScreenLimits"/>).</summary>
+    /// <summary>Shows the window where nobody can see it and without taking the keyboard, with its layout done. It is on a roomy screen of
+    /// its own, not on the real one (<see cref="ScreenLimits"/>).</summary>
     public static void ShowOutOfSight(Window window)
     {
-        ScreenLimits.MarkOutOfSight(window);   // on no real screen: the one it is held to is a roomy one, not the small real one of the PC the tests run on
+        // on no real screen: the one it is held to is a roomy one, not the small real one of the PC the tests run on
+        ScreenLimits.MarkOutOfSight(window);
         window.WindowStartupLocation = WindowStartupLocation.Manual;
         window.Left = -30000;
         window.Top = -30000;
@@ -71,8 +75,9 @@ public static class Looks
     }
 
     /// <summary>
-    /// The window's own peer, after asking the window for it as a screen reader does (WM_GETOBJECT for UiaRootObjectId). Only from then on does WPF bring the tree
-    /// up to date at each layout; without it the tree stays as it was first read, on a PC where nothing else has asked.
+    /// The window's own peer, after asking the window for it as a screen reader does (WM_GETOBJECT for UiaRootObjectId). Only from then on
+    /// does WPF bring the tree up to date at each layout;
+    /// without it the tree stays as it was first read, on a PC where nothing else has asked.
     /// </summary>
     private static System.Windows.Automation.Peers.AutomationPeer Heard(Window window)
     {
@@ -86,8 +91,8 @@ public static class Looks
     private static extern nint SendMessageW(nint window, uint message, nint wParam, nint lParam);
 
     /// <summary>
-    /// The UI Automation control view a screen reader walks, from the window's own peer: every control element, in order, whatever its parents say.
-    /// Elements that are not controls are left out, but their children are still found.
+    /// The UI Automation control view a screen reader walks, from the window's own peer: every control element, in order, whatever its
+    /// parents say. Elements that are not controls are left out, but their children are still found.
     /// </summary>
     public static List<System.Windows.Automation.Peers.AutomationPeer> ControlView(Window window)
     {
@@ -135,22 +140,26 @@ public static class Looks
         return stops;
     }
 
-    /// <summary>The part of a scroll viewer that shows its content (the scroll bars are not in it), in the viewer's own coordinates.</summary>
+    /// <summary>The part of a scroll viewer that shows its content (the scroll bars are not in it),
+    /// in the viewer's own coordinates.</summary>
     public static Rect Viewport(ScrollViewer viewer)
     {
         FrameworkElement presenter = (FrameworkElement)viewer.Template.FindName("PART_ScrollContentPresenter", viewer);
         return presenter.TransformToAncestor(viewer).TransformBounds(new Rect(presenter.RenderSize));
     }
 
-    /// <summary>Where an element is in a scroll viewer's own coordinates, scrolled as it is now: what is inside <see cref="Viewport"/> is what a person sees.</summary>
+    /// <summary>Where an element is in a scroll viewer's own coordinates, scrolled as it is now: what is inside <see cref="Viewport"/> is
+    /// what a person sees.</summary>
     public static Rect Placed(FrameworkElement element, ScrollViewer viewer) =>
         element.TransformToAncestor(viewer).TransformBounds(new Rect(element.RenderSize));
 
     /// <summary>
-    /// What a person sees of an opened "Learn more": null when what the design asks for is in the viewer, else what is wrong with it. With the expander (whose header, the control
-    /// that holds the keyboard, is then looked at too): the header and the text both, when they fit together; else, when the text fits, the text's last line wholly in view with more
-    /// than half of the header, or the header's top at the viewer's top (the end of the text may then be below the fold); when the text is taller than the viewer, the whole header and
-    /// the whole of the text's first line. Without it, only the text: its last line wholly in view, or, when it is taller than the viewer, its first line.
+    /// What a person sees of an opened "Learn more": null when what the design asks for is in the viewer, else what is wrong with it. With
+    /// the expander (whose header, the control that holds the keyboard, is then looked at too): the header and the text both, when they fit
+    /// together; else, when the text fits, the text's last line wholly in view with more than half of the header, or the header's top at
+    /// the viewer's top (the end of the text may then be below the fold); when the text is taller than the viewer, the whole header and the
+    /// whole of the text's first line. Without it, only the text:
+    /// its last line wholly in view, or, when it is taller than the viewer, its first line.
     /// </summary>
     /// <param name="viewer">The scroll viewer that holds it.</param>
     /// <param name="opened">The opened text, whose end is the end of its last line.</param>
@@ -160,25 +169,40 @@ public static class Looks
         Rect view = Viewport(viewer);
         Rect text = Placed(opened, viewer);
         Rect? head = expander?.Template?.FindName("AHeader", expander) is FrameworkElement header ? Placed(header, viewer) : null;
-        string where = $"the opened text is at {text.Top:0.#}..{text.Bottom:0.#}{(head is { } h0 ? $", its header at {h0.Top:0.#}..{h0.Bottom:0.#}" : string.Empty)} and the window shows {view.Top:0.#}..{view.Bottom:0.#} (scrolled {viewer.VerticalOffset:0.#} of {viewer.ScrollableHeight:0.#})";
+        string where =
+            "the opened text is at "
+                + $"{text.Top:0.#}..{text.Bottom:0.#}{(head is { } h0 ? $", its header at {h0.Top:0.#}..{h0.Bottom:0.#}" : string.Empty)} "
+                + $"and the window shows {view.Top:0.#}..{view.Bottom:0.#} (scrolled {viewer.VerticalOffset:0.#} of "
+                + $"{viewer.ScrollableHeight:0.#})";
         const double Slack = 0.5;
         double line = Math.Min(FirstLineHeight(opened), text.Height);
         bool firstLineShown = text.Top >= view.Top - Slack && text.Top + line <= view.Bottom + Slack;
         if (text.Height > view.Height + Slack)
         {
             if (!firstLineShown) { return "its first line is not wholly shown: " + where; }
-            return head is { } tall && (tall.Top < view.Top - Slack || tall.Bottom > view.Bottom + Slack) ? "the header is not wholly shown: " + where : null;
+            return head is { } tall && (tall.Top < view.Top - Slack || tall.Bottom > view.Bottom + Slack)
+                ? "the header is not wholly shown: " + where
+                : null;
         }
         bool lastLineShown = text.Top >= view.Top - Slack && text.Bottom <= view.Bottom + Slack;
         if (head is not { } header1) { return lastLineShown ? null : "its last line is not shown: " + where; }
-        if (text.Bottom - header1.Top <= view.Height + Slack) { return header1.Top >= view.Top - Slack && text.Bottom <= view.Bottom + Slack ? null : "the header and its text fit, and are not both shown: " + where; }
-        double above = Math.Max(0, text.Top - header1.Top);   // what is above the text, as the reveal counts it: the header and the space under it
+        if (text.Bottom - header1.Top <= view.Height + Slack)
+        {
+            return header1.Top >= view.Top - Slack && text.Bottom <= view.Bottom + Slack
+                ? null
+                : "the header and its text fit, and are not both shown: " + where;
+        }
+        // what is above the text, as the reveal counts it: the header and the space under it
+        double above = Math.Max(0, text.Top - header1.Top);
         double shown = Math.Max(0, Math.Min(text.Top, view.Bottom) - Math.Max(header1.Top, view.Top));
         if (lastLineShown && shown >= (above / 2) - Slack) { return null; }
-        return Math.Abs(header1.Top - view.Top) <= Slack && firstLineShown ? null : "neither its last line with most of the header, nor the header at the top, is shown: " + where;
+        return Math.Abs(header1.Top - view.Top) <= Slack && firstLineShown
+            ? null
+            : "neither its last line with most of the header, nor the header at the top, is shown: " + where;
     }
 
-    /// <summary>How tall the first line of a text is: the first text block in it (or it), by its line height, or by its font's spacing when it sets none.</summary>
+    /// <summary>How tall the first line of a text is: the first text block in it (or it), by its line height,
+    /// or by its font's spacing when it sets none.</summary>
     private static double FirstLineHeight(DependencyObject element)
     {
         if (element is TextBlock block) { return block.LineHeight > 0 ? block.LineHeight : block.FontSize * block.FontFamily.LineSpacing; }
@@ -191,9 +215,10 @@ public static class Looks
     }
 
     /// <summary>
-    /// Gives an element the keyboard as it has it for a person who pressed it, in a window that is not the one Windows has made active: what the window gives the keyboard to
-    /// (the element <see cref="Focused"/>, <see cref="Type"/> and <see cref="Press"/> address) is set, with no request to Windows for the foreground, which a desktop in use may refuse and
-    /// which would otherwise make an out-of-sight window take the keystrokes of whoever is using the PC. Real keyboard focus is asked for too (it is given only where the window
+    /// Gives an element the keyboard as it has it for a person who pressed it, in a window that is not the one Windows has made active:
+    /// what the window gives the keyboard to (the element <see cref="Focused"/>, <see cref="Type"/> and <see cref="Press"/> address) is
+    /// set, with no request to Windows for the foreground, which a desktop in use may refuse and which would otherwise make an out-of-sight
+    /// window take the keystrokes of whoever is using the PC. Real keyboard focus is asked for too (it is given only where the window
     /// already is the active one, and is never forced). True when the keyboard really is on it, which is not a thing a test may need.
     /// </summary>
     /// <param name="window">The window.</param>
@@ -201,30 +226,38 @@ public static class Looks
     public static bool FocusWithoutActivating(Window window, UIElement target)
     {
         FocusManager.SetFocusedElement(window, target);
-        if (!ReferenceEquals(Focused(window), target)) { throw new InvalidOperationException("the window would not give the element the keyboard (it is not focusable, or not in the window)"); }
+        if (!ReferenceEquals(Focused(window), target))
+        {
+            throw new InvalidOperationException("the window would not give the element the keyboard (it is not "
+                + "focusable, or not in the window)");
+        }
         if (!target.IsKeyboardFocused) { _ = Keyboard.Focus(target); }
         return target.IsKeyboardFocused;
     }
 
     /// <summary>
-    /// The size of the window's client area: its content's root, which the window lays out to the room inside Windows' frame. The window's own RenderSize
-    /// is the whole window, frame and all, so a picture of that size had a strip of backdrop at the right and the bottom.
+    /// The size of the window's client area: its content's root, which the window lays out to the room inside Windows' frame. The window's
+    /// own RenderSize is the whole window, frame and all, so a picture of that size had a strip of backdrop at the right and the bottom.
     /// </summary>
     public static Size ClientSize(Window window)
     {
         ArgumentNullException.ThrowIfNull(window);
-        return VisualTreeHelper.GetChildrenCount(window) > 0 && VisualTreeHelper.GetChild(window, 0) is UIElement root ? root.RenderSize : window.RenderSize;
+        return VisualTreeHelper.GetChildrenCount(window) > 0 && VisualTreeHelper.GetChild(window, 0) is UIElement root
+            ? root.RenderSize
+            : window.RenderSize;
     }
 
     /// <summary>A picture of the window's client area at a display scale (1.25 is 125%), as a device-sized bitmap.</summary>
     /// <param name="window">The window, shown.</param>
     /// <param name="scale">1 for 100%, 1.5 for 150%.</param>
-    /// <param name="backdrop">What is behind it: the Fluent window paints nothing of its own (Windows draws its Mica backdrop behind it), so this stands in.</param>
+    /// <param name="backdrop">What is behind it: the Fluent window paints nothing of its own (Windows draws its Mica backdrop behind it),
+    /// so this stands in.</param>
     /// <remarks>
-    /// The window is laid out for the picture's scale while it is drawn, and put back after. Layout rounding puts edges on whole pixels of the scale the window
-    /// is laid out for, so one laid out for 150% and drawn at 100% had one-unit dividers two pixels thick (sgc-labs/PuddleJumper#209). Element positions read
-    /// from the window afterwards are those of its own layout, which can differ from the picture's by a unit or so of rounding when the two scales differ: a test
-    /// that looks for an element in the picture reads its position inside <see cref="AtScale{T}"/>, or after <see cref="LayOutAt"/> (sgc-labs/PuddleJumper#229).
+    /// The window is laid out for the picture's scale while it is drawn, and put back after. Layout rounding puts edges on whole pixels of
+    /// the scale the window is laid out for, so one laid out for 150% and drawn at 100% had one-unit dividers two pixels thick
+    /// (sgc-labs/PuddleJumper#209). Element positions read from the window afterwards are those of its own layout, which can differ from
+    /// the picture's by a unit or so of rounding when the two scales differ: a test that looks for an element in the picture reads its
+    /// position inside <see cref="AtScale{T}"/>, or after <see cref="LayOutAt"/> (sgc-labs/PuddleJumper#229).
     /// </remarks>
     public static BitmapSource Picture(Window window, double scale, Color backdrop)
     {
@@ -233,8 +266,8 @@ public static class Looks
     }
 
     /// <summary>
-    /// Runs <paramref name="draw"/> with the window laid out for <paramref name="scale"/>, and puts its layout back after: for a picture that draws the
-    /// window's elements itself (sgc-labs/PuddleJumper#209).
+    /// Runs <paramref name="draw"/> with the window laid out for <paramref name="scale"/>, and puts its layout back after: for a picture
+    /// that draws the window's elements itself (sgc-labs/PuddleJumper#209).
     /// </summary>
     /// <param name="window">The window, shown: a window not yet shown keeps the machine's own layout.</param>
     /// <param name="scale">1 for 100%, 1.5 for 150%.</param>
@@ -244,29 +277,39 @@ public static class Looks
         ArgumentNullException.ThrowIfNull(window);
         ArgumentNullException.ThrowIfNull(draw);
         DpiScale was = VisualTreeHelper.GetDpi(window);
-        LayOutFor(window, new DpiScale(scale, scale));   // even at the window's own scale: a border drawn before may still hold a pen from another one
+        // even at the window's own scale: a border drawn before may still hold a pen from another one
+        LayOutFor(window, new DpiScale(scale, scale));
         try { return draw(); }
         finally { LayOutFor(window, was); }
     }
 
     /// <summary>
-    /// Lays a shown window out for a display scale and leaves it so, and throws unless every element in it says it is at that scale: for a test of the layout at a
-    /// scale. The scale cannot be set before the window is shown: the window then says it has it, while everything in it takes the machine's own
-    /// (sgc-labs/PuddleJumper#229).
+    /// Lays a shown window out for a display scale and leaves it so, and throws unless every element in it says it is at that scale: for a
+    /// test of the layout at a scale. The scale cannot be set before the window is shown: the window then says it has it, while everything
+    /// in it takes the machine's own (sgc-labs/PuddleJumper#229).
     /// </summary>
     /// <param name="window">The window, shown.</param>
     /// <param name="scale">1 for 100%, 1.5 for 150%.</param>
     public static void LayOutAt(Window window, double scale)
     {
         ArgumentNullException.ThrowIfNull(window);
-        if (PresentationSource.FromVisual(window) is null) { throw new InvalidOperationException("the window is not shown: it would be laid out again for the machine's own scale when it is"); }
+        if (PresentationSource.FromVisual(window) is null)
+        {
+            throw new InvalidOperationException("the window is not shown: it would be laid out again for the "
+                + "machine's own scale when it is");
+        }
         LayOutFor(window, new DpiScale(scale, scale));
-        if (OtherScale(window, scale) is { } other) { throw new InvalidOperationException($"{other.GetType().Name} in the window is laid out for {VisualTreeHelper.GetDpi(other).DpiScaleX:0.##}, not {scale:0.##}"); }
+        if (OtherScale(window, scale) is { } other)
+        {
+            throw new InvalidOperationException($"{other.GetType().Name} in the window is laid out for "
+                + $"{VisualTreeHelper.GetDpi(other).DpiScaleX:0.##}, not {scale:0.##}");
+        }
     }
 
     /// <summary>
-    /// The first element of a window, or the window, that is not laid out for <paramref name="scale"/>; null when all of it is. Only elements are asked: they are what
-    /// is laid out. A line of text a text box has drawn is a drawing, not an element: it has no layout of its own and keeps the scale it was drawn at.
+    /// The first element of a window, or the window, that is not laid out for <paramref name="scale"/>; null when all of it is. Only
+    /// elements are asked: they are what is laid out. A line of text a text box has drawn is a drawing, not an element:
+    /// it has no layout of its own and keeps the scale it was drawn at.
     /// </summary>
     public static Visual? OtherScale(Visual from, double scale)
     {
@@ -280,7 +323,8 @@ public static class Looks
 
     private static void LayOutFor(Window window, DpiScale dpi)
     {
-        // again for what the layout itself makes: a part shown for the first time builds its template then, and those elements take the machine's scale
+        // again for what the layout itself makes: a part shown for the first time builds its template then,
+        // and those elements take the machine's scale
         for (int pass = 0; pass < 4 && (pass == 0 || OtherScale(window, dpi.DpiScaleX) is not null); pass++)
         {
             VisualTreeHelper.SetRootDpi(window, dpi);
@@ -289,10 +333,11 @@ public static class Looks
         }
     }
 
-    // A rounded Border keeps the pen it first drew with, its thickness rounded for that scale, and a new scale does not clear it: redrawn without clearing them,
-    // a switch had a second ring inside its edge that no screen at the picture's scale shows.
+    // A rounded Border keeps the pen it first drew with, its thickness rounded for that scale, and a new scale does not clear it: redrawn
+    // without clearing them, a switch had a second ring inside its edge that no screen at the picture's scale shows.
     private static readonly PropertyInfo[] BorderPens = [.. new[] { "LeftPenCache", "RightPenCache", "TopPenCache", "BottomPenCache" }
-        .Select(name => typeof(Border).GetProperty(name, BindingFlags.Instance | BindingFlags.NonPublic) ?? throw new InvalidOperationException("WPF's Border has no " + name + " any more"))];
+        .Select(name => typeof(Border).GetProperty(name, BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("WPF's Border has no " + name + " any more"))];
 
     private static void Invalidate(DependencyObject element)
     {
@@ -312,13 +357,18 @@ public static class Looks
     private static RenderTargetBitmap Draw(Window window, double scale, Color backdrop)
     {
         Size size = ClientSize(window);
-        // the window is drawn from its own corner, so its content's root must sit there: a root drawn further in would put a strip of backdrop on two sides of the picture
-        if (VisualTreeHelper.GetChildrenCount(window) > 0 && VisualTreeHelper.GetChild(window, 0) is Visual root && root.TransformToAncestor(window).Transform(new Point(0, 0)) is { } at
+        // the window is drawn from its own corner, so its content's root must sit there:
+        // a root drawn further in would put a strip of backdrop on two sides of the picture
+        if (VisualTreeHelper.GetChildrenCount(window) > 0
+            && VisualTreeHelper.GetChild(window, 0) is Visual root
+            && root.TransformToAncestor(window).Transform(new Point(0, 0)) is { } at
             && (Math.Abs(at.X) > 0.5 || Math.Abs(at.Y) > 0.5))
         {
-            throw new InvalidOperationException($"the window's content starts at {at.X:0.#}, {at.Y:0.#}, not at its corner: the picture would show backdrop beside it");
+            throw new InvalidOperationException($"the window's content starts at {at.X:0.#}, {at.Y:0.#}, not at its corner: the picture "
+                + "would show backdrop beside it");
         }
-        // whole device pixels the window covers: a client area of a fractional size (a frame measured at another DPI) leaves its last pixel part backdrop
+        // whole device pixels the window covers: a client area of a fractional size (a frame
+        // measured at another DPI) leaves its last pixel part backdrop
         int w = (int)Math.Floor(size.Width * scale);
         int h = (int)Math.Floor(size.Height * scale);
         RenderTargetBitmap bitmap = new(w, h, 96 * scale, 96 * scale, PixelFormats.Pbgra32);
@@ -413,16 +463,16 @@ public static class Looks
     }
 
     /// <summary>
-    /// Types one character as the keyboard would: <c>(char)13</c> is Enter and <c>(char)27</c> is Esc. It goes to what has the keyboard, or to what
-    /// would have it in a window Windows has not made the active one, so it gives the same answer on every PC at every moment.
+    /// Types one character as the keyboard would: <c>(char)13</c> is Enter and <c>(char)27</c> is Esc. It goes to what has the keyboard, or
+    /// to what would have it in a window Windows has not made the active one, so it gives the same answer on every PC at every moment.
     /// </summary>
     /// <remarks>
-    /// Why not <c>InputManager.ProcessInput</c>: WPF drops text typed into a window that is not Windows' active window (the keyboard has no active
-    /// source then), and on a desktop in use the active window is never certain, so the same test passed or failed by what else was on screen.
-    /// Enter and Esc also reach a window from Windows as control text, which a text box leaves alone, where a plain text composition made a
-    /// number box swallow the Enter. The events are raised on the element as WPF raises them, and what WPF then does with a key nothing handled
-    /// (offers it to the window's access keys, which is how a default and a cancel button work) is done here through its public
-    /// <see cref="AccessKeyManager"/>.
+    /// Why not <c>InputManager.ProcessInput</c>: WPF drops text typed into a window that is not Windows' active window (the keyboard has no
+    /// active source then), and on a desktop in use the active window is never certain, so the same test passed or failed by what else was
+    /// on screen. Enter and Esc also reach a window from Windows as control text, which a text box leaves alone, where a plain text
+    /// composition made a number box swallow the Enter. The events are raised on the element as WPF raises them, and what WPF then does
+    /// with a key nothing handled (offers it to the window's access keys, which is how a default and a cancel button work) is done here
+    /// through its public <see cref="AccessKeyManager"/>.
     /// </remarks>
     public static void Type(Window window, char key)
     {
@@ -436,8 +486,8 @@ public static class Looks
     /// <summary>
     /// Presses a key whole into what has the keyboard, or would have it in an inactive window: the tunnelling then the bubbling half.
     /// As in WPF, the bubbling half is raised even when the tunnelling half was handled, and handled things are then skipped.
-    /// If nothing handled Enter or Esc, its control text goes to the window's access keys, which is how default and cancel buttons work (<see cref="Type"/>).
-    /// Returns true when the focused element or something above it handled the key itself.
+    /// If nothing handled Enter or Esc, its control text goes to the window's access keys, which is how default and cancel buttons work
+    /// (<see cref="Type"/>). Returns true when the focused element or something above it handled the key itself.
     /// </summary>
     /// <param name="key">Enter, Escape or Space; other keys are only raised.</param>
     public static bool Press(Window window, Key key)
@@ -462,7 +512,8 @@ public static class Looks
 
     /// <summary>The element a typed key goes to: what has the keyboard when that is in this window, else what would have it.</summary>
     private static DependencyObject KeyboardOwner(Window window) =>
-        Keyboard.FocusedElement is DependencyObject real && PresentationSource.FromDependencyObject(real) == PresentationSource.FromVisual(window)
+        Keyboard.FocusedElement is DependencyObject real
+        && PresentationSource.FromDependencyObject(real) == PresentationSource.FromVisual(window)
             ? real
             : Focused(window) as DependencyObject ?? window;
 
@@ -479,7 +530,8 @@ public static class Looks
     /// <summary>Raises a text event on <paramref name="target"/> and says whether something handled it.</summary>
     private static bool Raise(DependencyObject target, RoutedEvent routed, string text)
     {
-        TextCompositionEventArgs args = new(Keyboard.PrimaryDevice, new KeyText((IInputElement)target, text)) { RoutedEvent = routed, Source = target };
+        TextCompositionEventArgs args = new(Keyboard.PrimaryDevice,
+            new KeyText((IInputElement)target, text)) { RoutedEvent = routed, Source = target };
         if (target is UIElement element) { element.RaiseEvent(args); }
         else if (target is ContentElement content) { content.RaiseEvent(args); }
         return args.Handled;
@@ -506,7 +558,9 @@ public static class Looks
             _ = window.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ContextIdle, () =>
             {
                 Type(window, key);
-                _ = Sgc.TestSupport.Sta.Until(() => !window.IsVisible);   // a save that finishes on a later turn of the dispatcher; it ends as soon as the dialog has gone, so a busy PC is given the time
+                // a save that finishes on a later turn of the dispatcher; it ends as soon as the dialog has gone, so a busy PC is given the
+                // time
+                _ = Sgc.TestSupport.Sta.Until(() => !window.IsVisible);
                 ended = !window.IsVisible;
                 if (window.IsVisible) { window.Close(); }
             });

@@ -17,7 +17,9 @@ namespace Sgc.Shell.Tests;
 public sealed class BrandWindowTests
 {
     private static ConfirmWindow Question(bool goesAheadIsMain) =>
-        new("Sample App", new ConfirmCopy("Restart the sample?", "Sharing stops for a moment.", string.Empty, "Restart", "Not now") { GoesAheadIsMain = goesAheadIsMain });
+        new("Sample App",
+            new ConfirmCopy("Restart the sample?", "Sharing stops for a moment.", string.Empty, "Restart",
+                "Not now") { GoesAheadIsMain = goesAheadIsMain });
 
     /// <summary>The keys that press a button: Enter, Space, Esc, and Alt with the letter of the action.</summary>
     public static TheoryData<Key, bool, bool> PressingKeys => new()
@@ -30,12 +32,14 @@ public sealed class BrandWindowTests
 
     [Theory]
     [MemberData(nameof(PressingKeys))]
-    public void AKeyDownAlreadyWhenAQuestionOpensDoesNotAnswerItAndTheNextPressDoes(Key key, bool alt, bool goesAheadIsMain) => Sta.Run(() =>
+    public void AKeyDownAlreadyWhenAQuestionOpensDoesNotAnswerItAndTheNextPressDoes(Key key, bool alt,
+        bool goesAheadIsMain) => Sta.Run(() =>
     {
         ConfirmWindow w = Question(goesAheadIsMain);
         bool closed = false;
         w.Closed += (_, _) => closed = true;
-        w.ANo.Click += (_, _) => closed = true;   // it closes a question that waits for its answer, which this one, shown beside the test, does not
+        // it closes a question that waits for its answer, which this one, shown beside the test, does not
+        w.ANo.Click += (_, _) => closed = true;
         ActionButton.AltHeldForTest = () => alt;   // a message does not press the keyboard's own Alt
         try
         {
@@ -73,10 +77,12 @@ public sealed class BrandWindowTests
 
         bool Taken(Key key, bool held)
         {
-            KeyEventArgs e = new(Keyboard.PrimaryDevice, PresentationSource.FromVisual(w)!, 0, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+            KeyEventArgs e = new(Keyboard.PrimaryDevice, PresentationSource.FromVisual(w)!, 0,
+                key) { RoutedEvent = Keyboard.PreviewKeyDownEvent };
             if (held)
             {
-                MethodInfo again = typeof(KeyEventArgs).GetMethod("SetRepeat", BindingFlags.NonPublic | BindingFlags.Instance) ?? throw new InvalidOperationException("SetRepeat");
+                MethodInfo again = typeof(KeyEventArgs).GetMethod("SetRepeat", BindingFlags.NonPublic | BindingFlags.Instance)
+                    ?? throw new InvalidOperationException("SetRepeat");
                 _ = again.Invoke(e, [true]);   // as WPF marks a key held down
             }
             open.RaiseEvent(e);
@@ -156,7 +162,13 @@ public sealed class BrandWindowTests
         PasswordBox secret = new();
         Button main = new() { Content = "Save", IsDefault = true };
         main.Click += (_, _) => pressed++;
-        Window w = new() { Content = new StackPanel { Children = { line, page, secret, main } }, Width = 300, Height = 300, ShowInTaskbar = false };
+        Window w = new()
+        {
+            Content = new StackPanel { Children = { line, page, secret, main } },
+            Width = 300,
+            Height = 300,
+            ShowInTaskbar = false
+        };
         BrandWindow.Prepare(w);
         Looks.ShowOutOfSight(w);
         _ = w.Activate();
@@ -232,9 +244,11 @@ public sealed class BrandWindowTests
                 using IDisposable now = Contrast.Force(on);     // high contrast switched before it is shown, with no report reaching it yet
                 Looks.ShowOutOfSight(w);
                 IntPtr handle = new System.Windows.Interop.WindowInteropHelper(w).Handle;
-                (IntPtr, int, int, int)[] its = set.Where(s => s.Window == handle && s.Attribute == BrandTitleBar.AttributeCaptionColor).ToArray();
+                (IntPtr, int, int, int)[] its = set.Where(s => s.Window == handle && s.Attribute == BrandTitleBar.AttributeCaptionColor)
+                    .ToArray();
                 Assert.NotEmpty(its);
-                Assert.All(its, s => Assert.Equal(on ? BrandTitleBar.Default : BrandTitleBar.LightSky, s.Item3));   // never drawn in the set it was made in
+                // never drawn in the set it was made in
+                Assert.All(its, s => Assert.Equal(on ? BrandTitleBar.Default : BrandTitleBar.LightSky, s.Item3));
             }
             finally { w.Close(); }
         }

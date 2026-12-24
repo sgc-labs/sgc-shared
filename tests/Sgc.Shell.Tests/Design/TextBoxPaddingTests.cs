@@ -12,8 +12,9 @@ namespace Sgc.Shell.Tests.Design;
 
 /// <summary>
 /// The family's text box puts its padding round the text once. WPF hands a text box's Padding to the ScrollViewer that holds its
-/// text (<c>TextBoxBase.OnScrollViewerPropertyChanged</c>), and both the built-in ScrollViewer template and the Fluent theme's put it round their content,
-/// so the box's own template must not add it again: when it did, a 64 px number box left 12 px for its text and "100" was drawn as "10". Measured in a real window, in the classic theme and in the Fluent one the apps turn on with <c>ThemeMode</c>.
+/// text (<c>TextBoxBase.OnScrollViewerPropertyChanged</c>), and both the built-in ScrollViewer template and the Fluent theme's put it round
+/// their content, so the box's own template must not add it again: when it did, a 64 px number box left 12 px for its text and "100" was
+/// drawn as "10". Measured in a real window, in the classic theme and in the Fluent one the apps turn on with <c>ThemeMode</c>.
 /// </summary>
 [Trait("Tier", "Window")]
 public sealed class TextBoxPaddingTests
@@ -31,19 +32,33 @@ public sealed class TextBoxPaddingTests
         return cases;
     }
 
-    /// <summary>A window holding one number box of the family's style per text, as an app's settings put them: 64 px wide, the figure at the right.</summary>
+    /// <summary>A window holding one number box of the family's style per text, as an app's settings put them:
+    /// 64 px wide, the figure at the right.</summary>
     private static (Window Window, List<TextBox> Boxes) Boxes(BrandMode mode, bool fluent, params string[] texts)
     {
         StackPanel column = new() { Margin = new Thickness(16) };
         List<TextBox> boxes = [];
         foreach (string text in texts)
         {
-            TextBox box = new() { Text = text, Width = 64, TextAlignment = TextAlignment.Right, Margin = new Thickness(0, 0, 0, 8), HorizontalAlignment = HorizontalAlignment.Left };
+            TextBox box = new()
+            {
+                Text = text,
+                Width = 64,
+                TextAlignment = TextAlignment.Right,
+                Margin = new Thickness(0, 0, 0, 8),
+                HorizontalAlignment = HorizontalAlignment.Left
+            };
             box.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.TextBox");
             boxes.Add(box);
             _ = column.Children.Add(box);
         }
-        Window window = new() { Content = column, SizeToContent = SizeToContent.WidthAndHeight, WindowStyle = WindowStyle.None, ShowInTaskbar = false };
+        Window window = new()
+        {
+            Content = column,
+            SizeToContent = SizeToContent.WidthAndHeight,
+            WindowStyle = WindowStyle.None,
+            ShowInTaskbar = false
+        };
         if (fluent) { Looks.UseFluent(window, mode == BrandMode.Dark ? Looks.Theme.Dark : Looks.Theme.Light); }
         BrandTheme.Use(window, mode);
         window.SetResourceReference(Control.BackgroundProperty, "Brand.Card");
@@ -65,7 +80,8 @@ public sealed class TextBoxPaddingTests
             // the content gets the box less its padding, once: 64 - 12 - 12
             Assert.Equal(box.ActualWidth - box.Padding.Left - box.Padding.Right, presenter.ActualWidth, 1);
             // and the number is shown whole: nothing of it is scrolled out of sight
-            Assert.True(host.ExtentWidth <= host.ViewportWidth, $"'{text}' needs {host.ExtentWidth:0.#} px and has {host.ViewportWidth:0.#} px");
+            Assert.True(host.ExtentWidth <= host.ViewportWidth,
+                $"'{text}' needs {host.ExtentWidth:0.#} px and has {host.ViewportWidth:0.#} px");
             Assert.Equal(0, host.HorizontalOffset);
         }
         finally
@@ -77,7 +93,8 @@ public sealed class TextBoxPaddingTests
     [Fact]
     public void PicturesOfTheNumberBoxForTheGallery() => Sta.Run(() =>
     {
-        if (Environment.GetEnvironmentVariable("SGC_LOOKS_DIR") is not { Length: > 0 } dir) { return; }   // set it to look at the pictures: nothing is written otherwise
+        // set it to look at the pictures: nothing is written otherwise
+        if (Environment.GetEnvironmentVariable("SGC_LOOKS_DIR") is not { Length: > 0 } dir) { return; }
         foreach (BrandMode mode in Modes)
         {
             (Window window, List<TextBox> boxes) = Boxes(mode, fluent: mode != BrandMode.HighContrast, "1", "100", "9999");
@@ -90,7 +107,8 @@ public sealed class TextBoxPaddingTests
                     Color back = ((SolidColorBrush)window.FindResource("Brand.Card")).Color;
                     PngBitmapEncoder png = new();
                     png.Frames.Add(BitmapFrame.Create(Looks.Picture(window, scale, back)));
-                    using FileStream file = File.Create(Path.Combine(dir, $"number-box-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}.png"));
+                    using FileStream file = File.Create(Path.Combine(dir,
+                        $"number-box-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}.png"));
                     png.Save(file);
                 }
             }

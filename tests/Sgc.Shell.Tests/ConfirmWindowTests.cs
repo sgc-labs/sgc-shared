@@ -20,14 +20,18 @@ public sealed class ConfirmWindowTests
     /// <summary>A sentence with no question over it, and two buttons.</summary>
     private static ConfirmCopy Says(string line, string yes, string no) => new(string.Empty, line, string.Empty, yes, no);
 
-    /// <summary>A question the way an app words one: a line that says what happens, Learn more for the rest, and a "no" that says more than "Changes nothing."</summary>
-    private static ConfirmCopy Full { get; } = new("Remove the sample?", "The sample is deleted for good.", "More about what happens to the sample.", "Remove sample", "Keep it", "Keeps the sample.");
+    /// <summary>A question the way an app words one: a line that says what happens, Learn more for the rest,
+    /// and a "no" that says more than "Changes nothing."</summary>
+    private static ConfirmCopy Full { get; } = new("Remove the sample?", "The sample is deleted for good.",
+        "More about what happens to the sample.", "Remove sample", "Keep it", "Keeps the sample.");
 
     private static void Click(ButtonBase b) => b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
 
-    private static string HelpOf(UIElement element) => System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(element).GetHelpText();
+    private static string HelpOf(UIElement element) =>
+        System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(element).GetHelpText();
 
-    /// <summary>The text size of the question's title and of the Learn more header (the toggle in the disclosure's template), as drawn.</summary>
+    /// <summary>The text size of the question's title and of the Learn more header (the
+    /// toggle in the disclosure's template), as drawn.</summary>
     private static (double Title, double Header) TitleAndHeaderSizes()
     {
         ConfirmWindow w = new(App, Full);
@@ -47,7 +51,8 @@ public sealed class ConfirmWindowTests
         {
             Assert.True(w.AYes.IsDefault);
             ActionButton.AltHeldForTest = () => false;
-            _ = AccessKeyManager.ProcessKey(PresentationSource.FromVisual(w)!, ActionButton.EnterKey, false);   // as WPF does when another part of the window has the keyboard
+            // as WPF does when another part of the window has the keyboard
+            _ = AccessKeyManager.ProcessKey(PresentationSource.FromVisual(w)!, ActionButton.EnterKey, false);
             Assert.True(Sta.Until(() => w.Chosen), "Enter did not go ahead");
         }
         finally
@@ -70,8 +75,12 @@ public sealed class ConfirmWindowTests
             Assert.Equal("Remove sample", System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(w.AYes).GetName());
             PresentationSource source = PresentationSource.FromVisual(w)!;
             ActionButton.AltHeldForTest = () => false;
-            Assert.DoesNotContain(System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(w.ANo).GetAccessKey(), char.IsControl);   // Esc has no letter to be read
-            Assert.Contains("R", System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(w.AYes).GetAccessKey(), StringComparison.Ordinal);   // a screen reader is told the letter
+            // Esc has no letter to be read
+            Assert.DoesNotContain(System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(w.ANo).GetAccessKey(),
+                char.IsControl);
+            // a screen reader is told the letter
+            Assert.Contains("R", System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(w.AYes).GetAccessKey(),
+                StringComparison.Ordinal);
             _ = AccessKeyManager.ProcessKey(source, "R", false);
             _ = Sta.Until(() => w.Chosen, TimeSpan.FromMilliseconds(200));
             Assert.False(w.Chosen, "one letter alone went ahead");
@@ -143,7 +152,8 @@ public sealed class ConfirmWindowTests
         w.Close();
     });
 
-    /// <summary>A notice with a fix (DESIGN_SYSTEM.md section 11, every fix is a button): its statement is the title, the fix is the main button and has Enter and the keyboard, Close keeps Esc.</summary>
+    /// <summary>A notice with a fix (DESIGN_SYSTEM.md section 11, every fix is a button): its statement is the title, the fix is the main
+    /// button and has Enter and the keyboard, Close keeps Esc.</summary>
     [Fact]
     public void ANoticeWithAFixHasItsStatementAndTheFixAsTheMainButton() => Sta.Run(() =>
     {
@@ -169,10 +179,12 @@ public sealed class ConfirmWindowTests
         Assert.True(w.ANo.TranslatePoint(new Point(0, 0), w).X < w.AYes.TranslatePoint(new Point(0, 0), w).X);
         Click(w.AYes);
         Assert.True(w.Chosen);
-        ConfirmWindow escaped = ConfirmWindow.Notice(App, "It was not removed", "Remove it from Windows' list of apps.", "Open installed apps");
+        ConfirmWindow escaped = ConfirmWindow.Notice(App, "It was not removed",
+            "Remove it from Windows' list of apps.", "Open installed apps");
         Assert.True(Looks.DialogEndedByKey(escaped, Looks.Esc));
         Assert.False(escaped.Chosen);                            // Esc is Close
-        ConfirmWindow entered = ConfirmWindow.Notice(App, "It was not removed", "Remove it from Windows' list of apps.", "Open installed apps");
+        ConfirmWindow entered = ConfirmWindow.Notice(App, "It was not removed",
+            "Remove it from Windows' list of apps.", "Open installed apps");
         Assert.True(Looks.DialogEndedByKey(entered, Looks.Enter));
         Assert.True(entered.Chosen);                             // Enter is the fix
         ConfirmWindow plain = ConfirmWindow.Notice(App, "It was not removed", "Open it to check.", null);
@@ -182,7 +194,8 @@ public sealed class ConfirmWindowTests
         Assert.Throws<ArgumentException>(() => ConfirmWindow.Notice(App, "Stated", "Said.", " "));
     });
 
-    /// <summary>A question whose yes removes something wears the quiet-danger button for it, as a removal does wherever else it is offered; the safe button stays the main one.</summary>
+    /// <summary>A question whose yes removes something wears the quiet-danger button for it, as a removal does wherever else it is offered;
+    /// the safe button stays the main one.</summary>
     [Fact]
     public void AQuestionThatRemovesShowsItsYesAsADangerButton() => Sta.Run(() =>
     {
@@ -197,8 +210,9 @@ public sealed class ConfirmWindowTests
     });
 
     /// <summary>
-    /// A question whose yes is the safe, expected action (an update, a put-back, a save) makes it the one main button: blue, rightmost, with Enter and the keyboard,
-    /// and the way out ("Not now") is the quiet button before it that Esc presses. Without the flag the safe-first shape is unchanged (the tests above).
+    /// A question whose yes is the safe, expected action (an update, a put-back, a save) makes it the one main button: blue, rightmost,
+    /// with Enter and the keyboard, and the way out ("Not now") is the quiet button before it that Esc presses.
+    /// Without the flag the safe-first shape is unchanged (the tests above).
     /// </summary>
     [Fact]
     public void AQuestionWhoseYesIsTheExpectedActionMakesItTheMainButtonAndTheWayOutIsQuiet() => Sta.Run(() =>
@@ -213,7 +227,8 @@ public sealed class ConfirmWindowTests
         Assert.Equal(ConfirmWindow.ChangesNothingHelp, AutomationProperties.GetHelpText(w.ANo));
         Looks.ShowOutOfSight(w);
         Assert.Same(w.AYes, Looks.Focused(w));
-        Assert.True(w.ANo.TranslatePoint(new Point(0, 0), w).X < w.AYes.TranslatePoint(new Point(0, 0), w).X);   // the blue button is rightmost
+        // the blue button is rightmost
+        Assert.True(w.ANo.TranslatePoint(new Point(0, 0), w).X < w.AYes.TranslatePoint(new Point(0, 0), w).X);
         Click(w.AYes);
         Assert.True(w.Chosen);
         ConfirmWindow escaped = new(App, update);
@@ -278,23 +293,26 @@ public sealed class ConfirmWindowTests
     [Theory]
     [InlineData(System.Windows.Input.Key.Enter)]
     [InlineData(System.Windows.Input.Key.Space)]
-    public void EnterAndSpaceOnLearnMoreOpenAndCloseItAndNeverPressTheSafeButtonThatIsTheWindowsDefaultAndCancel(System.Windows.Input.Key key) => Sta.Run(() =>
-    {
-        ConfirmWindow w = new(App, Full);
-        Looks.ShowOutOfSight(w);
-        Assert.True(w.ANo.IsDefault && w.ANo.IsCancel);
-        ToggleButton header = (ToggleButton)w.AMore.Template.FindName("AHeader", w.AMore);
-        _ = header.Focus();
-        Assert.Same(header, Looks.Focused(w));
-        Assert.True(Looks.Press(w, key));
-        Assert.True(w.AMore.IsExpanded);
-        Assert.False(w.Chosen);
-        Assert.True(w.IsVisible);                                   // the window is still there: the safe button (default and cancel) was not pressed, so the person can read on
-        Assert.True(Looks.Press(w, key));
-        Assert.False(w.AMore.IsExpanded);
-        Assert.True(w.IsVisible);
-        w.Close();
-    });
+    public void EnterAndSpaceOnLearnMoreOpenAndCloseItAndNeverPressTheSafeButtonThatIsTheWindowsDefaultAndCancel(
+        System.Windows.Input.Key key) =>
+        Sta.Run(() =>
+        {
+            ConfirmWindow w = new(App, Full);
+            Looks.ShowOutOfSight(w);
+            Assert.True(w.ANo.IsDefault && w.ANo.IsCancel);
+            ToggleButton header = (ToggleButton)w.AMore.Template.FindName("AHeader", w.AMore);
+            _ = header.Focus();
+            Assert.Same(header, Looks.Focused(w));
+            Assert.True(Looks.Press(w, key));
+            Assert.True(w.AMore.IsExpanded);
+            Assert.False(w.Chosen);
+            // the window is still there: the safe button (default and cancel) was not pressed, so the person can read on
+            Assert.True(w.IsVisible);
+            Assert.True(Looks.Press(w, key));
+            Assert.False(w.AMore.IsExpanded);
+            Assert.True(w.IsVisible);
+            w.Close();
+        });
 
     [Fact]
     [Trait("Tier", "Slow")]   // the full run and the push run it; tests\check.ps1 -Quick leaves it out

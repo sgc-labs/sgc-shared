@@ -8,7 +8,8 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Sgc.Core.Tests;
 
-/// <summary>A removal that runs as the system meets registry links a person put in their own part of the registry: what they lead to is never changed. Real links, in this account's own registry.</summary>
+/// <summary>A removal that runs as the system meets registry links a person put in their own part of the registry: what they lead to is
+/// never changed. Real links, in this account's own registry.</summary>
 public sealed class UnlinkedKeysTests : IDisposable
 {
     private const string App = @"Software\Maker\App", One = @"S-1-5-21-1-2-3-1001\", Two = @"S-1-5-21-1-2-3-1002\";
@@ -32,7 +33,11 @@ public sealed class UnlinkedKeysTests : IDisposable
         key.SetValue(name, value);
     }
 
-    private object? Value(string path, string name) { using RegistryKey? key = _users.OpenSubKey(path); return key?.GetValue(name); }
+    private object? Value(string path, string name)
+    {
+        using RegistryKey? key = _users.OpenSubKey(path);
+        return key?.GetValue(name);
+    }
 
     [Fact]
     public void TheLinkTheseTestsMakeIsOneThatWindowsFollows()
@@ -114,7 +119,8 @@ public sealed class UnlinkedKeysTests : IDisposable
         Assert.NotNull(Value(@"Elsewhere\Approved", "Fake"));
     }
 
-    /// <summary>Below Windows' own HKEY_USERS, as the removal does it. The key has a name of this test's own, so no other account has it.</summary>
+    /// <summary>Below Windows' own HKEY_USERS, as the removal does it.
+    /// The key has a name of this test's own, so no other account has it.</summary>
     [Fact]
     public void AnAccountsOwnPartIsReachedFromAllUsers()
     {
@@ -149,19 +155,24 @@ public sealed class UnlinkedKeysTests : IDisposable
         int above = path.LastIndexOf('\\');
         _users.CreateSubKey(path[..above]).Dispose();
         string full = _root + @"\" + path;
-        int error = NativeMethods.RegCreateKeyExW(Registry.CurrentUser.Handle, full, 0, null, CreateLinkOption, CreateLinkAccess | SetValueAccess, IntPtr.Zero, out SafeRegistryHandle link, out _);
+        int error = NativeMethods.RegCreateKeyExW(Registry.CurrentUser.Handle, full, 0, null, CreateLinkOption,
+            CreateLinkAccess | SetValueAccess, IntPtr.Zero, out SafeRegistryHandle link, out _);
         using (link)
         {
             Assert.Equal(0, error);
             _links.Add(full);
-            byte[] to = Encoding.Unicode.GetBytes($@"\REGISTRY\USER\{WindowsIdentity.GetCurrent().User!.Value}\{_root}\{target}");   // no zero at its end, as Windows wants it
+            // no zero at its end, as Windows wants it
+            byte[] to = Encoding.Unicode.GetBytes($@"\REGISTRY\USER\{WindowsIdentity.GetCurrent().User!.Value}\{_root}\{target}");
             Assert.Equal(0, NativeMethods.RegSetValueExW(link, "SymbolicLinkValue", 0, LinkType, to, to.Length));
         }
     }
 
     private static void DeleteLink(string full)
     {
-        if (NativeMethods.RegOpenKeyExW(Registry.CurrentUser.Handle, full, OpenLinkOption, DeleteAccess, out SafeRegistryHandle link) == 0) { _ = NativeMethods.NtDeleteKey(link); }
+        if (NativeMethods.RegOpenKeyExW(Registry.CurrentUser.Handle, full, OpenLinkOption, DeleteAccess, out SafeRegistryHandle link) == 0)
+        {
+            _ = NativeMethods.NtDeleteKey(link);
+        }
         link.Dispose();
     }
 
@@ -169,7 +180,8 @@ public sealed class UnlinkedKeysTests : IDisposable
     {
         [DllImport("advapi32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-        internal static extern int RegCreateKeyExW(SafeRegistryHandle key, string subKey, int reserved, string? type, uint options, uint access, IntPtr security, out SafeRegistryHandle result, out uint disposition);
+        internal static extern int RegCreateKeyExW(SafeRegistryHandle key, string subKey, int reserved, string? type, uint options,
+            uint access, IntPtr security, out SafeRegistryHandle result, out uint disposition);
 
         [DllImport("advapi32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
@@ -177,7 +189,8 @@ public sealed class UnlinkedKeysTests : IDisposable
 
         [DllImport("advapi32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-        internal static extern int RegOpenKeyExW(SafeRegistryHandle key, string subKey, uint options, uint access, out SafeRegistryHandle result);
+        internal static extern int RegOpenKeyExW(SafeRegistryHandle key, string subKey, uint options, uint access,
+            out SafeRegistryHandle result);
 
         [DllImport("ntdll.dll", ExactSpelling = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]

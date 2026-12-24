@@ -12,7 +12,8 @@ using Sgc.TestSupport;
 
 namespace Sgc.Shell.Tests.Design;
 
-/// <summary>The family's scroll area, drawn in a real window in every set at 100% and 150%, with the pictures written for the gallery.</summary>
+/// <summary>The family's scroll area, drawn in a real window in every set at 100% and 150%,
+/// with the pictures written for the gallery.</summary>
 [Trait("Screen", "Size")]   // also run on the runner's small screen emulated (tests\check.ps1, Sgc.TestSupport's ScreenLimits)
 [Trait("Tier", "Window")]
 public sealed class ScrollStyleTests
@@ -22,9 +23,18 @@ public sealed class ScrollStyleTests
 
     private static (Window Window, ScrollViewer Viewer) Build(BrandMode mode, int lines)
     {
-        TextBlock text = new() { Text = string.Join("\n", Enumerable.Range(1, lines).Select(n => $"Line {n}")), Margin = new Thickness(16) };
+        TextBlock text = new()
+        {
+            Text = string.Join("\n", Enumerable.Range(1, lines).Select(n => $"Line {n}")),
+            Margin = new Thickness(16)
+        };
         text.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Text.Body");
-        ScrollViewer viewer = new() { Content = text, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        ScrollViewer viewer = new()
+        {
+            Content = text,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
+        };
         viewer.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.ScrollViewer");
         Window window = new() { Content = viewer, Width = 320, Height = 200, WindowStyle = WindowStyle.None, ShowInTaskbar = false };
         BrandTheme.Use(window, mode);
@@ -76,17 +86,20 @@ public sealed class ScrollStyleTests
                 Assert.Equal(0, area.VerticalOffset);
                 foreach (int n in Enumerable.Range(1, rows - 1)) { Seen(Key.Down, (MenuItem)menu.Items[n]!); }
                 double end = area.VerticalOffset;
-                last.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice, 0, Mouse.MouseWheelDeltaForOneLine) { RoutedEvent = Mouse.MouseWheelEvent });
+                last.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice, 0,
+                    Mouse.MouseWheelDeltaForOneLine) { RoutedEvent = Mouse.MouseWheelEvent });
                 Looks.Settle(sheet.Window);
                 Assert.Equal(scrolls, area.VerticalOffset < end);
 
                 void Seen(Key key, MenuItem row)
                 {
-                    _ = InputManager.Current.ProcessInput(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(row)!, 0, key) { RoutedEvent = Keyboard.KeyDownEvent });
+                    _ = InputManager.Current.ProcessInput(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(row)!, 0,
+                        key) { RoutedEvent = Keyboard.KeyDownEvent });
                     Looks.Settle(sheet.Window);
                     Assert.Same(row, Keyboard.FocusedElement);
                     Rect place = row.TransformToAncestor(area).TransformBounds(new Rect(row.RenderSize));
-                    Assert.True(place.Top >= -0.5 && place.Bottom <= area.ActualHeight + 0.5, $"{mode}: after {key} {row.Header} is at {place} in {area.RenderSize}");
+                    Assert.True(place.Top >= -0.5 && place.Bottom <= area.ActualHeight + 0.5,
+                        $"{mode}: after {key} {row.Header} is at {place} in {area.RenderSize}");
                 }
             }
             finally { menu.IsOpen = false; }
@@ -96,7 +109,8 @@ public sealed class ScrollStyleTests
     [Fact]
     public void TheThumbIsOnTheFamilysTokenInEverySetAndScrollsAndThePicturesAreWritten() => Sta.Run(() =>
     {
-        string? dir = Environment.GetEnvironmentVariable("SGC_LOOKS_DIR") is { Length: > 0 } d ? d : null;   // set it to look at the pictures: nothing is written otherwise
+        // set it to look at the pictures: nothing is written otherwise
+        string? dir = Environment.GetEnvironmentVariable("SGC_LOOKS_DIR") is { Length: > 0 } d ? d : null;
         foreach (BrandMode mode in Modes)
         {
             (Window window, ScrollViewer viewer) = Build(mode, 200);
@@ -114,13 +128,16 @@ public sealed class ScrollStyleTests
                 {
                     Looks.LayOutAt(window, scale);   // the positions read below are then the picture's (sgc-labs/PuddleJumper#229)
                     BitmapSource picture = Looks.Picture(window, scale, back);
-                    Point at = track.Thumb.TransformToAncestor(viewer).Transform(new Point(track.Thumb.ActualWidth / 2, track.Thumb.ActualHeight / 2));
+                    Point at = track.Thumb.TransformToAncestor(viewer)
+                        .Transform(new Point(track.Thumb.ActualWidth / 2, track.Thumb.ActualHeight / 2));
                     int x = (int)(at.X * scale), y = (int)(at.Y * scale);
-                    Assert.True(new Looks.Pixels(picture).NotBackground(back, x - 1, y - 1, x + 1, y + 1) > 0, $"{mode} at {scale:0.#}: no thumb is drawn");
+                    Assert.True(new Looks.Pixels(picture).NotBackground(back, x - 1, y - 1, x + 1, y + 1) > 0,
+                        $"{mode} at {scale:0.#}: no thumb is drawn");
                     if (dir is null) { continue; }
                     PngBitmapEncoder png = new();
                     png.Frames.Add(BitmapFrame.Create(picture));
-                    using FileStream file = File.Create(Path.Combine(dir, $"scroll-area-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}.png"));
+                    using FileStream file = File.Create(Path.Combine(dir,
+                        $"scroll-area-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}.png"));
                     png.Save(file);
                 }
                 viewer.ScrollToEnd();
@@ -134,7 +151,8 @@ public sealed class ScrollStyleTests
         }
     });
 
-    /// <summary>sgc-labs/sgc-shared#84: a wheel turned over the margin or a gap in a family scroll area moves it, in every set; the style's own background takes the mouse where nothing else does.</summary>
+    /// <summary>sgc-labs/sgc-shared#84: a wheel turned over the margin or a gap in a family scroll area moves it, in every set; the style's
+    /// own background takes the mouse where nothing else does.</summary>
     [Fact]
     public void TheWheelOverAMarginOrAGapMovesTheAreaInEverySet() => Sta.Run(() =>
     {
@@ -145,15 +163,22 @@ public sealed class ScrollStyleTests
             try
             {
                 Assert.Empty(Tree.ScrollAreasThatMissTheWheel(window));
-                // the margin round the text (16 wide, nothing of the page's own under it) and the gap beside the scroll bar's column: the corner of the area
+                // the margin round the text (16 wide, nothing of the page's own under it) and the gap
+                // beside the scroll bar's column: the corner of the area
                 foreach (Point inArea in new[] { new Point(3, 3), new Point(8, 100) })
                 {
                     viewer.ScrollToTop();
                     viewer.UpdateLayout();
-                    if (window.InputHitTest(viewer.TranslatePoint(inArea, window)) is not UIElement under) { Assert.Fail($"{mode}: nothing at {inArea} takes the mouse"); return; }
-                    under.RaiseEvent(new System.Windows.Input.MouseWheelEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, -120) { RoutedEvent = UIElement.MouseWheelEvent });
+                    if (window.InputHitTest(viewer.TranslatePoint(inArea, window)) is not UIElement under)
+                    {
+                        Assert.Fail($"{mode}: nothing at {inArea} takes the mouse");
+                        return;
+                    }
+                    under.RaiseEvent(new System.Windows.Input.MouseWheelEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0,
+                        -120) { RoutedEvent = UIElement.MouseWheelEvent });
                     viewer.UpdateLayout();
-                    Assert.True(viewer.VerticalOffset > 0, $"{mode}: the wheel over {under.GetType().Name} at {inArea} did not move the area");
+                    Assert.True(viewer.VerticalOffset > 0,
+                        $"{mode}: the wheel over {under.GetType().Name} at {inArea} did not move the area");
                 }
             }
             finally
@@ -183,8 +208,9 @@ public sealed class ScrollStyleTests
         }
     });
 
-    /// <summary>The bar has a visible track, not only a thumb: with the thumb at the top, the stretch of the bar below it is drawn, in every set at 100% and 150%
-    /// (sgc-labs/PuddleJumper#243: at large text the thumb alone was faint and the person could not see how much more there was).</summary>
+    /// <summary>The bar has a visible track, not only a thumb: with the thumb at the top, the stretch of the bar below it is drawn, in
+    /// every set at 100% and 150% (sgc-labs/PuddleJumper#243: at large text the thumb alone was faint
+    /// and the person could not see how much more there was).</summary>
     [Fact]
     public void TheBarHasAVisibleTrackBelowTheThumbInEverySet() => Sta.Run(() =>
     {
@@ -204,7 +230,8 @@ public sealed class ScrollStyleTests
                     BitmapSource picture = Looks.Picture(window, scale, back);
                     Point at = track.TransformToAncestor(viewer).Transform(new Point(0, track.ActualHeight - 12));
                     int x0 = (int)(at.X * scale), x1 = (int)((at.X + track.ActualWidth) * scale), y = (int)(at.Y * scale);
-                    Assert.True(new Looks.Pixels(picture).NotBackground(back, x0, y, x1, y + 2) > 0, $"{mode} at {scale:0.#}: no track is drawn below the thumb");
+                    Assert.True(new Looks.Pixels(picture).NotBackground(back, x0, y, x1, y + 2) > 0,
+                        $"{mode} at {scale:0.#}: no track is drawn below the thumb");
                 }
             }
             finally

@@ -541,7 +541,8 @@ public sealed class RateUnitsTests : IDisposable
         var g = new RateFigure();
         g.Read(5e6, "Auto-bytes");
         Assert.Equal(new RateShow("4.00", "KB/s", "kilobytes a second"), g.Read(4000, "Auto-bytes"));   // never "0.00 MB/s"
-        Assert.Equal(new RateShow("0.00", "KB/s", "kilobytes a second"), new RateFigure().Read(4, "Auto-bytes"));   // the smallest unit: nothing smaller to step to
+        // the smallest unit: nothing smaller to step to
+        Assert.Equal(new RateShow("0.00", "KB/s", "kilobytes a second"), new RateFigure().Read(4, "Auto-bytes"));
     }
 
     [Fact]

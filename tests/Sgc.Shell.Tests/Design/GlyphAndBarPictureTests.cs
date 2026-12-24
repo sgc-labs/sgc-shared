@@ -46,7 +46,8 @@ public sealed class GlyphAndBarPictureTests
         WrapPanel glyphs = new() { Margin = new Thickness(0, 0, 0, 12) };
         _ = glyphs.Children.Add(Styled(new ToggleButton(), "Brand.Style.InfoGlyph"));
         _ = glyphs.Children.Add(Styled(new ToggleButton { IsChecked = true }, "Brand.Style.InfoGlyph"));
-        _ = glyphs.Children.Add(Styled(new CheckBox { Content = "Ticked", IsChecked = true, VerticalAlignment = VerticalAlignment.Center }, "Brand.Style.CheckBox"));
+        _ = glyphs.Children.Add(Styled(new CheckBox { Content = "Ticked", IsChecked = true, VerticalAlignment = VerticalAlignment.Center },
+            "Brand.Style.CheckBox"));
 
         Menu menu = new() { Margin = new Thickness(0, 0, 0, 12), HorizontalAlignment = HorizontalAlignment.Left };
         _ = menu.Items.Add(Styled(new MenuItem { Header = "Ticked entry", IsCheckable = true, IsChecked = true }, "Brand.Style.MenuItem"));
@@ -55,14 +56,35 @@ public sealed class GlyphAndBarPictureTests
         Tree.Mark(marked);
         _ = menu.Items.Add(marked);
         menu.ItemsPanel = new ItemsPanelTemplate(new FrameworkElementFactory(typeof(StackPanel)));
-        menu.SetResourceReference(Control.BackgroundProperty, "Brand.Card");   // a context menu's surface; the menu itself opens in a popup, which a picture cannot hold
+        // a context menu's surface; the menu itself opens in a popup, which a picture cannot hold
+        menu.SetResourceReference(Control.BackgroundProperty, "Brand.Card");
 
-        ProgressBar bar = Styled(new ProgressBar { Value = 0.6, Width = 240, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 12) }, "Brand.Style.ProgressBar");
+        ProgressBar bar = Styled(new ProgressBar
+        {
+            Value = 0.6,
+            Width = 240,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Margin = new Thickness(0, 0, 0, 12)
+        }, "Brand.Style.ProgressBar");
 
-        TextBlock lines = Styled(new TextBlock { Text = string.Join("\n", Enumerable.Range(1, 40).Select(n => $"Line {n}")) }, "Brand.Style.Text.Body");
-        ScrollViewer scroll = Styled(new ScrollViewer { Content = lines, Height = 64, Width = 240, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 12) }, "Brand.Style.ScrollViewer");
+        TextBlock lines = Styled(new TextBlock { Text = string.Join("\n", Enumerable.Range(1, 40).Select(n => $"Line {n}")) },
+            "Brand.Style.Text.Body");
+        ScrollViewer scroll = Styled(new ScrollViewer
+        {
+            Content = lines,
+            Height = 64,
+            Width = 240,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Margin = new Thickness(0, 0, 0, 12)
+        }, "Brand.Style.ScrollViewer");
 
-        MonthChartView chart = new() { Width = 420, Height = 150, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 12) };
+        MonthChartView chart = new()
+        {
+            Width = 420,
+            Height = 150,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Margin = new Thickness(0, 0, 0, 12)
+        };
         chart.SetResourceReference(MonthChartView.ForegroundProperty, "Brand.Text");
         chart.Show(MonthChart.Build(Days(), true, Now, 50, 1));
 
@@ -70,7 +92,9 @@ public sealed class GlyphAndBarPictureTests
         {
             Today = DateOnly.FromDateTime(Now),
             Earliest = new DateOnly(2026, 3, 1),
-            Source = (y, m) => CalendarMonth.Build(Days(), [], y, m, DateOnly.FromDateTime(Now), CultureInfo.GetCultureInfo("en-GB"), TimeZoneInfo.Utc),
+            Source = (y,
+                m) => CalendarMonth.Build(Days(), [], y, m, DateOnly.FromDateTime(Now),
+                    CultureInfo.GetCultureInfo("en-GB"), TimeZoneInfo.Utc),
             HorizontalAlignment = HorizontalAlignment.Left,
         };
         calendar.SetResourceReference(Control.ForegroundProperty, "Brand.Text");
@@ -78,7 +102,13 @@ public sealed class GlyphAndBarPictureTests
 
         StackPanel page = new() { Margin = new Thickness(24) };
         foreach (UIElement child in new UIElement[] { glyphs, menu, bar, scroll, chart, calendar }) { _ = page.Children.Add(child); }
-        Window window = new() { Content = page, SizeToContent = SizeToContent.WidthAndHeight, WindowStyle = WindowStyle.None, ShowInTaskbar = false };
+        Window window = new()
+        {
+            Content = page,
+            SizeToContent = SizeToContent.WidthAndHeight,
+            WindowStyle = WindowStyle.None,
+            ShowInTaskbar = false
+        };
         BrandTheme.Use(window, mode);
         if (mode == BrandMode.HighContrast) { ContrastStandIn.Set(window.Resources, on: true); }
         window.SetResourceReference(Control.BackgroundProperty, "Brand.Window");
@@ -88,7 +118,8 @@ public sealed class GlyphAndBarPictureTests
     [Fact]
     public void TheGlyphsBarsAndChartsAreDrawnInEverySetAndTextSizeAndThePicturesAreWritten() => Sta.Run(() =>
     {
-        string? dir = Environment.GetEnvironmentVariable("SGC_LOOKS_DIR") is { Length: > 0 } d ? d : null;   // set it to look at the pictures: nothing is written otherwise
+        // set it to look at the pictures: nothing is written otherwise
+        string? dir = Environment.GetEnvironmentVariable("SGC_LOOKS_DIR") is { Length: > 0 } d ? d : null;
         foreach (int text in TextSizes)
         {
             using IDisposable size = TextScale.Force(text);
@@ -105,11 +136,13 @@ public sealed class GlyphAndBarPictureTests
                         Looks.LayOutAt(window, scale);
                         BitmapSource picture = Looks.Picture(window, scale, back);
                         Looks.Pixels pixels = new(picture);
-                        Assert.True(pixels.NotBackground(back, 0, 0, picture.PixelWidth - 1, picture.PixelHeight - 1) > 0, $"{mode} at {text}% text, {scale:0.#}: nothing is drawn");
+                        Assert.True(pixels.NotBackground(back, 0, 0, picture.PixelWidth - 1, picture.PixelHeight - 1) > 0,
+                            $"{mode} at {text}% text, {scale:0.#}: nothing is drawn");
                         if (dir is null) { continue; }
                         PngBitmapEncoder png = new();
                         png.Frames.Add(BitmapFrame.Create(picture));
-                        using FileStream file = File.Create(Path.Combine(dir, $"glyphs-bars-charts-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}-text{text}.png"));
+                        using FileStream file = File.Create(Path.Combine(dir,
+                            $"glyphs-bars-charts-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}-text{text}.png"));
                         png.Save(file);
                     }
                 }

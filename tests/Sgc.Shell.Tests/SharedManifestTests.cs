@@ -4,7 +4,8 @@ using System.IO;
 
 namespace Sgc.Shell.Tests;
 
-/// <summary>The one manifest file the apps' programs share: it is the library's, so it is checked here, and each app checks it names the file.</summary>
+/// <summary>The one manifest file the apps' programs share:
+/// it is the library's, so it is checked here, and each app checks it names the file.</summary>
 public sealed class SharedManifestTests
 {
     [Fact]

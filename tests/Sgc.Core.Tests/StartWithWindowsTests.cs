@@ -4,7 +4,8 @@ using Microsoft.Win32;
 
 namespace Sgc.Core.Tests;
 
-/// <summary>Starting with Windows: a value in the person's own Run key, off until chosen, honouring Windows' Startup apps switch. Tested in keys of their own, never the real ones.</summary>
+/// <summary>Starting with Windows: a value in the person's own Run key, off until chosen, honouring Windows' Startup apps switch.
+/// Tested in keys of their own, never the real ones.</summary>
 public sealed class StartWithWindowsTests : IDisposable
 {
     private readonly string _key = @"Software\ChappaaiTest-" + Guid.NewGuid().ToString("N")[..8];
@@ -41,7 +42,10 @@ public sealed class StartWithWindowsTests : IDisposable
         StartWithWindows s = Make();
         s.Set(on: true, @"C:\Apps\PuddleJumper.exe");
         WindowsSwitch(3);
-        using (RegistryKey approved = Registry.CurrentUser.OpenSubKey(Approved, writable: true)!) { approved.SetValue("Another", new byte[] { 3 }, RegistryValueKind.Binary); }
+        using (RegistryKey approved = Registry.CurrentUser.OpenSubKey(Approved, writable: true)!)
+        {
+            approved.SetValue("Another", new byte[] { 3 }, RegistryValueKind.Binary);
+        }
         s.Set(on: false, @"C:\Apps\PuddleJumper.exe");
         using RegistryKey after = Registry.CurrentUser.OpenSubKey(Approved)!;
         Assert.Equal(["Another"], after.GetValueNames());
@@ -128,11 +132,13 @@ public sealed class StartWithWindowsTests : IDisposable
 
     private string Users => _key + @"\Users";
 
-    private void Account(string sid, string? value, object? data = null, RegistryValueKind kind = RegistryValueKind.String, byte? approvedFlag = null)
+    private void Account(string sid, string? value, object? data = null,
+        RegistryValueKind kind = RegistryValueKind.String, byte? approvedFlag = null)
     {
         using RegistryKey run = Registry.CurrentUser.CreateSubKey(Users + @"\" + sid + @"\" + StartWithWindows.RunKeyPath);
         if (value is not null) { run.SetValue(value, data ?? StartWithWindows.CommandFor(Removed), kind); }
-        run.SetValue("SomethingElse", StartWithWindows.CommandFor(Removed));   // another app's value, even one naming the same program, is never touched
+        // another app's value, even one naming the same program, is never touched
+        run.SetValue("SomethingElse", StartWithWindows.CommandFor(Removed));
         if (approvedFlag is byte flag)
         {
             using RegistryKey approved = Registry.CurrentUser.CreateSubKey(Users + @"\" + sid + @"\" + StartWithWindows.ApprovedKeyPath);
@@ -155,8 +161,10 @@ public sealed class StartWithWindowsTests : IDisposable
     [Fact]
     public void RemovalClearsTheStartValueInEverySignedInAccount()
     {
-        Account("S-1-5-21-1-2-3-1001", "PjTest", approvedFlag: 0x03);   // the person removing it, who had also switched it off in Task Manager
-        Account("S-1-5-21-1-2-3-1002", "PjTest", "\"c:\\program files\\puddlejumper\\CURRENT\\PuddleJumper.App.exe\" --tray");   // another account, another spelling
+        // the person removing it, who had also switched it off in Task Manager
+        Account("S-1-5-21-1-2-3-1001", "PjTest", approvedFlag: 0x03);
+        // another account, another spelling
+        Account("S-1-5-21-1-2-3-1002", "PjTest", "\"c:\\program files\\puddlejumper\\CURRENT\\PuddleJumper.App.exe\" --tray");
         Account("S-1-12-1-11-22-33-44", "PjTest", "\"" + Removed + "\"", RegistryValueKind.ExpandString);   // a work account's kind of SID
         Assert.Equal(3, Sweep());
         foreach (string sid in new[] { "S-1-5-21-1-2-3-1001", "S-1-5-21-1-2-3-1002", "S-1-12-1-11-22-33-44" })
@@ -170,8 +178,8 @@ public sealed class StartWithWindowsTests : IDisposable
     [Fact]
     public void AValueIsComparedFromItsTextAndNothingItNamesIsLookedAt()
     {
-        // The value names the app by a short name. A look on disk would spell it in full, and find it is the app's; the text alone does not,
-        // except by the short names of the app's own path.
+        // The value names the app by a short name. A look on disk would spell it in full, and find it is the app's; the text alone does
+        // not, except by the short names of the app's own path.
         using TestFolder folder = new();
         _ = folder.MakeDirectory("a long folder name");
         string app = folder.MakeFile(Path.Combine("a long folder name", "App.exe"));
@@ -181,7 +189,8 @@ public sealed class StartWithWindowsTests : IDisposable
         Assert.Equal(0, Sweep(app));
         Account("S-1-5-21-1-2-3-1002", "PjTest", $"\"{Host.ShortPath(app)}\" --tray");
         Assert.Equal(1, Sweep(app));
-        // This app's file is gone, so its own path has no short names to go by. The value's folder is still there: only looking it up would match it.
+        // This app's file is gone, so its own path has no short names to go by.
+        // The value's folder is still there: only looking it up would match it.
         Account("S-1-5-21-1-2-3-1003", "PjTest", $"\"{Path.Combine(Path.GetDirectoryName(Host.ShortPath(app))!, "Gone.exe")}\" --tray");
         Assert.Equal(0, Sweep(Path.Combine(Path.GetDirectoryName(app)!, "Gone.exe")));
     }
@@ -208,16 +217,23 @@ public sealed class StartWithWindowsTests : IDisposable
     [InlineData("11-bytes")]
     public void AValueBesideItUnderWindowsSwitchesNameIsTakenOnlyWhenItIsWhatWindowsWritesThere(string kind)
     {
-        // The Run value goes (it starts the removed program); a value of the same name under StartupApproved\Run that is not Windows' own switch
-        // (binary, 12 bytes) stays, so the system can be led to delete nothing there but that switch.
+        // The Run value goes (it starts the removed program); a value of the same name under StartupApproved\Run that is not Windows' own
+        // switch (binary, 12 bytes) stays, so the system can be led to delete nothing there but that switch.
         Account("S-1-5-21-1-2-3-1001", "PjTest");
-        using (RegistryKey approved = Registry.CurrentUser.CreateSubKey(Users + @"\S-1-5-21-1-2-3-1001\" + StartWithWindows.ApprovedKeyPath))
+        using (RegistryKey approved = Registry.CurrentUser.CreateSubKey(Users + @"\S-1-5-21-1-2-3-1001\"
+            + StartWithWindows.ApprovedKeyPath))
         {
             switch (kind)
             {
-                case "string": approved.SetValue("PjTest", "not a switch"); break;
-                case "13-bytes": approved.SetValue("PjTest", new byte[13], RegistryValueKind.Binary); break;
-                default: approved.SetValue("PjTest", new byte[11], RegistryValueKind.Binary); break;
+                case "string":
+                    approved.SetValue("PjTest", "not a switch");
+                    break;
+                case "13-bytes":
+                    approved.SetValue("PjTest", new byte[13], RegistryValueKind.Binary);
+                    break;
+                default:
+                    approved.SetValue("PjTest", new byte[11], RegistryValueKind.Binary);
+                    break;
             }
         }
         Assert.Equal(1, Sweep());
@@ -228,7 +244,8 @@ public sealed class StartWithWindowsTests : IDisposable
     [Fact]
     public void APathWithATrailingDotIsTheSameProgramToWindowsSoItsValueIsTakenToo()
     {
-        // Windows drops a trailing dot from a file name when it opens it, so "...PuddleJumper.App.exe." starts the removed program: it is taken.
+        // Windows drops a trailing dot from a file name when it opens it,
+        // so "...PuddleJumper.App.exe." starts the removed program: it is taken.
         Account("S-1-5-21-1-2-3-1001", "PjTest", "\"" + Removed + ".\" --tray");
         Assert.Equal(1, Sweep());
         Assert.Null(Read("S-1-5-21-1-2-3-1001", StartWithWindows.RunKeyPath, "PjTest"));
@@ -237,7 +254,8 @@ public sealed class StartWithWindowsTests : IDisposable
     [Fact]
     public void ValuesOfAnotherKindAccountsWithoutTheKeyAndAccountsFileTypesAreLeftAloneAndNothingThrows()
     {
-        Account("S-1-5-21-1-2-3-1001", "PjTest", System.Text.Encoding.Unicode.GetBytes(StartWithWindows.CommandFor(Removed)), RegistryValueKind.Binary);
+        Account("S-1-5-21-1-2-3-1001", "PjTest",
+            System.Text.Encoding.Unicode.GetBytes(StartWithWindows.CommandFor(Removed)), RegistryValueKind.Binary);
         Account("S-1-5-21-1-2-3-1002_Classes", "PjTest");   // an account's file types: not its own keys
         Account("S-1-5-21-1-2-3-1003", value: null);
         using (RegistryKey _ = Registry.CurrentUser.CreateSubKey(Users + @"\.DEFAULT")) { }

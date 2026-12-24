@@ -30,7 +30,8 @@ public sealed class UnlistedReaderTests
             Assert.True(Sta.Until(() => reader.Hear(TimeSpan.Zero).Any(said => said.StartsWith("Sharing", StringComparison.Ordinal))));
             bool? opened = null;
             LiveRegion.WhenOpened(hero, heard => opened = heard);
-            Assert.True(Sta.Until(() => opened is not null, LiveRegion.OpeningTrust + LiveRegion.OpeningTrust), "an opening waited for WPF to know of the reader");
+            Assert.True(Sta.Until(() => opened is not null, LiveRegion.OpeningTrust + LiveRegion.OpeningTrust),
+                "an opening waited for WPF to know of the reader");
             Assert.True(opened);
             Assert.False(reader.Listed, "WPF knew of the reader: this proved nothing");
         }

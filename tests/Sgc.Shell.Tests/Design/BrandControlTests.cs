@@ -59,8 +59,15 @@ public sealed class BrandControlTests
     [Fact]
     public void TheHeroSaysTheWholeSentenceInPlaceOfAShortLineButNeverALineThatIsNotOnShow() => Sta.Run(() =>
     {
-        StatusHero hero = new() { Level = SummaryLevel.Problem, Headline = "It did not finish", Line = "Nothing was changed.", SpokenLine = "Nothing was changed, because the helper is not where it should be." };
-        Assert.Equal("It did not finish. Nothing was changed, because the helper is not where it should be.", UIElementAutomationPeer.CreatePeerForElement(hero).GetName());
+        StatusHero hero = new()
+        {
+            Level = SummaryLevel.Problem,
+            Headline = "It did not finish",
+            Line = "Nothing was changed.",
+            SpokenLine = "Nothing was changed, because the helper is not where it should be."
+        };
+        Assert.Equal("It did not finish. Nothing was changed, because the helper is not where it should be.",
+            UIElementAutomationPeer.CreatePeerForElement(hero).GetName());
         hero.Line = string.Empty;   // no line on show: nothing under the headline is said either
         Assert.Equal("It did not finish", UIElementAutomationPeer.CreatePeerForElement(hero).GetName());
     });
@@ -117,7 +124,8 @@ public sealed class BrandControlTests
         hero.Headline = "Helping 12 people";
         hero.Headline = "Helping 5 people";
         Assert.False(Sta.Until(() => heard.Count > 1, TimeSpan.FromMilliseconds(400)), "a new number alone was announced");
-        Assert.Equal("Helping 5 people. Sharing now.", UIElementAutomationPeer.CreatePeerForElement(hero).GetName());   // the name still holds the current figure
+        // the name still holds the current figure
+        Assert.Equal("Helping 5 people. Sharing now.", UIElementAutomationPeer.CreatePeerForElement(hero).GetName());
         hero.Line = "Waiting for someone to connect.";            // other words
         Assert.True(Sta.Until(() => heard.Count == 2));
         hero.Level = SummaryLevel.Warning;                        // another state
@@ -186,7 +194,8 @@ public sealed class BrandControlTests
         Assert.Equal(104, Height(), 0.5);
         using (TextScale.Force(125)) { Assert.Equal(130, Height(), 0.5); }            // follows the text up to its limit
         using (TextScale.Force(150)) { Assert.Equal(156, Height(), 0.5); }
-        using (TextScale.Force(225)) { Assert.Equal(156, Height(), 0.5); }            // and no further: at the biggest text it would push the words off the window
+        // and no further: at the biggest text it would push the words off the window
+        using (TextScale.Force(225)) { Assert.Equal(156, Height(), 0.5); }
     });
 
     [Fact]
@@ -218,9 +227,11 @@ public sealed class BrandControlTests
     [InlineData(SummaryLevel.Paused, "AShapePaused")]
     [InlineData(SummaryLevel.Warning, "AShapeWarning")]
     [InlineData(SummaryLevel.Problem, "AShapeProblem")]
-    public void WhileCheckingTheEmblemIsTheQuietRingWithNoStateShapeWhateverTheLevelAndTheWordsStay(SummaryLevel level, string shape) => Sta.Run(() =>
+    public void WhileCheckingTheEmblemIsTheQuietRingWithNoStateShapeWhateverTheLevelAndTheWordsStay(SummaryLevel level,
+        string shape) => Sta.Run(() =>
     {
-        // DESIGN_SYSTEM section 12: checking is the shape-less ring and "Checking…", never a spinner and never a state's shape before the state is known
+        // DESIGN_SYSTEM section 12: checking is the shape-less ring and "Checking…",
+        // never a spinner and never a state's shape before the state is known
         StatusHero hero = new() { Level = level, Checking = true, Headline = "Checking…" };
         hero.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Hero");
         Border host = Host(hero);
@@ -233,7 +244,8 @@ public sealed class BrandControlTests
 
         Assert.Equal(Visibility.Visible, ring.Visibility);
         Assert.True(ring.ActualWidth > 0);
-        Assert.Equal(Token("Brand.Paused"), Of(ring.Stroke));       // the quiet grey: the blue ring is the working state's alone (section 2.3)
+        // the quiet grey: the blue ring is the working state's alone (section 2.3)
+        Assert.Equal(Token("Brand.Paused"), Of(ring.Stroke));
         Assert.Equal(Token("Brand.PausedTint"), Of(halo.Fill));
         Assert.All(shapes, s => Assert.Equal(Visibility.Collapsed, ((UIElement)hero.Template.FindName(s, hero)).Visibility));
         Assert.Equal(Visibility.Visible, headline.Visibility);
@@ -347,19 +359,24 @@ public sealed class BrandControlTests
             return mark.TransformToAncestor(host).TransformBounds(new Rect(mark.RenderSize)).Height;
         }
         Assert.Equal(token, Height(), 0.5);
-        using (TextScale.Force(125)) { Assert.Equal(token * 1.25, Height(), 0.5); }   // follows the text up to its limit, as the hero's emblem does
+        // follows the text up to its limit, as the hero's emblem does
+        using (TextScale.Force(125)) { Assert.Equal(token * 1.25, Height(), 0.5); }
         using (TextScale.Force(150)) { Assert.Equal(token * 1.5, Height(), 0.5); }
-        using (TextScale.Force(225)) { Assert.Equal(token * 1.5, Height(), 0.5); }    // and no further: at the biggest text it would push the About words below the fold
-        Assert.True(token * 1.5 > (double)host.FindResource("Brand.Size.Mark.Setup") * 2.25, "still the largest mark of all at every text size");
+        // and no further: at the biggest text it would push the About words below the fold
+        using (TextScale.Force(225)) { Assert.Equal(token * 1.5, Height(), 0.5); }
+        Assert.True(token * 1.5 > (double)host.FindResource("Brand.Size.Mark.Setup") * 2.25,
+            "still the largest mark of all at every text size");
     });
 
     [Theory]
     [InlineData("Brand.Style.Header", "Brand.Size.Mark")]
     [InlineData("Brand.Style.Header.Setup", "Brand.Size.Mark.Setup")]
-    public void TheBandGivesTheMarkItsTokensSquareWhichGrowsWithTheTextAndTheSetupBandGivesItTheLargerOne(string style, string size) => Sta.Run(() =>
+    public void TheBandGivesTheMarkItsTokensSquareWhichGrowsWithTheTextAndTheSetupBandGivesItTheLargerOne(string style,
+        string size) => Sta.Run(() =>
     {
-        // DESIGN_SYSTEM section 1.1: the setup window is the first thing a person sees, so its band carries the mark larger; the rest of the band is the same
-        Viewbox mark = new() { Child = new System.Windows.Shapes.Ellipse { Width = 10, Height = 10, Stroke = Brushes.Gray } };   // made without a size, as an app's is
+        // DESIGN_SYSTEM section 1.1: the setup window is the first thing a person sees, so its band carries the mark larger; the rest of
+        // the band is the same made without a size, as an app's is
+        Viewbox mark = new() { Child = new System.Windows.Shapes.Ellipse { Width = 10, Height = 10, Stroke = Brushes.Gray } };
         BrandHeader header = new() { Title = "Sample App", Mark = mark };
         header.SetResourceReference(FrameworkElement.StyleProperty, style);
         Border host = Host(header);
@@ -378,7 +395,8 @@ public sealed class BrandControlTests
             TextBlock name = (TextBlock)header.Template.FindName("AName", header);
             Rect words = name.TransformToAncestor(host).TransformBounds(new Rect(name.RenderSize));
             Assert.True(big.Top >= 0 && big.Bottom <= header.ActualHeight - 3, "the mark is inside the band, above its hairline");
-            Assert.True(Math.Abs(((big.Top + big.Bottom) / 2) - ((words.Top + words.Bottom) / 2)) <= 1, "the name sits on the mark's middle");
+            Assert.True(Math.Abs(((big.Top + big.Bottom) / 2) - ((words.Top + words.Bottom) / 2)) <= 1,
+                "the name sits on the mark's middle");
         }
         Assert.Equal(36, (double)host.FindResource("Brand.Size.Mark"));        // the app windows' bands, as they were
         Assert.True((double)host.FindResource("Brand.Size.Mark.Setup") > (double)host.FindResource("Brand.Size.Mark"));
@@ -393,7 +411,8 @@ public sealed class BrandControlTests
         // DESIGN_SYSTEM section 5: the band says the app's name on Windows 10 as on Windows 11 (the title bar above it leaves its own out)
         foreach (bool older in (bool[])[false, true])
         {
-            using IDisposable pretend = older ? BrandTitleBar.PretendOlderWindows() : BrandTitleBar.Watch([]);   // Watch takes any Windows as one that can colour it
+            // Watch takes any Windows as one that can colour it
+            using IDisposable pretend = older ? BrandTitleBar.PretendOlderWindows() : BrandTitleBar.Watch([]);
             Button settings = new() { Content = "Settings" };
             Border mark = new() { Width = 24, Height = 24 };
             BrandHeader header = new() { Title = "Sample App", Mark = mark, Actions = settings };
@@ -423,7 +442,8 @@ public sealed class BrandControlTests
         Assert.True(link.ActualHeight >= 36);
     });
 
-    /// <summary>DESIGN_SYSTEM.md section 5, content reflows and never clips: in a narrow window with big text the band's name goes onto a second line beside the mark, whole.</summary>
+    /// <summary>DESIGN_SYSTEM.md section 5, content reflows and never clips:
+    /// in a narrow window with big text the band's name goes onto a second line beside the mark, whole.</summary>
     [Fact]
     public void InANarrowBandWithBigTextTheNameWrapsWholeAndIsNeverCutShort() => Sta.Run(() =>
     {
@@ -431,9 +451,24 @@ public sealed class BrandControlTests
         using (TextScale.Force(225))
         {
             Button settings = new() { Content = "Settings" };
-            BrandHeader header = new() { Title = "Puddle Jumper Sample", Mark = new Border { Width = 24, Height = 24 }, Actions = settings };
+            BrandHeader header = new()
+            {
+                Title = "Puddle Jumper Sample",
+                Mark = new Border { Width = 24, Height = 24 },
+                Actions = settings
+            };
             header.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Header");
-            Window window = new() { Content = new StackPanel { Children = { header } }, Title = "Sample App", Width = 300, Height = 400, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -5000, Top = -5000 };
+            Window window = new()
+            {
+                Content = new StackPanel { Children = { header } },
+                Title = "Sample App",
+                Width = 300,
+                Height = 400,
+                ShowInTaskbar = false,
+                WindowStartupLocation = WindowStartupLocation.Manual,
+                Left = -5000,
+                Top = -5000
+            };
             BrandTheme.Use(window, BrandMode.Light);
             try
             {
@@ -444,7 +479,8 @@ public sealed class BrandControlTests
                 Assert.Equal(TextTrimming.None, name.TextTrimming);
                 Assert.Equal(TextWrapping.Wrap, name.TextWrapping);
                 double oneLine = name.FontSize * 1.6;
-                Assert.True(name.ActualHeight > oneLine, $"the name stayed on one line ({name.ActualHeight:0} px at {name.FontSize:0} px text)");
+                Assert.True(name.ActualHeight > oneLine,
+                    $"the name stayed on one line ({name.ActualHeight:0} px at {name.FontSize:0} px text)");
                 Rect words = name.TransformToAncestor(header).TransformBounds(new Rect(name.RenderSize));
                 Assert.True(words.Right <= header.ActualWidth + 0.5, "the name runs past the band");
             }
@@ -461,7 +497,17 @@ public sealed class BrandControlTests
         using IDisposable colourable = BrandTitleBar.Watch([]);
         BrandHeader header = new() { Title = "Sample App", Mark = new Border { Width = 24, Height = 24 } };
         header.SetResourceReference(FrameworkElement.StyleProperty, style);
-        Window window = new() { Content = new StackPanel { Children = { header } }, Title = "Sample App", Width = 300, Height = 200, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -5000, Top = -5000 };
+        Window window = new()
+        {
+            Content = new StackPanel { Children = { header } },
+            Title = "Sample App",
+            Width = 300,
+            Height = 200,
+            ShowInTaskbar = false,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            Left = -5000,
+            Top = -5000
+        };
         BrandTheme.Use(window, BrandMode.Dark);
         try
         {
@@ -479,7 +525,11 @@ public sealed class BrandControlTests
 
             // a band added while high contrast is on, one a template makes, and an app's own choice to leave the name out
             BrandHeader later = new() { Title = "Sample App" };
-            ContentControl templated = new() { Content = new object(), ContentTemplate = new DataTemplate { VisualTree = new FrameworkElementFactory(typeof(BrandHeader)) } };
+            ContentControl templated = new()
+            {
+                Content = new object(),
+                ContentTemplate = new DataTemplate { VisualTree = new FrameworkElementFactory(typeof(BrandHeader)) }
+            };
             BrandHeader chosen = new() { Title = "Sample App", ShowName = false };
             ((StackPanel)window.Content).Children.Add(later);
             ((StackPanel)window.Content).Children.Add(templated);
@@ -501,8 +551,26 @@ public sealed class BrandControlTests
         // Windows' small icon sat right above the band's larger mark; high contrast too, so the band can say the name
         List<(IntPtr Window, int Attribute, int Value, int Result)> set = [];
         using IDisposable colourable = BrandTitleBar.Watch(set);
-        Window window = new() { Title = "Sample App", Width = 100, Height = 100, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -5000, Top = -5000 };
-        Window plain = new() { Title = "Settings", Width = 100, Height = 100, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -5000, Top = -5000 };
+        Window window = new()
+        {
+            Title = "Sample App",
+            Width = 100,
+            Height = 100,
+            ShowInTaskbar = false,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            Left = -5000,
+            Top = -5000
+        };
+        Window plain = new()
+        {
+            Title = "Settings",
+            Width = 100,
+            Height = 100,
+            ShowInTaskbar = false,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            Left = -5000,
+            Top = -5000
+        };
         try
         {
             window.Show();
@@ -513,10 +581,12 @@ public sealed class BrandControlTests
             {
                 BrandTitleBar.Apply(window, mode, hideTitle: true);
                 BrandTitleBar.Apply(plain, mode);
-                (IntPtr _, int _, int value, int result) = set.Last(s => s.Window == handle && s.Attribute == BrandTitleBar.AttributeNonClientFlags);
+                (IntPtr _, int _, int value, int result) = set.Last(s => s.Window == handle
+                    && s.Attribute == BrandTitleBar.AttributeNonClientFlags);
                 Assert.Equal(BrandTitleBar.NoCaptionNoIcon, value);
                 Assert.Equal(0, result);   // Windows took it
-                Assert.DoesNotContain(set, s => s.Window == plainHandle && s.Attribute == BrandTitleBar.AttributeNonClientFlags);   // a window with no band keeps its icon and title
+                // a window with no band keeps its icon and title
+                Assert.DoesNotContain(set, s => s.Window == plainHandle && s.Attribute == BrandTitleBar.AttributeNonClientFlags);
                 Assert.Equal("Sample App", window.Title);   // the taskbar, Alt+Tab and screen readers still have it
             }
         }
@@ -538,21 +608,34 @@ public sealed class BrandControlTests
         List<(IntPtr Window, int Attribute, int Value, int Result)> set = [];
         using IDisposable windows10 = BrandTitleBar.Pretend(build, set);
         Assert.False(BrandTitleBar.IsSupported);
-        Window window = new() { Title = "Sample App", Width = 100, Height = 100, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -5000, Top = -5000 };
+        Window window = new()
+        {
+            Title = "Sample App",
+            Width = 100,
+            Height = 100,
+            ShowInTaskbar = false,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            Left = -5000,
+            Top = -5000
+        };
         try
         {
             window.Show();
             IntPtr handle = new System.Windows.Interop.WindowInteropHelper(window).Handle;
-            (BrandMode mode, int dark)[] steps = [(BrandMode.Light, 0), (BrandMode.Dark, 1), (BrandMode.HighContrast, 0), (BrandMode.Dark, 1)];
+            (BrandMode mode, int dark)[] steps = [(BrandMode.Light, 0), (BrandMode.Dark, 1),
+                (BrandMode.HighContrast, 0), (BrandMode.Dark, 1)];
             foreach ((BrandMode mode, int dark) in steps)
             {
                 set.Clear();
                 BrandTitleBar.Apply(window, mode, hideTitle: true);
                 List<(IntPtr, int, int)> want = darkens
-                    ? [(handle, BrandTitleBar.AttributeUseImmersiveDarkMode, dark), (handle, BrandTitleBar.AttributeNonClientFlags, BrandTitleBar.NoCaptionNoIcon)]
+                    ? [(handle, BrandTitleBar.AttributeUseImmersiveDarkMode, dark),
+                        (handle, BrandTitleBar.AttributeNonClientFlags, BrandTitleBar.NoCaptionNoIcon)]
                     : [(handle, BrandTitleBar.AttributeNonClientFlags, BrandTitleBar.NoCaptionNoIcon)];
-                Assert.Equal(want, set.Select(s => (s.Window, s.Attribute, s.Value)));   // dark or Windows' own, no title or icon, and no colours
-                Assert.All(set, s => Assert.Equal(0, s.Result));   // Windows took it (this PC's Windows is newer, and takes the attributes too)
+                // dark or Windows' own, no title or icon, and no colours
+                Assert.Equal(want, set.Select(s => (s.Window, s.Attribute, s.Value)));
+                // Windows took it (this PC's Windows is newer, and takes the attributes too)
+                Assert.All(set, s => Assert.Equal(0, s.Result));
             }
         }
         finally
@@ -589,13 +672,23 @@ public sealed class BrandControlTests
     {
         Border halo = new() { Width = 40, Height = 40 };
         BrandMotion.SetBreathe(halo, true);
-        Window window = new() { Content = halo, Width = 200, Height = 200, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -5000, Top = -5000 };
+        Window window = new()
+        {
+            Content = halo,
+            Width = 200,
+            Height = 200,
+            ShowInTaskbar = false,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            Left = -5000,
+            Top = -5000
+        };
         try
         {
             window.Show();
             window.UpdateLayout();
             ScaleTransform scale = Assert.IsType<ScaleTransform>(halo.RenderTransform);
-            Assert.Equal(!MotionPreference.PrefersStill(), scale.HasAnimatedProperties);   // still when Windows says to be still (RDP, animations off), else it moves
+            // still when Windows says to be still (RDP, animations off), else it moves
+            Assert.Equal(!MotionPreference.PrefersStill(), scale.HasAnimatedProperties);
             BrandMotion.SetBreathe(halo, false);
             Assert.False(scale.HasAnimatedProperties);
             Assert.Equal(1.0, halo.Opacity);
@@ -609,11 +702,23 @@ public sealed class BrandControlTests
     [Fact]
     public void TheTitleBarColoursOnlyAWindowThatIsShownAndNeverThrows() => Sta.Run(() =>
     {
-        Window window = new() { Width = 100, Height = 100, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -5000, Top = -5000 };
+        Window window = new()
+        {
+            Width = 100,
+            Height = 100,
+            ShowInTaskbar = false,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            Left = -5000,
+            Top = -5000
+        };
         try
         {
             window.Show();
-            foreach (BrandMode mode in Enum.GetValues<BrandMode>()) { BrandTitleBar.Apply(window, mode); BrandTitleBar.Apply(window, mode, hideTitle: true); }
+            foreach (BrandMode mode in Enum.GetValues<BrandMode>())
+            {
+                BrandTitleBar.Apply(window, mode);
+                BrandTitleBar.Apply(window, mode, hideTitle: true);
+            }
         }
         finally
         {

@@ -7,8 +7,8 @@ namespace Sgc.Shell.Tests;
 /// <summary>
 /// Builds one of each window once, on one thread, before any test starts. WPF caches what it learns about each XAML type
 /// (a Window's Title, a Grid's RowDefinitions) per process, and the first read of a type is not thread-safe. Tests build
-/// windows on their own threads and xUnit runs classes in parallel, which failed with "The given key 'Title' was not present in the dictionary".
-/// The app does not need this: it builds windows one at a time on its one UI thread.
+/// windows on their own threads and xUnit runs classes in parallel, which failed with "The given key 'Title' was not present in the
+/// dictionary". The app does not need this: it builds windows one at a time on its one UI thread.
 /// </summary>
 internal static class XamlWarmUp
 {
@@ -21,9 +21,9 @@ internal static class XamlWarmUp
     }
 
     /// <summary>
-    /// Builds and closes each window; <see cref="Sta"/> calls it once, before the first test's body. A failure here is not caught: a window that cannot be built would fail its own tests, and
-    /// the reason belongs at the top of the run, not hidden. Windows that are only built, not shown, are the ones that would look at
-    /// the real PC the moment they appear.
+    /// Builds and closes each window; <see cref="Sta"/> calls it once, before the first test's body. A failure here is not caught: a window
+    /// that cannot be built would fail its own tests, and the reason belongs at the top of the run, not hidden. Windows that are only
+    /// built, not shown, are the ones that would look at the real PC the moment they appear.
     /// </summary>
     internal static void Run() => Sta.RunOnNewThread(() =>
     {

@@ -21,11 +21,13 @@ internal static class SystemColours
     private static (Color[] Colours, bool[] Valid)? s_saved;
 
     private static T Member<T>(string name) where T : class =>
-        (Colours.GetField(name, Private)?.GetValue(null) as T) ?? throw new InvalidOperationException($"WPF no longer has SystemColors.{name}: update the test helper SystemColours.");
+        (Colours.GetField(name, Private)?.GetValue(null) as T)
+        ?? throw new InvalidOperationException($"WPF no longer has SystemColors.{name}: update the test helper SystemColours.");
 
     private static int Slot(string name)
     {
-        Type slots = Colours.GetNestedType("CacheSlot", BindingFlags.NonPublic) ?? throw new InvalidOperationException("WPF no longer has SystemColors.CacheSlot: update the test helper SystemColours.");
+        Type slots = Colours.GetNestedType("CacheSlot", BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("WPF no longer has SystemColors.CacheSlot: update the test helper SystemColours.");
         return (int)Enum.Parse(slots, name);
     }
 
@@ -46,8 +48,8 @@ internal static class SystemColours
         WpfReadsThemeAgain(keep: true);   // drop what was built from the old copy (WPF keeps what it looked up), keeping this copy
     }
 
-    /// <summary>Sets one more <paramref name="slot"/> (GrayText, HotTrack, HighlightText) in WPF's copy, as <see cref="Hold"/> does for three.
-    /// Call <see cref="Hold"/> first so the copy is saved.</summary>
+    /// <summary>Sets one more <paramref name="slot"/> (GrayText, HotTrack, HighlightText) in WPF's copy, as <see cref="Hold"/> does for
+    /// three. Call <see cref="Hold"/> first so the copy is saved.</summary>
     internal static void HoldOther(string slot, Color colour)
     {
         Color[] colours = Member<Color[]>("_colorCache");
@@ -57,7 +59,8 @@ internal static class SystemColours
         WpfReadsThemeAgain(keep: true);
     }
 
-    /// <summary>What WPF does when Windows says its colours changed: it drops its copy and what it built from it, and reads the colours again.</summary>
+    /// <summary>What WPF does when Windows says its colours changed:
+    /// it drops its copy and what it built from it, and reads the colours again.</summary>
     internal static void WpfReadsThemeAgain() => WpfReadsThemeAgain(keep: false);
 
     private static void WpfReadsThemeAgain(bool keep)
@@ -65,9 +68,14 @@ internal static class SystemColours
         Color[] colours = Member<Color[]>("_colorCache");
         BitArray valid = Member<BitArray>("_colorCacheValid");
         (Color, bool)[] held = [.. Enumerable.Range(0, colours.Length).Select(i => (colours[i], valid[i]))];
-        Type resources = typeof(SystemColors).Assembly.GetType("System.Windows.SystemResources") ?? throw new InvalidOperationException("WPF no longer has SystemResources: update the test helper SystemColours.");
-        MethodInfo invalidate = resources.GetMethod("InvalidateResources", Private, [typeof(bool)]) ?? throw new InvalidOperationException("WPF no longer has SystemResources.InvalidateResources(bool): update the test helper SystemColours.");
-        MethodInfo forget = Colours.GetMethod("InvalidateCache", Private, Type.EmptyTypes) ?? throw new InvalidOperationException("WPF no longer has SystemColors.InvalidateCache(): update the test helper SystemColours.");
+        Type resources = typeof(SystemColors).Assembly.GetType("System.Windows.SystemResources")
+            ?? throw new InvalidOperationException("WPF no longer has SystemResources: update the test helper SystemColours.");
+        MethodInfo invalidate = resources.GetMethod("InvalidateResources", Private, [typeof(bool)])
+            ?? throw new InvalidOperationException("WPF no longer has SystemResources.InvalidateResources(bool): update "
+                + "the test helper SystemColours.");
+        MethodInfo forget = Colours.GetMethod("InvalidateCache", Private, Type.EmptyTypes)
+            ?? throw new InvalidOperationException("WPF no longer has SystemColors.InvalidateCache(): update "
+                + "the test helper SystemColours.");
         _ = forget.Invoke(null, null);
         _ = invalidate.Invoke(null, [true]);
         if (!keep) { return; }

@@ -24,14 +24,24 @@ public sealed class ScrolledBandTests
         Border band = new() { Height = Band };
         band.SetResourceReference(Border.BackgroundProperty, "Brand.Header");
         Border rest = new() { Height = page - Band };
-        ScrollViewer viewer = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = new StackPanel { Children = { band, rest } } };
+        ScrollViewer viewer = new()
+        {
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Content = new StackPanel { Children = { band, rest } }
+        };
         viewer.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.ScrollViewer");
         ScrolledBand behind = new();
         behind.SetResourceReference(ScrolledBand.FillProperty, "Brand.Header");
         behind.Follow(viewer, band);
         Grid cell = new() { Width = 300, Height = High, Children = { behind, viewer } };
         cell.SetResourceReference(Panel.BackgroundProperty, "Brand.Window");
-        Window window = new() { Content = cell, SizeToContent = SizeToContent.WidthAndHeight, WindowStyle = WindowStyle.None, ShowInTaskbar = false };
+        Window window = new()
+        {
+            Content = cell,
+            SizeToContent = SizeToContent.WidthAndHeight,
+            WindowStyle = WindowStyle.None,
+            ShowInTaskbar = false
+        };
         BrandTheme.Use(window, mode);
         Looks.ShowOutOfSight(window);
         if (mode == BrandMode.HighContrast) { ContrastStandIn.Set(window.Resources, on: true); }
@@ -87,13 +97,15 @@ public sealed class ScrolledBandTests
             {
                 viewer.ScrollToVerticalOffset(20);   // the thumb from 4 to 44, the band down to 100
                 Looks.Settle(window);
-                Color header = Colour(window, "Brand.Header"), surface = Colour(window, "Brand.Window"), thumb = Colour(window, "Brand.BorderControl");
+                Color header = Colour(window, "Brand.Header"), surface = Colour(window, "Brand.Window"),
+                    thumb = Colour(window, "Brand.BorderControl");
                 Looks.Pixels pixels = new(Looks.Picture(window, 1, surface));
                 (_, int middle) = Columns(1);
                 Assert.Equal(0, pixels.NotBackground(thumb, middle, 15, middle + 1, 35));
                 Assert.Equal(0, pixels.NotBackground(header, 288, 60, 300, 98));
                 Assert.True(pixels.NotBackground(surface, 288, 110, 300, 190) > 0, $"{mode}: no track on the page");
-                Assert.True(Contrast(thumb, header) >= 3, $"{mode}: the thumb is {Contrast(thumb, header):0.00} on the band");   // WCAG 1.4.11
+                // WCAG 1.4.11
+                Assert.True(Contrast(thumb, header) >= 3, $"{mode}: the thumb is {Contrast(thumb, header):0.00} on the band");
                 viewer.ScrollToVerticalOffset(400);
                 Looks.Settle(window);
                 Assert.Null(((UIElement)Bar(viewer).Template.FindName("ATrack", Bar(viewer))).Clip);   // the band is gone: a whole track

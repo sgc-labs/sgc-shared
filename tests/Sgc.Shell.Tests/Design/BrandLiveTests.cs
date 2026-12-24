@@ -8,16 +8,18 @@ using Sgc.TestSupport;
 namespace Sgc.Shell.Tests.Design;
 
 /// <summary>
-/// The look follows Windows in a window that is already open (a virtual machine showed an open window staying light when Windows went dark, while a
-/// window opened afterwards was dark). The window holds <c>Brand.xaml</c> loaded from its file, as the application does in <c>App.xaml</c>, and is open
-/// before Windows changes.
+/// The look follows Windows in a window that is already open (a virtual machine showed an open window staying light when Windows went dark,
+/// while a window opened afterwards was dark). The window holds <c>Brand.xaml</c> loaded from its file, as the application does in
+/// <c>App.xaml</c>, and is open before Windows changes.
 /// <para>
-/// A test cannot make an <see cref="Application"/>: there is one to a process and it cannot be ended and made again, and the other tests build windows with none
-/// (and ask whether there is one). The window-level dictionary has the same shape as the application's (a file inside a file) and showed the same failure when the
-/// tokens were swapped inside it. What the shipped path adds is the application telling its windows when its resources change; that was run for real, in a program of its
-/// own with a real Application, a <c>Brand.xaml</c> merged as App.xaml does, <see cref="BrandTheme.FollowWhile"/> on <c>Application.Resources</c> and an open window with the
-/// window style: through light, dark, high contrast, light and dark again, the open window's background and its <c>Brand.Window</c> resource followed every swap.
-/// <c>PjBrandStartTests</c> holds that the real App.xaml has the shape this test uses, so the one stays a fair stand-in for the other.
+/// A test cannot make an <see cref="Application"/>: there is one to a process and it cannot be ended and made again, and the other tests
+/// build windows with none (and ask whether there is one). The window-level dictionary has the same shape as the application's (a file
+/// inside a file) and showed the same failure when the tokens were swapped inside it. What the shipped path adds is the application telling
+/// its windows when its resources change; that was run for real, in a program of its own with a real Application, a <c>Brand.xaml</c>
+/// merged as App.xaml does, <see cref="BrandTheme.FollowWhile"/> on <c>Application.Resources</c> and an open window with the window style:
+/// through light, dark, high contrast, light and dark again, the open window's background and its <c>Brand.Window</c> resource followed
+/// every swap. <c>PjBrandStartTests</c> holds that the real App.xaml has the shape this test uses,
+/// so the one stays a fair stand-in for the other.
 /// </para>
 /// </summary>
 [Trait("Tier", "Window")]
@@ -35,7 +37,8 @@ public sealed class BrandLiveTests
             BrandMode now = BrandMode.Light;
             BrandTheme.Reader = () => now;
             w = new Window { Width = 200, Height = 120 };
-            w.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Sgc.Shell;component/Design/Brand.xaml", UriKind.Absolute) });
+            w.Resources.MergedDictionaries.Add(new ResourceDictionary { Source =
+                new Uri("pack://application:,,,/Sgc.Shell;component/Design/Brand.xaml", UriKind.Absolute) });
             following = BrandTheme.FollowWhile(w.Resources);   // as App.OnStartup does, before the first window
             w.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Window");   // the style every window of the apps names
             Looks.ShowOutOfSight(w);   // open now, and still open when Windows changes
@@ -51,7 +54,8 @@ public sealed class BrandLiveTests
             {
                 now = mode;
                 BrandTheme.WindowsChanged();
-                Assert.True(Sta.Until(() => Page() == expected, TimeSpan.FromSeconds(10)), $"{mode}: the open window's background is {Page()}, not {expected}");
+                Assert.True(Sta.Until(() => Page() == expected, TimeSpan.FromSeconds(10)),
+                    $"{mode}: the open window's background is {Page()}, not {expected}");
                 open.UpdateLayout();
                 Assert.Equal(expected, Drawn());   // and what is drawn, not only what the property says
                 Assert.Equal(expected, Assert.IsType<SolidColorBrush>(open.TryFindResource("Brand.Window")).Color);
@@ -61,7 +65,10 @@ public sealed class BrandLiveTests
             WindowsGoes(BrandMode.HighContrast, SystemColors.WindowColor);   // high contrast still switches live: Windows' own colours
             WindowsGoes(BrandMode.Light, light);
             WindowsGoes(BrandMode.Dark, Color.FromRgb(0x14, 0x17, 0x1B));   // and again, not only the first time
-            Assert.Equal(1, w.Resources.MergedDictionaries.Count(d => d.Source?.OriginalString.EndsWith("Dark.xaml", StringComparison.Ordinal) == true));   // swapped, not piled up
+            // swapped, not piled up
+            Assert.Equal(1,
+                w.Resources.MergedDictionaries.Count(d => d.Source?.OriginalString.EndsWith("Dark.xaml",
+                    StringComparison.Ordinal) == true));
         }
         finally
         {
@@ -82,13 +89,16 @@ public sealed class BrandLiveTests
         try
         {
             BrandTheme.Reader = () => BrandMode.HighContrast;   // Windows is in a contrast theme before the window opens, and stays in one
-            SystemColours.Hold(Colors.Black, Colors.White, Colors.Cyan);   // the follower looks at WPF's copy of Windows' colours to know whether they moved
+            // the follower looks at WPF's copy of Windows' colours to know whether they moved
+            SystemColours.Hold(Colors.Black, Colors.White, Colors.Cyan);
             w = new Window { Width = 200, Height = 120 };
-            // Windows' theme, simulated the way the tokens read it (as BrandTokenTests does): the system colour keys held in the window's own resources
+            // Windows' theme, simulated the way the tokens read it (as BrandTokenTests does):
+            // the system colour keys held in the window's own resources
             w.Resources[SystemColors.WindowColorKey] = Colors.Black;
             w.Resources[SystemColors.WindowTextColorKey] = Colors.White;
             w.Resources[SystemColors.HighlightColorKey] = Colors.Cyan;
-            w.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Sgc.Shell;component/Design/Brand.xaml", UriKind.Absolute) });
+            w.Resources.MergedDictionaries.Add(new ResourceDictionary { Source =
+                new Uri("pack://application:,,,/Sgc.Shell;component/Design/Brand.xaml", UriKind.Absolute) });
             following = BrandTheme.FollowWhile(w.Resources);
             w.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Window");
             Looks.ShowOutOfSight(w);
@@ -106,15 +116,20 @@ public sealed class BrandLiveTests
                 open.Resources[SystemColors.HighlightColorKey] = highlight;
                 SystemColours.Hold(window, text, highlight);
                 BrandTheme.WindowsChanged();   // the answer to "which set" is still high contrast, so it is the same set
-                Assert.True(Sta.Until(() => Page() == window && Of("Brand.Text") == text && Of("Brand.Accent") == highlight, TimeSpan.FromSeconds(10)),
-                    $"the open window's background is {Page()} (wanted {window}), its text {Of("Brand.Text")} (wanted {text}), its accent {Of("Brand.Accent")} (wanted {highlight})");
+                Assert.True(Sta.Until(() => Page() == window && Of("Brand.Text") == text && Of("Brand.Accent") == highlight,
+                    TimeSpan.FromSeconds(10)),
+                    $"the open window's background is {Page()} (wanted {window}), its text {Of("Brand.Text")} (wanted {text}), its accent "
+                        + $"{Of("Brand.Accent")} (wanted {highlight})");
                 open.UpdateLayout();
                 Assert.Equal(window, Drawn());
             }
 
             WindowsChangesTheme(Colors.White, Colors.Black, Colors.Blue);   // high contrast black to high contrast white
             WindowsChangesTheme(Colors.Yellow, Colors.Black, Colors.Red);   // and on to another
-            Assert.Equal(1, w.Resources.MergedDictionaries.Count(d => d.Source?.OriginalString.EndsWith("HighContrast.xaml", StringComparison.Ordinal) == true));   // replaced, not piled up
+            // replaced, not piled up
+            Assert.Equal(1,
+                w.Resources.MergedDictionaries.Count(d => d.Source?.OriginalString.EndsWith("HighContrast.xaml",
+                    StringComparison.Ordinal) == true));
         }
         finally
         {
@@ -127,10 +142,11 @@ public sealed class BrandLiveTests
     });
 
     /// <summary>
-    /// Moving from one high contrast theme to another (hcblack to hcwhite) changes Windows' colours but not the mode. WPF does not tell the application's
-    /// resources about colours that moved under a dictionary, so the set must be loaded again.
-    /// The stand-in for <c>Application.Resources</c> is a dictionary owned by no element: it reads colours through WPF's copy and is not told when they change.
-    /// The test moves the colours as Windows does: WPF's copy holds the old theme's, then WPF drops it, as on <c>WM_SYSCOLORCHANGE</c>, and reads the new ones.
+    /// Moving from one high contrast theme to another (hcblack to hcwhite) changes Windows' colours but not the mode. WPF does not tell the
+    /// application's resources about colours that moved under a dictionary, so the set must be loaded again.
+    /// The stand-in for <c>Application.Resources</c> is a dictionary owned by no element: it reads colours through WPF's copy and is not
+    /// told when they change. The test moves the colours as Windows does:
+    /// WPF's copy holds the old theme's, then WPF drops it, as on <c>WM_SYSCOLORCHANGE</c>, and reads the new ones.
     /// </summary>
     [Fact]
     public void ResourcesThatFollowWindowsReadTheNewColoursWhenOneHighContrastThemeBecomesAnother() => Sta.Run(() =>
@@ -138,11 +154,13 @@ public sealed class BrandLiveTests
         Func<BrandMode> was = BrandTheme.Reader;
         int followers = BrandTheme.FollowerCount;
         ResourceDictionary application = new();   // what Application.Resources is to the follower
-        application.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Sgc.Shell;component/Design/Brand.xaml", UriKind.Absolute) });
+        application.MergedDictionaries.Add(new ResourceDictionary { Source =
+            new Uri("pack://application:,,,/Sgc.Shell;component/Design/Brand.xaml", UriKind.Absolute) });
         IDisposable? following = null;
         try
         {
-            BrandTheme.Reader = () => BrandMode.HighContrast;   // Windows is in a high contrast theme before the app starts, and in one after the change
+            // Windows is in a high contrast theme before the app starts, and in one after the change
+            BrandTheme.Reader = () => BrandMode.HighContrast;
             Color newWindow = SystemColors.WindowColor, newText = SystemColors.WindowTextColor, newAccent = SystemColors.HighlightColor;
             static Color Invert(Color c) => Color.FromRgb((byte)(255 - c.R), (byte)(255 - c.G), (byte)(255 - c.B));
             Color oldWindow = Invert(newWindow), oldText = Invert(newText), oldAccent = Invert(newAccent);
@@ -152,17 +170,23 @@ public sealed class BrandLiveTests
             Color Of(string token) => Assert.IsType<SolidColorBrush>(application[token]).Color;
             Assert.Equal((oldWindow, oldText, oldAccent), Tokens());
 
-            SystemColours.WpfReadsThemeAgain();   // Windows changed theme: what WPF's own message handler does about its copy of the colours
-            Assert.Equal((newWindow, newText, newAccent), (SystemColors.WindowColor, SystemColors.WindowTextColor, SystemColors.HighlightColor));
+            // Windows changed theme: what WPF's own message handler does about its copy of the colours
+            SystemColours.WpfReadsThemeAgain();
+            Assert.Equal((newWindow, newText, newAccent),
+                (SystemColors.WindowColor, SystemColors.WindowTextColor, SystemColors.HighlightColor));
             int swaps = 0;
             ((System.Collections.Specialized.INotifyCollectionChanged)application.MergedDictionaries).CollectionChanged +=
                 (_, e) => { if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Replace) { swaps++; } };
             BrandTheme.WindowsChanged();
             Assert.True(Sta.Until(() => Tokens() == (newWindow, newText, newAccent), TimeSpan.FromSeconds(10)),
                 $"after Windows changed theme the follower's (window, text, accent) are {Tokens()}, not {(newWindow, newText, newAccent)}");
-            Assert.Equal(1, application.MergedDictionaries.Count(d => d.Source?.OriginalString.EndsWith("HighContrast.xaml", StringComparison.Ordinal) == true));   // replaced, not piled up
+            // replaced, not piled up
+            Assert.Equal(1,
+                application.MergedDictionaries.Count(d => d.Source?.OriginalString.EndsWith("HighContrast.xaml",
+                    StringComparison.Ordinal) == true));
 
-            // the settling look, a second later, finds the colours it loaded with and leaves the dictionary (and so every open window) alone
+            // the settling look, a second later, finds the colours it loaded with and leaves
+            // the dictionary (and so every open window) alone
             _ = Sta.Until(() => swaps > 1, BrandTheme.Settling + TimeSpan.FromSeconds(1));
             Assert.Equal(1, swaps);
             Assert.Equal((newWindow, newText, newAccent), Tokens());
@@ -181,7 +205,8 @@ public sealed class BrandLiveTests
     private static ResourceDictionary ApplicationResources()
     {
         ResourceDictionary application = new();   // what Application.Resources is to the follower
-        application.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Sgc.Shell;component/Design/Brand.xaml", UriKind.Absolute) });
+        application.MergedDictionaries.Add(new ResourceDictionary { Source =
+            new Uri("pack://application:,,,/Sgc.Shell;component/Design/Brand.xaml", UriKind.Absolute) });
         return application;
     }
 
@@ -222,8 +247,10 @@ public sealed class BrandLiveTests
             Assert.Equal(oldWindow, Of("Brand.Window"));
 
             SystemColours.Hold(newWindow, newText, newAccent);   // and now WPF catches up: there is no further report from Windows
-            Assert.True(Sta.Until(() => Of("Brand.Window") == newWindow && Of("Brand.Text") == newText && Of("Brand.Accent") == newAccent, Longer),
-                $"the settling look did not take the new colours: window {Of("Brand.Window")}, text {Of("Brand.Text")}, accent {Of("Brand.Accent")}");
+            Assert.True(Sta.Until(() => Of("Brand.Window") == newWindow && Of("Brand.Text") == newText && Of("Brand.Accent") == newAccent,
+                Longer),
+                $"the settling look did not take the new colours: window {Of("Brand.Window")}, text "
+                    + $"{Of("Brand.Text")}, accent {Of("Brand.Accent")}");
             Assert.Equal(1, swaps());
             Assert.Equal(2, told.Count);   // and the callback was told again, now that there is something new to read
         }
@@ -236,7 +263,8 @@ public sealed class BrandLiveTests
         Assert.Equal(followers, BrandTheme.FollowerCount);
     });
 
-    /// <summary>Windows sends "settings changed" for many reasons, often several times; if neither the set nor the colours moved, the dictionary is left alone.</summary>
+    /// <summary>Windows sends "settings changed" for many reasons, often several times;
+    /// if neither the set nor the colours moved, the dictionary is left alone.</summary>
     [Fact]
     public void AReportThatMovesNeitherTheSetNorTheColoursLeavesTheDictionaryAlone() => Sta.Run(() =>
     {
@@ -266,7 +294,8 @@ public sealed class BrandLiveTests
         Assert.Equal(followers, BrandTheme.FollowerCount);
     });
 
-    /// <summary>A colour the tokens take that is not one of the three the other tests move (the grey of disabled text, from Windows' GrayText) also counts as a move.</summary>
+    /// <summary>A colour the tokens take that is not one of the three the other tests move (the grey of disabled text,
+    /// from Windows' GrayText) also counts as a move.</summary>
     [Fact]
     public void AMoveOfAnyOfTheColoursTheContrastTokensTakeIsFollowed() => Sta.Run(() =>
     {
@@ -276,14 +305,16 @@ public sealed class BrandLiveTests
         try
         {
             BrandTheme.Reader = () => BrandMode.HighContrast;
-            SystemColours.Hold(SystemColors.WindowColor, SystemColors.WindowTextColor, SystemColors.HighlightColor);   // makes WPF's copy ours to change
+            // makes WPF's copy ours to change
+            SystemColours.Hold(SystemColors.WindowColor, SystemColors.WindowTextColor, SystemColors.HighlightColor);
             following = BrandTheme.FollowWhile(application);
             Color Of(string token) => Assert.IsType<SolidColorBrush>(application[token]).Color;
             Color before = Of("Brand.TextDisabled");
             Color moved = before == Colors.Magenta ? Colors.Lime : Colors.Magenta;
             SystemColours.HoldOther("GrayText", moved);
             BrandTheme.WindowsChanged();
-            Assert.True(Sta.Until(() => Of("Brand.TextDisabled") == moved, Longer), $"disabled text is {Of("Brand.TextDisabled")}, not {moved}");
+            Assert.True(Sta.Until(() => Of("Brand.TextDisabled") == moved, Longer),
+                $"disabled text is {Of("Brand.TextDisabled")}, not {moved}");
         }
         finally
         {
@@ -294,7 +325,8 @@ public sealed class BrandLiveTests
     });
 
     /// <summary>
-    /// Disposing a follower cancels its pending settling look: it does nothing when due, and the dispatcher's running timer no longer keeps the follower alive.
+    /// Disposing a follower cancels its pending settling look:
+    /// it does nothing when due, and the dispatcher's running timer no longer keeps the follower alive.
     /// </summary>
     [Fact]
     public void AFollowerDisposedWhileItsSettlingLookIsWaitingDoesNothingAndIsNotKeptAlive() => Sta.Run(() =>
@@ -317,7 +349,8 @@ public sealed class BrandLiveTests
             }
             Assert.False(gone.IsAlive, "the follower is still held by something after it was let go of");
             Func<int> swaps = CountSwaps(application);
-            SystemColours.Hold(Colors.White, Colors.Black, Colors.Blue);   // WPF catches up after the follower is let go: nobody is there to take it
+            // WPF catches up after the follower is let go: nobody is there to take it
+            SystemColours.Hold(Colors.White, Colors.Black, Colors.Blue);
             _ = Sta.Until(() => told > 1 || swaps() > 0, Longer);
             Assert.Equal(1, told);
             Assert.Equal(0, swaps());
@@ -342,18 +375,24 @@ public sealed class BrandLiveTests
     });
 
     private static Delegate[] Listeners() =>
-        ((Delegate?)typeof(SystemParameters).GetField(nameof(SystemParameters.StaticPropertyChanged), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null))?.GetInvocationList()
+        ((Delegate?)typeof(SystemParameters).GetField(nameof(SystemParameters.StaticPropertyChanged),
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null))?.GetInvocationList()
             .Where(d => d.Method.DeclaringType == typeof(BrandTheme)).ToArray() ?? [];
 
-    /// <summary>Counts BrandTheme's handlers on <see cref="Microsoft.Win32.SystemEvents.UserPreferenceChanged"/>, which carries Windows' light and dark switch.</summary>
-    /// <remarks>Reads private s_handlers, s_onUserPreferenceChangedEvent and SystemEventInvokeInfo._delegate as named in Microsoft.WindowsDesktop.App 10.0; a rename makes this throw, not pass.</remarks>
+    /// <summary>Counts BrandTheme's handlers on <see cref="Microsoft.Win32.SystemEvents.UserPreferenceChanged"/>, which carries Windows'
+    /// light and dark switch.</summary>
+    /// <remarks>Reads private s_handlers, s_onUserPreferenceChangedEvent and SystemEventInvokeInfo._delegate as named in
+    /// Microsoft.WindowsDesktop.App 10.0; a rename makes this throw, not pass.</remarks>
     private static int PreferenceListeners()
     {
         const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static;
         object key = typeof(Microsoft.Win32.SystemEvents).GetField("s_onUserPreferenceChangedEvent", Hidden)!.GetValue(null)!;
         object handlers = typeof(Microsoft.Win32.SystemEvents).GetField("s_handlers", Hidden)!.GetValue(null)!;
         if (((System.Collections.IDictionary)handlers)[key] is not System.Collections.IList list) { return 0; }
-        return list.Cast<object>().Count(info => info.GetType().GetField("_delegate", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(info) is Delegate d
+        return list.Cast<object>()
+            .Count(info => info.GetType()
+                .GetField("_delegate",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(info) is Delegate d
             && d.Method.DeclaringType == typeof(BrandTheme));
     }
 
@@ -377,7 +416,8 @@ public sealed class BrandLiveTests
         Assert.Equal(before, BrandTheme.FollowerCount);
         Assert.Equal(before > 0 ? 1 : 0, Listeners().Length);   // the last one to go takes the listener with it
         Assert.Equal(before > 0 ? 1 : 0, PreferenceListeners());   // both listeners
-        for (int i = 0; i < 20; i++) { BrandTheme.FollowWhile(new ResourceDictionary()).Dispose(); }   // a test, or a window, that follows again and again does not pile up
+        // a test, or a window, that follows again and again does not pile up
+        for (int i = 0; i < 20; i++) { BrandTheme.FollowWhile(new ResourceDictionary()).Dispose(); }
         Assert.Equal(before, BrandTheme.FollowerCount);
         Assert.Equal(before > 0 ? 1 : 0, Listeners().Length);
         Assert.Equal(before > 0 ? 1 : 0, PreferenceListeners());

@@ -57,7 +57,8 @@ public sealed class TextScaleSettingTests
         Assert.Equal(@"Software\Microsoft\Accessibility", TextScale.KeyPath);
         Assert.Equal("TextScaleFactor", TextScale.ValueName);
         using Scratch scratch = new();
-        Assert.Equal(100, TextScale.ReadSetting(scratch.Path));   // no key at all: Windows never made one because the person never changed it
+        // no key at all: Windows never made one because the person never changed it
+        Assert.Equal(100, TextScale.ReadSetting(scratch.Path));
         scratch.Create();
         Assert.Equal(100, TextScale.ReadSetting(scratch.Path));   // a key but no value
         scratch.Set(175);
@@ -131,10 +132,12 @@ public sealed class TextScaleSettingTests
         using Scratch scratch = new();
         int heard = 0;
         using TextScale.Watcher watcher = new(scratch.Path, () => Interlocked.Increment(ref heard), TimeSpan.FromMilliseconds(100));
-        // the key is not there yet (Windows makes it when the person first changes anything in Accessibility): the watcher looks again and again
+        // the key is not there yet (Windows makes it when the person first changes anything in Accessibility):
+        // the watcher looks again and again
         Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref heard) >= 2, 3000), "it did not look again for a key that is not there");
         scratch.Set(150);   // the key appears with the value in it
-        Assert.True(WaitFor(() => TextScale.ReadSetting(scratch.Path) == 150 && Volatile.Read(ref heard) >= 3), "it did not notice the key");
+        Assert.True(WaitFor(() => TextScale.ReadSetting(scratch.Path) == 150 && Volatile.Read(ref heard) >= 3),
+            "it did not notice the key");
         int before = Volatile.Read(ref heard);
         scratch.Set(200);
         Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref heard) > before, 3000), "it did not hear the value change");

@@ -11,7 +11,8 @@ internal static class RepoRoot
     public static string Path { get; } = Find();
 
     /// <summary>The shared library's folder: lib\sgc-shared when the checkout has it as a submodule, else the checkout itself.</summary>
-    public static string Library { get; } = File.Exists(System.IO.Path.Combine(Path, "lib", "sgc-shared", "src", "Sgc.Core", "Sgc.Core.csproj"))
+    public static string Library { get; } = File.Exists(System.IO.Path.Combine(Path, "lib", "sgc-shared", "src",
+        "Sgc.Core", "Sgc.Core.csproj"))
         ? System.IO.Path.Combine(Path, "lib", "sgc-shared") : Path;
 
     private static string Find()

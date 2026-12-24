@@ -26,12 +26,15 @@ public sealed partial class BrandTransitionTests
     [Fact]
     public void TheTokensAreWindowsOwnTimingAndEasing()
     {
-        // Microsoft Learn, "Timing and easing": ControlFastAnimationDuration 167 ms, ControlNormalAnimationDuration 250 ms; "Fast Out, Slow In" (0, 0, 0, 1) to enter,
-        // "Slow Out, Fast In" (1, 0, 1, 1) to exit; "Motion in Windows": point to point (0.55, 0.55, 0, 1)
+        // Microsoft Learn, "Timing and easing": ControlFastAnimationDuration 167 ms, ControlNormalAnimationDuration 250 ms; "Fast Out, Slow
+        // In" (0, 0, 0, 1) to enter, "Slow Out, Fast In" (1, 0, 1, 1) to exit; "Motion in Windows": point to point (0.55, 0.55, 0, 1)
         Assert.Equal(167, BrandMotion.Fast.TotalMilliseconds);
         Assert.Equal(250, BrandMotion.Normal.TotalMilliseconds);
         Assert.InRange(BrandMotion.Signature.TotalMilliseconds, BrandMotion.Normal.TotalMilliseconds, 1000);
-        foreach (TimeSpan everyday in new[] { BrandMotion.Fast, BrandMotion.Normal }) { Assert.InRange(everyday.TotalMilliseconds, 150, 300); }
+        foreach (TimeSpan everyday in new[] { BrandMotion.Fast, BrandMotion.Normal })
+        {
+            Assert.InRange(everyday.TotalMilliseconds, 150, 300);
+        }
         Assert.Equal(600, BrandMotion.AlertFlash.TotalMilliseconds);     // the family's own two, for the desk widget
         Assert.Equal(380, BrandMotion.WidgetAppear.TotalMilliseconds);
         AssertSpline(BrandMotion.EaseEnter, 0, 0, 0, 1);
@@ -86,15 +89,20 @@ public sealed partial class BrandTransitionTests
             string[] lines = File.ReadAllLines(file);
             for (int i = 0; i < lines.Length; i++)
             {
-                if (Timing().IsMatch(lines[i]) && IsMotion(lines[i])) { found.Add($"{System.IO.Path.GetFileName(file)}:{i + 1}: {lines[i].Trim()}"); }
+                if (Timing().IsMatch(lines[i]) && IsMotion(lines[i]))
+                {
+                    found.Add($"{System.IO.Path.GetFileName(file)}:{i + 1}: {lines[i].Trim()}");
+                }
             }
         }
         Assert.True(found.Count == 0, "motion timed outside BrandMotion:" + Environment.NewLine + string.Join(Environment.NewLine, found));
     }
 
     // a time that is not a motion (a timer, a wait, a regex's limit) is not counted
-    private static bool IsMotion(string line) => line.Contains("Storyboard", StringComparison.Ordinal) || line.Contains("RepeatBehavior", StringComparison.Ordinal)
-        || line.Contains("AutoReverse", StringComparison.Ordinal) || line.Contains("new Duration(", StringComparison.Ordinal) || line.Contains("Animation", StringComparison.Ordinal);
+    private static bool IsMotion(string line) => line.Contains("Storyboard", StringComparison.Ordinal)
+        || line.Contains("RepeatBehavior", StringComparison.Ordinal)
+        || line.Contains("AutoReverse", StringComparison.Ordinal) || line.Contains("new Duration(", StringComparison.Ordinal)
+        || line.Contains("Animation", StringComparison.Ordinal);
 
     [Fact]
     public void OnlyTheBreathRepeats()
@@ -110,7 +118,17 @@ public sealed partial class BrandTransitionTests
     private static Window Shown(UIElement content, out IDisposable undo, bool still)
     {
         undo = MotionPreference.Force(still);
-        Window window = new() { Content = content, Width = 360, Height = 320, ShowInTaskbar = false, ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -5000, Top = -5000 };
+        Window window = new()
+        {
+            Content = content,
+            Width = 360,
+            Height = 320,
+            ShowInTaskbar = false,
+            ShowActivated = false,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            Left = -5000,
+            Top = -5000
+        };
         BrandTheme.Use(window, BrandMode.Light);
         window.Show();
         window.UpdateLayout();
@@ -154,7 +172,11 @@ public sealed partial class BrandTransitionTests
             Assert.Equal(1, hover.Opacity);
             Assert.Same(resting, button.Background);   // the hover is a plate of its own, faded over the resting fill, not a change of it
         }
-        finally { window.Close(); undo.Dispose(); }
+        finally
+        {
+            window.Close();
+            undo.Dispose();
+        }
     });
 
     [Fact]
@@ -174,10 +196,16 @@ public sealed partial class BrandTransitionTests
             Assert.Same(BrandMotion.EaseEnter, ((SplineDoubleKeyFrame)fade.KeyFrames[^1]).KeySpline);
             Assert.True(Sta.Until(() => hover.Opacity == 1), "and arrives");
             BrandMotion.SetLit(hover, false);
-            Assert.Same(BrandMotion.EaseEnter, ((SplineDoubleKeyFrame)started[^1].KeyFrames[^1]).KeySpline);   // back to rest: the same curve
+            // back to rest: the same curve
+            Assert.Same(BrandMotion.EaseEnter, ((SplineDoubleKeyFrame)started[^1].KeyFrames[^1]).KeySpline);
             Assert.True(Sta.Until(() => hover.Opacity == 0), "and fades out again");
         }
-        finally { BrandMotion.Started = null; window.Close(); undo.Dispose(); }
+        finally
+        {
+            BrandMotion.Started = null;
+            window.Close();
+            undo.Dispose();
+        }
     });
 
     [Fact]
@@ -193,7 +221,11 @@ public sealed partial class BrandTransitionTests
             Assert.False(hover.HasAnimatedProperties);
             Assert.Equal(1, hover.Opacity);   // it lands at once where it would have ended
         }
-        finally { window.Close(); undo.Dispose(); }
+        finally
+        {
+            window.Close();
+            undo.Dispose();
+        }
     });
 
     [Fact]
@@ -217,7 +249,11 @@ public sealed partial class BrandTransitionTests
             toggle.IsChecked = false;
             Assert.True(Sta.Until(() => slide.X == 0 && on.Opacity == 0));
         }
-        finally { window.Close(); undo.Dispose(); }
+        finally
+        {
+            window.Close();
+            undo.Dispose();
+        }
     });
 
     [Fact]
@@ -235,7 +271,11 @@ public sealed partial class BrandTransitionTests
             Assert.Equal(19, Assert.IsType<TranslateTransform>(knob.RenderTransform).X);
             Assert.False(on.HasAnimatedProperties || knob.RenderTransform.HasAnimatedProperties, "nothing moves as the window opens");
         }
-        finally { window.Close(); undo.Dispose(); }
+        finally
+        {
+            window.Close();
+            undo.Dispose();
+        }
     });
 
     [Fact]
@@ -252,7 +292,11 @@ public sealed partial class BrandTransitionTests
             Assert.Equal(1, Part<Border>(toggle, "ATrackOn").Opacity);
             Assert.False(knob.RenderTransform.HasAnimatedProperties);
         }
-        finally { window.Close(); undo.Dispose(); }
+        finally
+        {
+            window.Close();
+            undo.Dispose();
+        }
     });
 
     [Fact]
@@ -274,9 +318,14 @@ public sealed partial class BrandTransitionTests
             Assert.Equal(Visibility.Visible, ghost.Visibility);
             Assert.NotNull(ghost.Source);
             Assert.True(ghost.HasAnimatedProperties && marks.HasAnimatedProperties);
-            Assert.True(Sta.Until(() => ghost.Visibility == Visibility.Collapsed && ghost.Source is null && marks.Opacity == 1), "the picture goes once it has faded");
+            Assert.True(Sta.Until(() => ghost.Visibility == Visibility.Collapsed && ghost.Source is null && marks.Opacity == 1),
+                "the picture goes once it has faded");
         }
-        finally { window.Close(); undo.Dispose(); }
+        finally
+        {
+            window.Close();
+            undo.Dispose();
+        }
     });
 
     [Fact]
@@ -295,9 +344,14 @@ public sealed partial class BrandTransitionTests
             Assert.Same(picture, ghost.Source);   // the picture is still the checking ring the person saw, not the marks caught at nothing
             window.UpdateLayout();
             Assert.True(Part<FrameworkElement>(hero, "AShapeProblem").IsVisible);
-            Assert.True(Sta.Until(() => ghost.Visibility == Visibility.Collapsed && Part<FrameworkElement>(hero, "AMarks").Opacity == 1), "and it fades as one change");
+            Assert.True(Sta.Until(() => ghost.Visibility == Visibility.Collapsed && Part<FrameworkElement>(hero, "AMarks").Opacity == 1),
+                "and it fades as one change");
         }
-        finally { window.Close(); undo.Dispose(); }
+        finally
+        {
+            window.Close();
+            undo.Dispose();
+        }
     });
 
     [Fact]
@@ -313,7 +367,11 @@ public sealed partial class BrandTransitionTests
             Assert.Equal(1, Part<FrameworkElement>(hero, "AMarks").Opacity);
             Assert.False(hero.LockIn(), "and the signature moment does not play");
         }
-        finally { window.Close(); undo.Dispose(); }
+        finally
+        {
+            window.Close();
+            undo.Dispose();
+        }
     });
 
     [Fact]
@@ -329,7 +387,10 @@ public sealed partial class BrandTransitionTests
             Ellipse ring = Part<Ellipse>(hero, "AEmblemRing");
             Assert.Equal(0, ring.ActualWidth);   // collapsed while paused, as in the app
             hero.Level = SummaryLevel.Good;   // and locked in at once, before any layout: as an app calls it the moment sharing connects
-            BrandMotion.Started = (target, _, tween) => { if (ReferenceEquals(target, ring) || ReferenceEquals(target, ring.RenderTransform)) { started.Add(tween); } };
+            BrandMotion.Started = (target, _, tween) =>
+            {
+                if (ReferenceEquals(target, ring) || ReferenceEquals(target, ring.RenderTransform)) { started.Add(tween); }
+            };
             Assert.True(hero.LockIn());
             Assert.NotNull(ring.StrokeDashArray);
             Assert.All(started, tween => Assert.Equal(new Duration(BrandMotion.Signature), tween.Duration));
@@ -338,13 +399,22 @@ public sealed partial class BrandTransitionTests
             Assert.True(Sta.Until(() => ring.StrokeDashArray is null), "it ends as the still, whole ring");
             Assert.Equal(0, ring.StrokeDashOffset);
         }
-        finally { BrandMotion.Started = null; window.Close(); undo.Dispose(); }
+        finally
+        {
+            BrandMotion.Started = null;
+            window.Close();
+            undo.Dispose();
+        }
     });
 
     [Fact]
     public void LearnMoreIsLaidOutAtOnceAndItsTextUnfoldsThenFoldsAwayBeforeItIsCollapsed() => Sta.Run(() =>
     {
-        Disclosure learn = new() { Header = "Learn more", Content = new TextBlock { Text = "What it does, in one line.", TextWrapping = TextWrapping.Wrap } };
+        Disclosure learn = new()
+        {
+            Header = "Learn more",
+            Content = new TextBlock { Text = "What it does, in one line.", TextWrapping = TextWrapping.Wrap }
+        };
         learn.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Disclosure");
         Window window = Shown(learn, out IDisposable undo, still: false);
         try
@@ -365,7 +435,11 @@ public sealed partial class BrandTransitionTests
             Assert.True(Sta.Until(() => !text.IsVisible), "then is collapsed");
             Assert.True(Sta.Until(() => ((RotateTransform)chevron.RenderTransform).Angle == 0));
         }
-        finally { window.Close(); undo.Dispose(); }
+        finally
+        {
+            window.Close();
+            undo.Dispose();
+        }
     });
 
     [Fact]
@@ -384,7 +458,11 @@ public sealed partial class BrandTransitionTests
             learn.IsExpanded = false;
             Assert.Equal(Visibility.Collapsed, text.Visibility);
         }
-        finally { window.Close(); undo.Dispose(); }
+        finally
+        {
+            window.Close();
+            undo.Dispose();
+        }
     });
 
     [Fact]
@@ -402,9 +480,14 @@ public sealed partial class BrandTransitionTests
             bar.Width = 300;   // the window resized: no lag behind it
             window.UpdateLayout();
             Assert.Equal(150, reach.Width, 1);
-            Assert.Equal(Brushes.Transparent.Color, ((SolidColorBrush)Part<Border>(bar, "PART_Indicator").Background).Color);   // WPF's own part draws nothing
+            // WPF's own part draws nothing
+            Assert.Equal(Brushes.Transparent.Color, ((SolidColorBrush)Part<Border>(bar, "PART_Indicator").Background).Color);
         }
-        finally { window.Close(); undo.Dispose(); }
+        finally
+        {
+            window.Close();
+            undo.Dispose();
+        }
     });
 
     [Fact]
@@ -418,7 +501,11 @@ public sealed partial class BrandTransitionTests
             bar.Value = 0.25;
             Assert.Equal(50, Part<FrameworkElement>(bar, "AReach").Width, 2);
         }
-        finally { window.Close(); undo.Dispose(); }
+        finally
+        {
+            window.Close();
+            undo.Dispose();
+        }
     });
 
     [Theory]
@@ -427,7 +514,9 @@ public sealed partial class BrandTransitionTests
     public void AQuestionWindowsPageFadesInAndRisesAsItOpensUnlessWindowsAsksForStillness(bool still) => Sta.Run(() =>
     {
         using IDisposable motion = MotionPreference.Force(still);
-        ConfirmWindow confirm = new("Sample App", new ConfirmCopy("Go on?", "It changes nothing.", "", "Go on", "Keep it")) { ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -5000, Top = -5000 };
+        ConfirmWindow confirm = new("Sample App",
+            new ConfirmCopy("Go on?", "It changes nothing.", "", "Go on",
+                "Keep it")) { ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -5000, Top = -5000 };
         BrandWindow.Prepare(confirm);
         try
         {
@@ -474,6 +563,10 @@ public sealed partial class BrandTransitionTests
             _ = Sta.Until(() => false, TimeSpan.FromMilliseconds(400));   // past where the opening would have ended
             Assert.False(text.IsVisible, "the opening's end did not show it again");
         }
-        finally { window.Close(); undo.Dispose(); }
+        finally
+        {
+            window.Close();
+            undo.Dispose();
+        }
     });
 }

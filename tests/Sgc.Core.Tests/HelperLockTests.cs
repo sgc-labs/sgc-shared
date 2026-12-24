@@ -23,7 +23,8 @@ public sealed class HelperLockTests
     {
         using TestFolder folder = new();
         Take(folder)!.Dispose();
-        FileStream looker = new(folder.Combine(SupportLogStore.FolderName, HelperLock.FileName), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        FileStream looker = new(folder.Combine(SupportLogStore.FolderName, HelperLock.FileName), FileMode.Open, FileAccess.Read,
+            FileShare.ReadWrite | FileShare.Delete);
         Task<HelperLock?> take = Task.Run(() => Take(folder));
         await Task.Delay(200);
         await looker.DisposeAsync();
@@ -41,7 +42,8 @@ public sealed class HelperLockTests
             SafeFs.OpenRoot(LockFile(folder), directory: false).Dispose();   // the folder check's look
             Stopwatch took = Stopwatch.StartNew();
             Assert.Null(await Task.Run(() => Take(folder)).WaitAsync(TimeSpan.FromSeconds(30)));
-            Assert.True(took.Elapsed < TimeSpan.FromSeconds(10), $"it took {took.Elapsed}");   // one second and room for a busy PC, never one second for each of its tries
+            // one second and room for a busy PC, never one second for each of its tries
+            Assert.True(took.Elapsed < TimeSpan.FromSeconds(10), $"it took {took.Elapsed}");
         }
         using HelperLock? taken = Take(folder);
         Assert.NotNull(taken);
@@ -60,7 +62,8 @@ public sealed class HelperLockTests
         IDisposable holder = Host.WithoutAdministratorRights(() =>
         {
             _ = Assert.Throws<UnauthorizedAccessException>(() => File.OpenRead(file).Dispose());   // never its data
-            Assert.Equal(5, Assert.Throws<System.ComponentModel.Win32Exception>(() => Host.HoldOplock(file).Dispose()).NativeErrorCode);   // the holder's own thread is refused too
+            // the holder's own thread is refused too
+            Assert.Equal(5, Assert.Throws<System.ComponentModel.Win32Exception>(() => Host.HoldOplock(file).Dispose()).NativeErrorCode);
             return Host.HoldOplock(file, lookOnly: true);
         });
         using (holder)
@@ -223,5 +226,6 @@ public sealed class HelperLockTests
 
     [DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    private static extern SafeFileHandle CreateFile(string name, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template);
+    private static extern SafeFileHandle CreateFile(string name, uint access, uint share, IntPtr security,
+        uint disposition, uint flags, IntPtr template);
 }

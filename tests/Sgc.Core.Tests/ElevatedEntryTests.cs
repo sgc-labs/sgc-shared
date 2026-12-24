@@ -6,10 +6,12 @@ using System.Text.Json;
 
 namespace Sgc.Core.Tests;
 
-/// <summary>The whole of an elevated helper's Main, shared by every app's helper: what it refuses before it opens the pipe, and what it does after (docs/elevated-helper.md).</summary>
+/// <summary>The whole of an elevated helper's Main, shared by every app's helper:
+/// what it refuses before it opens the pipe, and what it does after (docs/elevated-helper.md).</summary>
 public sealed class ElevatedEntryTests
 {
-    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(45);   // a wait that succeeds returns at once; this is only how long a loaded build machine may take before it counts as stuck
+    // a wait that succeeds returns at once; this is only how long a loaded build machine may take before it counts as stuck
+    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(45);
     private const string Folder = @"C:\Program Files\Fake";
     private static readonly string Self = Folder + @"\Fake.Elevated.exe";
 
@@ -64,7 +66,15 @@ public sealed class ElevatedEntryTests
         public string Name => "fake-op";
 
         public IReadOnlyList<ElevatedStep> Plan(IReadOnlyDictionary<string, JsonElement> args) =>
-            [new ElevatedStep("Doing it", _ => { log.Add("do"); return Task.CompletedTask; }, _ => { log.Add("undo"); return Task.CompletedTask; })];
+            [new ElevatedStep("Doing it", _ =>
+            {
+                log.Add("do");
+                return Task.CompletedTask;
+            }, _ =>
+            {
+                log.Add("undo");
+                return Task.CompletedTask;
+            })];
     }
 
     private sealed class Gated(Task gate) : IElevatedOperation
@@ -74,7 +84,8 @@ public sealed class ElevatedEntryTests
         public IReadOnlyList<ElevatedStep> Plan(IReadOnlyDictionary<string, JsonElement> args) => [new ElevatedStep("Doing it", _ => gate)];
     }
 
-    private static Func<string, IReadOnlyDictionary<string, IElevatedOperation>> Allowlist(List<string> log, List<string>? asked = null) => folder =>
+    private static Func<string, IReadOnlyDictionary<string, IElevatedOperation>> Allowlist(List<string> log,
+        List<string>? asked = null) => folder =>
     {
         asked?.Add(folder);
         return new Dictionary<string, IElevatedOperation> { ["fake-op"] = new Op(log) };
@@ -83,16 +94,19 @@ public sealed class ElevatedEntryTests
     private static string[] Args(string pipe, string op = "fake-op") => ["--pipe", pipe, "--op", op];
 
     private static string RequestLine(params (string Key, object Value)[] args) =>
-        ElevatedMessage.ToLine(new ElevatedRequest("fake-op", args.ToDictionary(a => a.Key, a => JsonSerializer.SerializeToElement(a.Value)), Guid.NewGuid().ToString("D")));
+        ElevatedMessage.ToLine(new ElevatedRequest("fake-op",
+            args.ToDictionary(a => a.Key, a => JsonSerializer.SerializeToElement(a.Value)), Guid.NewGuid().ToString("D")));
 
     [Fact]
     public async Task AHelperThatIsAskedForAnythingButAPipeAndAnOperationDoesNothing()
     {
         List<string> asked = [];
         Env env = new();
-        Assert.Equal(ElevatedHost.Refused, await ElevatedEntry.RunAsync(["--pipe", "x", "--op", "fake-op"], Allowlist([], asked), "Fake.App.exe", env));
+        Assert.Equal(ElevatedHost.Refused,
+            await ElevatedEntry.RunAsync(["--pipe", "x", "--op", "fake-op"], Allowlist([], asked), "Fake.App.exe", env));
         Assert.Equal(ElevatedHost.Refused, await ElevatedEntry.RunAsync([], Allowlist([], asked), "Fake.App.exe", env));
-        Assert.Equal(ElevatedHost.Refused, await ElevatedEntry.RunAsync([.. Args(ElevatedPipe.NewName()), "--extra"], Allowlist([], asked), "Fake.App.exe", env));
+        Assert.Equal(ElevatedHost.Refused,
+            await ElevatedEntry.RunAsync([.. Args(ElevatedPipe.NewName()), "--extra"], Allowlist([], asked), "Fake.App.exe", env));
         Assert.Empty(asked);   // the allowlist was never even built
         Assert.Empty(env.Folders);
     }
@@ -112,13 +126,27 @@ public sealed class ElevatedEntryTests
         Env env = new();
         switch (kind)
         {
-            case "no-path": env.SelfPath = null; break;
-            case "relative-path": env.SelfPath = "Fake.Elevated.exe"; break;
-            case "folder-others-can-change": env.Problem = @"C:\Program Files\Fake can be changed by Users"; break;
-            case "not-administrator": env.IsAdministrator = false; break;
-            case "no-account": env.UserSid = null; break;
-            case "a-service-account": env.UserSid = "S-1-5-18"; break;
-            default: env.UserSid = "S-1-5-21-1111111111-2222222222-3333333333-1002"; break;
+            case "no-path":
+                env.SelfPath = null;
+                break;
+            case "relative-path":
+                env.SelfPath = "Fake.Elevated.exe";
+                break;
+            case "folder-others-can-change":
+                env.Problem = @"C:\Program Files\Fake can be changed by Users";
+                break;
+            case "not-administrator":
+                env.IsAdministrator = false;
+                break;
+            case "no-account":
+                env.UserSid = null;
+                break;
+            case "a-service-account":
+                env.UserSid = "S-1-5-18";
+                break;
+            default:
+                env.UserSid = "S-1-5-21-1111111111-2222222222-3333333333-1002";
+                break;
         }
         string pipe = ElevatedPipe.NewName();
         await using NamedPipeServerStream server = ElevatedPipe.CreateServer(pipe);
@@ -136,17 +164,21 @@ public sealed class ElevatedEntryTests
     {
         List<string> log = [], asked = [];
         Env env = new() { InUse = true };
-        Assert.Equal(ElevatedHost.FilesInUse, await ElevatedEntry.RunAsync(Args(ElevatedPipe.NewName()), Allowlist(log, asked), "Fake.App.exe", env));
+        Assert.Equal(ElevatedHost.FilesInUse,
+            await ElevatedEntry.RunAsync(Args(ElevatedPipe.NewName()), Allowlist(log, asked), "Fake.App.exe", env));
         Assert.Empty(asked);
         Assert.Empty(log);
         Assert.Equal(0, env.LocksTaken);
-        Assert.Equal(ElevatedHost.Refused, await ElevatedEntry.RunAsync(Args(ElevatedPipe.NewName()), Allowlist(log, asked), "Fake.App.exe", new Env { InUse = true, Problem = "open to others" }));
+        Assert.Equal(ElevatedHost.Refused,
+            await ElevatedEntry.RunAsync(Args(ElevatedPipe.NewName()), Allowlist(log, asked), "Fake.App.exe",
+                new Env { InUse = true, Problem = "open to others" }));
     }
 
     [Fact]
     public async Task AHelperWhoseAllowlistCannotBeMadeOrBlowsUpEndsWithAnExitCodeAndNoUnhandledError()
     {
-        foreach (Exception e in new Exception[] { new InvalidOperationException("odd records"), new DivideByZeroException(), new System.ComponentModel.Win32Exception(5), new OperationCanceledException() })
+        foreach (Exception e in new Exception[] { new InvalidOperationException("odd records"), new DivideByZeroException(),
+            new System.ComponentModel.Win32Exception(5), new OperationCanceledException() })
         {
             Env env = new();
             int exit = await ElevatedEntry.RunAsync(Args(ElevatedPipe.NewName()), _ => throw e, "Fake.App.exe", env);
@@ -204,7 +236,8 @@ public sealed class ElevatedEntryTests
         string pipe = ElevatedPipe.NewName();
         await using NamedPipeServerStream server = ElevatedPipe.CreateServer(pipe);
         using CancellationTokenSource limit = new(Wait);
-        Task<int> helper = ElevatedEntry.RunAsync(Args(pipe), _ => new Dictionary<string, IElevatedOperation> { ["fake-op"] = new Gated(gate.Task) }, "Fake.App.exe", env, limit.Token);
+        Task<int> helper = ElevatedEntry.RunAsync(Args(pipe),
+            _ => new Dictionary<string, IElevatedOperation> { ["fake-op"] = new Gated(gate.Task) }, "Fake.App.exe", env, limit.Token);
         await server.WaitForConnectionAsync(limit.Token);
         await ElevatedPipe.WriteLineAsync(server, RequestLine(("userSid", Me)), limit.Token);
         Assert.True(ElevatedMessage.TryReadProgress(await ElevatedPipe.ReadLineAsync(server, limit.Token), out _));
@@ -235,7 +268,8 @@ public sealed class ElevatedEntryTests
         Task<int> helper = ElevatedEntry.RunAsync(Args(pipe), Allowlist(log), "Fake.App.exe", env, limit.Token);
         try
         {
-            await server.WaitForConnectionAsync(limit.Token);   // the helper can connect, refuse and hang up before this returns ("The pipe is being closed", seen on GitHub's runner)
+            // the helper can connect, refuse and hang up before this returns ("The pipe is being closed", seen on GitHub's runner)
+            await server.WaitForConnectionAsync(limit.Token);
             await ElevatedPipe.WriteLineAsync(server, RequestLine(), limit.Token);
         }
         catch (IOException) { /* the helper had already gone, which is the point */ }
@@ -253,7 +287,8 @@ public sealed class ElevatedEntryTests
         using CancellationTokenSource limit = new(Wait);
         Task<int> helper = ElevatedEntry.RunAsync(Args(pipe, "other-op"), Allowlist(log), "Fake.App.exe", env, limit.Token);
         await server.WaitForConnectionAsync(limit.Token);
-        await ElevatedPipe.WriteLineAsync(server, RequestLine(), limit.Token);   // fake-op is on the allowlist, but the helper was started for other-op
+        // fake-op is on the allowlist, but the helper was started for other-op
+        await ElevatedPipe.WriteLineAsync(server, RequestLine(), limit.Token);
         Assert.Equal(ElevatedHost.Refused, await helper);
         Assert.Empty(log);
     }
@@ -267,10 +302,15 @@ public sealed class ElevatedEntryTests
         Assert.False(real.IsRealUser("S-1-5-21-1111111111-2222222222-3333333333-1002"));
         Assert.IsType<WindowsPipePeers>(real.Peers);
         Assert.Equal(new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator), real.IsAdministrator);
-        Assert.NotNull(real.CheckFolder(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Sgc-Core-Tests-nothing")));   // the profile is no admin-only place
+        // the profile is no admin-only place
+        Assert.NotNull(real.CheckFolder(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            "Sgc-Core-Tests-nothing")));
         using TestFolder folder = new();
         string helper = folder.MakeFile("X.exe");
         Assert.False(real.AnyInUse(helper));
-        using (new FileStream(folder.MakeFile("lib.dll"), FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { Assert.True(real.AnyInUse(helper)); }
+        using (new FileStream(folder.MakeFile("lib.dll"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.True(real.AnyInUse(helper));
+        }
     }
 }

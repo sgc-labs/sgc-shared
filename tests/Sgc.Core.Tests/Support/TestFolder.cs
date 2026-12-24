@@ -16,17 +16,19 @@ namespace Sgc.Core.Tests;
 /// <summary>
 /// A folder of the test's own, in the one folder all tests share, ".sgc-tests" in the user's profile (a known folder, never an
 /// environment variable), removed when disposed. Not under AppData: a packaged (MSIX) host
-/// redirects AppData\Local to a package folder, which the code under test rightly calls a link. Links inside it are removed as links, so what
-/// they point to is never touched.
+/// redirects AppData\Local to a package folder, which the code under test rightly calls a link. Links inside it are removed as links, so
+/// what they point to is never touched.
 /// </summary>
 /// <remarks>
-/// Its name is the run's own and a number. While the run goes on it holds a file with its name and ".running", which Windows deletes when the run ends, however it
-/// ends. So a folder without that file was left by a run that was stopped, or by a test that failed with a file in it still open, and the next run removes it.
+/// Its name is the run's own and a number. While the run goes on it holds a file with its name and ".running", which Windows deletes when
+/// the run ends, however it ends. So a folder without that file was left by a run that was stopped,
+/// or by a test that failed with a file in it still open, and the next run removes it.
 /// </remarks>
 internal sealed class TestFolder : IDisposable
 {
     private const string RunningEnd = ".running";
-    private static readonly string Shared = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".sgc-tests");
+    private static readonly string Shared = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+        ".sgc-tests");
     private static readonly string Run = Guid.NewGuid().ToString("N")[..12];
     private static readonly FileStream Running = Begin();   // never closed by us
     private static int _made;
@@ -47,7 +49,8 @@ internal sealed class TestFolder : IDisposable
 
     /// <summary>Says that a run goes on, for as long as the file is open. Comes before the run's first folder.</summary>
     internal static FileStream MarkRunning(string shared, string run) =>
-        new(System.IO.Path.Combine(shared, run + RunningEnd), FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
+        new(System.IO.Path.Combine(shared, run + RunningEnd), FileMode.CreateNew, FileAccess.Write, FileShare.None,
+            1, FileOptions.DeleteOnClose);
 
     /// <summary>Removes the folders of runs that go on no longer.</summary>
     internal static void RemoveLeftovers(string shared)
@@ -58,7 +61,8 @@ internal sealed class TestFolder : IDisposable
         }
         foreach (DirectoryInfo folder in new DirectoryInfo(shared).GetDirectories())
         {
-            if (Regex.Match(folder.Name, "^([0-9a-f]{12})-[0-9]+$") is { Success: true } name && !File.Exists(System.IO.Path.Combine(shared, name.Groups[1].Value + RunningEnd)))
+            if (Regex.Match(folder.Name, "^([0-9a-f]{12})-[0-9]+$") is { Success: true } name
+                && !File.Exists(System.IO.Path.Combine(shared, name.Groups[1].Value + RunningEnd)))
             {
                 Try(() => Remove(folder));
             }
@@ -67,7 +71,8 @@ internal sealed class TestFolder : IDisposable
         static void Try(Action remove)
         {
             try { remove(); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }   // in use, removed by another run just now, or left by an elevated run: another time
+            // in use, removed by another run just now, or left by an elevated run: another time
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
     }
 
@@ -128,15 +133,17 @@ internal static class Host
     public static string CurrentUserSid => WindowsIdentity.GetCurrent().User!.Value;
 
     /// <summary>
-    /// The SID of whoever is signed in to this process's session, from the sign-in screen's own record of it; null where there is none. Windows does not
-    /// document that record, so only a test reads it: it is a second source to hold the documented calls against.
+    /// The SID of whoever is signed in to this process's session, from the sign-in screen's own record of it; null where there is none.
+    /// Windows does not document that record, so only a test reads it: it is a second source to hold the documented calls against.
     /// </summary>
     public static readonly string? SessionAccount = ReadSessionAccount();
 
     private static string? ReadSessionAccount()
     {
         using System.Diagnostics.Process me = System.Diagnostics.Process.GetCurrentProcess();
-        using RegistryKey? session = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Authentication\LogonUI\SessionData\" + me.SessionId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        using RegistryKey? session =
+            Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Authentication\LogonUI\SessionData\"
+                + me.SessionId.ToString(System.Globalization.CultureInfo.InvariantCulture));
         return session?.GetValue("LoggedOnUserSID") as string is { Length: > 0 } sid ? sid : null;
     }
 
@@ -178,22 +185,29 @@ internal static class Host
         byte[] buffer = stream.ToArray();
         using SafeFileHandle handle = NativeMethods.CreateFileW(link, 0x40000000, 0, IntPtr.Zero, 3, 0x02000000 | 0x00200000, IntPtr.Zero);
         if (handle.IsInvalid) { throw new Win32Exception(Marshal.GetLastWin32Error()); }
-        if (!NativeMethods.DeviceIoControl(handle, 0x000900A4, buffer, (uint)buffer.Length, IntPtr.Zero, 0, out _, IntPtr.Zero))   // FSCTL_SET_REPARSE_POINT
+        // FSCTL_SET_REPARSE_POINT
+        if (!NativeMethods.DeviceIoControl(handle, 0x000900A4, buffer, (uint)buffer.Length, IntPtr.Zero, 0, out _, IntPtr.Zero))
         {
             throw new Win32Exception(Marshal.GetLastWin32Error());
         }
     }
 
-    /// <summary>Gives an existing file a reparse tag no Windows program uses, through a handle that asks for nothing but its attributes.</summary>
+    /// <summary>Gives an existing file a reparse tag no Windows program uses,
+    /// through a handle that asks for nothing but its attributes.</summary>
     public static void SetReparseTag(string path)
     {
-        using SafeFileHandle handle = NativeMethods.CreateFileW(path, 0x00000100, 7, IntPtr.Zero, 3, 0x00200000, IntPtr.Zero);   // FILE_WRITE_ATTRIBUTES
+        // FILE_WRITE_ATTRIBUTES
+        using SafeFileHandle handle = NativeMethods.CreateFileW(path, 0x00000100, 7, IntPtr.Zero, 3, 0x00200000, IntPtr.Zero);
         if (handle.IsInvalid) { throw new Win32Exception(Marshal.GetLastWin32Error()); }
-        byte[] buffer = new byte[28];                                    // REPARSE_GUID_DATA_BUFFER: tag, length, reserved, GUID, 4 bytes of data
+        // REPARSE_GUID_DATA_BUFFER: tag, length, reserved, GUID, 4 bytes of data
+        byte[] buffer = new byte[28];
         BitConverter.TryWriteBytes(buffer, 0x00001234u);
         buffer[4] = 4;
         Guid.NewGuid().TryWriteBytes(buffer.AsSpan(8));
-        if (!NativeMethods.DeviceIoControl(handle, 0x000900A4, buffer, (uint)buffer.Length, IntPtr.Zero, 0, out _, IntPtr.Zero)) { throw new Win32Exception(Marshal.GetLastWin32Error()); }
+        if (!NativeMethods.DeviceIoControl(handle, 0x000900A4, buffer, (uint)buffer.Length, IntPtr.Zero, 0, out _, IntPtr.Zero))
+        {
+            throw new Win32Exception(Marshal.GetLastWin32Error());
+        }
     }
 
     /// <summary>The 8.3 short form of an existing path, or the same path when the volume makes no short names.</summary>
@@ -205,13 +219,19 @@ internal static class Host
         return new string(buffer, 0, (int)length);
     }
 
-    /// <summary>Holds a batch oplock on a file until disposed, answering no one who opens it meanwhile, as any account may with a file of its own.</summary>
-    /// <param name="readHandle">A read and handle oplock through a handle that may only look at the file: opens get by it, a delete or a rename does not.</param>
-    /// <param name="lookOnly">The batch oplock through a handle that may only look at the file, the most every account has on the helper's lock.</param>
-    /// <param name="alone">The read and handle oplock through a handle that reads the file or lists the folder and shares it with no one, so that an open would be refused for that too.</param>
-    public static IDisposable HoldOplock(string path, bool readHandle = false, bool lookOnly = false, bool alone = false) => new OplockHolder(path, readHandle, lookOnly, alone);
+    /// <summary>Holds a batch oplock on a file until disposed, answering no one who opens it meanwhile,
+    /// as any account may with a file of its own.</summary>
+    /// <param name="readHandle">A read and handle oplock through a handle that may only look at the file: opens get by it, a delete or a
+    /// rename does not.</param>
+    /// <param name="lookOnly">The batch oplock through a handle that may only look at the file, the most every account has on the helper's
+    /// lock.</param>
+    /// <param name="alone">The read and handle oplock through a handle that reads the file or lists the folder and shares it with no one,
+    /// so that an open would be refused for that too.</param>
+    public static IDisposable HoldOplock(string path, bool readHandle = false, bool lookOnly = false,
+        bool alone = false) => new OplockHolder(path, readHandle, lookOnly, alone);
 
-    /// <summary>Asks from a thread of its own that stays until the end: Windows takes a pending request away with the thread that made it.</summary>
+    /// <summary>Asks from a thread of its own that stays until the end:
+    /// Windows takes a pending request away with the thread that made it.</summary>
     private sealed class OplockHolder : IDisposable
     {
         private readonly ManualResetEventSlim _held = new(), _letGo = new();
@@ -228,14 +248,18 @@ internal static class Host
 
         private void Hold(string path, bool readHandle, bool lookOnly, bool alone)
         {
-            const uint ReadWrite = 0xC0000000, Read = 0x80000000, LookOnly = 0x00120080, Overlapped = 0x40000000, RequestBatchOplock = 0x00090008, RequestOplock = 0x00090240;
+            const uint ReadWrite = 0xC0000000, Read = 0x80000000, LookOnly = 0x00120080, Overlapped = 0x40000000,
+                RequestBatchOplock = 0x00090008, RequestOplock = 0x00090240;
             const int AnswerBytes = 32;
             const int IoPending = 997;
-            IntPtr overlapped = Marshal.AllocHGlobal(Marshal.SizeOf<NativeOverlapped>());   // never freed: Windows writes to it when the oplock ends
+            // never freed: Windows writes to it when the oplock ends
+            IntPtr overlapped = Marshal.AllocHGlobal(Marshal.SizeOf<NativeOverlapped>());
             Marshal.StructureToPtr(new NativeOverlapped(), overlapped, false);
             IntPtr answer = Marshal.AllocHGlobal(AnswerBytes);   // never freed, for the same reason
-            byte[] ask = [1, 0, 12, 0, 3, 0, 0, 0, 1, 0, 0, 0];   // REQUEST_OPLOCK_INPUT_BUFFER: version 1, 12 bytes, cache read and handle, a request
-            using SafeFileHandle handle = NativeMethods.CreateFileW(path, alone ? Read : readHandle || lookOnly ? LookOnly : ReadWrite, alone ? 0u : 7u, IntPtr.Zero, 3, Overlapped | 0x02000000, IntPtr.Zero);
+            // REQUEST_OPLOCK_INPUT_BUFFER: version 1, 12 bytes, cache read and handle, a request
+            byte[] ask = [1, 0, 12, 0, 3, 0, 0, 0, 1, 0, 0, 0];
+            using SafeFileHandle handle = NativeMethods.CreateFileW(path, alone ? Read : readHandle || lookOnly ? LookOnly : ReadWrite,
+                alone ? 0u : 7u, IntPtr.Zero, 3, Overlapped | 0x02000000, IntPtr.Zero);
             int error = Marshal.GetLastWin32Error();
             if (!handle.IsInvalid)
             {
@@ -268,7 +292,8 @@ internal static class Host
         {
             using WindowsIdentity me = WindowsIdentity.GetCurrent(TokenAccessLevels.MaximumAllowed);
             NativeMethods.SidAndAttributes[] off = [new() { Sid = pin.AddrOfPinnedObject() }];
-            if (!NativeMethods.CreateRestrictedToken(me.AccessToken, DisableMaxPrivilege, 1, off, 0, IntPtr.Zero, 0, IntPtr.Zero, out SafeAccessTokenHandle token))
+            if (!NativeMethods.CreateRestrictedToken(me.AccessToken, DisableMaxPrivilege, 1, off, 0, IntPtr.Zero, 0, IntPtr.Zero,
+                out SafeAccessTokenHandle token))
             {
                 throw new Win32Exception(Marshal.GetLastWin32Error());
             }
@@ -298,17 +323,20 @@ internal static class Host
         [DllImport("advapi32.dll", ExactSpelling = true, SetLastError = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static extern bool CreateRestrictedToken(SafeAccessTokenHandle token, uint flags, uint offCount, SidAndAttributes[] off, uint privilegeCount, IntPtr privileges,
+        internal static extern bool CreateRestrictedToken(SafeAccessTokenHandle token, uint flags, uint offCount, SidAndAttributes[] off,
+            uint privilegeCount, IntPtr privileges,
             uint restrictCount, IntPtr restrict, out SafeAccessTokenHandle made);
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-        internal static extern SafeFileHandle CreateFileW(string name, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template);
+        internal static extern SafeFileHandle CreateFileW(string name, uint access, uint share, IntPtr security,
+            uint disposition, uint flags, IntPtr template);
 
         [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static extern bool DeviceIoControl(SafeFileHandle handle, uint code, byte[] input, uint inputLength, IntPtr output, uint outputLength, out uint returned, IntPtr overlapped);
+        internal static extern bool DeviceIoControl(SafeFileHandle handle, uint code, byte[] input, uint inputLength, IntPtr output,
+            uint outputLength, out uint returned, IntPtr overlapped);
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
@@ -331,7 +359,8 @@ internal sealed class ElevatedFactAttribute : FactAttribute
     }
 }
 
-/// <summary>A test that needs somebody signed in to this process's session; skipped where Windows has no record of one (a service's session, a container).</summary>
+/// <summary>A test that needs somebody signed in to this process's session;
+/// skipped where Windows has no record of one (a service's session, a container).</summary>
 [AttributeUsage(AttributeTargets.Method)]
 internal sealed class SignedInFactAttribute : FactAttribute
 {

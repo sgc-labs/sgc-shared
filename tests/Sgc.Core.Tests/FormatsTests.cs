@@ -30,7 +30,8 @@ public sealed class FormatsTests : IDisposable
     [InlineData(999, "999 clients")]
     [InlineData(1000, "1,000 clients")]
     [InlineData(1234567, "1,234,567 clients")]
-    public void FormatCountPluralGroupsThousands(int n, string expected) => Assert.Equal(expected, Formats.FormatCount(n, "client", "clients"));
+    public void FormatCountPluralGroupsThousands(int n, string expected) =>
+        Assert.Equal(expected, Formats.FormatCount(n, "client", "clients"));
 
     [Fact]
     public void ConvertRateOneMegabyteASecondIs8Mbps() => Assert.Equal(8, Formats.ConvertRate(1e6, "Mbps"));
@@ -55,7 +56,8 @@ public sealed class FormatsTests : IDisposable
     [InlineData(2.5e6, "2.5")]
     [InlineData(-5000, "0.0")]       // not above zero: Format-Rate's answer, and no minus sign on a zero
     [InlineData(1e5, "0.1")]
-    public void FormatRateFineInMBS(double bytesPerSec, string expected) => Assert.Equal(expected, Formats.FormatRateFine(bytesPerSec, "MB/s"));
+    public void FormatRateFineInMBS(double bytesPerSec, string expected) =>
+        Assert.Equal(expected, Formats.FormatRateFine(bytesPerSec, "MB/s"));
 
     [Theory]
     [InlineData(1e6, "Mbps", "8.0")]
@@ -65,7 +67,8 @@ public sealed class FormatsTests : IDisposable
     [InlineData(0.25e6, "MB/s", "0.3")]
     [InlineData(99.95e6, "MB/s", "100.0")]       // under 100, so one decimal, which then rounds up
     [InlineData(2500, "KB/s", "2.5")]
-    public void FormatRateNoDecimalsFrom100Up(double bytesPerSec, string unit, string expected) => Assert.Equal(expected, Formats.FormatRate(bytesPerSec, unit));
+    public void FormatRateNoDecimalsFrom100Up(double bytesPerSec, string unit, string expected) =>
+        Assert.Equal(expected, Formats.FormatRate(bytesPerSec, unit));
 
     [Theory]
     [InlineData(1.5e9, "1.5 GB")]
@@ -94,7 +97,8 @@ public sealed class FormatsTests : IDisposable
     [InlineData(0, "0 min")]
     [InlineData(-30, "0 min")]
     [InlineData(3601, "61 min")]
-    public void FormatMinutesWholeHoursOrMinutesRoundedUp(long seconds, string expected) => Assert.Equal(expected, Formats.FormatMinutes(seconds));
+    public void FormatMinutesWholeHoursOrMinutesRoundedUp(long seconds, string expected) =>
+        Assert.Equal(expected, Formats.FormatMinutes(seconds));
 
     [Fact]
     public void NumbersFollowTheCurrentCulture()

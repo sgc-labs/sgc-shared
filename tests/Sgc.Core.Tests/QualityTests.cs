@@ -41,7 +41,9 @@ public sealed class QualityTests : IDisposable
     [Fact]
     public void GoodFairAndPoor()
     {
-        var g = new LegStats(5, 12, 2, 0); var f = new LegStats(5, 90, 10, 0); var p = new LegStats(5, 30, 5, 8);
+        var g = new LegStats(5, 12, 2, 0);
+        var f = new LegStats(5, 90, 10, 0);
+        var p = new LegStats(5, 30, 5, 8);
         var all = new LegStats(3, -1, -1, 100);
         Assert.Equal("good", Quality.Summary(g, null));
         Assert.Equal("fair", Quality.Summary(f, null));
@@ -57,7 +59,8 @@ public sealed class QualityTests : IDisposable
         Assert.Equal("<1 ms", Quality.FormatMs(0.4));
         Assert.Equal("9 ms", Quality.FormatMs(9.3));
         Assert.Equal("?", Quality.FormatMs(-1));
-        List<double[]> load = [.. Enumerable.Range(0, 10).Select(_ => new[] { 10.0, 1000 }), .. Enumerable.Range(0, 10).Select(_ => new[] { 110.0, 900000 })];
+        List<double[]> load = [.. Enumerable.Range(0, 10).Select(_ => new[] { 10.0, 1000 }),
+            .. Enumerable.Range(0, 10).Select(_ => new[] { 110.0, 900000 })];
         Assert.Equal(100, Quality.Bufferbloat(load));
         Assert.Null(Quality.Bufferbloat(load.Take(7)));
     }
@@ -67,7 +70,8 @@ public sealed class QualityTests : IDisposable
     {
         DateTime now = _t1;
         var list = new List<Outage> { new(now.AddMinutes(-20).Ticks, now.AddMinutes(-20).AddSeconds(12).Ticks, "internet") };
-        Assert.Matches(@"^Outages: 1 in 24 h \(0 min in all\), 1 in 30 days \(0 min in all\); the last ended .+ \(internet\)$", Quality.OutageSummary(list, now));
+        Assert.Matches(@"^Outages: 1 in 24 h \(0 min in all\), 1 in 30 days \(0 min in all\); the last ended .+ \(internet\)$",
+            Quality.OutageSummary(list, now));
         Assert.Equal("", Quality.OutageSummary([], now));
         Assert.Equal("", Quality.OutageSummary([new(now.AddDays(-40).Ticks, now.AddDays(-40).AddMinutes(5).Ticks, "internet")], now));
     }
@@ -133,7 +137,8 @@ public sealed class QualityTests : IDisposable
     [InlineData("240.0.0.0/4")]
     public void NoSpecialIPv4BlockIsPublic(string block) => NoneOf(block, NetworkAddress.IsPublicIPv4);
 
-    [Theory]                                  // the IANA IPv6 special-purpose registry, 23 Dec 2026, and multicast; 2001::/23 holds its smaller blocks
+    // the IANA IPv6 special-purpose registry, 23 Dec 2026, and multicast; 2001::/23 holds its smaller blocks
+    [Theory]
     [InlineData("::1/128")]
     [InlineData("::/128")]
     [InlineData("::ffff:0:0/96")]
@@ -152,7 +157,8 @@ public sealed class QualityTests : IDisposable
     [InlineData("ff00::/8")]
     public void NoSpecialIPv6BlockIsPublic(string block) => NoneOf(block, NetworkAddress.IsPublicIPv6);
 
-    [Theory]                                  // a tunnel makes these addresses from an IPv4 one: they do not say that the internet reaches this PC
+    // a tunnel makes these addresses from an IPv4 one: they do not say that the internet reaches this PC
+    [Theory]
     [InlineData("2002::/16")]                 // 6to4
     [InlineData("2001::/32")]                 // Teredo
     public void ATunnelsIPv6AddressIsNotPublic(string block) => NoneOf(block, NetworkAddress.IsPublicIPv6);
@@ -208,7 +214,8 @@ public sealed class QualityTests : IDisposable
     }
 
     private static string Beside(byte[] address, int step) =>
-        new IPAddress((new BigInteger(address, isUnsigned: true, isBigEndian: true) + step).ToByteArray(isUnsigned: true, isBigEndian: true)).ToString();
+        new IPAddress((new BigInteger(address, isUnsigned: true, isBigEndian: true)
+            + step).ToByteArray(isUnsigned: true, isBigEndian: true)).ToString();
 
     [Theory]
     [InlineData("100.72.0.1", "cgnat")]
@@ -223,7 +230,8 @@ public sealed class QualityTests : IDisposable
     [Fact]
     public void TheMeterReadsAdaptersThatReachTheInternet()
     {
-        MeterAdapter[] seen = [new("eth", true), new("eth-wfp", false), new("eth-npcap", false), new("meshvpn", false), new("vethernet", false)];
+        MeterAdapter[] seen = [new("eth", true), new("eth-wfp", false), new("eth-npcap", false),
+            new("meshvpn", false), new("vethernet", false)];
         Assert.Equal(["eth"], MeterAdapters.Select(seen, "auto").Select(a => a.Id));
         Assert.Equal(["eth", "vethernet"], MeterAdapters.Select(seen, "vethernet").Select(a => a.Id));
         MeterAdapter[] vpn = [new("wifi", true), new("wireguard", true), new("wsl", false)];

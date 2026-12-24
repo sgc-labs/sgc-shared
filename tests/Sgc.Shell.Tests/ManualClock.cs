@@ -2,7 +2,8 @@
 // Copyright (C) 2026 SGC Labs contributors
 namespace Sgc.Shell.Tests;
 
-/// <summary>A clock the test moves by hand, so a wait is tested without waiting. Its timers fire once, when <see cref="Advance"/> passes their time.</summary>
+/// <summary>A clock the test moves by hand, so a wait is tested without waiting. Its timers fire once, when <see cref="Advance"/> passes
+/// their time.</summary>
 internal sealed class ManualClock : TimeProvider
 {
     private readonly List<OneShot> _timers = [];
@@ -52,7 +53,8 @@ internal sealed class ManualClock : TimeProvider
         public object? State { get; } = state;
         public DateTimeOffset? Due { get; set; }
 
-        public bool Change(TimeSpan dueTime, TimeSpan period) => throw new NotSupportedException("The window's hint timer is never changed.");
+        public bool Change(TimeSpan dueTime, TimeSpan period) =>
+            throw new NotSupportedException("The window's hint timer is never changed.");
 
         public void Dispose() => Due = null;
 

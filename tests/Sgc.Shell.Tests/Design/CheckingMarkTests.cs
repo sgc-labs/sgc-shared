@@ -37,7 +37,8 @@ public sealed class CheckingMarkTests
                 Assert.Equal(paused.RenderSize, mark.RenderSize);   // the words beside it do not move when the answer comes
                 mark.Checking = false;
                 Looks.Settle(sheet.Window);
-                Assert.NotEqual("AChecking", Assert.Single(PartSheet.Every(mark).OfType<Shape>(), s => s.Visibility == Visibility.Visible).Name);
+                Assert.NotEqual("AChecking",
+                    Assert.Single(PartSheet.Every(mark).OfType<Shape>(), s => s.Visibility == Visibility.Visible).Name);
             }
         }
     });

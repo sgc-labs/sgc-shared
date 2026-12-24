@@ -43,7 +43,8 @@ public sealed class MachineFoldersTests
     [Fact]
     public void CommonProgramsMayNameTheSystemDriveItself()
     {
-        string path = MachineFolders.Resolve(MachineFolder.CommonPrograms, @"%SystemDrive%\ProgramData", @"%SystemDrive%\Menu\Programs", Windows);
+        string path = MachineFolders.Resolve(MachineFolder.CommonPrograms, @"%SystemDrive%\ProgramData",
+            @"%SystemDrive%\Menu\Programs", Windows);
         Assert.Equal(@"D:\Menu\Programs", path);
     }
 
@@ -68,7 +69,8 @@ public sealed class MachineFoldersTests
             Assert.Equal(realProgramData, MachineFolders.Get(MachineFolder.ProgramData));
             Assert.Equal(realPrograms, MachineFolders.Get(MachineFolder.CommonPrograms));
             Assert.Equal(@"D:\ProgramData", MachineFolders.Resolve(MachineFolder.ProgramData, @"%SystemDrive%\ProgramData", null, Windows));
-            Assert.Equal(@"D:\ProgramData\Menu", MachineFolders.Resolve(MachineFolder.CommonPrograms, @"%SystemDrive%\ProgramData", @"%ProgramData%\Menu", Windows));
+            Assert.Equal(@"D:\ProgramData\Menu",
+                MachineFolders.Resolve(MachineFolder.CommonPrograms, @"%SystemDrive%\ProgramData", @"%ProgramData%\Menu", Windows));
         }
         finally
         {
@@ -98,13 +100,15 @@ public sealed class MachineFoldersTests
     [InlineData(@"Programs")]
     public void ACommonProgramsRecordThatIsNotAPlainPathIsRefused(string? raw)
     {
-        Assert.Throws<InvalidOperationException>(() => MachineFolders.Resolve(MachineFolder.CommonPrograms, @"C:\ProgramData", raw, Windows));
+        Assert.Throws<InvalidOperationException>(() => MachineFolders.Resolve(MachineFolder.CommonPrograms,
+            @"C:\ProgramData", raw, Windows));
     }
 
     [Fact]
     public void ABadProgramDataIsRefusedEvenWhenTheStartMenuRecordIsFine()
     {
-        Assert.Throws<InvalidOperationException>(() => MachineFolders.Resolve(MachineFolder.CommonPrograms, null, @"C:\Menu\Programs", Windows));
+        Assert.Throws<InvalidOperationException>(() => MachineFolders.Resolve(MachineFolder.CommonPrograms, null,
+            @"C:\Menu\Programs", Windows));
     }
 
     [Fact]

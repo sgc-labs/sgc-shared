@@ -22,11 +22,23 @@ public sealed class AppShellTests
 
         public event Action<CancelEventArgs>? Closing;
 
-        public void Show() { IsVisible = true; Calls.Add("show"); }
+        public void Show()
+        {
+            IsVisible = true;
+            Calls.Add("show");
+        }
 
-        public void Hide() { IsVisible = false; Calls.Add("hide"); }
+        public void Hide()
+        {
+            IsVisible = false;
+            Calls.Add("hide");
+        }
 
-        public void Restore() { IsMinimised = false; Calls.Add("restore"); }
+        public void Restore()
+        {
+            IsMinimised = false;
+            Calls.Add("restore");
+        }
 
         public void Activate() => Calls.Add("activate");
 
@@ -97,11 +109,33 @@ public sealed class AppShellTests
         public Rig()
         {
             Shell = new AppShell<FakeWindow>(new ShellParts<FakeWindow>(
-                (show, close) => { (ShowRequested, CloseRequested) = (show, close); OnAcquire?.Invoke(); return AnotherCopyRuns ? null : Single; },
-                () => { WindowsMade++; return Window; },
-                shell => { TraysMade++; TrayGot = shell; return TrayThrows is null ? Tray : throw TrayThrows; },
-                changed => { Changed = changed; return Watch; },
-                () => { StartupRefreshes++; if (StartupThrows is not null) { throw StartupThrows; } },
+                (show, close) =>
+                {
+                    (ShowRequested, CloseRequested) = (show, close);
+                    OnAcquire?.Invoke();
+                    return AnotherCopyRuns ? null : Single;
+                },
+                () =>
+                {
+                    WindowsMade++;
+                    return Window;
+                },
+                shell =>
+                {
+                    TraysMade++;
+                    TrayGot = shell;
+                    return TrayThrows is null ? Tray : throw TrayThrows;
+                },
+                changed =>
+                {
+                    Changed = changed;
+                    return Watch;
+                },
+                () =>
+                {
+                    StartupRefreshes++;
+                    if (StartupThrows is not null) { throw StartupThrows; }
+                },
                 () => ShutdownCalls++,
                 Note));
         }
@@ -199,7 +233,8 @@ public sealed class AppShellTests
     [Fact]
     public void AShellNeedsTheAppsNoteAboutClosingToTheTray()
     {
-        static ShellParts<FakeWindow> With(string note) => new((_, _) => null, () => new FakeWindow(), _ => new FakeTray(), _ => new Handle(), () => { }, () => { }, note);
+        static ShellParts<FakeWindow> With(string note) =>
+            new((_, _) => null, () => new FakeWindow(), _ => new FakeTray(), _ => new Handle(), () => { }, () => { }, note);
         Assert.Throws<ArgumentException>(() => new AppShell<FakeWindow>(With(" ")));
         Assert.Throws<ArgumentNullException>(() => new AppShell<FakeWindow>(null!));
     }
@@ -210,7 +245,11 @@ public sealed class AppShellTests
         using Rig rig = new();
         Assert.True(rig.Shell.Start([]));
         bool lockHeldWhenOtherStarted = true;
-        Assert.True(rig.Shell.HandOver(() => { lockHeldWhenOtherStarted = !rig.Single.Disposed; return true; }));
+        Assert.True(rig.Shell.HandOver(() =>
+        {
+            lockHeldWhenOtherStarted = !rig.Single.Disposed;
+            return true;
+        }));
         Assert.False(lockHeldWhenOtherStarted);   // the other copy would otherwise find the lock held, ask this one to show itself and end
         Assert.Equal(1, rig.ShutdownCalls);
         Assert.True(rig.Shell.IsExiting);
@@ -227,7 +266,8 @@ public sealed class AppShellTests
         Assert.Equal(1, acquires);
         Assert.Equal(0, rig.ShutdownCalls);
         Assert.False(rig.Shell.IsExiting);
-        using IDisposable places = Placement.UseFile(Path.Combine(Path.GetTempPath(), "sgc-shell-" + Guid.NewGuid().ToString("N"), "windows.json"));
+        using IDisposable places = Placement.UseFile(Path.Combine(Path.GetTempPath(),
+            "sgc-shell-" + Guid.NewGuid().ToString("N"), "windows.json"));
         rig.CloseRequested!();                       // the lock taken again answers setup as the first did
         Assert.Equal(1, rig.ShutdownCalls);
         Assert.False(Placement.Saves);
@@ -297,7 +337,8 @@ public sealed class AppShellTests
     public void CloseInTheTrayMenuEndsTheAppAndTheWindowThenReallyCloses()
     {
         using Rig rig = new();
-        using IDisposable places = Placement.UseFile(Path.Combine(Path.GetTempPath(), "sgc-shell-" + Guid.NewGuid().ToString("N"), "windows.json"));
+        using IDisposable places = Placement.UseFile(Path.Combine(Path.GetTempPath(),
+            "sgc-shell-" + Guid.NewGuid().ToString("N"), "windows.json"));
         _ = rig.Shell.Start([]);
         Assert.False(rig.Shell.IsExiting);
         rig.TrayGot!.CloseApp();
@@ -313,7 +354,8 @@ public sealed class AppShellTests
     public void TheAppsSetupAskingItToCloseEndsItAsCloseInTheTrayMenuDoesButSavesNoPlaces()
     {
         using Rig rig = new();
-        using IDisposable places = Placement.UseFile(Path.Combine(Path.GetTempPath(), "sgc-shell-" + Guid.NewGuid().ToString("N"), "windows.json"));
+        using IDisposable places = Placement.UseFile(Path.Combine(Path.GetTempPath(),
+            "sgc-shell-" + Guid.NewGuid().ToString("N"), "windows.json"));
         _ = rig.Shell.Start(["--tray"]);
         Assert.True(Placement.Saves);
         rig.CloseRequested!();
@@ -373,7 +415,8 @@ public sealed class AppShellTests
     [Fact]
     public void ASignInChoiceThatCannotBeRefreshedDoesNotStopTheApp()
     {
-        foreach (Exception e in new Exception[] { new UnauthorizedAccessException(), new System.Security.SecurityException(), new IOException() })
+        foreach (Exception e in new Exception[] { new UnauthorizedAccessException(),
+            new System.Security.SecurityException(), new IOException() })
         {
             using Rig rig = new() { StartupThrows = e };
             Assert.True(rig.Shell.Start([]));

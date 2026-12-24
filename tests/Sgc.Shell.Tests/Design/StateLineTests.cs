@@ -14,7 +14,8 @@ using Sgc.TestSupport;
 
 namespace Sgc.Shell.Tests.Design;
 
-/// <summary>A small window's one statement: what it shows in every state, set, scale and text size, what a screen reader hears, and where the keyboard stops.</summary>
+/// <summary>A small window's one statement: what it shows in every state, set, scale and text size,
+/// what a screen reader hears, and where the keyboard stops.</summary>
 [Trait("Tier", "Window")]
 [Collection("TextScale")]
 public sealed class StateLineTests
@@ -29,7 +30,10 @@ public sealed class StateLineTests
         About = "sharing",
     };
 
-    private static AutomationPeer Named(Window window, string name) => Assert.Single(Looks.ControlView(window), p => p.GetName() == name && p.GetAutomationControlType() == AutomationControlType.Button);
+    private static AutomationPeer Named(Window window,
+        string name) =>
+            Assert.Single(Looks.ControlView(window),
+                p => p.GetName() == name && p.GetAutomationControlType() == AutomationControlType.Button);
 
     [Theory]
     [InlineData(100)]
@@ -48,13 +52,15 @@ public sealed class StateLineTests
                 {
                     _ = sheet.Draw($"state-{level.ToString().ToLowerInvariant()}-text{text}", scale);
                     string where = $"{mode}, {level}, {text}%, {scale}";
-                    foreach (FrameworkElement words in new FrameworkElement[] { PartSheet.Inside<TextBlock>(line, "AHeadline"), PartSheet.Inside<TextBlock>(line, "ALine"), PartSheet.Inside<Button>(line, "AMore") })
+                    foreach (FrameworkElement words in new FrameworkElement[] { PartSheet.Inside<TextBlock>(line, "AHeadline"),
+                        PartSheet.Inside<TextBlock>(line, "ALine"), PartSheet.Inside<Button>(line, "AMore") })
                     {
                         Rect at = sheet.Place(words);
                         Assert.True(at.Left >= 27.5 && at.Right <= 392.5, $"{where}: {words.Name} leaves the window's margins ({at})");
                     }
                     Assert.Empty(sheet.WeakWords("Brand.Window"));
-                    double left = sheet.Place(PartSheet.Inside<TextBlock>(line, "ALine")).Left, right = sheet.Place(PartSheet.Inside<Button>(line, "AMore")).Right;
+                    double left = sheet.Place(PartSheet.Inside<TextBlock>(line, "ALine")).Left,
+                        right = sheet.Place(PartSheet.Inside<Button>(line, "AMore")).Right;
                     if (text == 100) { Assert.InRange((left + right) / 2, 208, 212); }
                 }
             }
@@ -147,7 +153,8 @@ public sealed class StateLineTests
         Assert.Same(line.Statement, Assert.Single(said));
     });
 
-    /// <summary>The text that Learn more opens is read as it opens, without another key. Closing it says nothing, nor does a new text in an open one.</summary>
+    /// <summary>The text that Learn more opens is read as it opens, without another key.
+    /// Closing it says nothing, nor does a new text in an open one.</summary>
     [Fact]
     public void TheOpenedTextIsReadAtOnce() => Sta.Run(() =>
     {
@@ -218,11 +225,13 @@ public sealed class StateLineTests
             Assert.Equal(("Show less", 1), ((string)more.Content, pressed));
             Assert.True(line.ActualHeight > closed + 40);
             Assert.True(more.IsKeyboardFocused);   // the same link closes it
-            IExpandCollapseProvider said = (IExpandCollapseProvider)UIElementAutomationPeer.CreatePeerForElement(more).GetPattern(PatternInterface.ExpandCollapse);
+            IExpandCollapseProvider said = (IExpandCollapseProvider)UIElementAutomationPeer.CreatePeerForElement(more)
+                .GetPattern(PatternInterface.ExpandCollapse);
             Assert.Equal(ExpandCollapseState.Expanded, said.ExpandCollapseState);   // and a screen reader is told that it is open
             Assert.Empty(sheet.WeakWords("Brand.Window"));
             List<AutomationPeer> heard = Looks.ControlView(sheet.Window);
-            int link = heard.FindIndex(p => p.GetName() == "Show less about sharing"), words = heard.FindIndex(p => p.GetName().Contains("firewall", StringComparison.Ordinal));
+            int link = heard.FindIndex(p => p.GetName() == "Show less about sharing"),
+                words = heard.FindIndex(p => p.GetName().Contains("firewall", StringComparison.Ordinal));
             Assert.True(link >= 0 && words > link, $"the text is not what a reader meets after the link ({link}, {words})");
             said.Expand();   // it is open already
             Assert.True(line.IsOpen);
@@ -269,7 +278,8 @@ public sealed class StateLineTests
         line.SetLineQuietly("It stays off until you start it.");
         Looks.Settle(sheet.Window);
         Assert.Equal(2, said.Count);
-        Assert.Contains("It stays off until you start it.", Looks.ControlView(sheet.Window)[0].GetName(), StringComparison.Ordinal);   // and the words did change
+        // and the words did change
+        Assert.Contains("It stays off until you start it.", Looks.ControlView(sheet.Window)[0].GetName(), StringComparison.Ordinal);
         line.Line = "It starts soon.";
         Looks.Settle(sheet.Window);
         Assert.Equal(3, said.Count);
@@ -335,12 +345,24 @@ public sealed class StateLineTests
     [Fact]
     public void NoWordsGivenIsTheSameAsEmpty() => Sta.Run(() =>
     {
-        StateLine line = new() { Headline = null!, Line = null!, SpokenLine = null!, Status = null!, Fix = null!, FixHelp = null!, About = null! };
+        StateLine line = new()
+        {
+            Headline = null!,
+            Line = null!,
+            SpokenLine = null!,
+            Status = null!,
+            Fix = null!,
+            FixHelp = null!,
+            About = null!
+        };
         BottomBar bar = new() { Figure = null!, FigureWords = null!, FigureHelp = null! };
         TrayCard card = new() { AppName = null!, State = null! };
         TrayState state = new() { Words = null! };
         using PartSheet sheet = new(new StackPanel { Children = { line, bar, card, state } }, BrandMode.Light, 420);
-        foreach (string words in new[] { line.Headline, line.Line, line.About, bar.Figure, bar.FigureWords, card.AppName, state.Words }) { Assert.Equal(string.Empty, words); }
+        foreach (string words in new[] { line.Headline, line.Line, line.About, bar.Figure, bar.FigureWords, card.AppName, state.Words })
+        {
+            Assert.Equal(string.Empty, words);
+        }
         Assert.Equal(2, Looks.TabStops(sheet.Window).Count);   // Settings and About
     });
 

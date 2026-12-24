@@ -18,7 +18,8 @@ public static class Sta
 
     /// <summary>
     /// Work run once before the first test body. A test project sets it from its module initializer, which cannot run it itself:
-    /// no other thread can enter the project's code until the initializer returns. Later tests wait for it; if it fails, every test fails with its reason.
+    /// no other thread can enter the project's code until the initializer returns.
+    /// Later tests wait for it; if it fails, every test fails with its reason.
     /// </summary>
     public static Action? Prepare { get; set; }
 
@@ -41,8 +42,9 @@ public static class Sta
     }
 
     /// <summary>
-    /// Runs <paramref name="body"/> on a new single-threaded apartment, after the one-time <see cref="Prepare"/> work. The thread is one of a few made ahead
-    /// (<see cref="StaSpares"/>), so that a test does not wait out the two seconds a new thread's first text box takes on the hidden desktop.
+    /// Runs <paramref name="body"/> on a new single-threaded apartment, after the one-time <see cref="Prepare"/> work. The thread is one of
+    /// a few made ahead (<see cref="StaSpares"/>), so that a test does not wait out the two seconds a new thread's first text box takes on
+    /// the hidden desktop.
     /// </summary>
     public static void Run(Action body)
     {
@@ -71,7 +73,8 @@ public static class Sta
 
     /// <summary>
     /// Pumps the dispatcher (and WPF's animation clock) until <paramref name="done"/> holds or <paramref name="timeout"/> passes.
-    /// The 15-second default allows for a loaded CI runner; a successful wait returns at once. To check a condition does NOT hold, pass a short timeout.
+    /// The 15-second default allows for a loaded CI runner; a successful wait returns at once.
+    /// To check a condition does NOT hold, pass a short timeout.
     /// </summary>
     public static bool Until(Func<bool> done, TimeSpan? timeout = null)
     {
@@ -81,7 +84,11 @@ public static class Sta
             if (DateTime.UtcNow > end) { return false; }
             var frame = new DispatcherFrame();
             var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(20) };
-            timer.Tick += (_, _) => { timer.Stop(); frame.Continue = false; };
+            timer.Tick += (_, _) =>
+            {
+                timer.Stop();
+                frame.Continue = false;
+            };
             timer.Start();
             Dispatcher.PushFrame(frame);
         }

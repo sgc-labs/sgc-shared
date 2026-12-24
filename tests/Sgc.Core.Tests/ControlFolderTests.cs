@@ -114,13 +114,20 @@ public sealed class ControlFolderTests
     private static void RefusedAndLeft(string there)
     {
         using TestFolder folder = new();
-        string target = folder.MakeDirectory("target"), inner = folder.MakeFile(@"target\inner.txt"), control = folder.Combine("data", "control");
+        string target = folder.MakeDirectory("target"), inner = folder.MakeFile(@"target\inner.txt"),
+            control = folder.Combine("data", "control");
         folder.MakeDirectory("data");
         switch (there)
         {
-            case "folder": folder.MakeFile(@"data\control\inner.txt"); break;
-            case "file": folder.MakeFile(@"data\control"); break;
-            default: Host.MakeJunction(control, target); break;
+            case "folder":
+                folder.MakeFile(@"data\control\inner.txt");
+                break;
+            case "file":
+                folder.MakeFile(@"data\control");
+                break;
+            default:
+                Host.MakeJunction(control, target);
+                break;
         }
         string Now() => there switch
         {
@@ -129,7 +136,9 @@ public sealed class ControlFolderTests
             _ => new DirectoryInfo(control).LinkTarget + Held(target, directory: true) + Held(inner, directory: false),
         };
         string before = Now();
-        Assert.Contains("is there already", Assert.Throws<IOException>(() => ControlFolder.CreateFresh(folder.Combine("data"), ServiceSid)).Message, StringComparison.Ordinal);
+        Assert.Contains("is there already",
+            Assert.Throws<IOException>(() => ControlFolder.CreateFresh(folder.Combine("data"), ServiceSid)).Message,
+            StringComparison.Ordinal);
         Assert.Equal(before, Now());
     }
 
@@ -144,8 +153,10 @@ public sealed class ControlFolderTests
         ControlFolder.Create(folder.Path, ServiceSid);
         Assert.Equal(Normal(ControlFolder.SddlFor(ServiceSid, directory: true)), Held(folder.Combine("control"), directory: true));
         Assert.Equal(Normal(ControlFolder.SddlFor(ServiceSid, directory: true)), Held(folder.Combine("control", "sub"), directory: true));
-        Assert.Equal(Normal(ControlFolder.SddlFor(ServiceSid, directory: false)), Held(folder.Combine("control", "control_auth_cookie"), directory: false));
-        Assert.Equal(Normal(ControlFolder.SddlFor(ServiceSid, directory: false)), Held(folder.Combine("control", "sub", "inner.txt"), directory: false));
+        Assert.Equal(Normal(ControlFolder.SddlFor(ServiceSid, directory: false)),
+            Held(folder.Combine("control", "control_auth_cookie"), directory: false));
+        Assert.Equal(Normal(ControlFolder.SddlFor(ServiceSid, directory: false)),
+            Held(folder.Combine("control", "sub", "inner.txt"), directory: false));
         Assert.Equal(otherBefore, Held(other, directory: false));   // nothing outside "control" is touched
     }
 
@@ -156,7 +167,9 @@ public sealed class ControlFolderTests
         string target = folder.MakeDirectory("target");
         string before = Held(target, directory: true);
         Host.MakeJunction(folder.Combine("data", "control"), target);
-        Assert.Contains("is a link", Assert.Throws<UnsafePathException>(() => ControlFolder.Create(folder.Combine("data"), ServiceSid)).Message, StringComparison.Ordinal);
+        Assert.Contains("is a link",
+            Assert.Throws<UnsafePathException>(() => ControlFolder.Create(folder.Combine("data"), ServiceSid)).Message,
+            StringComparison.Ordinal);
         Assert.Equal(before, Held(target, directory: true));
     }
 
@@ -178,7 +191,9 @@ public sealed class ControlFolderTests
         using TestFolder folder = new();
         string file = folder.MakeFile(@"data\control");
         string before = Held(file, directory: false);
-        Assert.Contains("is a file", Assert.Throws<UnsafePathException>(() => ControlFolder.Create(folder.Combine("data"), ServiceSid)).Message, StringComparison.Ordinal);
+        Assert.Contains("is a file",
+            Assert.Throws<UnsafePathException>(() => ControlFolder.Create(folder.Combine("data"), ServiceSid)).Message,
+            StringComparison.Ordinal);
         Assert.Equal(before, Held(file, directory: false));
     }
 

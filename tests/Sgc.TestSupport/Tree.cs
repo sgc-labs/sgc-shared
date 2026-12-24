@@ -7,13 +7,15 @@ using System.Windows.Media;
 
 namespace Sgc.TestSupport;
 
-/// <summary>Walks a window's visual tree, for the tests of every app: what is in it, and what in it does not wear the family's style.</summary>
+/// <summary>Walks a window's visual tree, for the tests of every app:
+/// what is in it, and what in it does not wear the family's style.</summary>
 public static class Tree
 {
     /// <summary>The key of the family's one scroll area style (DESIGN_SYSTEM section 7).</summary>
     public const string ScrollStyle = "Brand.Style.ScrollViewer";
 
-    /// <summary>Every element of type <typeparamref name="T"/> under <paramref name="root"/> in its visual tree, depth first, the root itself not included.</summary>
+    /// <summary>Every element of type <typeparamref name="T"/> under <paramref name="root"/> in its visual tree, depth first, the root
+    /// itself not included.</summary>
     /// <param name="root">Where to start (laid out, so its templates are applied).</param>
     public static IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject
     {
@@ -29,15 +31,20 @@ public static class Tree
     }
 
     /// <summary>
-    /// The scroll areas a window puts in its own content without the family's style (a scroll area inside a control's template, such as a text box's, is the control's and
-    /// is not counted). Each is named by its own name, or by its type and the name of the nearest named element above it.
+    /// The scroll areas a window puts in its own content without the family's style (a scroll area inside a control's template, such as a
+    /// text box's, is the control's and is not counted). Each is named by its own name,
+    /// or by its type and the name of the nearest named element above it.
     /// </summary>
     /// <param name="root">The window or element, laid out.</param>
     public static IReadOnlyList<string> UnstyledScrollAreas(FrameworkElement root)
     {
         ArgumentNullException.ThrowIfNull(root);
         object? brand = root.TryFindResource(ScrollStyle);
-        if (brand is not Style family) { throw new InvalidOperationException($"{ScrollStyle} is not in reach of {root.GetType().Name}: the test did not give it the family's styles."); }
+        if (brand is not Style family)
+        {
+            throw new InvalidOperationException($"{ScrollStyle} is not in reach of {root.GetType().Name}: the test did "
+                + "not give it the family's styles.");
+        }
         List<string> found = [];
         foreach (ScrollViewer area in Descendants<ScrollViewer>(root))
         {
@@ -49,9 +56,10 @@ public static class Tree
     }
 
     /// <summary>
-    /// The scroll areas a window puts in its own content where a mouse wheel turned over part of the area does not reach it: a point of the area, such as the gap between two lines or a margin,
-    /// that has no element of the area under it (the window's own element is then what Windows gives the wheel to, and nothing scrolls). Each is named as <see cref="UnstyledScrollAreas"/> names it,
-    /// with how many of the sampled points miss. A scroll area inside a control's template is the control's and is not counted.
+    /// The scroll areas a window puts in its own content where a mouse wheel turned over part of the area does not reach it: a point of the
+    /// area, such as the gap between two lines or a margin, that has no element of the area under it (the window's own element is then what
+    /// Windows gives the wheel to, and nothing scrolls). Each is named as <see cref="UnstyledScrollAreas"/> names it, with how many of the
+    /// sampled points miss. A scroll area inside a control's template is the control's and is not counted.
     /// </summary>
     /// <param name="window">The window, shown and laid out.</param>
     public static IReadOnlyList<string> ScrollAreasThatMissTheWheel(Window window)
@@ -67,7 +75,8 @@ public static class Tree
             {
                 for (int column = 0; column < across; column++)
                 {
-                    Point inArea = new(2 + ((area.ActualWidth - 4) * column / (across - 1)), 2 + ((area.ActualHeight - 4) * row / (across - 1)));
+                    Point inArea = new(2 + ((area.ActualWidth - 4) * column / (across - 1)),
+                        2 + ((area.ActualHeight - 4) * row / (across - 1)));
                     Point inWindow = area.TranslatePoint(inArea, window);
                     if (!IsInside(window.InputHitTest(inWindow) as DependencyObject, area)) { missed++; }
                 }
@@ -89,7 +98,9 @@ public static class Tree
 
     private static bool IsInside(DependencyObject? element, DependencyObject area)
     {
-        for (DependencyObject? up = element; up is not null; up = up is Visual ? VisualTreeHelper.GetParent(up) : LogicalTreeHelper.GetParent(up))
+        for (DependencyObject? up = element; up is not null; up = up is Visual
+            ? VisualTreeHelper.GetParent(up)
+            : LogicalTreeHelper.GetParent(up))
         {
             if (ReferenceEquals(up, area)) { return true; }
         }

@@ -33,7 +33,8 @@ public sealed class HeroPictureTests
     [Fact]
     public void TheCheckingRingHasNoShapeInItInEverySetAndScaleAndThePicturesAreWrittenForTheGallery() => Sta.Run(() =>
     {
-        string? dir = Environment.GetEnvironmentVariable("SGC_LOOKS_DIR") is { Length: > 0 } d ? d : null;   // set it to look at the pictures: nothing is written otherwise
+        // set it to look at the pictures: nothing is written otherwise
+        string? dir = Environment.GetEnvironmentVariable("SGC_LOOKS_DIR") is { Length: > 0 } d ? d : null;
         foreach (BrandMode mode in Modes)
         {
             StackPanel row = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(24) };
@@ -45,7 +46,13 @@ public sealed class HeroPictureTests
                 heroes.Add(hero);
                 _ = row.Children.Add(hero);
             }
-            Window window = new() { Content = row, SizeToContent = SizeToContent.WidthAndHeight, WindowStyle = WindowStyle.None, ShowInTaskbar = false };
+            Window window = new()
+            {
+                Content = row,
+                SizeToContent = SizeToContent.WidthAndHeight,
+                WindowStyle = WindowStyle.None,
+                ShowInTaskbar = false
+            };
             BrandTheme.Use(window, mode);
             window.SetResourceReference(Control.BackgroundProperty, "Brand.Window");
             Looks.ShowOutOfSight(window);
@@ -61,9 +68,11 @@ public sealed class HeroPictureTests
                     foreach (StatusHero hero in heroes)
                     {
                         FrameworkElement emblem = (FrameworkElement)hero.Template.FindName("AEmblem", hero);
-                        Point middle = emblem.TransformToAncestor(row).Transform(new Point(emblem.ActualWidth / 2, emblem.ActualHeight / 2));
+                        Point middle = emblem.TransformToAncestor(row)
+                            .Transform(new Point(emblem.ActualWidth / 2, emblem.ActualHeight / 2));
                         int x = (int)((middle.X + row.Margin.Left) * scale), y = (int)((middle.Y + row.Margin.Top) * scale);
-                        int half = (int)(16 * scale);                                             // the 32 px middle of the disc, where a state's 30 px shape sits
+                        // the 32 px middle of the disc, where a state's 30 px shape sits
+                        int half = (int)(16 * scale);
                         int marked = pixels.NotBackground(disc, x - half, y - half, x + half, y + half);
                         if (hero.Checking) { Assert.True(marked == 0, $"{mode} at {scale:0.#}: the checking emblem has a shape in it"); }
                         else { Assert.True(marked > 0, $"{mode} at {scale:0.#}: the {hero.Level} emblem shows no shape"); }
@@ -72,7 +81,8 @@ public sealed class HeroPictureTests
                     if (dir is null) { continue; }
                     PngBitmapEncoder png = new();
                     png.Frames.Add(BitmapFrame.Create(picture));
-                    using FileStream file = File.Create(Path.Combine(dir, $"hero-checking-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}.png"));
+                    using FileStream file = File.Create(Path.Combine(dir,
+                        $"hero-checking-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}.png"));
                     png.Save(file);
                 }
             }

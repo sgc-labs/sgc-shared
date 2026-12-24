@@ -6,13 +6,16 @@ using System.Windows.Media;
 
 namespace Sgc.Shell.Tests;
 
-/// <summary>The edge row, the panel the apps' bottom rows are made of: one line while everything fits, the rest on the lines below when it does not.</summary>
+/// <summary>The edge row, the panel the apps' bottom rows are made of:
+/// one line while everything fits, the rest on the lines below when it does not.</summary>
 [Trait("Tier", "Window")]
 public sealed class EdgeRowTests
 {
-    private static Border Piece(double width, double height = 20) => new() { Width = width, Height = height, HorizontalAlignment = HorizontalAlignment.Left };
+    private static Border Piece(double width, double height = 20) =>
+        new() { Width = width, Height = height, HorizontalAlignment = HorizontalAlignment.Left };
 
-    private static Rect Place(UIElement e) => new(VisualTreeHelper.GetOffset(e).X, VisualTreeHelper.GetOffset(e).Y, ((FrameworkElement)e).Width, ((FrameworkElement)e).Height);
+    private static Rect Place(UIElement e) =>
+        new(VisualTreeHelper.GetOffset(e).X, VisualTreeHelper.GetOffset(e).Y, ((FrameworkElement)e).Width, ((FrameworkElement)e).Height);
 
     private static EdgeRow Row(double width, params UIElement[] children)
     {
@@ -29,7 +32,8 @@ public sealed class EdgeRowTests
         EdgeRow fits = new() { Gap = 10, Children = { Piece(100), Piece(80) } };
         EdgeRow wide = new() { Gap = 10, Children = { Piece(200), Piece(180) } };
         EdgeRowList list = new() { Children = { fits, wide } };
-        foreach ((double width, double row, double step) in new[] { (500.0, 20.0, 0.0), (300.0, 44.0, 8.0), (500.0, 20.0, 0.0) })   // on two lines, the smallest step apart; the first is followed by a row, so it keeps 8 clear below
+        // on two lines, the smallest step apart; the first is followed by a row, so it keeps 8 clear below
+        foreach ((double width, double row, double step) in new[] { (500.0, 20.0, 0.0), (300.0, 44.0, 8.0), (500.0, 20.0, 0.0) })
         {
             list.Measure(new Size(width, double.PositiveInfinity));
             list.Arrange(new Rect(0, 0, width, list.DesiredSize.Height));
@@ -42,11 +46,14 @@ public sealed class EdgeRowTests
     public void InAListOnTwoLinesTheNextNameIsTwiceAsFarFromAValueAsItsOwnValueIsFromItsName() => Sta.Run(() =>
     {
         Border name = Piece(100), value = Piece(80), nextName = Piece(200), nextValue = Piece(180);
-        EdgeRowList list = new() { Children = { new EdgeRow { Gap = 10, Children = { name, value } }, new EdgeRow { Gap = 10, Children = { nextName, nextValue } } } };
+        EdgeRowList list = new() { Children = { new EdgeRow { Gap = 10, Children = { name, value } },
+            new EdgeRow { Gap = 10, Children = { nextName, nextValue } } } };
         list.Measure(new Size(300, double.PositiveInfinity));
         list.Arrange(new Rect(0, 0, 300, list.DesiredSize.Height));
         double within = Place(value).Y - (Place(name).Y + 20);   // from the name down to its value
-        double between = ((EdgeRow)list.Children[1]).TranslatePoint(default, list).Y - (((EdgeRow)list.Children[0]).TranslatePoint(default, list).Y + 44);   // from one value down to the next name
+        // from one value down to the next name
+        double between = ((EdgeRow)list.Children[1]).TranslatePoint(default,
+            list).Y - (((EdgeRow)list.Children[0]).TranslatePoint(default, list).Y + 44);
         Assert.Equal(4, within);
         Assert.Equal(8, between);
         list.Measure(new Size(500, double.PositiveInfinity));
@@ -111,7 +118,8 @@ public sealed class EdgeRowTests
     public void TheEdgeRowPutsTheRestOnTheLinesBelowWhenTheyDoNotFitAndWrapsThemAtTheEnd() => Sta.Run(() =>
     {
         Border a = Piece(150), b = Piece(150), c = Piece(150);
-        EdgeRow row = Row(300, a, b, c);   // 150 + 10 + 150 + 10 + 150 does not fit in 300, nor do the two buttons side by side with the first
+        // 150 + 10 + 150 + 10 + 150 does not fit in 300, nor do the two buttons side by side with the first
+        EdgeRow row = Row(300, a, b, c);
         Assert.Equal(new Rect(0, 0, 150, 20), Place(a));
         Assert.Equal(new Rect(150, 30, 150, 20), Place(b));   // 150 + 10 + 150 = 310 does not fit: one each, at the end
         Assert.Equal(new Rect(150, 60, 150, 20), Place(c));

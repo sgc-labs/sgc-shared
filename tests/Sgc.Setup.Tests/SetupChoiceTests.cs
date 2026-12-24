@@ -27,8 +27,9 @@ using Sgc.Shell.Design;
 namespace Sgc.Setup.Tests;
 
 /// <summary>
-/// What the person may turn off or add before a first install (<see cref="SetupOptions"/>): where it is kept, who it is saved as, and how the window shows it. The registry
-/// written here is a key of the test's own, removed afterwards; when it is saved and when not is in Net48RunTests, on the framework the setup ships on.
+/// What the person may turn off or add before a first install (<see cref="SetupOptions"/>): where it is kept, who it is saved as, and how
+/// the window shows it. The registry written here is a key of the test's own, removed afterwards; when it is saved and when not is in
+/// Net48RunTests, on the framework the setup ships on.
 /// </summary>
 [Trait("Screen", "Size")]
 [Trait("Tier", "Window")]
@@ -84,7 +85,8 @@ public sealed class SetupChoiceTests : IDisposable
         PersonChoice.Write(Registry.CurrentUser, Choice, on: false);
         using WindowsIdentity runsAs = WindowsIdentity.GetCurrent();
         RegistryAccessRule deny = new(runsAs.User!, RegistryRights.Delete, AccessControlType.Deny);
-        using RegistryKey key = Registry.CurrentUser.OpenSubKey(Choice.Key, RegistryKeyPermissionCheck.ReadWriteSubTree, RegistryRights.ReadKey | RegistryRights.ChangePermissions)!;
+        using RegistryKey key = Registry.CurrentUser.OpenSubKey(Choice.Key, RegistryKeyPermissionCheck.ReadWriteSubTree,
+            RegistryRights.ReadKey | RegistryRights.ChangePermissions)!;
         RegistrySecurity security = key.GetAccessControl(AccessControlSections.Access);
         security.AddAccessRule(deny);
         key.SetAccessControl(security);
@@ -117,7 +119,9 @@ public sealed class SetupChoiceTests : IDisposable
         SetupChoice choice = SampleSetup.Choice with { Key = @"Family\App" };
         PersonChoice.Write(own, choice, !on);
 
-        (bool saved, string said) = PersonChoice.Save(choice, on, restartRequired: false, own, _ => throw new InvalidOperationException("nothing is to be started"),
+        (bool saved,
+            string said) = PersonChoice.Save(choice, on, restartRequired: false, own,
+                _ => throw new InvalidOperationException("nothing is to be started"),
             () => throw new InvalidOperationException("nothing is to be read"), TimeSpan.Zero);
 
         Assert.True(saved);
@@ -125,8 +129,8 @@ public sealed class SetupChoiceTests : IDisposable
         Assert.Equal(on, PersonChoice.Read(own, choice));
     }
 
-    // elevated, or run as another account: the setup writes no registry itself, and the installed program saves it as the person. The shell's yes is for
-    // the start only, so it is a save once the choice stands as chosen
+    // elevated, or run as another account: the setup writes no registry itself, and the installed program saves it as the person. The
+    // shell's yes is for the start only, so it is a save once the choice stands as chosen
     [Theory]
     [InlineData(true, "--news=on")]
     [InlineData(false, "--news=off")]
@@ -153,7 +157,9 @@ public sealed class SetupChoiceTests : IDisposable
     [InlineData(ShellStartOutcome.TimedOut, true)]
     public void AProgramThatDoesNotSaveItIsNotASave(ShellStartOutcome outcome, bool? stands)
     {
-        (bool saved, string said) = PersonChoice.Save(Choice, on: false, restartRequired: false, own: null, _ => new ShellStartResult(outcome, "what happened"),
+        (bool saved,
+            string said) = PersonChoice.Save(Choice, on: false, restartRequired: false, own: null,
+                _ => new ShellStartResult(outcome, "what happened"),
             () => stands, TimeSpan.FromMilliseconds(250));
         Assert.False(saved);
         Assert.StartsWith("not saved: what happened", said, StringComparison.Ordinal);
@@ -163,12 +169,15 @@ public sealed class SetupChoiceTests : IDisposable
     [Fact]
     public void AStartAnsweredTooLateIsASaveOnceTheChoiceStands()
     {
-        (bool saved, _) = PersonChoice.Save(Choice, on: false, restartRequired: false, own: null, _ => new ShellStartResult(ShellStartOutcome.TimedOut, "late"),
+        (bool saved,
+            _) = PersonChoice.Save(Choice, on: false, restartRequired: false, own: null,
+                _ => new ShellStartResult(ShellStartOutcome.TimedOut, "late"),
             () => false, TimeSpan.FromSeconds(30));
         Assert.True(saved);
     }
 
-    // the start and the wait after it share one limit, since the setup window waits for both: after a start that used it up, the choice is read once
+    // the start and the wait after it share one limit, since the setup window waits for both:
+    // after a start that used it up, the choice is read once
     [Fact]
     public void AStartThatUsedUpTheLimitIsFollowedByOneRead()
     {
@@ -177,7 +186,11 @@ public sealed class SetupChoiceTests : IDisposable
         {
             Thread.Sleep(300);
             return new ShellStartResult(ShellStartOutcome.Started, "started as the person");
-        }, () => { reads++; return true; }, TimeSpan.FromMilliseconds(100));
+        }, () =>
+        {
+            reads++;
+            return true;
+        }, TimeSpan.FromMilliseconds(100));
         Assert.False(saved);
         Assert.Equal(1, reads);
     }
@@ -189,7 +202,9 @@ public sealed class SetupChoiceTests : IDisposable
     [InlineData(ShellStartOutcome.NoAnswer)]
     public void AStartThatDidNotHappenIsNotASave(ShellStartOutcome outcome)
     {
-        (bool saved, string said) = PersonChoice.Save(Choice, on: false, restartRequired: false, own: null, _ => new ShellStartResult(outcome, "what happened"),
+        (bool saved,
+            string said) = PersonChoice.Save(Choice, on: false, restartRequired: false, own: null,
+                _ => new ShellStartResult(outcome, "what happened"),
             () => throw new InvalidOperationException("nothing is to be read"), TimeSpan.Zero);
         Assert.False(saved);
         Assert.Equal("what happened", said);
@@ -198,7 +213,9 @@ public sealed class SetupChoiceTests : IDisposable
     [Fact]
     public void WhenARestartIsStillNeededNoProgramIsStarted()
     {
-        (bool saved, string said) = PersonChoice.Save(Choice, on: false, restartRequired: true, own: null, _ => throw new InvalidOperationException("nothing is to be started"),
+        (bool saved,
+            string said) = PersonChoice.Save(Choice, on: false, restartRequired: true, own: null,
+                _ => throw new InvalidOperationException("nothing is to be started"),
             () => throw new InvalidOperationException("nothing is to be read"), TimeSpan.Zero);
         Assert.False(saved);
         Assert.StartsWith("not saved", said, StringComparison.Ordinal);
@@ -220,8 +237,8 @@ public sealed class SetupChoiceTests : IDisposable
     public void TheSameArgumentsForOnAndOffAreRefusedAsTheSetupStarts() =>
         Assert.Throws<InvalidOperationException>(() => (SampleSetup.Choice with { OffArguments = SampleSetup.Choice.OnArguments }).Check());
 
-    // "on" for a choice the program carries out is never written by setup itself, nor anything by a setup that may not write as the person: the program is
-    // started as them, and waited for until it says so
+    // "on" for a choice the program carries out is never written by setup itself, nor anything by a setup that may not write as the person:
+    // the program is started as them, and waited for until it says so
     [Theory]
     [InlineData(true, true, "--start=on")]
     [InlineData(true, false, "--start=on")]
@@ -247,7 +264,8 @@ public sealed class SetupChoiceTests : IDisposable
         Assert.Equal(on, PersonChoice.Read(Registry.CurrentUser, choice));
     }
 
-    // "off" is kept by a setup that runs as the person, so that it holds whatever becomes of the program: not started, not there yet, or the PC to restart first
+    // "off" is kept by a setup that runs as the person, so that it holds whatever becomes of the program:
+    // not started, not there yet, or the PC to restart first
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -256,7 +274,9 @@ public sealed class SetupChoiceTests : IDisposable
         using RegistryKey user = Registry.CurrentUser.CreateSubKey(_root);
         SetupChoice choice = SampleSetup.StartChoice with { RunValue = "SampleApp" };
 
-        (bool saved, _) = PersonChoice.Save(choice, on: false, restartRequired, user, _ => throw new InvalidOperationException("nothing is to be started"),
+        (bool saved,
+            _) = PersonChoice.Save(choice, on: false, restartRequired, user,
+                _ => throw new InvalidOperationException("nothing is to be started"),
             () => PersonChoice.Stands(user, choice), TimeSpan.Zero);
 
         Assert.True(saved);
@@ -309,7 +329,10 @@ public sealed class SetupChoiceTests : IDisposable
         SetupChoice choice = SampleSetup.StartChoice with { RunValue = "SampleApp" };
         using (RegistryKey saved = user.CreateSubKey(choice.Key)) { saved.SetValue(choice.Value, 1, RegistryValueKind.DWord); }
         using (RegistryKey run = user.CreateSubKey(PersonChoice.RunKey)) { run.SetValue("SampleApp", "app.exe --tray"); }
-        using (RegistryKey approved = user.CreateSubKey(PersonChoice.ApprovedKey)) { approved.SetValue("SampleApp", flags, RegistryValueKind.Binary); }
+        using (RegistryKey approved = user.CreateSubKey(PersonChoice.ApprovedKey))
+        {
+            approved.SetValue("SampleApp", flags, RegistryValueKind.Binary);
+        }
         Assert.Equal(on, PersonChoice.Read(user, choice));
         Assert.Equal(on ? true : null, PersonChoice.Stands(user, choice));
         // a choice that opens nothing at sign-in has no switch there
@@ -322,7 +345,10 @@ public sealed class SetupChoiceTests : IDisposable
         using RegistryKey user = Registry.CurrentUser.CreateSubKey(_root);
         SetupChoice choice = SampleSetup.StartChoice with { RunValue = "SampleApp" };
         using (RegistryKey saved = user.CreateSubKey(choice.Key)) { saved.SetValue(choice.Value, 0, RegistryValueKind.DWord); }
-        using (RegistryKey approved = user.CreateSubKey(PersonChoice.ApprovedKey)) { approved.SetValue("SampleApp", new byte[] { 3, 0, 0, 0 }, RegistryValueKind.Binary); }
+        using (RegistryKey approved = user.CreateSubKey(PersonChoice.ApprovedKey))
+        {
+            approved.SetValue("SampleApp", new byte[] { 3, 0, 0, 0 }, RegistryValueKind.Binary);
+        }
         Assert.False(PersonChoice.Stands(user, choice));
     }
 
@@ -397,7 +423,8 @@ public sealed class SetupChoiceTests : IDisposable
         return w;
     }
 
-    private static SetupWindow Open(params bool[] offer) => Shown(SampleSetup.OptionsFacts, SetupStep.Ready, SetupJob.Install, SetupRefusal.None, offer, open: true);
+    private static SetupWindow Open(params bool[] offer) =>
+        Shown(SampleSetup.OptionsFacts, SetupStep.Ready, SetupJob.Install, SetupRefusal.None, offer, open: true);
 
     private static void Close(SetupWindow w)
     {
@@ -441,11 +468,13 @@ public sealed class SetupChoiceTests : IDisposable
             Looks.Settle(w);
             Assert.All(Boxes(w), box => Assert.True(box.IsVisible && box.Focusable && box.IsTabStop));
             Assert.False(w.AFacts.IsVisible);
-            Assert.Equal(heard, UIElementAutomationPeer.CreatePeerForElement(w.AHero).GetName());   // the same statement: nothing to say again
+            // the same statement: nothing to say again
+            Assert.Equal(heard, UIElementAutomationPeer.CreatePeerForElement(w.AHero).GetName());
             // lined up on their left, one under another, under Options and above the buttons
             Rect[] at = [.. Boxes(w).Select(box => On(w, box))];
             Assert.All(at, r => Assert.Equal(at[0].Left, r.Left, 1.0));
-            Assert.All(at.Zip(at.Skip(1)), pair => Assert.True(pair.First.Bottom <= pair.Second.Top + 0.5, $"{pair.First} is not above {pair.Second}"));
+            Assert.All(at.Zip(at.Skip(1)),
+                pair => Assert.True(pair.First.Bottom <= pair.Second.Top + 0.5, $"{pair.First} is not above {pair.Second}"));
             Assert.True(at[^1].Bottom <= On(w, w.APrimary).Top);
             Assert.True(at[0].Top >= On(w, w.AOptions).Bottom);
             Assert.True(w.AScroll.ScrollableHeight < 0.5, "at normal text the open page scrolls");
@@ -470,7 +499,8 @@ public sealed class SetupChoiceTests : IDisposable
             Assert.Equal([on, !on, false], boxes.Select(box => box.IsChecked == true));
             Assert.Equal([on, !on], w.Picks!.Choices);
             Assert.Equal([false], w.Picks.Additions);
-            (string Label, string Line)[] words = [(SampleSetup.Choice.Label, SampleSetup.Choice.Line), (SampleSetup.StartChoice.Label, ""), (SampleSetup.Shortcut.Label, "")];
+            (string Label, string Line)[] words = [(SampleSetup.Choice.Label, SampleSetup.Choice.Line), (SampleSetup.StartChoice.Label, ""),
+                (SampleSetup.Shortcut.Label, "")];
             List<string> walked = SetupWindowTests.Walked(UIElementAutomationPeer.CreatePeerForElement(w));
             foreach ((CheckBox box, (string label, string line)) in boxes.Zip(words))
             {
@@ -497,7 +527,8 @@ public sealed class SetupChoiceTests : IDisposable
     [InlineData(true, false)]   // a choice Windows will not tell
     public void NothingIsOfferedWithoutAChoiceToShow(bool appHasOne, bool known) => Sta.Run(() =>
     {
-        SetupWindow w = Shown(appHasOne ? SampleSetup.OptionsFacts : SampleSetup.Facts, SetupStep.Ready, SetupJob.Install, SetupRefusal.None, known ? [true, true] : null);
+        SetupWindow w = Shown(appHasOne ? SampleSetup.OptionsFacts : SampleSetup.Facts, SetupStep.Ready, SetupJob.Install,
+            SetupRefusal.None, known ? [true, true] : null);
         try
         {
             Assert.False(w.AOptions.IsVisible);
@@ -523,24 +554,27 @@ public sealed class SetupChoiceTests : IDisposable
             Assert.Equal("Some choices were not saved.", w.ANotSavedHeading.Text);
             string heard = UIElementAutomationPeer.CreatePeerForElement(w.AHero).GetName();
             Assert.Contains(w.ANotSavedHeading.Text, heard, StringComparison.Ordinal);
-            Assert.True(heard.IndexOf(w.ANotSavedHeading.Text, StringComparison.Ordinal) < heard.IndexOf(SampleSetup.Choice.NotSaved, StringComparison.Ordinal));
+            Assert.True(heard.IndexOf(w.ANotSavedHeading.Text,
+                StringComparison.Ordinal) < heard.IndexOf(SampleSetup.Choice.NotSaved, StringComparison.Ordinal));
             Assert.Contains(SampleSetup.Choice.NotSaved, heard, StringComparison.Ordinal);
             Assert.Contains(SampleSetup.StartChoice.NotSaved, heard, StringComparison.Ordinal);
             // heard there only, and pointing at the lines finds the statement
             Assert.DoesNotContain(w.ANotSavedLine.Text, SetupWindowTests.Walked(UIElementAutomationPeer.CreatePeerForElement(w)));
             Point middle = w.ANotSavedLine.PointToScreen(new Point(w.ANotSavedLine.ActualWidth / 2, w.ANotSavedLine.ActualHeight / 2));
-            Assert.Same(UIElementAutomationPeer.CreatePeerForElement(w.AHero), UIElementAutomationPeer.CreatePeerForElement(w.ANotSaved).GetPeerFromPoint(middle));
+            Assert.Same(UIElementAutomationPeer.CreatePeerForElement(w.AHero),
+                UIElementAutomationPeer.CreatePeerForElement(w.ANotSaved).GetPeerFromPoint(middle));
 
             // and on the page that asks for a restart, the other way the last page can look
-            w.Present(SetupScreens.For(SetupStep.Done, SetupJob.Install, SetupRefusal.None, SampleSetup.OptionsFacts.Words, 3010, restartRequired: true));
+            w.Present(SetupScreens.For(SetupStep.Done, SetupJob.Install, SetupRefusal.None, SampleSetup.OptionsFacts.Words,
+                3010, restartRequired: true));
             Looks.Settle(w);
             Assert.True(w.ANotSaved.IsVisible);
         }
         finally { Close(w); }
     });
 
-    // the largest text, on a screen with room and on a short one: nothing is cut off at the side, the buttons stay in view, and each thing under Options can be
-    // scrolled to with room for its focus ring
+    // the largest text, on a screen with room and on a short one: nothing is cut off at the side, the buttons stay in view, and each thing
+    // under Options can be scrolled to with room for its focus ring
     [Theory]
     [InlineData(2000)]
     [InlineData(520)]
@@ -552,7 +586,10 @@ public sealed class SetupChoiceTests : IDisposable
         SetupWindow w = Open(true, true);
         try
         {
-            if (height < 1000) { Assert.True(w.AScroll.ViewportHeight >= 120, $"the page has only {w.AScroll.ViewportHeight} to be read in"); }
+            if (height < 1000)
+            {
+                Assert.True(w.AScroll.ViewportHeight >= 120, $"the page has only {w.AScroll.ViewportHeight} to be read in");
+            }
             Size client = Looks.ClientSize(w);
             Rect go = On(w, w.APrimary);
             Assert.True(go.Bottom <= client.Height, $"the button is below the window: {go} in {client}");
@@ -569,7 +606,8 @@ public sealed class SetupChoiceTests : IDisposable
             Looks.Settle(w);
             CheckBox end = Boxes(w)[^1];
             Rect last = end.TransformToAncestor(w.AScroll).TransformBounds(new Rect(end.RenderSize));
-            Assert.True(last.Bottom + RingReach <= w.AScroll.ViewportHeight + 0.5, $"the last focus ring is cut off: {last} in {w.AScroll.ViewportHeight}");
+            Assert.True(last.Bottom + RingReach <= w.AScroll.ViewportHeight + 0.5,
+                $"the last focus ring is cut off: {last} in {w.AScroll.ViewportHeight}");
         }
         finally { Close(w); }
     });
@@ -589,13 +627,18 @@ public sealed class SetupChoiceTests : IDisposable
         {
             Button[] links = [w.AMore, w.AOptions, w.ALicence, w.APrivacy];
             Rect[] at = [.. links.Select(link => On(w, link))];
-            Assert.All(links, link => Assert.True(link.IsVisible && link.ActualWidth + 0.5 >= link.DesiredSize.Width, $"at {size}%: {link.Content} is cut off"));
-            Assert.All(at, r => Assert.True(r.Left >= 28 - 0.5 && r.Right <= Looks.ClientSize(w).Width - 28 + 0.5, $"at {size}%: a link at {r} is outside the page"));
+            Assert.All(links,
+                link => Assert.True(link.IsVisible && link.ActualWidth + 0.5 >= link.DesiredSize.Width,
+                    $"at {size}%: {link.Content} is cut off"));
+            Assert.All(at,
+                r => Assert.True(r.Left >= 28 - 0.5 && r.Right <= Looks.ClientSize(w).Width - 28 + 0.5,
+                    $"at {size}%: a link at {r} is outside the page"));
             if (size == 100) { Assert.All(at, r => Assert.Equal(at[0].Top, r.Top, 0.5)); }   // one row
             double pixel = 1 / VisualTreeHelper.GetDpi(w).DpiScaleX;   // each link is rounded to whole pixels by itself
             foreach ((Rect first, Rect second) in at.Zip(at.Skip(1)))
             {
-                Assert.True(second.Left - first.Right >= 24 - pixel - 0.01 || second.Top >= first.Bottom - 0.5, $"at {size}%: {first} and {second} are not apart, or not in order");
+                Assert.True(second.Left - first.Right >= 24 - pixel - 0.01 || second.Top >= first.Bottom - 0.5,
+                    $"at {size}%: {first} and {second} are not apart, or not in order");
             }
         }
         finally { Close(w); }

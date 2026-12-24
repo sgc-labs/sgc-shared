@@ -32,38 +32,50 @@ public sealed class LinkTests : IDisposable
     [Fact]
     public void ACableShowsItsSpeed()
     {
-        Assert.Equal("Wired (Ethernet), link speed 1 Gbps", LinkInfo.FromReadings(NetworkInterfaceType.Ethernet, true, 1_000_000_000, null).Text());
-        Assert.Equal("Wired (Ethernet), link speed 100 Mbps", LinkInfo.FromReadings(NetworkInterfaceType.Ethernet, true, 100_000_000, null).Text());
-        Assert.Equal("Wired (Ethernet)", LinkInfo.FromReadings(NetworkInterfaceType.Ethernet, true, -1, null).Text());     // speed not known
+        Assert.Equal("Wired (Ethernet), link speed 1 Gbps",
+            LinkInfo.FromReadings(NetworkInterfaceType.Ethernet, true, 1_000_000_000, null).Text());
+        Assert.Equal("Wired (Ethernet), link speed 100 Mbps",
+            LinkInfo.FromReadings(NetworkInterfaceType.Ethernet, true, 100_000_000, null).Text());
+        // speed not known
+        Assert.Equal("Wired (Ethernet)", LinkInfo.FromReadings(NetworkInterfaceType.Ethernet, true, -1, null).Text());
         Assert.Same(LinkInfo.None, LinkInfo.FromReadings(NetworkInterfaceType.Ethernet, false, 1_000_000_000, null));       // unplugged
         Assert.Equal("", LinkInfo.None.Text());
-        Assert.Equal("Mobile broadband, link speed 150 Mbps", LinkInfo.FromReadings(NetworkInterfaceType.Wwanpp, true, 150_000_000, null).Text());
-        Assert.Equal("Another kind of connection (not Wi-Fi or a cable)", LinkInfo.FromReadings(NetworkInterfaceType.Tunnel, true, 100_000_000_000, null).Text());
-        Assert.Equal("Another kind of connection (not Wi-Fi or a cable)", LinkInfo.FromReadings(NetworkInterfaceType.Ppp, true, 56_000, null).Text());
+        Assert.Equal("Mobile broadband, link speed 150 Mbps",
+            LinkInfo.FromReadings(NetworkInterfaceType.Wwanpp, true, 150_000_000, null).Text());
+        Assert.Equal("Another kind of connection (not Wi-Fi or a cable)",
+            LinkInfo.FromReadings(NetworkInterfaceType.Tunnel, true, 100_000_000_000, null).Text());
+        Assert.Equal("Another kind of connection (not Wi-Fi or a cable)",
+            LinkInfo.FromReadings(NetworkInterfaceType.Ppp, true, 56_000, null).Text());
     }
 
     [Fact]
     public void WiFiShowsBandSignalAndSpeed()
     {
-        LinkInfo w = LinkInfo.FromReadings(NetworkInterfaceType.Wireless80211, true, 866_700_000, new WlanReading(true, 72, 866_700, 866_700, 5_200_000));
+        LinkInfo w = LinkInfo.FromReadings(NetworkInterfaceType.Wireless80211, true, 866_700_000,
+            new WlanReading(true, 72, 866_700, 866_700, 5_200_000));
         Assert.Equal(LinkKind.WiFi, w.Kind);
         Assert.Equal(WifiBand.Band5, w.Band);
         Assert.Equal(72, w.SignalPercent);
         Assert.False(w.WeakSignal);
         Assert.Equal("Wi-Fi on 5 GHz, signal 72% (strong), link speed 867 Mbps", w.Text());
 
-        LinkInfo apart = LinkInfo.FromReadings(NetworkInterfaceType.Wireless80211, true, 0, new WlanReading(true, 35, 144_400, 65_000, 2_452_000));
+        LinkInfo apart = LinkInfo.FromReadings(NetworkInterfaceType.Wireless80211, true, 0,
+            new WlanReading(true, 35, 144_400, 65_000, 2_452_000));
         Assert.Equal("Wi-Fi on 2.4 GHz, signal 35% (weak), link speed 144 Mbps down, 65 Mbps up", apart.Text());
         Assert.True(apart.WeakSignal);
 
         // the WLAN API could not say: the adapter's own speed, no signal
-        Assert.Equal("Wi-Fi, link speed 144 Mbps", LinkInfo.FromReadings(NetworkInterfaceType.Wireless80211, true, 144_000_000, null).Text());
+        Assert.Equal("Wi-Fi, link speed 144 Mbps",
+            LinkInfo.FromReadings(NetworkInterfaceType.Wireless80211, true, 144_000_000, null).Text());
         // the WLAN API says it is not connected to a network: nothing to describe
-        Assert.Same(LinkInfo.None, LinkInfo.FromReadings(NetworkInterfaceType.Wireless80211, true, 144_000_000, new WlanReading(false, 0, 0, 0, 0)));
+        Assert.Same(LinkInfo.None,
+            LinkInfo.FromReadings(NetworkInterfaceType.Wireless80211, true, 144_000_000, new WlanReading(false, 0, 0, 0, 0)));
         Assert.Equal("Wi-Fi", LinkInfo.FromReadings(NetworkInterfaceType.Wireless80211, true, 0, null).Text());
         // rates of 0 fall back to the adapter's speed; the access point not in the scan list leaves the band out
-        Assert.Equal("Wi-Fi, signal 50% (fair), link speed 300 Mbps", LinkInfo.FromReadings(NetworkInterfaceType.Wireless80211, true, 300_000_000, new WlanReading(true, 50, 0, 0, 0)).Text());
-        Assert.Equal(100, LinkInfo.FromReadings(NetworkInterfaceType.Wireless80211, true, 0, new WlanReading(true, 140, 1, 1, 0)).SignalPercent);
+        Assert.Equal("Wi-Fi, signal 50% (fair), link speed 300 Mbps",
+            LinkInfo.FromReadings(NetworkInterfaceType.Wireless80211, true, 300_000_000, new WlanReading(true, 50, 0, 0, 0)).Text());
+        Assert.Equal(100,
+            LinkInfo.FromReadings(NetworkInterfaceType.Wireless80211, true, 0, new WlanReading(true, 140, 1, 1, 0)).SignalPercent);
     }
 
     [Fact]
@@ -103,11 +115,14 @@ public sealed class LinkTests : IDisposable
         var poor = new LegStats(20, 40, 30, 10);
         var good = new LegStats(20, 3, 1, 0);
         LinkInfo weak = new(LinkKind.WiFi, 54, 54, 30, WifiBand.Band24);
-        Assert.Equal("This PC to the router is poor and the Wi-Fi signal is weak. Next: move the PC closer to the router, or use a cable", weak.WeakSignalHint(poor));
+        Assert.Equal("This PC to the router is poor and the Wi-Fi signal is weak. Next: move the PC closer to the router, or use a cable",
+            weak.WeakSignalHint(poor));
         Assert.Equal("", weak.WeakSignalHint(good));
         // the worst case: the router did not answer at all
-        Assert.Equal("This PC to the router is poor and the Wi-Fi signal is weak. Next: move the PC closer to the router, or use a cable", weak.WeakSignalHint(new LegStats(20, -1, -1, 100)));
-        Assert.Equal("", new LinkInfo(LinkKind.WiFi, 54, 54, 80, WifiBand.Band24).WeakSignalHint(new LegStats(20, -1, -1, 100)));   // a strong signal is not the cause
+        Assert.Equal("This PC to the router is poor and the Wi-Fi signal is weak. Next: move the PC closer to the router, or use a cable",
+            weak.WeakSignalHint(new LegStats(20, -1, -1, 100)));
+        // a strong signal is not the cause
+        Assert.Equal("", new LinkInfo(LinkKind.WiFi, 54, 54, 80, WifiBand.Band24).WeakSignalHint(new LegStats(20, -1, -1, 100)));
         Assert.Equal("", weak.WeakSignalHint(null));
         Assert.Equal("", (weak with { SignalPercent = 80 }).WeakSignalHint(poor));
         Assert.Equal("", (weak with { SignalPercent = null }).WeakSignalHint(poor));
@@ -127,7 +142,8 @@ public sealed class LinkTests : IDisposable
         Assert.Equal("", watch.Next(OnWiFi(WifiBand.Band5), Minute(0)));
         Assert.Equal("", watch.Next(OnWiFi(WifiBand.Unknown), Minute(1)));          // the band not read: passed over
         Assert.Equal(WifiBand.Band5, watch.Last);
-        Assert.Equal("Wi-Fi moved from 5 GHz to 2.4 GHz, which is usually slower and busier. Next: move the PC closer to the router", watch.Next(OnWiFi(WifiBand.Band24), Minute(2)));
+        Assert.Equal("Wi-Fi moved from 5 GHz to 2.4 GHz, which is usually slower and busier. Next: move the PC closer to the router",
+            watch.Next(OnWiFi(WifiBand.Band24), Minute(2)));
         Assert.Equal("", watch.Next(OnWiFi(WifiBand.Band24), Minute(3)));           // once
         Assert.Equal(WifiBand.Band24, watch.Last);
         Assert.Equal("", watch.Next(OnWiFi(WifiBand.Band6), Minute(4)));            // up is not a notice
@@ -198,7 +214,8 @@ public sealed class LinkTests : IDisposable
         Assert.Equal(5_200_000, Wlan.FindFrequency(list, mine));
         Assert.Equal(2_452_000, Wlan.FindFrequency(list, other));
         Assert.Equal(0, Wlan.FindFrequency(list, new byte[6]));
-        Assert.Equal(0, Wlan.FindFrequency(list.AsSpan(0, Wlan.ListHeader + Wlan.EntrySize + 10), mine));   // cut short: not read past the end
+        // cut short: not read past the end
+        Assert.Equal(0, Wlan.FindFrequency(list.AsSpan(0, Wlan.ListHeader + Wlan.EntrySize + 10), mine));
         Assert.Equal(0, Wlan.FindFrequency([], mine));
     }
 

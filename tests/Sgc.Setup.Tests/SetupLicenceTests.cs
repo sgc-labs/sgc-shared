@@ -6,8 +6,9 @@ using System.Text.RegularExpressions;
 namespace Sgc.Setup.Tests;
 
 /// <summary>
-/// A setup program links WixToolset.BootstrapperApplicationApi (MS-RL), which the GPL does not allow on its own, so every source file compiled into one carries the
-/// GPLv3 section 7 additional permission: the setup window's own and those of the libraries it is built on (Sgc.Core, Sgc.Shell).
+/// A setup program links WixToolset.BootstrapperApplicationApi (MS-RL), which the GPL does not allow on its own, so every source file
+/// compiled into one carries the GPLv3 section 7 additional permission:
+/// the setup window's own and those of the libraries it is built on (Sgc.Core, Sgc.Shell).
 /// </summary>
 public sealed partial class SetupLicenceTests
 {
@@ -30,7 +31,8 @@ public sealed partial class SetupLicenceTests
         string start = text.TrimStart();
         string words = start.StartsWith("<!--", StringComparison.Ordinal)
             ? start[4..start.IndexOf("-->", StringComparison.Ordinal)]
-            : string.Join(" ", start.Split('\n').Select(l => l.Trim()).TakeWhile(l => l.StartsWith("//", StringComparison.Ordinal)).Select(l => l[2..]));
+            : string.Join(" ",
+                start.Split('\n').Select(l => l.Trim()).TakeWhile(l => l.StartsWith("//", StringComparison.Ordinal)).Select(l => l[2..]));
         return Space().Replace(words, " ").Trim();
     }
 
@@ -43,8 +45,10 @@ public sealed partial class SetupLicenceTests
         string root = Repo.Src(project);
         string[] files = [.. Repo.SourceFiles(root, ".cs", ".xaml")];
         Assert.NotEmpty(files);
-        string[] without = [.. files.Where(f => !Heading(File.ReadAllText(f)).Contains(Permission, StringComparison.Ordinal)).Select(f => Path.GetRelativePath(root, f))];
-        Assert.True(without.Length == 0, $"{without.Length} of {files.Length} files in {project} lack the section 7 permission: " + string.Join(", ", without.Take(20)));
+        string[] without = [.. files.Where(f => !Heading(File.ReadAllText(f)).Contains(Permission, StringComparison.Ordinal))
+            .Select(f => Path.GetRelativePath(root, f))];
+        Assert.True(without.Length == 0,
+            $"{without.Length} of {files.Length} files in {project} lack the section 7 permission: " + string.Join(", ", without.Take(20)));
     }
 
     [Fact]

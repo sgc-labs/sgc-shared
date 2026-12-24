@@ -22,7 +22,8 @@ public sealed class AllowanceTests : IDisposable
     {
         Assert.Equal((new DateTime(2026, 11, 1), new DateTime(2026, 12, 1)), Allowance.Period(new DateTime(2026, 11, 30, 10, 0, 0), 1));
         Assert.Equal((new DateTime(2026, 10, 15), new DateTime(2026, 11, 15)), Allowance.Period(new DateTime(2026, 11, 3), 15));
-        Assert.Equal(new DateTime(2026, 11, 15), Allowance.Period(new DateTime(2026, 11, 15), 15).Start);   // the day itself starts a new one
+        // the day itself starts a new one
+        Assert.Equal(new DateTime(2026, 11, 15), Allowance.Period(new DateTime(2026, 11, 15), 15).Start);
         Assert.Equal(new DateTime(2026, 1, 28), Allowance.Period(new DateTime(2026, 2, 10), 31).Start);     // past 28 is 28
     }
 
@@ -56,7 +57,8 @@ public sealed class AllowanceTests : IDisposable
 
         // A tiny allowance gives its real, huge percentage, not one wrapped below zero
         days["2026-11-20"] = [5e9, 0, 0, 0, 0, 0];
-        Assert.Equal(536_870_912_000L, Allowance.Status(days, 1.0 / (1 << 30), t0.Day, true, t0)!.Percent);   // 5 GB of about 0.93 bytes, exactly
+        // 5 GB of about 0.93 bytes, exactly
+        Assert.Equal(536_870_912_000L, Allowance.Status(days, 1.0 / (1 << 30), t0.Day, true, t0)!.Percent);
         Assert.Equal(long.MaxValue, Allowance.Status(days, double.Epsilon, t0.Day, true, t0)!.Percent);
     }
 

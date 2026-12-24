@@ -12,14 +12,16 @@ using Sgc.TestSupport;
 
 namespace Sgc.Shell.Tests.Design;
 
-/// <summary>What the tray icon shows: the state as the menu's first row, which cannot be chosen, and the card while the pointer rests on the icon.</summary>
+/// <summary>What the tray icon shows: the state as the menu's first row, which cannot be chosen,
+/// and the card while the pointer rests on the icon.</summary>
 [Trait("Tier", "Window")]
 [Collection("TextScale")]
 public sealed class TrayPartsTests
 {
     private static readonly TrayFigure[] s_today = [new("Connections", "8"), new("Passed on", "1.2 GB")];
 
-    private static TrayCard Card(SummaryLevel level = SummaryLevel.Good) => new() { AppName = "Name of the app", Level = level, State = "Helping 3 people now", Figures = s_today };
+    private static TrayCard Card(SummaryLevel level = SummaryLevel.Good) =>
+        new() { AppName = "Name of the app", Level = level, State = "Helping 3 people now", Figures = s_today };
 
     /// <summary>Opens a menu with the state row over a small window, tries it, and closes both.</summary>
     private static void InAMenu(BrandMode mode, TrayState state, Action<ContextMenu, MenuItem, MenuItem> test)
@@ -31,7 +33,10 @@ public sealed class TrayPartsTests
         MenuItem open = new() { Header = "Open", FontWeight = FontWeights.SemiBold }, close = new() { Header = "Close" };
         Separator line = new();
         line.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.MenuSeparator");
-        foreach (MenuItem item in new[] { open, close }) { item.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.MenuItem"); }
+        foreach (MenuItem item in new[] { open, close })
+        {
+            item.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.MenuItem");
+        }
         _ = menu.Items.Add(state);
         _ = menu.Items.Add(line);
         _ = menu.Items.Add(open);
@@ -47,8 +52,10 @@ public sealed class TrayPartsTests
         finally { menu.IsOpen = false; }
     }
 
-    /// <summary>What a screen reader finds in the menu: its rows. The scroll area round them is part of the menu's look, so it is passed over.</summary>
-    private static IEnumerable<AutomationPeer> Rows(AutomationPeer menu) => (menu.GetChildren() ?? []).SelectMany(p => p.IsControlElement() ? [p] : Rows(p));
+    /// <summary>What a screen reader finds in the menu: its rows.
+    /// The scroll area round them is part of the menu's look, so it is passed over.</summary>
+    private static IEnumerable<AutomationPeer> Rows(AutomationPeer menu) =>
+        (menu.GetChildren() ?? []).SelectMany(p => p.IsControlElement() ? [p] : Rows(p));
 
     [Fact]
     public void TheStateRowIsTextInTheMenuAndCannotBeChosen() => Sta.Run(() =>
@@ -58,7 +65,8 @@ public sealed class TrayPartsTests
             TrayState state = new() { Level = SummaryLevel.Warning, Words = "This PC is offline" };
             InAMenu(mode, state, (menu, open, close) =>
             {
-                AutomationPeer heard = Assert.Single(Rows(UIElementAutomationPeer.CreatePeerForElement(menu)), p => p.GetName() == "This PC is offline");
+                AutomationPeer heard = Assert.Single(Rows(UIElementAutomationPeer.CreatePeerForElement(menu)),
+                    p => p.GetName() == "This PC is offline");
                 Assert.Equal(AutomationControlType.Text, heard.GetAutomationControlType());
                 Assert.True(heard.IsControlElement() && heard.IsContentElement() && heard.IsEnabled());
                 Assert.False(heard.IsKeyboardFocusable());
@@ -69,9 +77,11 @@ public sealed class TrayPartsTests
 
                 // drawn as words with a shape, not as a separator's line, and in the words' full colour
                 TextBlock words = PartSheet.Every(state).OfType<TextBlock>().Single(t => t.Text == state.Words);
-                Assert.True(words.IsVisible && words.ActualWidth > 40 && state.ActualHeight >= 28, $"{mode}: {words.RenderSize} in {state.RenderSize}");
+                Assert.True(words.IsVisible && words.ActualWidth > 40 && state.ActualHeight >= 28,
+                    $"{mode}: {words.RenderSize} in {state.RenderSize}");
                 Assert.True(words.ActualWidth >= words.DesiredSize.Width - 0.5);
-                Border card = PartSheet.Every(menu).OfType<Border>().First(b => b.BorderThickness.Top > 0);   // the menu's own card: ContextMenu.Background is not drawn
+                // the menu's own card: ContextMenu.Background is not drawn
+                Border card = PartSheet.Every(menu).OfType<Border>().First(b => b.BorderThickness.Top > 0);
                 Color ink = ((SolidColorBrush)words.Foreground).Color, plate = ((SolidColorBrush)card.Background).Color;
                 Assert.True(Looks.Ratio(ink, plate) >= 4.5, $"{mode}: {Looks.Ratio(ink, plate):0.0} to 1");
                 Assert.Equal(1, state.Opacity);
@@ -118,7 +128,8 @@ public sealed class TrayPartsTests
                 foreach (TextBlock words in PartSheet.Every(card).OfType<TextBlock>().Where(t => t.IsVisible && t.Text.Length > 0))
                 {
                     Rect at = sheet.Place(words);
-                    Assert.True(at.Left >= 15.5 && at.Right <= wide - 15.5 && at.Bottom <= card.ActualHeight - 11.5, $"{mode}, {text}%, {scale}: '{words.Text}' at {at}");
+                    Assert.True(at.Left >= 15.5 && at.Right <= wide - 15.5 && at.Bottom <= card.ActualHeight - 11.5,
+                        $"{mode}, {text}%, {scale}: '{words.Text}' at {at}");
                 }
             }
         }

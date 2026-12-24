@@ -6,7 +6,8 @@ using Sgc.Core;
 
 namespace Sgc.Shell.Tests;
 
-/// <summary>The update in words, with no window: what each step says and offers, that only a press starts anything, and which presses count.</summary>
+/// <summary>The update in words, with no window: what each step says and offers,
+/// that only a press starts anything, and which presses count.</summary>
 [Trait("Tier", "Window")]   // the update stand-in needs a window's thread
 public sealed class UpdateNoticeTests
 {
@@ -16,14 +17,16 @@ public sealed class UpdateNoticeTests
     /// <summary>Every step, with its sentence, its links as they are spoken, what the first one does, and whether it can wait.</summary>
     public static TheoryData<UpdateStep, string, string?, string?, string, bool> Steps => new()
     {
-        { UpdateStep.Found, "Version 0.9.4 is out (59\u00A0MB).", "Update, version 0.9.4", "Later, version 0.9.4", "Downloads it, then opens setup.", true },
+        { UpdateStep.Found, "Version 0.9.4 is out (59\u00A0MB).", "Update, version 0.9.4", "Later, version 0.9.4",
+            "Downloads it, then opens setup.", true },
         { UpdateStep.PageOnly, "Version 0.9.4 is out.", "Download page, version 0.9.4", "Later, version 0.9.4", Page, true },
         { UpdateStep.Downloading, "Downloading version 0.9.4… 40%", null, "Cancel, the download", "", false },
         { UpdateStep.Ready, "Version 0.9.4 is ready to install.", "Install, version 0.9.4", "Later, version 0.9.4", "Opens setup.", false },
         { UpdateStep.SetupStarting, "Opening setup…", null, null, "", false },
         { UpdateStep.SetupOpen, "The setup window is open.", null, null, "", false },
         { UpdateStep.Stopped, "The download stopped.", "Try again, version 0.9.4", "Later, version 0.9.4", "", false },
-        { UpdateStep.FailedCheck, "Update not installed. It failed a check.", "Try again, version 0.9.4", "Later, version 0.9.4", "", false },
+        { UpdateStep.FailedCheck, "Update not installed. It failed a check.", "Try again, version 0.9.4",
+            "Later, version 0.9.4", "", false },
         { UpdateStep.NoSpace, "Not enough space on this PC.", "Try again, version 0.9.4", "Later, version 0.9.4", "", false },
         { UpdateStep.NotStarted, "The update did not start.", "Download page, version 0.9.4", "Later, version 0.9.4", Page, false },
     };
@@ -73,7 +76,8 @@ public sealed class UpdateNoticeTests
 
     [Theory]
     [MemberData(nameof(Steps))]
-    public void EachStepSaysItsSentenceAndOffersItsLinks(UpdateStep step, string says, string? first, string? second, string help, bool canWait) => Sta.Run(() =>
+    public void EachStepSaysItsSentenceAndOffersItsLinks(UpdateStep step, string says, string? first, string? second, string help,
+        bool canWait) => Sta.Run(() =>
     {
         using Told told = new();
         Assert.Null(told.Notice.Words);   // nothing to say yet
@@ -88,7 +92,8 @@ public sealed class UpdateNoticeTests
 
     [Fact]
     public void EveryStepHasARowAbove() =>
-        Assert.Equal(Enum.GetValues<UpdateStep>().Where(s => s != UpdateStep.None).Order(), Steps.Select(row => (UpdateStep)((object?[])row)[0]!).Order());
+        Assert.Equal(Enum.GetValues<UpdateStep>().Where(s => s != UpdateStep.None).Order(),
+            Steps.Select(row => (UpdateStep)((object?[])row)[0]!).Order());
 
     [Fact]
     public void AStepThatIsAlreadyThereIsSaidAtOnce() => Sta.Run(() =>

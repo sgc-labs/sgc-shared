@@ -6,13 +6,16 @@ using System.Windows.Media;
 
 namespace Sgc.Shell.Tests;
 
-/// <summary>The button row, a footer's buttons: one line at the end while they fit; when they do not, more lines, each at the end, as far apart as the buttons.</summary>
+/// <summary>The button row, a footer's buttons: one line at the end while they fit;
+/// when they do not, more lines, each at the end, as far apart as the buttons.</summary>
 [Trait("Tier", "Window")]
 public sealed class ButtonRowTests
 {
-    private static Border Piece(double width, double height = 20) => new() { Width = width, Height = height, HorizontalAlignment = HorizontalAlignment.Left };
+    private static Border Piece(double width, double height = 20) =>
+        new() { Width = width, Height = height, HorizontalAlignment = HorizontalAlignment.Left };
 
-    private static Rect Place(UIElement e) => new(VisualTreeHelper.GetOffset(e).X, VisualTreeHelper.GetOffset(e).Y, ((FrameworkElement)e).Width, ((FrameworkElement)e).Height);
+    private static Rect Place(UIElement e) =>
+        new(VisualTreeHelper.GetOffset(e).X, VisualTreeHelper.GetOffset(e).Y, ((FrameworkElement)e).Width, ((FrameworkElement)e).Height);
 
     private static ButtonRow Row(double width, params UIElement[] children)
     {

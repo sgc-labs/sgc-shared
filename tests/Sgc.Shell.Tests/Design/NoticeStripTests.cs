@@ -10,7 +10,8 @@ using Sgc.Shell.Design;
 
 namespace Sgc.Shell.Tests.Design;
 
-/// <summary>The strip a notice stands in: the room it takes, how it comes and goes, the line of a download, its keyboard and what a screen reader finds, and its pictures.</summary>
+/// <summary>The strip a notice stands in: the room it takes, how it comes and goes, the line of a download,
+/// its keyboard and what a screen reader finds, and its pictures.</summary>
 [Trait("Tier", "Window")]
 [Collection("TextScale")]
 public sealed class NoticeStripTests
@@ -74,7 +75,8 @@ public sealed class NoticeStripTests
         double top = shown.Sheet.Place(shown.Below).Top;
         shown.Say(Offer);
         double room = shown.Strip.ActualHeight;
-        Assert.True(room >= shown.Strip.Line.ActualHeight + 9 - 0.5, $"the strip is {room:0.#} high round a line of {shown.Strip.Line.ActualHeight:0.#}");
+        Assert.True(room >= shown.Strip.Line.ActualHeight + 9 - 0.5,
+            $"the strip is {room:0.#} high round a line of {shown.Strip.Line.ActualHeight:0.#}");
         Assert.Equal(top + room, shown.Sheet.Place(shown.Below).Top, 0.5);
         shown.Say(null);
         Assert.Equal(Visibility.Collapsed, shown.Strip.Visibility);
@@ -114,7 +116,8 @@ public sealed class NoticeStripTests
     {
         using Shown shown = new(still: still);
         List<(UIElement What, bool Placed)> said = [];
-        using IDisposable watch = LiveRegion.Watch(what => said.Add((what, what.IsVisible && what.RenderSize is { Width: > 0, Height: > 0 })));
+        using IDisposable watch = LiveRegion.Watch(what => said.Add((what,
+            what.IsVisible && what.RenderSize is { Width: > 0, Height: > 0 })));
         shown.Say(Offer);   // out of nothing
         Assert.Equal([(shown.Strip.Line.Text, true)], said);
         shown.Say(new("Something else.", Get, Later));
@@ -204,21 +207,26 @@ public sealed class NoticeStripTests
         foreach (BrandMode mode in PartSheet.Modes)
         {
             using Shown shown = new(mode, width: width);
-            foreach ((string name, NoticeWords words) in new[] { ("offer", Offer), ("download", new NoticeWords("Getting version 1.2.3… 40%", null, Later) { Progress = 0.4 }) })
+            foreach ((string name,
+                NoticeWords words) in new[] { ("offer", Offer),
+                    ("download", new NoticeWords("Getting version 1.2.3… 40%", null, Later) { Progress = 0.4 }) })
             {
                 shown.Say(words);
                 foreach (double scale in PartSheet.Scales)
                 {
                     Looks.Pixels pixels = shown.Sheet.Draw($"notice-strip-{name}-w{width}-text{text}", scale);
                     Rect strip = shown.Sheet.Place(shown.Strip);
-                    foreach (FrameworkElement part in new FrameworkElement[] { shown.Strip.Line.Text, shown.Strip.Line.First, shown.Strip.Line.Second }.Where(p => p.IsVisible))
+                    foreach (FrameworkElement part in new FrameworkElement[] { shown.Strip.Line.Text, shown.Strip.Line.First,
+                        shown.Strip.Line.Second }.Where(p => p.IsVisible))
                     {
                         Rect at = shown.Sheet.Place(part);
-                        Assert.True(at.Left >= strip.Left - 0.5 && at.Right <= strip.Right + 0.5 && at.Bottom <= strip.Bottom + 0.5, $"{name} {mode} text {text}%: a part is at {at} in {strip}");
+                        Assert.True(at.Left >= strip.Left - 0.5 && at.Right <= strip.Right + 0.5 && at.Bottom <= strip.Bottom + 0.5,
+                            $"{name} {mode} text {text}%: a part is at {at} in {strip}");
                     }
                     if (words.Progress is null) { continue; }
                     int y = (int)((strip.Bottom - 1) * scale), x = (int)(strip.Width * 0.2 * scale);
-                    Assert.True(pixels.NotBackground(shown.Sheet.Colour("Brand.Card"), x, y - 1, x + 4, y + 1) > 0, $"{mode} at {scale:0.#}: the download's line does not show");
+                    Assert.True(pixels.NotBackground(shown.Sheet.Colour("Brand.Card"), x, y - 1, x + 4, y + 1) > 0,
+                        $"{mode} at {scale:0.#}: the download's line does not show");
                 }
                 Assert.Empty(shown.Sheet.WeakWords("Brand.Card", shown.Strip));
             }

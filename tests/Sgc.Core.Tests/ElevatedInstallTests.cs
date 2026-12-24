@@ -13,7 +13,8 @@ public sealed class ElevatedInstallTests
 {
     private const string Folder = @"C:\Program Files\Fake";
     private const string Stranger = "S-1-5-21-1111111111-2222222222-3333333333-1002";
-    private const string Away = "S-1-5-21-1111111111-2222222222-3333333333-1003";   // a real account of this fake PC that nobody is signed in to
+    // a real account of this fake PC that nobody is signed in to
+    private const string Away = "S-1-5-21-1111111111-2222222222-3333333333-1003";
     private static readonly string Self = Folder + @"\Fake.Elevated.exe";
     private static readonly string Me = WindowsIdentity.GetCurrent().User!.Value;
 
@@ -27,7 +28,8 @@ public sealed class ElevatedInstallTests
 
         public string? UserSid { get; set; } = ElevatedUninstallJob.LocalSystemSid;
 
-        public bool IsRealUser(string sid) => sid == Me || sid == Away;   // the person running the test and one more account: no other is known to this fake PC
+        // the person running the test and one more account: no other is known to this fake PC
+        public bool IsRealUser(string sid) => sid == Me || sid == Away;
 
         public bool IsSignedIn(string sid) => sid == Me && SignedIn;
 
@@ -102,19 +104,23 @@ public sealed class ElevatedInstallTests
 
         public void StepBegan(int number, int count, SupportStep name) => Lines.Add("step " + number);
 
-        public void StepEnded(int number, int count, SupportStep name, SupportError kind, TimeSpan took) => Lines.Add("step ended " + number);
+        public void StepEnded(int number, int count, SupportStep name, SupportError kind, TimeSpan took) =>
+            Lines.Add("step ended " + number);
 
         public void UndoEnded(int number, int count, SupportStep name, SupportError kind, TimeSpan took) => Lines.Add("undo " + number);
 
         public void RunEnded(SupportOutcome outcome, int exitCode, TimeSpan took) => Lines.Add("end " + outcome + " " + exitCode);
 
-        public void RunEnded(SupportOutcome outcome, ElevatedWhy why, int exitCode, TimeSpan took) => Lines.Add("end " + outcome + " " + exitCode + " " + why);
+        public void RunEnded(SupportOutcome outcome, ElevatedWhy why, int exitCode, TimeSpan took) =>
+            Lines.Add("end " + outcome + " " + exitCode + " " + why);
 
         public void Refused(SupportRefusal why) => Lines.Add("refused " + why);
     }
 
-    /// <summary>An operation of three steps that says what it was given and what it did; <paramref name="during"/> runs inside each step.</summary>
-    private sealed class Op(List<string> log, Action<int>? during = null, bool lastCannotBePutBack = false, Exception? planThrows = null) : IElevatedOperation
+    /// <summary>An operation of three steps that says what it was given and what it did; <paramref name="during"/> runs inside each
+    /// step.</summary>
+    private sealed class Op(List<string> log, Action<int>? during = null, bool lastCannotBePutBack = false,
+        Exception? planThrows = null) : IElevatedOperation
     {
         public string Name => "fake-ready";
 
@@ -132,8 +138,17 @@ public sealed class ElevatedInstallTests
 
         private ElevatedStep Step(int n, bool irreversible) => new(
             "Doing it",
-            _ => { log.Add("do " + n); during?.Invoke(n); return Task.CompletedTask; },
-            irreversible ? null : _ => { log.Add("undo " + n); return Task.CompletedTask; },
+            _ =>
+            {
+                log.Add("do " + n);
+                during?.Invoke(n);
+                return Task.CompletedTask;
+            },
+            irreversible ? null : _ =>
+            {
+                log.Add("undo " + n);
+                return Task.CompletedTask;
+            },
             Irreversible: irreversible);
     }
 
@@ -149,13 +164,24 @@ public sealed class ElevatedInstallTests
         }
     }
 
-    private static ElevatedInstallJob Job(List<string> log, bool keepsLog = true, Clock? clock = null, Action<int>? during = null, bool lastCannotBePutBack = false, Exception? planThrows = null, List<TimeSpan>? waits = null,
+    private static ElevatedInstallJob Job(List<string> log, bool keepsLog = true, Clock? clock = null, Action<int>? during = null,
+        bool lastCannotBePutBack = false, Exception? planThrows = null, List<TimeSpan>? waits = null,
         TimeSpan? givesUpAfter = null)
     {
         clock ??= new Clock();
         return new ElevatedInstallJob(
-            folder => { Assert.Equal(Folder, folder); return new Op(log, during, lastCannotBePutBack, planThrows); }, () => keepsLog, givesUpAfter: givesUpAfter, clock: clock.Start,
-            delay: (span, ct) => { ct.ThrowIfCancellationRequested(); waits?.Add(span); clock.Now += span; return Task.CompletedTask; });
+            folder =>
+            {
+                Assert.Equal(Folder, folder);
+                return new Op(log, during, lastCannotBePutBack, planThrows);
+            }, () => keepsLog, givesUpAfter: givesUpAfter, clock: clock.Start,
+            delay: (span, ct) =>
+            {
+                ct.ThrowIfCancellationRequested();
+                waits?.Add(span);
+                clock.Now += span;
+                return Task.CompletedTask;
+            });
     }
 
     private static Func<string, IReadOnlyDictionary<string, IElevatedOperation>> NoOperations(List<string> asked) => folder =>
@@ -164,7 +190,8 @@ public sealed class ElevatedInstallTests
         return new Dictionary<string, IElevatedOperation>();
     };
 
-    private static Task<int> RunAsync(string[] args, Env env, ElevatedInstallJob? job, List<string>? asked = null, ElevatedUninstallJob? uninstall = null, CancellationToken cancel = default) =>
+    private static Task<int> RunAsync(string[] args, Env env, ElevatedInstallJob? job, List<string>? asked = null,
+        ElevatedUninstallJob? uninstall = null, CancellationToken cancel = default) =>
         ElevatedEntry.RunAsync(args, NoOperations(asked ?? []), "Fake.App.exe", uninstall, job, env, cancel);
 
     private static string[] Install(string? sid = null) => sid is null ? [ElevatedInstallJob.Argument] : [ElevatedInstallJob.Argument, sid];
@@ -189,10 +216,12 @@ public sealed class ElevatedInstallTests
         Assert.Equal(ElevatedHost.Worked, await RunAsync(Install(Me), new Env(), Job(mine)));
         Assert.Equal("plan userSid=" + Me, mine[0]);
 
-        // The system's own account (an install started by a management tool), a service's, a group's, a work-account shape the helper does not act
-        // for, a person's account this PC does not know, and a real account nobody is signed in to (an administrator's whose password was typed
-        // at this desk, the hidden account that approves under administrator protection): the operation runs, with no account.
-        foreach (string other in new[] { "S-1-5-18", "S-1-5-19", "S-1-5-32-544", "S-1-5-80-1-2-3-4-5", "S-1-12-1-1-2-3-4", "S-1-1-0", Stranger, Away })
+        // The system's own account (an install started by a management tool), a service's, a group's, a work-account shape the helper does
+        // not act for, a person's account this PC does not know, and a real account nobody is signed in to (an administrator's whose
+        // password was typed at this desk, the hidden account that approves under administrator protection):
+        // the operation runs, with no account.
+        foreach (string other in new[] { "S-1-5-18", "S-1-5-19", "S-1-5-32-544", "S-1-5-80-1-2-3-4-5",
+            "S-1-12-1-1-2-3-4", "S-1-1-0", Stranger, Away })
         {
             List<string> log = [];
             Assert.Equal(ElevatedHost.Worked, await RunAsync(Install(other), new Env(), Job(log)));
@@ -207,7 +236,8 @@ public sealed class ElevatedInstallTests
     [Fact]
     public async Task AnAccountSpeltAnotherWayThanWindowsSpellsItIsTheSameAsNone()
     {
-        // Windows reads a number with noughts in front as the same account; the helper passes on one spelling only, so this one names nobody
+        // Windows reads a number with noughts in front as the same account;
+        // the helper passes on one spelling only, so this one names nobody
         int last = Me.LastIndexOf('-');
         string padded = string.Concat(Me.AsSpan(0, last + 1), "0", Me.AsSpan(last + 1));
         Assert.True(AppPeerRule.HasUserSidShape(padded) || Me.Length - last > 10);
@@ -304,7 +334,10 @@ public sealed class ElevatedInstallTests
     {
         List<string> log = [];
         using ManualResetEventSlim never = new();
-        ElevatedInstallJob job = Job(log, givesUpAfter: TimeSpan.FromMilliseconds(300), during: n => { if (n == 2) { never.Wait(TimeSpan.FromSeconds(20)); } });
+        ElevatedInstallJob job = Job(log, givesUpAfter: TimeSpan.FromMilliseconds(300), during: n =>
+        {
+            if (n == 2) { never.Wait(TimeSpan.FromSeconds(20)); }
+        });
         RecordingLog support = new();
         Env env = new() { Log = support };
         Assert.Equal(ElevatedHost.Worked, await RunAsync(Install(), env, job).WaitAsync(TimeSpan.FromSeconds(15)));
@@ -324,7 +357,8 @@ public sealed class ElevatedInstallTests
         bool Stuck() => never.Wait(TimeSpan.FromSeconds(60)) || true;
         Env installing = new(), removing = new();
         Task<int> install = RunAsync(Install(), installing, new ElevatedInstallJob(_ => new Op(log), Stuck));
-        Task<int> removal = RunAsync([ElevatedUninstallJob.Argument], removing, null, uninstall: new ElevatedUninstallJob(_ => new Op([]), Stuck));
+        Task<int> removal = RunAsync([ElevatedUninstallJob.Argument], removing, null,
+            uninstall: new ElevatedUninstallJob(_ => new Op([]), Stuck));
         int[] codes = await Task.WhenAll(install, removal).WaitAsync(TimeSpan.FromSeconds(40));
         Assert.All(codes, code => Assert.Equal(ElevatedHost.Worked, code));
         Assert.Equal((0, 0), (installing.CreatingLogsOpened, removing.ExistingLogsOpened));
@@ -399,10 +433,18 @@ public sealed class ElevatedInstallTests
         Env env = new();
         switch (what)
         {
-            case "no-path": env.SelfPath = null; break;
-            case "relative-path": env.SelfPath = @"Fake\Fake.Elevated.exe"; break;
-            case "folder-others-can-change": env.Problem = "others can change this folder"; break;
-            default: env.IsAdministrator = false; break;
+            case "no-path":
+                env.SelfPath = null;
+                break;
+            case "relative-path":
+                env.SelfPath = @"Fake\Fake.Elevated.exe";
+                break;
+            case "folder-others-can-change":
+                env.Problem = "others can change this folder";
+                break;
+            default:
+                env.IsAdministrator = false;
+                break;
         }
         List<string> log = [];
         Assert.Equal(ElevatedHost.Refused, await RunAsync(Install(), env, Job(log)));
@@ -485,7 +527,8 @@ public sealed class ElevatedInstallTests
     [Fact]
     public async Task WhateverTheOperationMeetsTheInstallIsNeverFailed()
     {
-        foreach (Exception thrown in new Exception[] { new ArgumentException("not understood"), new InvalidOperationException("odd records"), new UnauthorizedAccessException("no") })
+        foreach (Exception thrown in new Exception[] { new ArgumentException("not understood"),
+            new InvalidOperationException("odd records"), new UnauthorizedAccessException("no") })
         {
             RecordingLog support = new();
             Assert.Equal(ElevatedHost.Worked, await RunAsync(Install(), new Env { Log = support }, Job([], planThrows: thrown)));
@@ -526,7 +569,9 @@ public sealed class ElevatedInstallTests
         Assert.Equal(SupportStep.RepairSettings, SupportVocabulary.StepOf("Repairing the settings"));
         Assert.Equal(SupportStep.ResetSettings, SupportVocabulary.StepOf("Resetting the settings"));
         Assert.Equal(SupportStep.SwitchOn, SupportVocabulary.StepOf("Switching sharing on"));
-        foreach (SupportStep step in new[] { SupportStep.KeepStop, SupportStep.SetWhoMayStart, SupportStep.LeaveStopped, SupportStep.MakeReady, SupportStep.ClearLeftService, SupportStep.RepairSettings, SupportStep.ResetSettings, SupportStep.SwitchOn })
+        foreach (SupportStep step in new[] { SupportStep.KeepStop, SupportStep.SetWhoMayStart, SupportStep.LeaveStopped,
+            SupportStep.MakeReady, SupportStep.ClearLeftService, SupportStep.RepairSettings,
+            SupportStep.ResetSettings, SupportStep.SwitchOn })
         {
             Assert.Equal(step, SupportVocabulary.StepOf(SupportVocabulary.SentenceOf(step)));
         }

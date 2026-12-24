@@ -4,7 +4,8 @@ using System.Text;
 
 namespace Sgc.Core.Tests;
 
-/// <summary>The log file the person saves and gives to whoever is helping: made only from the log's vocabulary, whatever the file it is made from holds.</summary>
+/// <summary>The log file the person saves and gives to whoever is helping:
+/// made only from the log's vocabulary, whatever the file it is made from holds.</summary>
 public sealed class SupportReportTests
 {
     private static readonly DateTime At = new(2026, 12, 2, 10, 15, 0, DateTimeKind.Utc);
@@ -36,7 +37,8 @@ public sealed class SupportReportTests
             "Log file from Sample App, version 0.9.0\r\n" +
             "Made 3 Dec 2026 08:30 UTC\r\n" +
             "\r\n" +
-            "This lists what the helper that makes changes on this PC did, in order, and how long each part took. It is made only from a fixed list of words: it holds no names of files, folders, accounts or computers, and no addresses or ports.\r\n" +
+            "This lists what the helper that makes changes on this PC did, in order, and how long each part took. It is made only from a "
+                + "fixed list of words: it holds no names of files, folders, accounts or computers, and no addresses or ports.\r\n" +
             "\r\n" +
             "1 entry, newest last.\r\n" +
             "\r\n" +
@@ -59,8 +61,10 @@ public sealed class SupportReportTests
         });
         string report = SupportReport.Build(bytes, "Sample App", "0.9.0", Now)!;
         Assert.Contains("2 entries, newest last.", report, StringComparison.Ordinal);
-        Assert.True(report.IndexOf("Entry 1: the helper did nothing", StringComparison.Ordinal) < report.IndexOf("Entry 2: Removing sharing", StringComparison.Ordinal));
-        Assert.Contains("Something other than the app was at the other end, so the helper did not go on.", report, StringComparison.Ordinal);
+        Assert.True(report.IndexOf("Entry 1: the helper did nothing",
+            StringComparison.Ordinal) < report.IndexOf("Entry 2: Removing sharing", StringComparison.Ordinal));
+        Assert.Contains("Something other than the app was at the other end, so the helper did not go on.",
+            report, StringComparison.Ordinal);
         Assert.Contains("Ended: it worked (exit code 0), 40 ms in all", report, StringComparison.Ordinal);
     }
 
@@ -101,7 +105,8 @@ public sealed class SupportReportTests
             log.StepBegan(2, 6, SupportStep.WaitReady);
         });
         string report = SupportReport.Build(bytes, "Sample App", "0.9.0", Now)!;
-        Assert.Contains("Step 2 of 6 (Waiting for Sample App to be ready): was under way when the record stops", report, StringComparison.Ordinal);
+        Assert.Contains("Step 2 of 6 (Waiting for Sample App to be ready): was under way when the record stops",
+            report, StringComparison.Ordinal);
         Assert.Contains("No ending was recorded: it may still be running, or something stopped it.", report, StringComparison.Ordinal);
     }
 
@@ -123,7 +128,9 @@ public sealed class SupportReportTests
     {
         Assert.Null(SupportReport.Build(null, "Sample App", "0.9.0", Now));
         Assert.Null(SupportReport.Build([], "Sample App", "0.9.0", Now));
-        Assert.Null(SupportReport.Build(Encoding.ASCII.GetBytes("step 1/3 CheckPc ok 12\nend Worked exit=0 5\n"), "Sample App", "0.9.0", Now));   // lines with no run they belong to
+        // lines with no run they belong to
+        Assert.Null(SupportReport.Build(Encoding.ASCII.GetBytes("step 1/3 CheckPc ok 12\nend Worked exit=0 5\n"),
+            "Sample App", "0.9.0", Now));
         Assert.Null(SupportReport.Build(Encoding.ASCII.GetBytes("nothing to see C:\\Users\\<you>\n"), "Sample App", "0.9.0", Now));
     }
 
@@ -166,7 +173,10 @@ public sealed class SupportReportTests
             "Login: alice Password: hunter2 S-1-5-21-111-222-333-1001 192.168.1.5:8080\n" +
             "end Worked exit=0 30\n";
         string report = SupportReport.Build(Encoding.Latin1.GetBytes(tampered), "Sample App", "0.9.0", Now)!;
-        foreach (string leaked in new[] { "alice", "secret", "hunter2", "DESKTOP", "S-1-5", "192.168", "8080", "Login", "Password" }) { Assert.DoesNotContain(leaked, report, StringComparison.OrdinalIgnoreCase); }
+        foreach (string leaked in new[] { "alice", "secret", "hunter2", "DESKTOP", "S-1-5", "192.168", "8080", "Login", "Password" })
+        {
+            Assert.DoesNotContain(leaked, report, StringComparison.OrdinalIgnoreCase);
+        }
         Assert.Contains("Step 1 of 3 (Checking your computer): worked, 12 ms", report, StringComparison.Ordinal);
     }
 
@@ -187,7 +197,8 @@ public sealed class SupportReportTests
         Assert.Equal("for another reason", SupportReport.Say(SupportError.Other));
         Distinct<SupportOutcome>(SupportReport.Say, SupportOutcome.Other);
         Distinct<SupportRefusal>(SupportReport.Say, SupportRefusal.Unexpected);
-        Assert.All(Enum.GetValues<SupportStep>().Where(s => s != SupportStep.Unnamed), s => Assert.NotEqual(string.Empty, SupportVocabulary.SentenceOf(s)));
+        Assert.All(Enum.GetValues<SupportStep>().Where(s => s != SupportStep.Unnamed),
+            s => Assert.NotEqual(string.Empty, SupportVocabulary.SentenceOf(s)));
     }
 
     [Fact]

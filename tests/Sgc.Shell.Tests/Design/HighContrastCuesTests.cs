@@ -9,7 +9,8 @@ using Sgc.TestSupport;
 
 namespace Sgc.Shell.Tests.Design;
 
-/// <summary>High contrast has no colour to lean on, so the shapes carry it: an edge round every window, a second line inside a removal button's edge, and Windows' disabled colour on every control that can be off.</summary>
+/// <summary>High contrast has no colour to lean on, so the shapes carry it: an edge round every window, a second line inside a removal
+/// button's edge, and Windows' disabled colour on every control that can be off.</summary>
 [Trait("Tier", "Window")]
 public sealed class HighContrastCuesTests
 {

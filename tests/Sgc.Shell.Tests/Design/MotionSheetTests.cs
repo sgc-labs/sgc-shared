@@ -29,10 +29,13 @@ public sealed class MotionSheetTests
 
     private sealed record Row(string Name, TimeSpan Duration, Func<double, FrameworkElement> Frame);
 
-    // the value a curve gives a time t (0 to 1) into a transition of the token's length that starts after `delay` and lasts `length` of the row's whole time
-    private static double At(KeySpline ease, double t, double start = 0, double length = 1) => ease.GetSplineProgress(Math.Clamp((t - start) / length, 0, 1));
+    // the value a curve gives a time t (0 to 1) into a transition of the token's length that
+    // starts after `delay` and lasts `length` of the row's whole time
+    private static double At(KeySpline ease, double t, double start = 0,
+        double length = 1) => ease.GetSplineProgress(Math.Clamp((t - start) / length, 0, 1));
 
-    // the set the frames are being drawn in: a control takes its style from it at once, so its template (and the parts a frame sets) are there before it is placed
+    // the set the frames are being drawn in: a control takes its style from it at once,
+    // so its template (and the parts a frame sets) are there before it is placed
     [ThreadStatic]
     private static FrameworkElement? s_look;
 
@@ -83,13 +86,19 @@ public sealed class MotionSheetTests
         }),
         new("Learn more opens, 250 ms, enter", BrandMotion.Normal, t =>
         {
-            TextBlock said = Styled(new TextBlock { Text = "It shares a little of your connection.", TextWrapping = TextWrapping.Wrap, Width = 112 }, "Brand.Style.Text.Secondary");
+            TextBlock said = Styled(new TextBlock
+            {
+                Text = "It shares a little of your connection.",
+                TextWrapping = TextWrapping.Wrap,
+                Width = 112
+            }, "Brand.Style.Text.Secondary");
             Disclosure learn = Styled(new Disclosure { Header = "Learn more", Content = said }, "Brand.Style.Disclosure");
             learn.IsExpanded = true;
             FrameworkElement text = Part<FrameworkElement>(learn, "AContent");
             double p = At(BrandMotion.EaseEnter, t);
             text.Opacity = p;
-            text.OpacityMask = new LinearGradientBrush([new GradientStop(Colors.Black, -0.2 + 1.2 * p), new GradientStop(Colors.Transparent, 1.2 * p)], new Point(0, 0), new Point(0, 1));
+            text.OpacityMask = new LinearGradientBrush([new GradientStop(Colors.Black, -0.2 + 1.2 * p),
+                new GradientStop(Colors.Transparent, 1.2 * p)], new Point(0, 0), new Point(0, 1));
             Part<Shape>(Part<DisclosureHeader>(learn, "AHeader"), "AChevron").RenderTransform = new RotateTransform(180 * p);
             return learn;
         }),
@@ -101,13 +110,15 @@ public sealed class MotionSheetTests
         }),
         new("Hero, paused to working, 250 ms", BrandMotion.Normal, t =>
         {
-            // the old emblem fades out over the fast time with the exit curve; the new one fades in over the normal time with the enter curve
+            // the old emblem fades out over the fast time with the exit curve;
+            // the new one fades in over the normal time with the enter curve
             StatusHero was = Styled(new StatusHero { Level = SummaryLevel.Paused }, "Brand.Style.Hero");
             StatusHero hero = Styled(new StatusHero { Level = SummaryLevel.Good }, "Brand.Style.Hero");
             Image ghost = Part<Image>(hero, "AGhost");
             Border old = new() { Child = was };   // drawn in the set, as the real one is when its picture is taken
             BrandTheme.Use(old, s_mode);
-            ghost.Source = new CroppedBitmap(Picture(old, 104, 204), new Int32Rect(0, 0, 104, 104));   // the emblem, without the words under it
+            // the emblem, without the words under it
+            ghost.Source = new CroppedBitmap(Picture(old, 104, 204), new Int32Rect(0, 0, 104, 104));
             ghost.Visibility = Visibility.Visible;
             ghost.Opacity = 1 - At(BrandMotion.EaseExit, t, 0, BrandMotion.Fast / BrandMotion.Normal);
             Part<FrameworkElement>(hero, "AMarks").Opacity = At(BrandMotion.EaseEnter, t);
@@ -128,8 +139,14 @@ public sealed class MotionSheetTests
         {
             double p = At(BrandMotion.EaseEnter, t);
             StackPanel page = new() { Opacity = p, RenderTransform = new TranslateTransform(0, BrandMotion.Rise * (1 - p)) };
-            _ = page.Children.Add(Styled(new TextBlock { Text = "Remove it?", TextWrapping = TextWrapping.Wrap }, "Brand.Style.Text.Title"));
-            _ = page.Children.Add(Styled(new TextBlock { Text = "Nothing else changes.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) }, "Brand.Style.Text.Body"));
+            _ = page.Children.Add(Styled(new TextBlock { Text = "Remove it?", TextWrapping = TextWrapping.Wrap },
+                "Brand.Style.Text.Title"));
+            _ = page.Children.Add(Styled(new TextBlock
+            {
+                Text = "Nothing else changes.",
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 8, 0, 0)
+            }, "Brand.Style.Text.Body"));
             return page;
         }),
     ];
@@ -139,7 +156,8 @@ public sealed class MotionSheetTests
         element.Measure(new Size(width, height));
         element.Arrange(new Rect(0, 0, width, height));
         element.UpdateLayout();
-        RenderTargetBitmap picture = new((int)Math.Ceiling(width * scale), (int)Math.Ceiling(height * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
+        RenderTargetBitmap picture = new((int)Math.Ceiling(width * scale), (int)Math.Ceiling(height * scale), 96 * scale,
+            96 * scale, PixelFormats.Pbgra32);
         picture.Render(element);
         picture.Freeze();
         return picture;
@@ -155,7 +173,13 @@ public sealed class MotionSheetTests
     /// <summary>One frame of a row, drawn alone on the page's colour in the given set.</summary>
     private static Border FrameCell(Row row, int frame, BrandMode mode)
     {
-        Border cell = new() { Width = Cell, Height = Cell, Padding = new Thickness(8), Child = new Grid { Children = { row.Frame(frame / (double)(Frames - 1)) } } };
+        Border cell = new()
+        {
+            Width = Cell,
+            Height = Cell,
+            Padding = new Thickness(8),
+            Child = new Grid { Children = { row.Frame(frame / (double)(Frames - 1)) } }
+        };
         BrandTheme.Use(cell, mode);
         cell.SetResourceReference(Border.BackgroundProperty, "Brand.Window");
         ((FrameworkElement)((Grid)cell.Child).Children[0]).VerticalAlignment = VerticalAlignment.Center;
@@ -171,12 +195,18 @@ public sealed class MotionSheetTests
         DrawIn(mode);
         foreach (Row row in Rows())
         {
-            byte[] first = Pixels(Picture(FrameCell(row, 0, mode), Cell, Cell)), last = Pixels(Picture(FrameCell(row, Frames - 1, mode), Cell, Cell));
+            byte[] first = Pixels(Picture(FrameCell(row, 0, mode), Cell, Cell)),
+                last = Pixels(Picture(FrameCell(row, Frames - 1, mode), Cell, Cell));
             Assert.False(first.AsSpan().SequenceEqual(last), $"{row.Name}: the first and last frames are the same picture in {mode}");
         }
-        if (Environment.GetEnvironmentVariable("SGC_LOOKS_DIR") is { Length: > 0 } dir)   // set it to look at the sheets: nothing is written otherwise
+        // set it to look at the sheets: nothing is written otherwise
+        if (Environment.GetEnvironmentVariable("SGC_LOOKS_DIR") is { Length: > 0 } dir)
         {
-            foreach (double scale in Scales) { Write(Sheet(mode), System.IO.Path.Combine(dir, $"motion-sheet-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}.png"), scale); }
+            foreach (double scale in Scales)
+            {
+                Write(Sheet(mode),
+                    System.IO.Path.Combine(dir, $"motion-sheet-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}.png"), scale);
+            }
         }
     });
 
@@ -189,7 +219,13 @@ public sealed class MotionSheetTests
         for (int r = 0; r < rows.Length; r++)
         {
             sheet.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            TextBlock name = Styled(new TextBlock { Text = rows[r].Name, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0) }, "Brand.Style.Text.Body");
+            TextBlock name = Styled(new TextBlock
+            {
+                Text = rows[r].Name,
+                TextWrapping = TextWrapping.Wrap,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 16, 0)
+            }, "Brand.Style.Text.Body");
             Grid.SetRow(name, r);
             _ = sheet.Children.Add(name);
             for (int f = 0; f < Frames; f++)
@@ -199,7 +235,11 @@ public sealed class MotionSheetTests
                 cell.SetResourceReference(Border.BorderBrushProperty, "Brand.Border");
                 cell.BorderThickness = new Thickness(1);
                 _ = frame.Children.Add(cell);
-                _ = frame.Children.Add(Styled(new TextBlock { Text = $"{rows[r].Duration.TotalMilliseconds * f / (Frames - 1):0} ms", Margin = new Thickness(0, 4, 0, 0) }, "Brand.Style.Text.Caption"));
+                _ = frame.Children.Add(Styled(new TextBlock
+                {
+                    Text = $"{rows[r].Duration.TotalMilliseconds * f / (Frames - 1):0} ms",
+                    Margin = new Thickness(0, 4, 0, 0)
+                }, "Brand.Style.Text.Caption"));
                 Grid.SetRow(frame, r);
                 Grid.SetColumn(frame, f + 1);
                 _ = sheet.Children.Add(frame);

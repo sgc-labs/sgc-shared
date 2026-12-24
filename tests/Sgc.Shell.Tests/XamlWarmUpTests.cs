@@ -6,7 +6,8 @@ using Sgc.Shell;
 
 namespace Sgc.Shell.Tests;
 
-/// <summary>The warm-up that keeps the first reading of each window's XAML off parallel test threads covers every window there is.</summary>
+/// <summary>The warm-up that keeps the first reading of each window's XAML off parallel
+/// test threads covers every window there is.</summary>
 [Trait("Tier", "Window")]
 public sealed class XamlWarmUpTests
 {

@@ -6,12 +6,13 @@ using System.Security.Cryptography;
 namespace Sgc.Core.Tests;
 
 /// <summary>
-/// An app's update of itself, step by step: what it says it found out, that nothing is downloaded or started without the person, and that only the vouched-for
-/// file of a newer version is ever started. The setup is a stand-in: nothing is started here.
+/// An app's update of itself, step by step: what it says it found out, that nothing is downloaded or started without the person, and that
+/// only the vouched-for file of a newer version is ever started. The setup is a stand-in: nothing is started here.
 /// </summary>
 public sealed class AppUpdateTests : IDisposable
 {
-    private static readonly ReleaseSource Source = new("sgc-labs", "PuddleJumper", "puddle-jumper-v", "PuddleJumperSetup-", "PuddleJumper", "Puddle Jumper");
+    private static readonly ReleaseSource Source = new("sgc-labs", "PuddleJumper", "puddle-jumper-v", "PuddleJumperSetup-",
+        "PuddleJumper", "Puddle Jumper");
     private readonly TestFolder _person = new();
     private readonly byte[] _bytes = RandomNumberGenerator.GetBytes(1000);
     private readonly HashSet<string> _vouched = ["0.9.3", "0.9.4", "0.9.5"];
@@ -33,14 +34,16 @@ public sealed class AppUpdateTests : IDisposable
     private Task _opening = Task.CompletedTask;
     private TimeSpan _installLook = TimeSpan.FromSeconds(20);
 
-    private static ReleaseVersion V(string text) => ReleaseVersion.TryParse(text, out ReleaseVersion? v) ? v! : throw new ArgumentException(text, nameof(text));
+    private static ReleaseVersion V(string text) =>
+        ReleaseVersion.TryParse(text, out ReleaseVersion? v) ? v! : throw new ArgumentException(text, nameof(text));
 
     private sealed class Proofs(AppUpdateTests test) : IReleaseProofs
     {
         public Task<ReleaseProof> ForAsync(ReleaseVersion version, CancellationToken cancel)
         {
             test._asked.Add(version.Text);
-            return Task.FromResult(new ReleaseProof(test._unsure.Contains(version.Text) ? null : !test._unpublished.Contains(version.Text), test._vouched.Contains(version.Text) ? test.Proven(version) : null));
+            return Task.FromResult(new ReleaseProof(test._unsure.Contains(version.Text) ? null : !test._unpublished.Contains(version.Text),
+                test._vouched.Contains(version.Text) ? test.Proven(version) : null));
         }
     }
 
@@ -53,7 +56,9 @@ public sealed class AppUpdateTests : IDisposable
             Releases = async cancel =>
             {
                 await _looking.WaitAsync(cancel);
-                return _newest is null ? null : new([.. _below.Prepend(_newest).Where(v => v.Length > 0).Select(V)], [.. _withdrawn.Select(V)]);
+                return _newest is null
+                    ? null
+                    : new([.. _below.Prepend(_newest).Where(v => v.Length > 0).Select(V)], [.. _withdrawn.Select(V)]);
             },
             Proofs = proofs ?? new Proofs(this),
             Download = (setup, progress, cancel) =>
@@ -65,7 +70,8 @@ public sealed class AppUpdateTests : IDisposable
             {
                 _started.Add(path);
                 await _opening;
-                return _starts ? _setupEnds.Task.WaitAsync(TimeSpan.FromSeconds(10)) : null;   // a setup started by mistake fails its test, and does not hang it
+                // a setup started by mistake fails its test, and does not hang it
+                return _starts ? _setupEnds.Task.WaitAsync(TimeSpan.FromSeconds(10)) : null;
             },
             Installed = () => _installed is null ? null : V(_installed),
             CanInstall = () => _canInstall,
@@ -92,7 +98,10 @@ public sealed class AppUpdateTests : IDisposable
         return (DownloadEnd.Ready, file);
     }
 
-    private string[] Files => Directory.Exists(_person.Combine("SGC Labs")) ? Directory.GetFiles(_person.Combine("SGC Labs"), "*.exe", SearchOption.AllDirectories) : [];
+    private string[] Files =>
+        Directory.Exists(_person.Combine("SGC Labs"))
+            ? Directory.GetFiles(_person.Combine("SGC Labs"), "*.exe", SearchOption.AllDirectories)
+            : [];
 
     private async Task<AppUpdate> Found()
     {
@@ -148,7 +157,8 @@ public sealed class AppUpdateTests : IDisposable
 
     private sealed class Wrong(ProvenSetup setup) : IReleaseProofs
     {
-        public Task<ReleaseProof> ForAsync(ReleaseVersion version, CancellationToken cancel) => Task.FromResult(new ReleaseProof(true, setup));
+        public Task<ReleaseProof> ForAsync(ReleaseVersion version, CancellationToken cancel) =>
+            Task.FromResult(new ReleaseProof(true, setup));
     }
 
     [Theory]
@@ -192,7 +202,8 @@ public sealed class AppUpdateTests : IDisposable
     [InlineData("0.9.3", "0.9.5-beta", "0.9.4 0.9.3", UpdateAnswer.Newer, "0.9.4")]   // and hides no release under it
     [InlineData("0.9.3-beta", "0.9.5-beta", "0.9.4", UpdateAnswer.Newer, "0.9.5-beta")]
     [InlineData("0.9.3-beta", "0.9.3", "", UpdateAnswer.Newer, "0.9.3")]
-    public async Task APreReleaseIsOfferedOnlyToAPreRelease(string running, string newest, string below, UpdateAnswer answer, string? version)
+    public async Task APreReleaseIsOfferedOnlyToAPreRelease(string running, string newest, string below,
+        UpdateAnswer answer, string? version)
     {
         (_installed, _newest, _below) = (running, newest, below.Split(' '));
         _vouched.Add("0.9.5-beta");

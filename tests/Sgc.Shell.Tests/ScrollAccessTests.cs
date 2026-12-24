@@ -11,18 +11,30 @@ using Sgc.TestSupport;
 
 namespace Sgc.Shell.Tests;
 
-/// <summary>A window that grows after it opens (a "Learn more" is opened, a progress window ends) is moved up, not left with its buttons below the screen.</summary>
+/// <summary>A window that grows after it opens (a "Learn more" is opened, a progress window ends) is moved up,
+/// not left with its buttons below the screen.</summary>
 [Trait("Screen", "Size")]   // also run on the runner's small screen emulated (tests\check.ps1, Sgc.TestSupport's ScreenLimits)
 [Trait("Tier", "Window")]
 public sealed class ScrollAccessTests
 {
-    /// <summary>A screen that is not there (so that the test shows nothing): 1000 wide, 600 tall, its top left at the far corner where windows are kept out of sight.</summary>
+    /// <summary>A screen that is not there (so that the test shows nothing):
+    /// 1000 wide, 600 tall, its top left at the far corner where windows are kept out of sight.</summary>
     private static readonly Rect Screen = new(-10000, -10000, 1000, 600);
 
     private static Window Shown(double top, double height)
     {
         Border content = new() { Height = height };
-        Window w = new() { Content = content, Width = 300, SizeToContent = SizeToContent.Height, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, ShowActivated = false, Left = -10000, Top = top };
+        Window w = new()
+        {
+            Content = content,
+            Width = 300,
+            SizeToContent = SizeToContent.Height,
+            ShowInTaskbar = false,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            ShowActivated = false,
+            Left = -10000,
+            Top = top
+        };
         w.Show();
         w.UpdateLayout();
         return w;
@@ -75,7 +87,17 @@ public sealed class ScrollAccessTests
     {
         using IDisposable area = ScrollAccess.UseWorkArea(_ => Screen);
         Border content = new() { Height = 200 };
-        Window w = new() { Content = content, Width = 300, SizeToContent = SizeToContent.Height, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, ShowActivated = false, Left = -10000, Top = Screen.Top + 350 };
+        Window w = new()
+        {
+            Content = content,
+            Width = 300,
+            SizeToContent = SizeToContent.Height,
+            ShowInTaskbar = false,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            ShowActivated = false,
+            Left = -10000,
+            Top = Screen.Top + 350
+        };
         ScrollAccess.FitToScreen(w);
         w.Show();
         w.UpdateLayout();
@@ -88,11 +110,13 @@ public sealed class ScrollAccessTests
         w.Close();
     });
 
-    // ---- a "Learn more" opened below the fold: scrolled to, and the keyboard where the new text begins or left where it was, in sight ----
+    // ---- a "Learn more" opened below the fold: scrolled to,
+    // and the keyboard where the new text begins or left where it was, in sight ----
 
     /// <summary>
-    /// A scroll viewer 300 tall above a Close button: in the viewer a button at its top, 400 of other things, a button just above an expander that reveals what it opens, the
-    /// expander, then room after it. With <paramref name="brand"/>, the expander is the app's own disclosure (its header a <see cref="DisclosureHeader"/>).
+    /// A scroll viewer 300 tall above a Close button: in the viewer a button at its top, 400 of other things, a button just above an
+    /// expander that reveals what it opens, the expander, then room after it. With <paramref name="brand"/>, the expander is the app's own
+    /// disclosure (its header a <see cref="DisclosureHeader"/>).
     /// </summary>
     private sealed class Reveal
     {
@@ -109,7 +133,13 @@ public sealed class ScrollAccessTests
             _ = panel.Children.Add(Near);
             _ = panel.Children.Add(Expander);
             _ = panel.Children.Add(new Border { Height = 300 });
-            Viewer = new ScrollViewer { Content = panel, Height = 300, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalAlignment = VerticalAlignment.Top };
+            Viewer = new ScrollViewer
+            {
+                Content = panel,
+                Height = 300,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                VerticalAlignment = VerticalAlignment.Top
+            };
             Close = new Button { Content = "Close" };
             DockPanel window = new();
             DockPanel.SetDock(Close, Dock.Bottom);
@@ -142,7 +172,8 @@ public sealed class ScrollAccessTests
 
         internal Button Close { get; }
 
-        /// <summary>Gives <paramref name="target"/> the keyboard, then puts the viewer back at its top (getting the keyboard may have scrolled to it), with everything queued run.</summary>
+        /// <summary>Gives <paramref name="target"/> the keyboard, then puts the viewer back at its top (getting the keyboard may have
+        /// scrolled to it), with everything queued run.</summary>
         internal void KeyboardOn(UIElement target)
         {
             _ = Looks.FocusWithoutActivating(Window, target);
@@ -151,15 +182,19 @@ public sealed class ScrollAccessTests
             Looks.Settle(Window);
             Assert.Same(target, Looks.Focused(Window));
             Assert.Equal(0, Viewer.VerticalOffset);
-            Assert.True(Looks.Placed(Header, Viewer).Top > Viewer.ViewportHeight, "the expander starts below the fold, so it has to be scrolled to");
+            Assert.True(Looks.Placed(Header, Viewer).Top > Viewer.ViewportHeight,
+                "the expander starts below the fold, so it has to be scrolled to");
         }
 
-        /// <summary>Opens it as a screen reader or code does, through UI Automation (the expander's own pattern, or the app's header's), and lets the queued reveal run.</summary>
+        /// <summary>Opens it as a screen reader or code does, through UI Automation (the expander's own pattern,
+        /// or the app's header's), and lets the queued reveal run.</summary>
         internal void OpenFromAScreenReader()
         {
             UIElement owner = Header is DisclosureHeader ? Header : Expander;
             AutomationPeer peer = UIElementAutomationPeer.CreatePeerForElement(owner);
-            int asked = 0;   // a request to bring something into view, made on the way, would undo the reveal's own position: there must be none, wherever the keyboard goes
+            // a request to bring something into view, made on the way, would undo the reveal's own position: there must be none, wherever
+            // the keyboard goes
+            int asked = 0;
             RequestBringIntoViewEventHandler count = (_, _) => asked++;
             Viewer.AddHandler(FrameworkElement.RequestBringIntoViewEvent, count, handledEventsToo: true);
             ((IExpandCollapseProvider)peer.GetPattern(PatternInterface.ExpandCollapse)).Expand();
@@ -174,7 +209,8 @@ public sealed class ScrollAccessTests
         internal void AssertHeaderInView()
         {
             Rect header = Looks.Placed(Header, Viewer);
-            Assert.True(header.Top >= -0.5 && header.Bottom <= Viewer.ViewportHeight + 0.5, $"the header is at {header.Top:0.#}..{header.Bottom:0.#} in a view {Viewer.ViewportHeight:0.#} tall");
+            Assert.True(header.Top >= -0.5 && header.Bottom <= Viewer.ViewportHeight + 0.5,
+                $"the header is at {header.Top:0.#}..{header.Bottom:0.#} in a view {Viewer.ViewportHeight:0.#} tall");
         }
     }
 
@@ -195,20 +231,23 @@ public sealed class ScrollAccessTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void ALearnMoreOpenedByAScreenReaderWhileTheKeyboardIsOnSomethingTheScrollTakesOutOfSightPutsTheKeyboardOnItsHeader(bool brand) => Sta.Run(() =>
-    {
-        // the keyboard is on the button at the top of the viewer; the reveal scrolls it out of sight, and a keyboard out of sight is lost: it goes to the header, where the new text begins
-        Reveal r = new(brand);
-        r.KeyboardOn(r.First);
-        bool keyboard = r.First.IsKeyboardFocused;
-        r.OpenFromAScreenReader();
-        Assert.Same(r.Header, Looks.Focused(r.Window));
-        Assert.Equal(keyboard, r.Header.IsKeyboardFocused);   // the keys go there too, when they were on the button
-        r.AssertHeaderInView();
-        Rect first = Looks.Placed(r.First, r.Viewer);
-        Assert.True(first.Bottom < 0, "the button that had the keyboard is out of sight, which is why the keyboard was moved");
-        r.Window.Close();
-    });
+    public void ALearnMoreOpenedByAScreenReaderWhileTheKeyboardIsOnSomethingTheScrollTakesOutOfSightPutsTheKeyboardOnItsHeader(
+        bool brand) =>
+        Sta.Run(() =>
+        {
+            // the keyboard is on the button at the top of the viewer; the reveal scrolls it out of sight, and a keyboard out of sight is
+            // lost: it goes to the header, where the new text begins
+            Reveal r = new(brand);
+            r.KeyboardOn(r.First);
+            bool keyboard = r.First.IsKeyboardFocused;
+            r.OpenFromAScreenReader();
+            Assert.Same(r.Header, Looks.Focused(r.Window));
+            Assert.Equal(keyboard, r.Header.IsKeyboardFocused);   // the keys go there too, when they were on the button
+            r.AssertHeaderInView();
+            Rect first = Looks.Placed(r.First, r.Viewer);
+            Assert.True(first.Bottom < 0, "the button that had the keyboard is out of sight, which is why the keyboard was moved");
+            r.Window.Close();
+        });
 
     [Fact]
     public void ALearnMoreOpenedByAScreenReaderLeavesTheKeyboardOnTheWindowsOwnButtonOutsideTheScrollArea() => Sta.Run(() =>
@@ -228,7 +267,8 @@ public sealed class ScrollAccessTests
         r.OpenFromAScreenReader();
         Assert.Same(r.Near, Looks.Focused(r.Window));
         Rect near = Looks.Placed(r.Near, r.Viewer);
-        Assert.True(near.Top >= -0.5 && near.Bottom <= r.Viewer.ViewportHeight + 0.5, $"the button just above the expander is at {near.Top:0.#}..{near.Bottom:0.#}, so it is in sight");
+        Assert.True(near.Top >= -0.5 && near.Bottom <= r.Viewer.ViewportHeight + 0.5,
+            $"the button just above the expander is at {near.Top:0.#}..{near.Bottom:0.#}, so it is in sight");
         r.Window.Close();
     });
 }

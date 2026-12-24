@@ -23,7 +23,8 @@ public sealed class TrayIconKeeperTests
 
         public Rig()
         {
-            Keeper = new TrayIconKeeper(Add, () => There, e => Failed.Add(e.Message)) { Clock = Clock, OnUi = act => act(), Taskbar = () => Bar, Answers = _ => !Hangs };
+            Keeper = new TrayIconKeeper(Add, () => There,
+                e => Failed.Add(e.Message)) { Clock = Clock, OnUi = act => act(), Taskbar = () => Bar, Answers = _ => !Hangs };
             Keeper.Missing += () => Missing++;
         }
 

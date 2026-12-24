@@ -6,8 +6,8 @@ namespace Sgc.Core.Tests;
 
 /// <summary>
 /// What a per-machine Velopack release leaves in a person's profile when it is opened: only that exact layout is removed, never
-/// anything else, never through a link, never recursively. Each test works in a folder of its own under the temp folder. No test carries Velopack's binary, so
-/// the check of Update.exe's version information is given: it says yes to a file whose text is "velopack".
+/// anything else, never through a link, never recursively. Each test works in a folder of its own under the temp folder. No test carries
+/// Velopack's binary, so the check of Update.exe's version information is given: it says yes to a file whose text is "velopack".
 /// </summary>
 public sealed class VelopackLeftoversTests : IDisposable
 {
@@ -20,7 +20,9 @@ public sealed class VelopackLeftoversTests : IDisposable
     public void Dispose()
     {
         // links first, so the recursive delete of the test's folder never goes through one
-        foreach (string link in Directory.EnumerateFileSystemEntries(_root, "*", SearchOption.AllDirectories).Where(p => (File.GetAttributes(p) & FileAttributes.ReparsePoint) != 0).ToList())
+        foreach (string link in Directory.EnumerateFileSystemEntries(_root, "*", SearchOption.AllDirectories)
+            .Where(p => (File.GetAttributes(p) & FileAttributes.ReparsePoint) != 0)
+            .ToList())
         {
             if (Directory.Exists(link)) { Directory.Delete(link); } else { File.Delete(link); }
         }
@@ -40,7 +42,11 @@ public sealed class VelopackLeftoversTests : IDisposable
         Directory.CreateDirectory(Folder);
         File.WriteAllText(Update, update);
         if (packages) { Directory.CreateDirectory(Packages); }
-        if (log) { Directory.CreateDirectory(Velopack); File.WriteAllText(Log, "a log"); }
+        if (log)
+        {
+            Directory.CreateDirectory(Velopack);
+            File.WriteAllText(Log, "a log");
+        }
     }
 
     private IReadOnlyList<string> Remove() => VelopackLeftovers.RemoveFrom(_root, Id, _log.Add, StandIn);
@@ -243,12 +249,14 @@ public sealed class VelopackLeftoversTests : IDisposable
     }
 
     [Fact]
-    public void ThisPersonsOwnRunNeverThrows() => _ = VelopackLeftovers.RemoveForThisPerson("SgcNoSuchApp" + Guid.NewGuid().ToString("N"), _log.Add);
+    public void ThisPersonsOwnRunNeverThrows() =>
+        _ = VelopackLeftovers.RemoveForThisPerson("SgcNoSuchApp" + Guid.NewGuid().ToString("N"), _log.Add);
 
     // a directory junction (needs no special right, unlike a symbolic link), made by Windows' own mklink
     private static bool Junction(string link, string target)
     {
-        using Process p = Process.Start(new ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{target}\"") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
+        using Process p = Process.Start(new ProcessStartInfo("cmd.exe",
+            $"/c mklink /J \"{link}\" \"{target}\"") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
         p.StandardOutput.ReadToEnd();
         p.WaitForExit();
         return p.ExitCode == 0 && Directory.Exists(link);

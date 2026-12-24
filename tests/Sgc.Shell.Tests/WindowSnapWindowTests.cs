@@ -15,8 +15,9 @@ using PixelRect = Sgc.Shell.Placement.PixelRect;
 namespace Sgc.Shell.Tests;
 
 /// <summary>
-/// Real windows dropped near one another (<see cref="WindowSnap"/>). The screen is a made-up area far from any real one, unless a test needs Windows' own: a drag is the messages Windows sends for one.
-/// Every place here is the frame a person sees, in the units Windows gives this thread for a window's rectangle: the screen's pixels, unless Windows scales the program.
+/// Real windows dropped near one another (<see cref="WindowSnap"/>). The screen is a made-up area far from any real one, unless a test
+/// needs Windows' own: a drag is the messages Windows sends for one. Every place here is the frame a person sees, in the units Windows
+/// gives this thread for a window's rectangle: the screen's pixels, unless Windows scales the program.
 /// </summary>
 [Collection("TextScale")]
 [Trait("Screen", "Size")]   // also run on the runner's small screen emulated (tests\check.ps1, Sgc.TestSupport's ScreenLimits)
@@ -52,7 +53,8 @@ public sealed partial class WindowSnapWindowTests
         }
 
         /// <summary>Opens a window that snaps, with its frame's top left there.</summary>
-        internal Window Open(int left, int top, double width = 420, double height = 376, ResizeMode sizes = ResizeMode.CanResize, bool snaps = true, Window? window = null)
+        internal Window Open(int left, int top, double width = 420, double height = 376, ResizeMode sizes = ResizeMode.CanResize,
+            bool snaps = true, Window? window = null)
         {
             window ??= new Window();
             (window.Width, window.Height, window.ResizeMode) = (width, height, sizes);
@@ -83,7 +85,8 @@ public sealed partial class WindowSnapWindowTests
     {
         PixelRect outer = Outer(window);
         Thickness hidden = SeenFrame.Borders(window);
-        return new PixelRect(outer.Left + (int)hidden.Left, outer.Top + (int)hidden.Top, outer.Right - (int)hidden.Right, outer.Bottom - (int)hidden.Bottom);
+        return new PixelRect(outer.Left + (int)hidden.Left, outer.Top + (int)hidden.Top, outer.Right - (int)hidden.Right,
+            outer.Bottom - (int)hidden.Bottom);
     }
 
     private static PixelRect Outer(Window window)
@@ -117,7 +120,8 @@ public sealed partial class WindowSnapWindowTests
 
     private static void AssertAt(int left, int top, Window window) => Assert.Equal((left, top), (Frame(window).Left, Frame(window).Top));
 
-    /// <summary>Opens a window in the middle of the screen and one far from it, drags the second to the right of the first, 6 pixels away and 5 lower, and says whether it went to meet it.</summary>
+    /// <summary>Opens a window in the middle of the screen and one far from it, drags the second to the right of the first, 6 pixels away
+    /// and 5 lower, and says whether it went to meet it.</summary>
     private static bool Meets(Desk desk, Window still, Action? before = null)
     {
         Window dragged = desk.Open(Area.Left + 1800, Area.Top + 900, 425, 129, ResizeMode.NoResize);
@@ -126,7 +130,8 @@ public sealed partial class WindowSnapWindowTests
         Drag(dragged, at.Right + 6, at.Top + 5);
         PixelRect now = Frame(dragged);
         bool met = now.Left == at.Right && now.Top == at.Top;
-        Assert.True(met || (now.Left == at.Right + 6 && now.Top == at.Top + 5), $"dropped at {at.Right + 6}, {at.Top + 5} and now at {now.Left}, {now.Top}");
+        Assert.True(met || (now.Left == at.Right + 6 && now.Top == at.Top + 5),
+            $"dropped at {at.Right + 6}, {at.Top + 5} and now at {now.Left}, {now.Top}");
         return met;
     }
 
@@ -154,7 +159,8 @@ public sealed partial class WindowSnapWindowTests
     /// <summary>The gallery's demo: a window as large as an app's main window and a narrow one, both of the family.</summary>
     private static Window Demo(string name, string state, BrandMode mode)
     {
-        TextBlock title = new() { Text = name, FontSize = 16, FontWeight = FontWeights.SemiBold }, line = new() { Text = state, FontSize = 14, Margin = new Thickness(16) };
+        TextBlock title = new() { Text = name, FontSize = 16, FontWeight = FontWeights.SemiBold },
+            line = new() { Text = state, FontSize = 14, Margin = new Thickness(16) };
         title.SetResourceReference(TextBlock.ForegroundProperty, "Brand.HeaderText");
         line.SetResourceReference(TextBlock.ForegroundProperty, "Brand.Text");
         Border band = new() { Child = title, Padding = new Thickness(16, 4, 16, 12) };
@@ -171,7 +177,8 @@ public sealed partial class WindowSnapWindowTests
     }
 
     /// <summary>
-    /// Draws the two windows where they came to rest, each filling its seen frame, title bar included: a client area's picture holds no title bar, so that strip is the band's colour without Windows' buttons.
+    /// Draws the two windows where they came to rest, each filling its seen frame, title bar included: a client area's picture holds no
+    /// title bar, so that strip is the band's colour without Windows' buttons.
     /// </summary>
     private static RenderTargetBitmap Together(Window[] windows, double scale, Color backdrop)
     {
@@ -196,7 +203,8 @@ public sealed partial class WindowSnapWindowTests
                 dc.DrawImage(picture, new Rect(Across((int)client.X), Down((int)client.Y), picture.PixelWidth, picture.PixelHeight));
                 dc.Pop();
                 double edge = WindowEdge.Thickness(scale);
-                dc.DrawRectangle(null, new Pen((Brush)window.FindResource("Brand.HeaderRim"), edge), Rect.Inflate(seen, -edge / 2, -edge / 2));
+                dc.DrawRectangle(null, new Pen((Brush)window.FindResource("Brand.HeaderRim"), edge),
+                    Rect.Inflate(seen, -edge / 2, -edge / 2));
             }
         }
         RenderTargetBitmap together = new(width, height, 96, 96, PixelFormats.Pbgra32);
@@ -210,19 +218,26 @@ public sealed partial class WindowSnapWindowTests
     [InlineData(true)]
     public void ASnappedPairShowsNothingBetweenTheTwoWindowsAndIsDrawnForTheGallery(bool stacked) => Sta.Run(() =>
     {
-        string? dir = Environment.GetEnvironmentVariable("SGC_LOOKS_DIR") is { Length: > 0 } d ? d : null;   // set it to look at the pictures: nothing is written otherwise
+        // set it to look at the pictures: nothing is written otherwise
+        string? dir = Environment.GetEnvironmentVariable("SGC_LOOKS_DIR") is { Length: > 0 } d ? d : null;
         Color backdrop = Color.FromRgb(0xFF, 0x00, 0xFF);   // a colour no window has, so that any of it between the two is found
         foreach (BrandMode mode in (BrandMode[])[BrandMode.Light, BrandMode.Dark, BrandMode.HighContrast])
         {
             using Desk desk = new();
-            Window still = desk.Open(Area.Left + 600, Area.Top + 300, sizes: ResizeMode.CanMinimize, window: Demo("First window", "This one stays where it is.", mode));
-            Window dragged = desk.Open(Area.Left + 1800, Area.Top + 900, 300, 160, ResizeMode.CanMinimize, window: Demo("Second window", "This one was dropped beside it.", mode));
+            Window still = desk.Open(Area.Left + 600, Area.Top + 300, sizes: ResizeMode.CanMinimize,
+                window: Demo("First window", "This one stays where it is.", mode));
+            Window dragged = desk.Open(Area.Left + 1800, Area.Top + 900, 300, 160, ResizeMode.CanMinimize,
+                window: Demo("Second window", "This one was dropped beside it.", mode));
             PixelRect at = Frame(still);
             Drag(dragged, stacked ? at.Left + 6 : at.Right + 6, stacked ? at.Bottom + 6 : at.Top + 6);
             AssertAt(stacked ? at.Left : at.Right, stacked ? at.Bottom : at.Top, dragged);
             if (mode == BrandMode.HighContrast)
             {
-                foreach (Window window in (Window[])[still, dragged]) { ContrastStandIn.Set(window.Resources, on: true); Looks.Settle(window); }
+                foreach (Window window in (Window[])[still, dragged])
+                {
+                    ContrastStandIn.Set(window.Resources, on: true);
+                    Looks.Settle(window);
+                }
             }
             foreach (double scale in (double[])[1.0, 1.5])
             {
@@ -241,7 +256,8 @@ public sealed partial class WindowSnapWindowTests
                 if (dir is null) { continue; }
                 PngBitmapEncoder png = new();
                 png.Frames.Add(BitmapFrame.Create(Together([still, dragged], scale, Color.FromRgb(0x7A, 0x86, 0x92))));
-                using FileStream file = File.Create(Path.Combine(dir, $"snapped-{(stacked ? "stacked" : "side-by-side")}-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}.png"));
+                using FileStream file = File.Create(Path.Combine(dir,
+                    $"snapped-{(stacked ? "stacked" : "side-by-side")}-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}.png"));
                 png.Save(file);
             }
         }
@@ -312,7 +328,8 @@ public sealed partial class WindowSnapWindowTests
     [Fact]
     public void TheMetersSeeThroughWindowIsMetAtTheEdgeItDraws() => Sta.Run(() =>
     {
-        // a borderless window that Windows draws no frame or shadow for: Windows' frame of it is the whole window, and so is the edge it draws (MALP's MeterWindow.xaml)
+        // a borderless window that Windows draws no frame or shadow for:
+        // Windows' frame of it is the whole window, and so is the edge it draws (MALP's MeterWindow.xaml)
         using Desk desk = new();
         Window still = desk.Open(Area.Left + 600, Area.Top + 300);
         Window meter = desk.Open(Area.Left + 1800, Area.Top + 900, 425, 129, ResizeMode.NoResize, window: new Window
@@ -320,7 +337,13 @@ public sealed partial class WindowSnapWindowTests
             WindowStyle = WindowStyle.None,
             AllowsTransparency = true,
             Background = Brushes.Transparent,
-            Content = new Border { CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), BorderBrush = Brushes.White, Background = Brushes.Black },
+            Content = new Border
+            {
+                CornerRadius = new CornerRadius(8),
+                BorderThickness = new Thickness(1),
+                BorderBrush = Brushes.White,
+                Background = Brushes.Black
+            },
         });
         Assert.Equal(Outer(meter), Frame(meter));
         PixelRect at = Frame(still);
@@ -339,11 +362,16 @@ public sealed partial class WindowSnapWindowTests
     public void LettingGoOfAltAfterADropOpensNoMenuAndTheNextAltIsAsUsual(bool pressedInHand) => Sta.Run(() =>
     {
         using Desk desk = new();
-        int menus = 0, seen = 0;   // the menu Windows asks for when Alt is let go of, and the key as WPF hears of it, which shows its access keys
+        // the menu Windows asks for when Alt is let go of, and the key as WPF hears of it, which shows its access keys
+        int menus = 0, seen = 0;
         Window window = new();
-        HwndSource.FromHwnd(new WindowInteropHelper(window).EnsureHandle())!.AddHook(MenuAskedFor);   // before the snap adds its own: WPF asks the newest hook first, so a menu the snap refuses does not reach this one
+        // before the snap adds its own: WPF asks the newest hook first, so a menu the snap refuses does not reach this one
+        HwndSource.FromHwnd(new WindowInteropHelper(window).EnsureHandle())!.AddHook(MenuAskedFor);
         desk.Open(Area.Left + 600, Area.Top + 300, window: window);
-        ThreadMessageEventHandler heard = (ref MSG message, ref bool _) => { if (message.message == KeyUp && message.wParam == AltKey) { seen++; } };
+        ThreadMessageEventHandler heard = (ref MSG message, ref bool _) =>
+        {
+            if (message.message == KeyUp && message.wParam == AltKey) { seen++; }
+        };
         ComponentDispatcher.ThreadPreprocessMessage += heard;
         try
         {
@@ -351,7 +379,8 @@ public sealed partial class WindowSnapWindowTests
             Tell(window, EnterSizeMove);
             Tell(window, Moving);
             PutFrame(window, Area.Left + 5, Area.Top + 5);
-            if (pressedInHand) { _ = NativeMethods.SendMessageW(HandleOf(window), KeyDown, AltKey, (IntPtr)Down); }   // Windows' move loop hands it to the window itself
+            // Windows' move loop hands it to the window itself
+            if (pressedInHand) { _ = NativeMethods.SendMessageW(HandleOf(window), KeyDown, AltKey, (IntPtr)Down); }
             desk.Alt = true;
             Tell(window, ExitSizeMove);
             AssertAt(Area.Left + 5, Area.Top + 5, window);
@@ -367,13 +396,15 @@ public sealed partial class WindowSnapWindowTests
 
         IntPtr MenuAskedFor(IntPtr handle, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
         {
-            if (message == 0x0112 && (wParam.ToInt64() & 0xFFF0) == 0xF100) { (menus, handled) = (menus + 1, true); }   // WM_SYSCOMMAND, SC_KEYMENU: answered here, or a menu would wait for a key
+            // WM_SYSCOMMAND, SC_KEYMENU: answered here, or a menu would wait for a key
+            if (message == 0x0112 && (wParam.ToInt64() & 0xFFF0) == 0xF100) { (menus, handled) = (menus + 1, true); }
             return IntPtr.Zero;
         }
     });
 
     private const int KeyDown = 0x0104, KeyUp = 0x0105, AltKey = 0x12;   // WM_SYSKEYDOWN, WM_SYSKEYUP, VK_MENU
-    private const int Down = 0x20380001, Again = 0x60380001, Up = unchecked((int)0xC0380001);   // the key's number, whether Alt was down, and whether it was before (Microsoft Learn, WM_SYSKEYDOWN)
+    // the key's number, whether Alt was down, and whether it was before (Microsoft Learn, WM_SYSKEYDOWN)
+    private const int Down = 0x20380001, Again = 0x60380001, Up = unchecked((int)0xC0380001);
 
     private static void Press(Window window, int message, int state)
     {
@@ -394,7 +425,8 @@ public sealed partial class WindowSnapWindowTests
         window.Width += 40;
         Tell(window, ExitSizeMove);
         AssertAt(Area.Left + 6, Area.Top + 6, window);
-        Drag(window, Area.Left + 300, Area.Top + 300, inHand: () => PutFrame(window, Area.Left + 6, Area.Top + 6));   // Windows puts it back before it says the move is over
+        // Windows puts it back before it says the move is over
+        Drag(window, Area.Left + 300, Area.Top + 300, inHand: () => PutFrame(window, Area.Left + 6, Area.Top + 6));
         AssertAt(Area.Left + 6, Area.Top + 6, window);
         Drag(window, Area.Left + 5, Area.Top + 6);   // and a drag as short as one pixel counts
         AssertAt(Area.Left, Area.Top, window);
@@ -433,7 +465,8 @@ public sealed partial class WindowSnapWindowTests
         double width = window.Width;
         ScreenFollower.Of(window).Grow((_, _) => window.Width = width, (_, _) => { });
         Thickness hidden = SeenFrame.Borders(window);
-        int seen = (int)(600 * VisualTreeHelper.GetDpi(window).DpiScaleX) - (int)hidden.Left - (int)hidden.Right;   // how wide it looks at its new size
+        // how wide it looks at its new size
+        int seen = (int)(600 * VisualTreeHelper.GetDpi(window).DpiScaleX) - (int)hidden.Left - (int)hidden.Right;
         Drag(window, Area.Right - seen - 6, Area.Top + 300, inHand: () =>
         {
             width = 600;   // as a new text size does; the window takes it when it is let go of
@@ -539,7 +572,16 @@ public sealed partial class WindowSnapWindowTests
         TwoScreensFactAttribute.ScaleAsTheAppsDo();
         using Desk desk = new(realScreen: true);
         Rect work = TwoScreensFactAttribute.Second().Work;
-        Window window = new() { Width = 420, Height = 376, WindowStartupLocation = WindowStartupLocation.Manual, Left = 200, Top = 200, ShowActivated = false, ShowInTaskbar = false };
+        Window window = new()
+        {
+            Width = 420,
+            Height = 376,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            Left = 200,
+            Top = 200,
+            ShowActivated = false,
+            ShowInTaskbar = false
+        };
         WindowSnap.SetSnaps(window, true);
         ScrollAccess.FitToScreen(window);
         window.Show();
@@ -553,14 +595,16 @@ public sealed partial class WindowSnapWindowTests
     [HiddenDesktopFact(MovesPointer = true)]
     public void AWindowMovedWithTheKeyboardSnapsWhenEnterIsPressedAndNotWhenEscIs() => Sta.Run(() =>
     {
-        // Windows' own move loop (Alt+Space, Move) and its real messages. The loop puts the pointer on the window, and that is the PC's own pointer on the hidden desktop too: only on a test machine
+        // Windows' own move loop (Alt+Space, Move) and its real messages. The loop puts the pointer on the window, and that is the PC's own
+        // pointer on the hidden desktop too: only on a test machine
         Assert.True(HiddenDesktop.IsHere, "a real move loop runs only on the hidden desktop");
         const int LeftArrow = 0x25, Return = 0x0D, Escape = 0x1B;
         using Desk desk = new(realScreen: true);
         Rect work = SystemParameters.WorkArea;
         Window window = desk.Open(300, 300, sizes: ResizeMode.CanResize);
         double scale = PresentationSource.FromVisual(window)!.CompositionTarget!.TransformToDevice.M11;
-        int edge = (int)Math.Round(work.Left * scale), near = edge + (int)Math.Round(14 * scale);   // out of reach, until one press of the arrow key
+        // out of reach, until one press of the arrow key
+        int edge = (int)Math.Round(work.Left * scale), near = edge + (int)Math.Round(14 * scale);
         PutFrame(window, near, 300);
         MoveLoop(window, LeftArrow, Escape);
         AssertAt(near, 300, window);
@@ -587,8 +631,13 @@ public sealed partial class WindowSnapWindowTests
                 _ = NativeMethods.PostMessageW(handle, KeyDown, key % WithAlt, Down);
             }
         };
-        DispatcherTimer rescue = new() { Interval = TimeSpan.FromSeconds(30) };   // a loop the keys did not end is ended anyway, and the test fails
-        rescue.Tick += (_, _) => { rescue.Stop(); _ = NativeMethods.PostMessageW(handle, CancelMode, IntPtr.Zero, IntPtr.Zero); };
+        // a loop the keys did not end is ended anyway, and the test fails
+        DispatcherTimer rescue = new() { Interval = TimeSpan.FromSeconds(30) };
+        rescue.Tick += (_, _) =>
+        {
+            rescue.Stop();
+            _ = NativeMethods.PostMessageW(handle, CancelMode, IntPtr.Zero, IntPtr.Zero);
+        };
         press.Start();
         rescue.Start();
         PixelRect none = default;

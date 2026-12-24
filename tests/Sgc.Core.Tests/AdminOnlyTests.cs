@@ -37,7 +37,8 @@ public sealed class AdminOnlyTests
 
     [Theory]
     [InlineData("S-1-5-21-1004336348-1177238915-682003330-1001")]   // an account of this PC or a domain
-    [InlineData("S-1-12-1-1234567890-1234567890-1234567890-1234567890")]   // a work or school (Microsoft Entra) account: its name is an email address
+    // a work or school (Microsoft Entra) account: its name is an email address
+    [InlineData("S-1-12-1-1234567890-1234567890-1234567890-1234567890")]
     [InlineData("S-1-5-64-10")]   // NTLM authentication: well known, but not one a reason needs to name
     [InlineData("S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464")]   // a service's own identity
     [InlineData("S-1-15-3-1")]    // an app capability
@@ -176,8 +177,11 @@ public sealed class AdminOnlyTests
         Assert.Contains("S-1-5-32-545", reason, StringComparison.Ordinal);
     }
 
-    // What Windows gives a drive it formats, as read from a second drive: signed-in users may modify the root and everything they inherit from it.
-    private const string DataDrive = "(A;OICIIO;SDGXGWGR;;;AU)(A;;0x1301bf;;;AU)(A;;FA;;;SY)(A;OICIIO;GA;;;SY)(A;OICIIO;GA;;;BA)(A;;FA;;;BA)(A;;0x1200a9;;;BU)(A;OICIIO;GXGR;;;BU)";
+    // What Windows gives a drive it formats, as read from a second drive:
+    // signed-in users may modify the root and everything they inherit from it.
+    private const string DataDrive =
+        "(A;OICIIO;SDGXGWGR;;;AU)(A;;0x1301bf;;;AU)(A;;FA;;;SY)(A;OICIIO;GA;;;SY)(A;OICIIO;GA;;;BA)(A;;FA;;;BA)"
+        + "(A;;0x1200a9;;;BU)(A;OICIIO;GXGR;;;BU)";
 
     [Fact]
     public void ADriveRootCannotBeDeletedSoThatRightOnItDoesNotCount()
@@ -203,11 +207,13 @@ public sealed class AdminOnlyTests
     [Fact]
     public void AboveAProgramThatIsRunElevatedADriveRootIsJudgedAsAnyFolder()
     {
-        // as the elevated launcher judges it (src\Sgc.Launcher\folder.go, parentMask): what the app lets pass before Windows asks, the launcher must start after
+        // as the elevated launcher judges it (src\Sgc.Launcher\folder.go, parentMask):
+        // what the app lets pass before Windows asks, the launcher must start after
         byte[] drive = SafeFs.FromSddl("O:SYG:SYD:" + DataDrive);
         Assert.NotNull(AdminOnly.CheckAboveProgram(@"D:\", drive));
         Assert.NotNull(AdminOnly.CheckAboveProgram(@"D:\", SafeFs.FromSddl($"O:SYG:SYD:{AdminAndSystem}(A;;0x10000;;;AU)")));
-        Assert.Null(AdminOnly.CheckAboveProgram(@"C:\", SafeFs.FromSddl($"O:SYG:SYD:{AdminAndSystem}(A;;0x4;;;AU)")));   // Windows' own drive: others may add a folder
+        // Windows' own drive: others may add a folder
+        Assert.Null(AdminOnly.CheckAboveProgram(@"C:\", SafeFs.FromSddl($"O:SYG:SYD:{AdminAndSystem}(A;;0x4;;;AU)")));
         string launcher = File.ReadAllText(Path.Combine(RepoRoot.Library, "src", "Sgc.Launcher", "folder.go"));
         // and a PC with Windows' own drive alone would not notice CheckInstall going back to the other rule
         string rules = File.ReadAllText(Path.Combine(RepoRoot.Library, "src", "Sgc.Core", "Security", "AdminOnly.cs"));
@@ -219,13 +225,15 @@ public sealed class AdminOnlyTests
     public void AProgramOnADriveOthersMayDeleteTheRootOfIsRefusedWhereItsFolderAloneIsNot()
     {
         // Read-only, on each drive of this PC whose root gives that right: the same path is judged by the two rules from the drive down.
-        foreach (DriveInfo drive in DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed && d.IsReady && AdminOnly.CheckParentChain(d.Name) is null))
+        foreach (DriveInfo drive in DriveInfo.GetDrives()
+            .Where(d => d.DriveType == DriveType.Fixed && d.IsReady && AdminOnly.CheckParentChain(d.Name) is null))
         {
             byte[] permissions;
             using (SafeNode root = SafeFs.OpenDriveRoot(drive.Name)) { permissions = SafeFs.GetSecurity(root); }
             string missing = Path.Join(drive.Name, "sgc-no-such-folder", "helper.exe"), rootsOwn = $"{drive.Name} can be changed by";
             Assert.DoesNotContain(rootsOwn, AdminOnly.CheckChain(missing), StringComparison.Ordinal);
-            Assert.Equal(AdminOnly.CheckAboveProgram(drive.Name, permissions) is not null, AdminOnly.CheckInstall(missing)!.Contains(rootsOwn, StringComparison.Ordinal));
+            Assert.Equal(AdminOnly.CheckAboveProgram(drive.Name, permissions) is not null,
+                AdminOnly.CheckInstall(missing)!.Contains(rootsOwn, StringComparison.Ordinal));
         }
     }
 
@@ -245,7 +253,9 @@ public sealed class AdminOnlyTests
     public void AFolderThatInheritsFromSuchADriveIsRefused()
     {
         // What a folder made at the root of that drive gets, here owned by SYSTEM so only the inherited entry can be the reason.
-        byte[] inherited = SafeFs.FromSddl("O:SYG:SYD:(A;ID;FA;;;BA)(A;OICIIOID;GA;;;BA)(A;ID;FA;;;SY)(A;OICIIOID;GA;;;SY)(A;ID;0x1301bf;;;AU)(A;OICIIOID;SDGXGWGR;;;AU)(A;ID;0x1200a9;;;BU)(A;OICIIOID;GXGR;;;BU)");
+        byte[] inherited =
+            SafeFs.FromSddl("O:SYG:SYD:(A;ID;FA;;;BA)(A;OICIIOID;GA;;;BA)(A;ID;FA;;;SY)(A;OICIIOID;GA;;;SY)(A;ID;0x1301bf;;;AU)"
+                + "(A;OICIIOID;SDGXGWGR;;;AU)(A;ID;0x1200a9;;;BU)(A;OICIIOID;GXGR;;;BU)");
         foreach (bool parent in new[] { true, false })
         {
             string? reason = AdminOnly.CheckDescriptor(@"D:\relay", inherited, parent);
@@ -268,26 +278,32 @@ public sealed class AdminOnlyTests
     [Fact]
     public void EveryFixedDriveOfThisPcIsJudgedAsItIs()
     {
-        // Read-only. Which drives there are differs from PC to PC, so this says only that the root alone is never refused for the delete right.
+        // Read-only. Which drives there are differs from PC to PC,
+        // so this says only that the root alone is never refused for the delete right.
         foreach (DriveInfo drive in DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed && d.IsReady))
         {
             byte[] permissions;
             using (SafeNode root = SafeFs.OpenDriveRoot(drive.Name)) { permissions = SafeFs.GetSecurity(root); }
             // the rule for any other folder, given the same permissions without that right, must say the same
-            Assert.Equal(AdminOnly.CheckDescriptor("a folder", WithoutDelete(permissions), parent: true) is null, AdminOnly.CheckParentChain(drive.Name) is null);
+            Assert.Equal(AdminOnly.CheckDescriptor("a folder", WithoutDelete(permissions), parent: true) is null,
+                AdminOnly.CheckParentChain(drive.Name) is null);
         }
     }
 
     private static byte[] WithoutDelete(byte[] descriptor)
     {
         RawSecurityDescriptor security = new(descriptor, 0);
-        foreach (GenericAce ace in security.DiscretionaryAcl ?? new RawAcl(2, 0)) { if (ace is KnownAce known) { known.AccessMask &= ~0x10000; } }
+        foreach (GenericAce ace in security.DiscretionaryAcl ?? new RawAcl(2, 0))
+        {
+            if (ace is KnownAce known) { known.AccessMask &= ~0x10000; }
+        }
         byte[] without = new byte[security.BinaryLength];
         security.GetBinaryForm(without, 0);
         return without;
     }
 
-    /// <summary>Adding to a folder above, and its attributes, move nothing that is in it. The same rights on the thing itself count.</summary>
+    /// <summary>Adding to a folder above, and its attributes, move nothing that is in it.
+    /// The same rights on the thing itself count.</summary>
     [Theory]
     [InlineData("0x2")]          // add files
     [InlineData("0x4")]          // add folders
@@ -362,7 +378,8 @@ public sealed class AdminOnlyTests
     private static void AssertRefusedForItsPermissions(string? reason)
     {
         Assert.NotNull(reason);
-        Assert.True(reason.Contains("is owned by", StringComparison.Ordinal) || reason.Contains("can be changed by", StringComparison.Ordinal), reason);
+        Assert.True(reason.Contains("is owned by", StringComparison.Ordinal)
+            || reason.Contains("can be changed by", StringComparison.Ordinal), reason);
     }
 
     [Fact]
@@ -391,7 +408,8 @@ public sealed class AdminOnlyTests
         Host.MakeJunction(folder.Combine("link"), Environment.SystemDirectory);
         string path = Path.Combine(folder.Combine("link"), "drivers");
         Assert.Contains("a link above it", AdminOnly.Check(path), StringComparison.Ordinal);
-        AssertRefusedForItsPermissions(AdminOnly.CheckChain(path));   // the folder that holds the link comes first, and it is this account's
+        // the folder that holds the link comes first, and it is this account's
+        AssertRefusedForItsPermissions(AdminOnly.CheckChain(path));
     }
 
     [SymlinkFact]
@@ -417,12 +435,17 @@ public sealed class AdminOnlyTests
     public void OnlyAFixedDriveCanHoldAnAdminOnlyFolder()
     {
         Assert.Null(AdminOnly.NotFixedReason(@"C:\Program Files\X", _ => DriveType.Fixed));
-        foreach (DriveType other in new[] { DriveType.Removable, DriveType.CDRom, DriveType.Ram, DriveType.Unknown, DriveType.NoRootDirectory, DriveType.Network })
+        foreach (DriveType other in new[] { DriveType.Removable, DriveType.CDRom, DriveType.Ram, DriveType.Unknown,
+            DriveType.NoRootDirectory, DriveType.Network })
         {
             Assert.Contains("is not on a fixed drive", AdminOnly.NotFixedReason(@"E:\X", _ => other), StringComparison.Ordinal);
         }
         string asked = "";
-        AdminOnly.NotFixedReason(@"e:\a\b", root => { asked = root; return DriveType.Fixed; });
+        AdminOnly.NotFixedReason(@"e:\a\b", root =>
+        {
+            asked = root;
+            return DriveType.Fixed;
+        });
         Assert.Equal(@"e:\", asked);
         Assert.Contains("is not on a drive", AdminOnly.NotFixedReason(@"\\server\share\x", _ => DriveType.Fixed), StringComparison.Ordinal);
         Assert.Null(AdminOnly.Check(Environment.SystemDirectory));   // the real drive type: Windows' own drive is fixed
@@ -483,7 +506,8 @@ public sealed class AdminOnlyTests
     [InlineData(@"\\server\share\folder")]
     [InlineData(@"\\?\C:\Windows\folder")]
     public void AFolderOffThisPcsDrivesIsRefusedBeforeAnythingElse(string path) =>
-        Assert.Contains("not on a local drive", Assert.Throws<UnsafePathException>(() => AdminOnly.CreateFolder(path)).Message, StringComparison.Ordinal);
+        Assert.Contains("not on a local drive",
+            Assert.Throws<UnsafePathException>(() => AdminOnly.CreateFolder(path)).Message, StringComparison.Ordinal);
 
     [Fact]
     public void ARootOrAnEmptyNameIsNotAFolderThatCanBeMade()

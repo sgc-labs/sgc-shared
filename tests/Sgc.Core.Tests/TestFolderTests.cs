@@ -15,7 +15,8 @@ public sealed class TestFolderTests
         {
             path = folder.Path;
             _ = folder.MakeFile("file");
-            Assert.Equal(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".sgc-tests"), Path.GetDirectoryName(path));
+            Assert.Equal(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".sgc-tests"),
+                Path.GetDirectoryName(path));
         }
         Assert.False(Directory.Exists(path));
     }
@@ -24,7 +25,8 @@ public sealed class TestFolderTests
     public void FoldersOfARunThatWasStoppedAreRemovedAndThoseOfOneThatGoesOnAreNot()
     {
         using TestFolder shared = new();
-        string left = shared.MakeDirectory(Ended + "-1", "inside"), live = shared.MakeDirectory(GoingOn + "-1"), other = shared.MakeDirectory("something else");
+        string left = shared.MakeDirectory(Ended + "-1", "inside"), live = shared.MakeDirectory(GoingOn + "-1"),
+            other = shared.MakeDirectory("something else");
         File.WriteAllText(Path.Combine(left, "setup.exe"), "x");
         File.SetAttributes(Path.Combine(left, "setup.exe"), FileAttributes.ReadOnly);
         using (TestFolder.MarkRunning(shared.Path, GoingOn))

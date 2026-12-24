@@ -19,7 +19,9 @@ public sealed class WindowPlacesFileTests : IDisposable
     public void Dispose()
     {
         // links first, so the recursive delete of the test's folder never goes through one
-        foreach (string link in Directory.EnumerateFileSystemEntries(_root, "*", SearchOption.AllDirectories).Where(p => (File.GetAttributes(p) & FileAttributes.ReparsePoint) != 0).ToList())
+        foreach (string link in Directory.EnumerateFileSystemEntries(_root, "*", SearchOption.AllDirectories)
+            .Where(p => (File.GetAttributes(p) & FileAttributes.ReparsePoint) != 0)
+            .ToList())
         {
             if (Directory.Exists(link)) { Directory.Delete(link); } else { File.Delete(link); }
         }
@@ -66,7 +68,8 @@ public sealed class WindowPlacesFileTests : IDisposable
     public void InTheUpdatesFolderOnlyWhatAnUpdateNamesGoes()
     {
         Make();
-        string updates = Path.Combine(Folder, "Updates"), room = Path.Combine(updates, new string('b', 32)), theirs = Path.Combine(updates, "theirs");
+        string updates = Path.Combine(Folder, "Updates"), room = Path.Combine(updates, new string('b', 32)),
+            theirs = Path.Combine(updates, "theirs");
         Directory.CreateDirectory(room);
         Directory.CreateDirectory(theirs);
         string[] stay = [Path.Combine(room, "notes.txt"), Path.Combine(theirs, "SampleSetup-1.2.3.exe")];
@@ -86,7 +89,10 @@ public sealed class WindowPlacesFileTests : IDisposable
             Directory.CreateDirectory(room);
             File.WriteAllText(Path.Combine(room, "SampleSetup-1.2.3.exe"), "x");
         }
-        using (new FileStream(Path.Combine(rooms[1], "SampleSetup-1.2.3.exe"), FileMode.Open, FileAccess.Read, FileShare.Read)) { WindowPlacesFile.RemoveFrom(_root, App, _log.Add); }
+        using (new FileStream(Path.Combine(rooms[1], "SampleSetup-1.2.3.exe"), FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            WindowPlacesFile.RemoveFrom(_root, App, _log.Add);
+        }
         Assert.Equal([false, true, false], rooms.Select(Directory.Exists));
         Assert.False(File.Exists(Places));
     }
@@ -109,7 +115,8 @@ public sealed class WindowPlacesFileTests : IDisposable
     public void ALinkedDownloadFolderIsNeverFollowed()
     {
         Make();
-        string elsewhere = Path.Combine(_root, "elsewhere"), kept = Path.Combine(elsewhere, "SampleSetup-1.2.3.exe"), updates = Path.Combine(Folder, "Updates");
+        string elsewhere = Path.Combine(_root, "elsewhere"), kept = Path.Combine(elsewhere, "SampleSetup-1.2.3.exe"),
+            updates = Path.Combine(Folder, "Updates");
         Directory.CreateDirectory(elsewhere);
         Directory.CreateDirectory(updates);
         File.WriteAllText(kept, "x");
@@ -122,7 +129,8 @@ public sealed class WindowPlacesFileTests : IDisposable
     public void ALinkedSetupFileIsNeverFollowed()
     {
         Make();
-        string kept = Path.Combine(_root, "kept.exe"), room = Path.Combine(Folder, "Updates", new string('e', 32)), link = Path.Combine(room, "SampleSetup-1.2.3.exe");
+        string kept = Path.Combine(_root, "kept.exe"), room = Path.Combine(Folder, "Updates", new string('e', 32)),
+            link = Path.Combine(room, "SampleSetup-1.2.3.exe");
         Directory.CreateDirectory(room);
         File.WriteAllText(kept, "x");
         File.CreateSymbolicLink(link, kept);
@@ -223,13 +231,15 @@ public sealed class WindowPlacesFileTests : IDisposable
     public void ThisPersonsOwnRunForAnAppWithNoFileRemovesNothing()
     {
         WindowPlacesFile.RemoveForThisPerson("SgcNoSuchApp" + Guid.NewGuid().ToString("N"), _log.Add);
-        Assert.All(_log, line => Assert.Contains("not looked for", line, StringComparison.Ordinal));   // nothing said, or only that a run with more rights does not look
+        // nothing said, or only that a run with more rights does not look
+        Assert.All(_log, line => Assert.Contains("not looked for", line, StringComparison.Ordinal));
     }
 
     // a directory junction (needs no special right, unlike a symbolic link), made by Windows' own mklink
     private static bool Junction(string link, string target)
     {
-        using Process p = Process.Start(new ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{target}\"") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
+        using Process p = Process.Start(new ProcessStartInfo("cmd.exe",
+            $"/c mklink /J \"{link}\" \"{target}\"") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
         p.StandardOutput.ReadToEnd();
         p.WaitForExit();
         return p.ExitCode == 0 && Directory.Exists(link);

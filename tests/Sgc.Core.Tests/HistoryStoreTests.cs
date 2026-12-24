@@ -33,11 +33,16 @@ public sealed class HistoryStoreTests : IDisposable
         try { if (Directory.Exists(_dir)) { Directory.Delete(_dir, recursive: true); } } catch (IOException) { }
     }
 
-    private HistoryStore NewStore(string? path = null) => new(path ?? _path, () => _t0, (where, ex) => _logged.Add(where + ": " + ex.Message));
+    private HistoryStore NewStore(string? path = null) =>
+        new(path ?? _path, () => _t0, (where, ex) => _logged.Add(where + ": " + ex.Message));
 
     private string Today => _t0.ToString("yyyy-MM-dd", Inv);
 
-    private static void Clear(HistoryStore h) { h.Days.Clear(); h.Minutes.Clear(); }
+    private static void Clear(HistoryStore h)
+    {
+        h.Days.Clear();
+        h.Minutes.Clear();
+    }
 
     [Fact]
     public void DaysMinutesLimitsSaveLoadBackupDamageAndALockedFile()
@@ -173,7 +178,10 @@ public sealed class HistoryStoreTests : IDisposable
     {
         HistoryStore h = NewStore();
         DateTime tm = _t0;
-        h.Add(0, 0, 0, 0, 2, 5, tm); h.Add(0, 0, 0, 0, 4, 3, tm); h.Add(0, 0, 0, 0, -1, 6, tm); h.Add(0, 0, 0, 0, -1, -1, tm);
+        h.Add(0, 0, 0, 0, 2, 5, tm);
+        h.Add(0, 0, 0, 0, 4, 3, tm);
+        h.Add(0, 0, 0, 0, -1, 6, tm);
+        h.Add(0, 0, 0, 0, -1, -1, tm);
         long mk = HistoryStore.UnixMinute(tm.ToUniversalTime());
         double[] mb = h.Minutes[mk];
         // sum, peak and samples, counting only known readings
@@ -186,20 +194,23 @@ public sealed class HistoryStoreTests : IDisposable
         {
             Assert.Equal(2, rj.RootElement.GetProperty("v").GetInt32());
             Assert.Equal(h.LastClient, rj.RootElement.GetProperty("lastClient").GetInt64());
-            Assert.Equal(10, rj.RootElement.GetProperty("minutes").EnumerateObject().First().Value.GetArrayLength());   // ten figures a minute
+            // ten figures a minute
+            Assert.Equal(10, rj.RootElement.GetProperty("minutes").EnumerateObject().First().Value.GetArrayLength());
         }
         Assert.Equal(raw, h.ToJson());
 
         long keep = h.LastClient;
         double[] mbCopy = [.. mb];
-        h.Minutes.Clear(); h.LastClient = 0;
+        h.Minutes.Clear();
+        h.LastClient = 0;
         h.Load();
         Assert.Equal(mbCopy, h.Minutes[mk]);
         Assert.Equal(keep, h.LastClient);
 
         // a version 1 file (bytes only per minute) still loads, with no clients or peers recorded
         long m1 = mk - 3;
-        File.WriteAllText(_path, "{\"v\":1,\"days\":{\"" + Today + "\":[100,200,30,40,2,9]},\"minutes\":{\"" + m1.ToString(Inv) + "\":[11,22,33,44]}}");
+        File.WriteAllText(_path,
+            "{\"v\":1,\"days\":{\"" + Today + "\":[100,200,30,40,2,9]},\"minutes\":{\"" + m1.ToString(Inv) + "\":[11,22,33,44]}}");
         File.Delete(_path + ".bak");
         h.Load();
         Assert.Equal([11, 22, 33, 44, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], h.Minutes[m1]);
@@ -223,7 +234,8 @@ public sealed class HistoryStoreTests : IDisposable
     {
         HistoryStore h = NewStore();
         DateTime pn = _t0;
-        h.Add(0, 0, 0, 0, 1, 4, pn); h.Add(0, 0, 0, 0, 3, 4, pn);
+        h.Add(0, 0, 0, 0, 1, 4, pn);
+        h.Add(0, 0, 0, 0, 3, 4, pn);
         h.Add(0, 0, 0, 0, 0, 0, pn.AddMinutes(-30));
         Peers24Hours p = h.GetPeers24Hours(pn);
         Assert.Equal(288, p.ClientsMax.Length);
@@ -241,7 +253,8 @@ public sealed class HistoryStoreTests : IDisposable
     public void EachReadingAddsItsSecondsOfUptimeToTheDay()
     {
         HistoryStore h = NewStore();
-        h.Add(0, 0, 0, 0, 0, 0, _t0, 2.5); h.Add(0, 0, 0, 0, 0, 0, _t0, 3.0);
+        h.Add(0, 0, 0, 0, 0, 0, _t0, 2.5);
+        h.Add(0, 0, 0, 0, 0, 0, _t0, 3.0);
         Assert.Equal(5.5, h.Days[Today][6]);
         Assert.True(h.Dirty);
     }
@@ -252,7 +265,11 @@ public sealed class HistoryStoreTests : IDisposable
         HistoryStore h = NewStore();
         DateTime now = _t0;
         DateTime t = now.AddMinutes(-3).ToUniversalTime();
-        foreach (double ms in new double[] { 20, 30, -1, 40, -2 }) { h.AddProbe(t.Ticks, ms); t = t.AddSeconds(3); }
+        foreach (double ms in new double[] { 20, 30, -1, 40, -2 })
+        {
+            h.AddProbe(t.Ticks, ms);
+            t = t.AddSeconds(3);
+        }
         Probes24Hours r = h.GetProbes24Hours(now);
         int i = 287;
         while (i >= 0 && r.Sent[i] <= 0) { i--; }
@@ -303,7 +320,11 @@ public sealed class HistoryStoreTests : IDisposable
         var now = new DateTime(2026, 11, 30, 12, 4, 30, DateTimeKind.Local);
         var h = new HistoryStore(_path, () => now);
         DateTime t = now.AddMinutes(-3).ToUniversalTime();
-        foreach (double ms in new double[] { 20, 30, -1, 40, -2 }) { h.AddProbe(t.Ticks, ms); t = t.AddSeconds(3); }
+        foreach (double ms in new double[] { 20, 30, -1, 40, -2 })
+        {
+            h.AddProbe(t.Ticks, ms);
+            t = t.AddSeconds(3);
+        }
         Probes24Hours r = h.GetProbes24Hours(now);
         int i = 287;
         while (i >= 0 && r.Sent[i] <= 0) { i--; }
@@ -347,7 +368,8 @@ public sealed class HistoryStoreTests : IDisposable
     {
         HistoryStore h = NewStore();
         // keys that are not a day or a minute are passed over; short rows too; text figures convert
-        h.Import("{\"v\":\"2\",\"lastClient\":\"-5\",\"days\":{\"today\":[1,2,3,4,5,6],\"2026-11-02\":[1,2,3,4,5],\"2026-11-03\":[\"1\",null,true,\"\",5,6,7,8]}," +
+        h.Import("{\"v\":\"2\",\"lastClient\":\"-5\",\"days\":{\"today\":[1,2,3,4,5,6],\"2026-11-02\":[1,2,3,4,5],"
+            + "\"2026-11-03\":[\"1\",null,true,\"\",5,6,7,8]}," +
                  "\"minutes\":{\"abc\":[1,2,3,4],\"100\":[1,2,3],\"200\":[1,2,3,4,5,6,7,8,9],\"300\":7}}");
         Assert.Equal(0, h.LastClient);                       // below zero: none recorded
         Assert.Equal(["2026-11-03"], h.Days.Keys);
@@ -359,9 +381,12 @@ public sealed class HistoryStoreTests : IDisposable
         Assert.Equal(0, h.LastClient);
         Assert.Empty(h.Days);
 
-        Assert.Equal("not a history file this app can read (version '')", Assert.Throws<InvalidDataException>(() => h.Import("{\"days\":{}}")).Message);
-        Assert.Equal("not a history file this app can read (version '3.5')", Assert.Throws<InvalidDataException>(() => h.Import("{\"v\":3.5}")).Message);
-        Assert.Throws<InvalidCastException>(() => h.Import("{\"v\":2,\"days\":{\"2026-11-03\":[1,2,\"x\",4,5,6]}}"));   // a figure that is not a number: damaged
+        Assert.Equal("not a history file this app can read (version '')",
+            Assert.Throws<InvalidDataException>(() => h.Import("{\"days\":{}}")).Message);
+        Assert.Equal("not a history file this app can read (version '3.5')",
+            Assert.Throws<InvalidDataException>(() => h.Import("{\"v\":3.5}")).Message);
+        // a figure that is not a number: damaged
+        Assert.Throws<InvalidCastException>(() => h.Import("{\"v\":2,\"days\":{\"2026-11-03\":[1,2,\"x\",4,5,6]}}"));
         Assert.ThrowsAny<JsonException>(() => h.Import("{\"v\":2,"));
     }
 
@@ -369,12 +394,15 @@ public sealed class HistoryStoreTests : IDisposable
     public void ADayKeyIsAsciiDigitsWithNothingAfter()
     {
         HistoryStore h = NewStore();
-        // a line end after the date, and other scripts' digits, are not days; a date of the right form is kept as it is, as the PowerShell keeps it
-        h.Import("{\"v\":2,\"days\":{\"2026-11-02\\n\":[1,2,3,4,5,6,7],\"\\u0662\\u0660\\u0662\\u0666-\\u0661\\u0661-\\u0660\\u0662\":[1,2,3,4,5,6,7]," +
+        // a line end after the date, and other scripts' digits, are not days;
+        // a date of the right form is kept as it is, as the PowerShell keeps it
+        h.Import("{\"v\":2,\"days\":{\"2026-11-02\\n\":[1,2,3,4,5,6,7],"
+            + "\"\\u0662\\u0660\\u0662\\u0666-\\u0661\\u0661-\\u0660\\u0662\":[1,2,3,4,5,6,7]," +
                  "\"2026-02-30\":[1,2,3,4,5,6,7],\"2026-11-03\":[1,2,3,4,5,6,7]}}");
         Assert.Equal(["2026-02-30", "2026-11-03"], h.Days.Keys.Order(StringComparer.Ordinal));
         // and the export takes it without throwing, its outage minutes empty
-        Assert.StartsWith("2026-02-30,1,2,,,\r\n", QualityExport.DailyCsv(h.Days, [], false, DateTime.UtcNow).Split("\r\n", 2)[1], StringComparison.Ordinal);
+        Assert.StartsWith("2026-02-30,1,2,,,\r\n",
+            QualityExport.DailyCsv(h.Days, [], false, DateTime.UtcNow).Split("\r\n", 2)[1], StringComparison.Ordinal);
     }
 
     [Fact]
@@ -420,7 +448,11 @@ public sealed class HistoryStoreTests : IDisposable
     {
         Directory.CreateDirectory(_dir);
         string a = _path + ".1.tmp", b = _path + ".2.tmp";
-        foreach (string f in new[] { a, b }) { File.WriteAllText(f, "x"); File.SetLastWriteTime(f, _t0.AddDays(-3)); }
+        foreach (string f in new[] { a, b })
+        {
+            File.WriteAllText(f, "x");
+            File.SetLastWriteTime(f, _t0.AddDays(-3));
+        }
         File.SetAttributes(a, FileAttributes.ReadOnly);
         NewStore().DeleteStaleTempFiles();
         Assert.False(File.Exists(a));
@@ -457,7 +489,8 @@ public sealed class HistoryStoreTests : IDisposable
         var h = new HistoryStore(_path, () => now);
         // hour 10: 20, 50, unanswered, 30 ms (differences 30 and, across the gap, 20), then -2 (not measured)
         foreach ((int m, double ms) in new[] { (0, 20.0), (1, 50), (2, -1), (3, 30), (4, -2) }) { h.AddProbe(Utc(10, m).Ticks, ms); }
-        h.AddProbe(Utc(11, 0).Ticks, 100);                   // the next hour: its first probe has no pair (the one before is 57 minutes back)
+        // the next hour: its first probe has no pair (the one before is 57 minutes back)
+        h.AddProbe(Utc(11, 0).Ticks, 100);
         h.AddProbe(Utc(11, 1).Ticks, 80);
         IReadOnlyList<HourReading> r = h.ProbeHours(Utc(10, 0), Utc(11, 59));
         Assert.Equal(2, r.Count);
@@ -574,7 +607,8 @@ public sealed class HistoryStoreTests : IDisposable
     {
         long m = HistoryStore.UnixMinute(_t0.ToUniversalTime());
         Directory.CreateDirectory(_dir);
-        File.WriteAllText(_path, "{\"v\":2,\"lastClient\":0,\"days\":{\"2026-11-01\":[1,2,3,4,5,6,7],\"2026-11-02\":[" + bad + ",2,3,4,5,6,7]}," +
+        File.WriteAllText(_path,
+            "{\"v\":2,\"lastClient\":0,\"days\":{\"2026-11-01\":[1,2,3,4,5,6,7],\"2026-11-02\":[" + bad + ",2,3,4,5,6,7]}," +
             "\"minutes\":{\"" + m.ToString(Inv) + "\":[1,2,3,4],\"" + (m - 1).ToString(Inv) + "\":[1," + bad + ",3,4]}}");
         HistoryStore h = NewStore();
         h.Load();

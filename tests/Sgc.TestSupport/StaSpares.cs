@@ -11,20 +11,22 @@ namespace Sgc.TestSupport;
 /// </summary>
 /// <remarks>
 /// Observed on the hidden desktop the tests run on (the desktop), cause not found: once a shown window has put the keyboard on a control
-/// (seen with a text box, and with the confirmation window's button), the first <c>new TextBox()</c> on every new thread waits about two seconds
-/// (nothing runs meanwhile, and eight threads started together all end after the same two seconds). On the desktop a person is using it never waits.
-/// Every window test runs on a thread of its own, and the Settings window has five text boxes, so each test that builds it paid that wait.
-/// With the threads made ahead, the whole Puddle Jumper test project went from 13 min 58 s to 4 min 18 s on the machine it was measured on (859 tests).
-/// The wait is the thread's, not the test's, so a few threads are made ahead and wait out their text box while the test before runs; a test then gets one that is ready.
-/// Everything else is as for a thread made on demand: a new thread, never used before, on the hidden desktop and a single-threaded apartment,
-/// with a dispatcher of its own that is shut down when the test ends. The only difference is that its dispatcher exists a little earlier.
-/// The spares are only made once the project's one-time work (<see cref="Sta.Prepare"/>) is done, because that work is what reads the window types'
-/// XAML for the first time and must be the only thing doing so. The text box is the one type the spares build, and a project's warm-up does not
-/// always build one, so the very first spare is made and waited for alone before the others start: the first read of the text box's type is never concurrent.
+/// (seen with a text box, and with the confirmation window's button), the first <c>new TextBox()</c> on every new thread waits about two
+/// seconds (nothing runs meanwhile, and eight threads started together all end after the same two seconds). On the desktop a person is
+/// using it never waits. Every window test runs on a thread of its own, and the Settings window has five text boxes, so each test that
+/// builds it paid that wait. With the threads made ahead, the whole Puddle Jumper test project went from 13 min 58 s to 4 min 18 s on the
+/// machine it was measured on (859 tests). The wait is the thread's, not the test's, so a few threads are made ahead and wait out their
+/// text box while the test before runs; a test then gets one that is ready. Everything else is as for a thread made on demand: a new
+/// thread, never used before, on the hidden desktop and a single-threaded apartment, with a dispatcher of its own that is shut down when
+/// the test ends. The only difference is that its dispatcher exists a little earlier. The spares are only made once the project's one-time
+/// work (<see cref="Sta.Prepare"/>) is done, because that work is what reads the window types' XAML for the first time and must be the only
+/// thing doing so. The text box is the one type the spares build, and a project's warm-up does not always build one, so the very first
+/// spare is made and waited for alone before the others start: the first read of the text box's type is never concurrent.
 /// </remarks>
 internal static class StaSpares
 {
-    /// <summary>How many threads are being made or ready. Each takes two seconds to be ready, so with tests that last a tenth of a second this many tests start every two seconds.</summary>
+    /// <summary>How many threads are being made or ready. Each takes two seconds to be ready, so with tests that last a tenth of a second
+    /// this many tests start every two seconds.</summary>
     private const int Wanted = 16;
 
     private static readonly object Gate = new();
@@ -42,7 +44,8 @@ internal static class StaSpares
             {
                 // the first text box ever made in this process is read from one thread alone; the others start when it is done
                 _primed = true;
-                AppContext.SetSwitch("Switch.System.Windows.Controls.Text.UseAdornerForTextboxSelectionRendering", false);   // as BrandTheme does: WPF reads it once, no later than the first text box
+                // as BrandTheme does: WPF reads it once, no later than the first text box
+                AppContext.SetSwitch("Switch.System.Windows.Controls.Text.UseAdornerForTextboxSelectionRendering", false);
                 var first = new Spare();
                 first.WaitUntilReady();
                 Waiting.Enqueue(first);
@@ -66,7 +69,8 @@ internal static class StaSpares
 
         internal Spare()
         {
-            // HiddenDesktop makes the thread itself and waits for it to end, so something has to wait: a background thread of .NET's, which never keeps the test run alive
+            // HiddenDesktop makes the thread itself and waits for it to end, so something has to wait:
+            // a background thread of .NET's, which never keeps the test run alive
             _thread = new Thread(Start) { IsBackground = true, Name = "window test spare" };
             _thread.Start();
         }
@@ -85,7 +89,8 @@ internal static class StaSpares
         {
             try
             {
-                // only now: an apartment makes a window of its own, and a thread that has one cannot change desktops (as in Sta.RunOnNewThread)
+                // only now: an apartment makes a window of its own,
+                // and a thread that has one cannot change desktops (as in Sta.RunOnNewThread)
                 Thread.CurrentThread.SetApartmentState(ApartmentState.STA);
             }
             catch (Exception e)
@@ -95,7 +100,11 @@ internal static class StaSpares
                 return;
             }
             try { GC.KeepAlive(new TextBox()); }
-            catch (Exception) { /* only the waiting is wanted: a text box that cannot be made here is not reported here, and the test that needs one fails with its own reason */ }
+            catch (Exception)
+            {
+                // only the waiting is wanted: a text box that cannot be made here is not reported here,
+                // and the test that needs one fails with its own reason
+            }
             _ready.Set();
             _go.Wait();
             try

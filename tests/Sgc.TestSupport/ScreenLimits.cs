@@ -9,52 +9,66 @@ using Xunit;
 namespace Sgc.TestSupport;
 
 /// <summary>
-/// How big a test window can really become. Windows tells a window, in WM_GETMINMAXINFO, the biggest it may be: about the real screen and its frame (1460 pixels tall on a 1440 pixel screen, 788 on
-/// the 768 pixel one of GitHub's runners). WPF's Window keeps that answer and clips every size it measures or sets to it, whatever the window's own MaxHeight says (<c>Window._trackMaxHeightDeviceUnits</c>,
-/// read in <c>GetWindowMinMax</c>). The window tests make up a screen (<c>ScrollAccess.UseWorkArea</c>) of 1920 by 1040 or taller, or draw a window whole where nobody sees it, which is right on the big
-/// monitors they were written on and cannot be reached on the runner's small one (run 47275847789: 20 tests failed with "788" and "the words ... are not drawn"). For every window of the test threads
-/// (<see cref="HiddenDesktop.RunThread"/> installs this, on the thread the windows live on) the answer Windows gives is changed on its way into WPF:
+/// How big a test window can really become. Windows tells a window, in WM_GETMINMAXINFO, the biggest it may be: about the real screen and
+/// its frame (1460 pixels tall on a 1440 pixel screen, 788 on the 768 pixel one of GitHub's runners). WPF's Window keeps that answer and
+/// clips every size it measures or sets to it, whatever the window's own MaxHeight says (<c>Window._trackMaxHeightDeviceUnits</c>, read in
+/// <c>GetWindowMinMax</c>). The window tests make up a screen (<c>ScrollAccess.UseWorkArea</c>) of 1920 by 1040 or taller, or draw a window
+/// whole where nobody sees it, which is right on the big monitors they were written on and cannot be reached on the runner's small one (run
+/// 47275847789: 20 tests failed with "788" and "the words ... are not drawn"). For every window of the test threads
+/// (<see cref="HiddenDesktop.RunThread"/> installs this, on the thread the windows live on) the answer Windows gives is changed on its way
+/// into WPF:
 /// <list type="number">
-/// <item><description>A window on a made-up screen (<c>ScrollAccess.UseWorkArea</c>, <see cref="MadeUpScreenInUse"/>) or out of sight (<see cref="RoomyScreen"/>) may be as big as any screen can be
-/// (<see cref="MadeUpTrack"/>), as on a real screen of that size: the library holds it to the made-up screen, as to a real one, and that screen is the only limit. The answer no longer depends on the
-/// real screen of the PC the tests run on.</description></item>
-/// <item><description>With <c>SGC_EMULATE_SMALL_SCREEN=1</c> the real screen is the runner's (1024 by 768 at 100%): the limit Windows gives a window is that of the screen (the runner's 788 was
-/// read from the failures), and the usable area every window that is in sight is on is <see cref="RunnerWorkArea"/> (<see cref="ScreenOf"/>). It is the run that finds, on any PC, the tests whose
-/// result depends on the screen they run on. <c>tests\check.ps1</c> runs the classes marked
-/// <c>[Trait("Screen", "Size")]</c> a second time that way. It leaves the fonts, the Text size and the scaling as the PC's own. The runner's scaling
-/// is 100% (read from its failures on 22 Dec 2026), so <c>tests\check.ps1</c> also starts that run with <c>__COMPAT_LAYER=DPIUNAWARE</c>, which has Windows draw the process at 100%: the
-/// window's frame and the rounding of its layout are then the runner's. Three commits that failed there and passed on a PC at 150% fail the same way under it.</description></item>
+/// <item><description>A window on a made-up screen (<c>ScrollAccess.UseWorkArea</c>, <see cref="MadeUpScreenInUse"/>) or out of sight
+/// (<see cref="RoomyScreen"/>) may be as big as any screen can be (<see cref="MadeUpTrack"/>), as on a real screen of that size: the
+/// library holds it to the made-up screen, as to a real one, and that screen is the only limit. The answer no longer depends on the real
+/// screen of the PC the tests run on.</description></item>
+/// <item><description>With <c>SGC_EMULATE_SMALL_SCREEN=1</c> the real screen is the runner's (1024 by 768 at 100%): the limit Windows gives
+/// a window is that of the screen (the runner's 788 was read from the failures), and the usable area every window that is in sight is on is
+/// <see cref="RunnerWorkArea"/> (<see cref="ScreenOf"/>). It is the run that finds, on any PC, the tests whose result depends on the screen
+/// they run on. <c>tests\check.ps1</c> runs the classes marked <c>[Trait("Screen", "Size")]</c> a second time that way. It leaves the
+/// fonts, the Text size and the scaling as the PC's own. The runner's scaling is 100% (read from its failures on 22 Dec 2026), so
+/// <c>tests\check.ps1</c> also starts that run with <c>__COMPAT_LAYER=DPIUNAWARE</c>, which has Windows draw the process at 100%: the
+/// window's frame and the rounding of its layout are then the runner's.
+/// Three commits that failed there and passed on a PC at 150% fail the same way under it.</description></item>
 /// </list>
-/// How it gets between Windows and WPF: WPF puts its own window procedure in front of any set before it is attached, at the end of a window's creation, so a hook for the thread (which sees every
-/// message sent to a window of it, before the window) keeps ours in front of WPF's (<see cref="ThreadHook"/>), and ours changes the limits WPF is about to read.
+/// How it gets between Windows and WPF: WPF puts its own window procedure in front of any set before it is attached, at the end of a
+/// window's creation, so a hook for the thread (which sees every message sent to a window of it, before the window) keeps ours in front of
+/// WPF's (<see cref="ThreadHook"/>), and ours changes the limits WPF is about to read.
 /// </summary>
 public static class ScreenLimits
 {
-    /// <summary>The environment variable that, set to 1, gives every test window the size limit of GitHub's runner (<see cref="RunnerScreen"/>).</summary>
+    /// <summary>The environment variable that, set to 1, gives every test window the size limit of GitHub's runner
+    /// (<see cref="RunnerScreen"/>).</summary>
     public const string EmulateVariable = "SGC_EMULATE_SMALL_SCREEN";
 
-    /// <summary>The real screen of the GitHub runner, in pixels (windows on it stopped at 788, which is 768 and the 20 of the frame).</summary>
+    /// <summary>The real screen of the GitHub runner, in pixels (windows on it stopped at 788,
+    /// which is 768 and the 20 of the frame).</summary>
     public static readonly Size RunnerScreen = new(1024, 768);
 
-    /// <summary>The runner's usable area, in device-independent pixels: its screen less a taskbar of 48 (the work area read on the runner was 0,0,1024,720).</summary>
+    /// <summary>The runner's usable area, in device-independent pixels:
+    /// its screen less a taskbar of 48 (the work area read on the runner was 0,0,1024,720).</summary>
     public static readonly Rect RunnerWorkArea = new(0, 0, 1024, 720);
 
-    /// <summary>How much more than the screen a window may be, in pixels at 96 DPI: the frame on both sides (Windows' own answer was 1460 for 1440 and 788 for 768).</summary>
+    /// <summary>How much more than the screen a window may be, in pixels at 96 DPI:
+    /// the frame on both sides (Windows' own answer was 1460 for 1440 and 788 for 768).</summary>
     private const double Frame = 20;
 
     /// <summary>Whether the small screen is emulated for this run.</summary>
     public static bool Emulating => Environment.GetEnvironmentVariable(EmulateVariable) == "1";
 
-    /// <summary>A screen that is roomy enough for a window drawn whole, in device-independent pixels: 4K at 100%, far from every real screen, around where a window out of sight is (-30000).</summary>
+    /// <summary>A screen that is roomy enough for a window drawn whole, in device-independent pixels: 4K at 100%, far from every real
+    /// screen, around where a window out of sight is (-30000).</summary>
     public static readonly Rect RoomyScreen = new(-31000, -31000, 3840, 2160);
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Window, object> OutOfSight = [];
 
-    /// <summary>Says that a window is shown where nobody can see it (<c>Looks.ShowOutOfSight</c>): its screen is <see cref="RoomyScreen"/>, whatever the real screen of this PC is.</summary>
+    /// <summary>Says that a window is shown where nobody can see it (<c>Looks.ShowOutOfSight</c>): its screen is <see cref="RoomyScreen"/>,
+    /// whatever the real screen of this PC is.</summary>
     /// <param name="window">The window.</param>
     public static void MarkOutOfSight(Window window) => OutOfSight.AddOrUpdate(window, window);
 
-    /// <summary>The number of windows of this thread that are being shown out of sight just now: the window has no handle that WPF can say whose it is until it is made.</summary>
+    /// <summary>The number of windows of this thread that are being shown out of sight just now:
+    /// the window has no handle that WPF can say whose it is until it is made.</summary>
     [ThreadStatic]
     private static int s_showingOutOfSight;
 
@@ -74,19 +88,22 @@ public static class ScreenLimits
     }
 
     /// <summary>
-    /// The screen a window is on when it is not the real one: <see cref="RoomyScreen"/> out of sight, <see cref="RunnerWorkArea"/> while emulating, else null.
-    /// A test project passes this to <c>ScrollAccess.TestScreenOf</c> once, from its TestInit.
+    /// The screen a window is on when it is not the real one: <see cref="RoomyScreen"/> out of sight, <see cref="RunnerWorkArea"/> while
+    /// emulating, else null. A test project passes this to <c>ScrollAccess.TestScreenOf</c> once, from its TestInit.
     /// </summary>
     public static Rect? ScreenOf(Window window) => OutOfSight.TryGetValue(window, out _) ? RoomyScreen : Emulating ? RunnerWorkArea : null;
 
-    /// <summary>Whether a made-up screen is in use on the calling thread (<c>ScrollAccess.MadeUpWorkAreaInUse</c>). Set once by a test project, from its TestInit.</summary>
+    /// <summary>Whether a made-up screen is in use on the calling thread (<c>ScrollAccess.MadeUpWorkAreaInUse</c>).
+    /// Set once by a test project, from its TestInit.</summary>
     public static Func<bool>? MadeUpScreenInUse { get; set; }
 
-    /// <summary>The size a window may be, in pixels at 96 DPI, on a made-up screen: 8K and the frame, more than any made-up screen of the tests, which hold the window to their own.</summary>
+    /// <summary>The size a window may be, in pixels at 96 DPI, on a made-up screen: 8K and the frame, more than any made-up screen of the
+    /// tests, which hold the window to their own.</summary>
     public static readonly Size MadeUpTrack = new(7680 + Frame, 4320 + Frame);
 
     /// <summary>
-    /// The limit a window gets, in pixels: Windows' own, cut to the runner's screen when <paramref name="emulating"/>, then raised to <see cref="MadeUpTrack"/> when <paramref name="madeUp"/> (a made-up screen or out of sight).
+    /// The limit a window gets, in pixels: Windows' own, cut to the runner's screen when <paramref name="emulating"/>, then raised to
+    /// <see cref="MadeUpTrack"/> when <paramref name="madeUp"/> (a made-up screen or out of sight).
     /// </summary>
     public static (int Width, int Height) Limit((int Width, int Height) windowLimit, double dpi, bool madeUp, bool emulating)
     {
@@ -106,8 +123,9 @@ public static class ScreenLimits
     }
 
     /// <summary>
-    /// Installs the limits on the calling thread until disposed. If Windows refuses the hook, the run goes on without it: size-independent window tests still pass
-    /// and size-dependent ones fail at the size they could not reach. While emulating it throws instead, since nothing would be emulated.
+    /// Installs the limits on the calling thread until disposed. If Windows refuses the hook, the run goes on without it: size-independent
+    /// window tests still pass and size-dependent ones fail at the size they could not reach.
+    /// While emulating it throws instead, since nothing would be emulated.
     /// </summary>
     internal static IDisposable Install()
     {
@@ -130,7 +148,8 @@ public static class ScreenLimits
     private static readonly WndProc Thunk = OnMessage;   // one for the process, kept: Windows holds only the pointer
     private static readonly IntPtr ThunkPointer = Marshal.GetFunctionPointerForDelegate(Thunk);
 
-    /// <summary>Whether each window of this thread is a WPF window (looked up once: a handle can come back when a window is gone, so its entry goes with the window).</summary>
+    /// <summary>Whether each window of this thread is a WPF window (looked up once:
+    /// a handle can come back when a window is gone, so its entry goes with the window).</summary>
     [ThreadStatic]
     private static Dictionary<IntPtr, bool>? s_wpfWindows;
 
@@ -164,12 +183,16 @@ public static class ScreenLimits
         {
             _proc = Process;
             _hook = SetWindowsHookExW(CallWndProc, _proc, IntPtr.Zero, GetCurrentThreadId());
-            if (_hook == IntPtr.Zero) { throw new Win32Exception(Marshal.GetLastPInvokeError(), "The screen limits of the test window could not be installed"); }
+            if (_hook == IntPtr.Zero)
+            {
+                throw new Win32Exception(Marshal.GetLastPInvokeError(), "The screen limits of the test window could not be installed");
+            }
         }
 
         /// <summary>
-        /// Runs before each message reaches a window of the thread, keeping our window procedure in front of WPF's, which WPF puts first when it attaches at the end of creation.
-        /// WPF reads and keeps the limits, so <see cref="OnMessage"/> changes them on the way in. A hook that runs after the procedure would only change a copy Windows does not read.
+        /// Runs before each message reaches a window of the thread, keeping our window procedure in front of WPF's, which WPF puts first
+        /// when it attaches at the end of creation. WPF reads and keeps the limits, so <see cref="OnMessage"/> changes them on the way in.
+        /// A hook that runs after the procedure would only change a copy Windows does not read.
         /// </summary>
         private IntPtr Process(int code, IntPtr wParam, IntPtr lParam)
         {
@@ -203,7 +226,8 @@ public static class ScreenLimits
         if (!Behind.TryGetValue(window, out IntPtr behind)) { return DefWindowProcW(window, message, wParam, lParam); }
         if (message == GetMinMaxInfo && Inside.Add(window))
         {
-            // on the way in, where Windows' own limits are: WPF reads them there (it keeps them, clips the size it measures a window to them, and answers with them)
+            // on the way in, where Windows' own limits are: WPF reads them there (it keeps them,
+            // clips the size it measures a window to them, and answers with them)
             try
             {
                 try { Adjust(window, lParam); }
@@ -221,7 +245,9 @@ public static class ScreenLimits
     {
         MinMaxInfo limits = Marshal.PtrToStructure<MinMaxInfo>(info);
         uint dpi = GetDpiForWindow(window);
-        bool madeUp = MadeUpScreenInUse?.Invoke() == true || s_showingOutOfSight > 0 || (HwndSource.FromHwnd(window)?.RootVisual is Window wpf && OutOfSight.TryGetValue(wpf, out _));
+        bool madeUp = MadeUpScreenInUse?.Invoke() == true
+            || s_showingOutOfSight > 0
+            || (HwndSource.FromHwnd(window)?.RootVisual is Window wpf && OutOfSight.TryGetValue(wpf, out _));
         (int w, int h) = Limit((limits.MaxTrackX, limits.MaxTrackY), dpi == 0 ? 96 : dpi, madeUp, Emulating);
         if (w == limits.MaxTrackX && h == limits.MaxTrackY) { return; }
         limits.MaxTrackX = w;
@@ -285,22 +311,30 @@ public static class ScreenLimits
 }
 
 /// <summary>
-/// A test that asks Windows for the real screen and compares the answer with the code's: there is no real screen to ask while the runner's small one is emulated
-/// (<see cref="ScreenLimits.EmulateVariable"/>), and the test is skipped then.
+/// A test that asks Windows for the real screen and compares the answer with the code's: there is no real screen to ask while the runner's
+/// small one is emulated (<see cref="ScreenLimits.EmulateVariable"/>), and the test is skipped then.
 /// </summary>
 public sealed class RealScreenFactAttribute : FactAttribute
 {
     public RealScreenFactAttribute()
     {
-        if (ScreenLimits.Emulating) { Skip = "compares the code's answer with Windows' real screen; the runner's small screen is emulated in this run"; }
+        if (ScreenLimits.Emulating)
+        {
+            Skip = "compares the code's answer with Windows' real screen; the runner's small screen is emulated in this run";
+        }
     }
 }
 
-/// <summary>A test of the emulation itself: it applies only while the runner's small screen is emulated (<see cref="ScreenLimits.EmulateVariable"/>).</summary>
+/// <summary>A test of the emulation itself: it applies only while the runner's small screen is emulated
+/// (<see cref="ScreenLimits.EmulateVariable"/>).</summary>
 public sealed class EmulatedScreenFactAttribute : FactAttribute
 {
     public EmulatedScreenFactAttribute()
     {
-        if (!ScreenLimits.Emulating) { Skip = "checks the emulated small screen; set SGC_EMULATE_SMALL_SCREEN=1 (tests/check.ps1 does, for the classes marked Screen=Size)"; }
+        if (!ScreenLimits.Emulating)
+        {
+            Skip = "checks the emulated small screen; set SGC_EMULATE_SMALL_SCREEN=1 (tests/check.ps1 does, for "
+                + "the classes marked Screen=Size)";
+        }
     }
 }

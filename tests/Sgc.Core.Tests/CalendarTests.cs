@@ -8,7 +8,8 @@ namespace Sgc.Core.Tests;
 /// <summary>MALP's calendar view in History: the month grid, shades, outages and words.</summary>
 public sealed class CalendarTests : IDisposable
 {
-    private static readonly TimeZoneInfo PlusTen = TimeZoneInfo.CreateCustomTimeZone("Test +10", TimeSpan.FromHours(10), "Test +10", "Test +10");
+    private static readonly TimeZoneInfo PlusTen = TimeZoneInfo.CreateCustomTimeZone("Test +10",
+        TimeSpan.FromHours(10), "Test +10", "Test +10");
     private static readonly DateOnly Today = new(2026, 11, 30);
     private readonly CultureInfo _before = CultureInfo.CurrentCulture;
 
@@ -16,13 +17,17 @@ public sealed class CalendarTests : IDisposable
 
     public void Dispose() => CultureInfo.CurrentCulture = _before;
 
-    private static long Utc(int month, int day, int hour, int minute = 0) => new DateTime(2026, month, day, hour, minute, 0, DateTimeKind.Utc).Ticks;
+    private static long Utc(int month, int day, int hour, int minute = 0) =>
+        new DateTime(2026, month, day, hour, minute, 0, DateTimeKind.Utc).Ticks;
 
     // a local time in the +10 test zone, in UTC ticks
-    private static long Local(int month, int day, int hour, int minute = 0) => new DateTime(2026, month, day, hour, minute, 0, DateTimeKind.Utc).AddHours(-10).Ticks;
+    private static long Local(int month, int day, int hour, int minute = 0) =>
+        new DateTime(2026, month, day, hour, minute, 0, DateTimeKind.Utc).AddHours(-10).Ticks;
 
-    private static CalendarMonth Build(Dictionary<string, double[]> days, List<Outage>? outages = null, int month = 11, CultureInfo? culture = null) =>
-        CalendarMonth.Build(days, outages ?? [], 2026, month, Today, culture ?? CultureInfo.GetCultureInfo("en-AU"), PlusTen);   // never the PC's own setting
+    private static CalendarMonth Build(Dictionary<string, double[]> days, List<Outage>? outages = null, int month = 11,
+        CultureInfo? culture = null) =>
+        // never the PC's own setting
+        CalendarMonth.Build(days, outages ?? [], 2026, month, Today, culture ?? CultureInfo.GetCultureInfo("en-AU"), PlusTen);
 
     [Fact]
     public void WeeksStartOnMondayForEnAu()
@@ -49,7 +54,8 @@ public sealed class CalendarTests : IDisposable
         Assert.Equal("Sun", us.DayNames[0]);
         Assert.Equal(5, us.Weeks.Count);
         Assert.Equal(1, us.Weeks[0][0]!.Date.Day);
-        CalendarMonth feb = CalendarMonth.Build(new Dictionary<string, double[]>(), [], 2027, 2, Today, CultureInfo.GetCultureInfo("en-AU"), PlusTen);
+        CalendarMonth feb = CalendarMonth.Build(new Dictionary<string, double[]>(), [], 2027, 2, Today,
+            CultureInfo.GetCultureInfo("en-AU"), PlusTen);
         Assert.Equal(4, feb.Weeks.Count);                                // 1 Feb 2027 is a Monday, and 28 days
         Assert.Throws<ArgumentOutOfRangeException>(() => CalendarMonth.Build(new Dictionary<string, double[]>(), [], 2026, 13, Today));
     }
@@ -85,7 +91,8 @@ public sealed class CalendarTests : IDisposable
         Assert.Equal(2, CalendarMonth.BandOf(25.001, 100));
         Assert.Equal(4, CalendarMonth.BandOf(100, 100));
 
-        Assert.Equal(["Nothing used", "Up to 1.05 GB", "1.05 GB to 2.1 GB", "2.1 GB to 3.15 GB", "3.15 GB to 4.2 GB"], m.Legend.Select(b => b.Text));
+        Assert.Equal(["Nothing used", "Up to 1.05 GB", "1.05 GB to 2.1 GB", "2.1 GB to 3.15 GB", "3.15 GB to 4.2 GB"],
+            m.Legend.Select(b => b.Text));
         Assert.Equal([0, 1, 2, 3, 4], m.Legend.Select(b => b.Band));
         Assert.Single(Build([]).Legend);                                 // nothing used: no ranges
     }
@@ -120,8 +127,10 @@ public sealed class CalendarTests : IDisposable
         Assert.Equal(-1, oct.Days[30].Outages);                          // 31 Oct is 30 days back
         Assert.Equal(0, m.Days[0].Outages);                              // 1 Nov is 29 days back
         Assert.Equal("Sat 31 Oct: nothing recorded.", oct.Tooltip(oct.Days[30], false));
-        CalendarMonth oct31 = Build(new Dictionary<string, double[]> { ["2026-10-31"] = [1e9, 0, 0, 0, 0, 0, 0] }, [new(Local(10, 31, 20, 0), Local(10, 31, 20, 5), "internet")], month: 10);
-        Assert.Equal("Sat 31 Oct: 1 GB used (1 GB down, 0 KB up).", oct31.Tooltip(oct31.Days[30], false));   // neither 'no outages' nor a count that may be short
+        CalendarMonth oct31 = Build(new Dictionary<string, double[]> { ["2026-10-31"] = [1e9, 0, 0, 0, 0, 0, 0] },
+            [new(Local(10, 31, 20, 0), Local(10, 31, 20, 5), "internet")], month: 10);
+        // neither 'no outages' nor a count that may be short
+        Assert.Equal("Sat 31 Oct: 1 GB used (1 GB down, 0 KB up).", oct31.Tooltip(oct31.Days[30], false));
     }
 
     [Fact]
@@ -151,9 +160,11 @@ public sealed class CalendarTests : IDisposable
             DateTime.MinValue.Date, DateTime.MaxValue.Date, TimeSpan.FromHours(1),
             TimeZoneInfo.TransitionTime.CreateFixedDateRule(new DateTime(1, 1, 1, 0, 0, 0), 11, 1),
             TimeZoneInfo.TransitionTime.CreateFixedDateRule(new DateTime(1, 1, 1, 0, 0, 0), 3, 1));
-        TimeZoneInfo zone = TimeZoneInfo.CreateCustomTimeZone("Test skip", TimeSpan.FromHours(-3), "Test skip", "Test", "Test summer", [rule]);
+        TimeZoneInfo zone = TimeZoneInfo.CreateCustomTimeZone("Test skip", TimeSpan.FromHours(-3), "Test skip",
+            "Test", "Test summer", [rule]);
         long start = new DateTime(2026, 11, 1, 5, 0, 0, DateTimeKind.Utc).Ticks;     // 02:00 summer time on 1 Nov
-        CalendarMonth m = CalendarMonth.Build(new Dictionary<string, double[]>(), [new Outage(start, start + TimeSpan.TicksPerMinute, "internet")], 2026, 11, Today, null, zone);
+        CalendarMonth m = CalendarMonth.Build(new Dictionary<string, double[]>(),
+            [new Outage(start, start + TimeSpan.TicksPerMinute, "internet")], 2026, 11, Today, null, zone);
         Assert.Equal(1, m.Days[0].Outages);
         Assert.Equal(0, m.Days[1].Outages);
     }
@@ -166,14 +177,17 @@ public sealed class CalendarTests : IDisposable
             DateTime.MinValue.Date, DateTime.MaxValue.Date, TimeSpan.FromHours(1),
             TimeZoneInfo.TransitionTime.CreateFixedDateRule(new DateTime(1, 1, 1, 0, 0, 0), 3, 1),
             TimeZoneInfo.TransitionTime.CreateFixedDateRule(new DateTime(1, 1, 1, 1, 0, 0), 11, 15));
-        TimeZoneInfo zone = TimeZoneInfo.CreateCustomTimeZone("Test repeat", TimeSpan.FromHours(-3), "Test repeat", "Test", "Test summer", [rule]);
+        TimeZoneInfo zone = TimeZoneInfo.CreateCustomTimeZone("Test repeat", TimeSpan.FromHours(-3), "Test repeat",
+            "Test", "Test summer", [rule]);
         Assert.True(zone.IsAmbiguousTime(new DateTime(2026, 11, 15, 0, 30, 0)));
         // the first midnight is 02:00 UTC (summer, -2), the second 03:00 UTC (standard, -3); the day ends 03:00 UTC on 16 Nov
         long firstMidnight = new DateTime(2026, 11, 15, 2, 0, 0, DateTimeKind.Utc).Ticks;
         var outages = new List<Outage>
         {
-            new(firstMidnight - 10 * TimeSpan.TicksPerMinute, firstMidnight - 5 * TimeSpan.TicksPerMinute, "internet"),    // 23:50 on 14 Nov
-            new(firstMidnight + 30 * TimeSpan.TicksPerMinute, firstMidnight + 35 * TimeSpan.TicksPerMinute, "internet"),   // the first 00:30 on 15 Nov
+            // 23:50 on 14 Nov
+            new(firstMidnight - 10 * TimeSpan.TicksPerMinute, firstMidnight - 5 * TimeSpan.TicksPerMinute, "internet"),
+            // the first 00:30 on 15 Nov
+            new(firstMidnight + 30 * TimeSpan.TicksPerMinute, firstMidnight + 35 * TimeSpan.TicksPerMinute, "internet"),
         };
         CalendarMonth m = CalendarMonth.Build(new Dictionary<string, double[]>(), outages, 2026, 11, Today, null, zone);
         Assert.Equal(1, m.Days[13].Outages);
@@ -182,7 +196,8 @@ public sealed class CalendarTests : IDisposable
 
         // the day runs 25 hours: an outage across all of it counts each of them
         long longStart = firstMidnight - TimeSpan.TicksPerHour, longEnd = new DateTime(2026, 11, 16, 4, 0, 0, DateTimeKind.Utc).Ticks;
-        CalendarMonth whole = CalendarMonth.Build(new Dictionary<string, double[]>(), [new Outage(longStart, longEnd, "internet")], 2026, 11, Today, null, zone);
+        CalendarMonth whole = CalendarMonth.Build(new Dictionary<string, double[]>(),
+            [new Outage(longStart, longEnd, "internet")], 2026, 11, Today, null, zone);
         Assert.Equal(25 * 3600, whole.Days[14].OutageSeconds, 6);
         Assert.Equal(3600, whole.Days[13].OutageSeconds, 6);
         Assert.Equal(3600, whole.Days[15].OutageSeconds, 6);
@@ -219,7 +234,8 @@ public sealed class CalendarTests : IDisposable
         };
         CalendarMonth m = Build(days, outages);
         Assert.Equal("Tue 3 Nov: 4.2 GB used (3.8 GB down, 400 MB up), 1 outage (6 min), connection poor.", m.Tooltip(m.Days[2], false));
-        Assert.Equal("Tue 3 Nov: 4.2 GB used (3.8 GB down, 400 MB up), 1 outage (6 min), connection poor. Next: click the day for its hours.", m.Tooltip(m.Days[2], true));
+        Assert.Equal("Tue 3 Nov: 4.2 GB used (3.8 GB down, 400 MB up), 1 outage (6 min), connection poor. "
+            + "Next: click the day for its hours.", m.Tooltip(m.Days[2], true));
         Assert.Equal("Wed 4 Nov: 1.1 GB used (1 GB down, 100 MB up), no outages, connection good.", m.Tooltip(m.Days[3], false));
         Assert.Equal("Thu 5 Nov: no use recorded, 2 outages (14 min in all), connection poor.", m.Tooltip(m.Days[4], false));
         Assert.Equal("Sun 1 Nov: nothing recorded.", m.Tooltip(m.Days[0], false));

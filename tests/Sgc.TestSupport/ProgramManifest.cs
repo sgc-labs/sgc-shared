@@ -7,7 +7,8 @@ using Xunit;
 
 namespace Sgc.TestSupport;
 
-/// <summary>What Windows reads from a built program's manifest (the SDK embeds src\app.manifest as the program's own resource, as plain text), checked per program.</summary>
+/// <summary>What Windows reads from a built program's manifest (the SDK embeds src\app.manifest as the program's own resource,
+/// as plain text), checked per program.</summary>
 public static partial class ProgramManifest
 {
     private static XElement ManifestOf(string exe)
@@ -24,17 +25,21 @@ public static partial class ProgramManifest
     private static partial Regex AssemblyElement();
 
     /// <summary>The program draws sharply on every screen: it says, in itself, that it is per-monitor DPI aware (version 2).</summary>
-    public static void AssertDeclaresPerMonitorDpiAwarenessVersionTwo(string project) => AssertProgramDeclaresPerMonitorDpiAwarenessVersionTwo(BuiltOutput.Exe(project));
+    public static void AssertDeclaresPerMonitorDpiAwarenessVersionTwo(string project) =>
+        AssertProgramDeclaresPerMonitorDpiAwarenessVersionTwo(BuiltOutput.Exe(project));
 
-    /// <summary>The same, for a built program found by its path (a test program outside src, such as the setup window's 4.8 runner).</summary>
+    /// <summary>The same, for a built program found by its path (a test program outside src,
+    /// such as the setup window's 4.8 runner).</summary>
     public static void AssertProgramDeclaresPerMonitorDpiAwarenessVersionTwo(string exe)
     {
         XElement manifest = ManifestOf(exe);
-        XNamespace old = "http://schemas.microsoft.com/SMI/2005/WindowsSettings", current = "http://schemas.microsoft.com/SMI/2016/WindowsSettings";
+        XNamespace old = "http://schemas.microsoft.com/SMI/2005/WindowsSettings",
+            current = "http://schemas.microsoft.com/SMI/2016/WindowsSettings";
         XElement[] settings = [.. manifest.Descendants().Where(e => e.Name.LocalName == "windowsSettings")];
         Assert.Single(settings);
         Assert.Equal("PerMonitorV2", settings[0].Element(current + "dpiAwareness")?.Value);
-        Assert.Equal("true/pm", settings[0].Element(old + "dpiAware")?.Value);   // a version of Windows that knows only the first form is per-monitor aware too
+        // a version of Windows that knows only the first form is per-monitor aware too
+        Assert.Equal("true/pm", settings[0].Element(old + "dpiAware")?.Value);
     }
 
     /// <summary>The program runs as the user who starts it, on Windows 10 and 11.</summary>
@@ -44,17 +49,22 @@ public static partial class ProgramManifest
         XElement level = manifest.Descendants().Single(e => e.Name.LocalName == "requestedExecutionLevel");
         Assert.Equal("asInvoker", level.Attribute("level")?.Value);
         Assert.Equal("false", level.Attribute("uiAccess")?.Value);
-        Assert.Contains(manifest.Descendants(), e => e.Name.LocalName == "supportedOS" && e.Attribute("Id")?.Value == "{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}");   // Windows 10 and 11
+        // Windows 10 and 11
+        Assert.Contains(manifest.Descendants(),
+            e => e.Name.LocalName == "supportedOS" && e.Attribute("Id")?.Value == "{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}");
     }
 
-    /// <summary>One text, so the programs' manifests cannot drift apart: the project names the shared file, and keeps no copy of its own.</summary>
+    /// <summary>One text, so the programs' manifests cannot drift apart:
+    /// the project names the shared file, and keeps no copy of its own.</summary>
     public static void AssertUsesTheSharedManifestFile(string project)
     {
-        // the shared file is the library's (src\app.manifest): this checkout's own src folder when it is the library or holds everything, else the submodule's
+        // the shared file is the library's (src\app.manifest):
+        // this checkout's own src folder when it is the library or holds everything, else the submodule's
         Assert.True(File.Exists(Repo.LibraryFile("src/app.manifest")));
         string folder = Repo.Src(project);
         XDocument csproj = XDocument.Load(Path.Combine(folder, project + ".csproj"));
-        Assert.Equal(@"$(SgcRoot)src\app.manifest", csproj.Descendants("ApplicationManifest").Single().Value);   // Directory.Build.props says where the library is
+        // Directory.Build.props says where the library is
+        Assert.Equal(@"$(SgcRoot)src\app.manifest", csproj.Descendants("ApplicationManifest").Single().Value);
         Assert.False(File.Exists(Path.Combine(folder, "app.manifest")), project + " keeps its own copy of the manifest");
     }
 }

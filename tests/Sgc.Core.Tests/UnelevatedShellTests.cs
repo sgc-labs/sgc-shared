@@ -10,13 +10,15 @@ namespace Sgc.Core.Tests;
 
 /// <summary>
 /// The family's one way to start something as the person signed in: elevated, only through the desktop's shell, never with the
-/// caller's rights; on a single-threaded worker, waited on no longer than the shared wait; a program in its own folder; a result for every way it can end.
+/// caller's rights; on a single-threaded worker, waited on no longer than the shared wait;
+/// a program in its own folder; a result for every way it can end.
 /// </summary>
 public sealed class UnelevatedShellTests
 {
     private const string Program = @"C:\Program Files\Sample App\current\SampleApp.exe";
 
-    /// <summary>A stand-in desktop shell that writes down what it was asked, on which kind of thread, and can be missing, refuse or hang.</summary>
+    /// <summary>A stand-in desktop shell that writes down what it was asked, on which kind of thread,
+    /// and can be missing, refuse or hang.</summary>
     private sealed class FakeDesktop : IDesktopShell
     {
         public readonly object Shell = new();
@@ -68,7 +70,8 @@ public sealed class UnelevatedShellTests
         Assert.Equal(ShellStartOutcome.Started, result.Outcome);
         Assert.True(result.Started);
         // the right to come to the front is passed before the start, and the shell is let go of after it
-        Assert.Equal(["find STA", "allow True", $@"execute {Program}|--hello|C:\Program Files\Sample App\current", "release"], desktop.Calls);
+        Assert.Equal(["find STA", "allow True", $@"execute {Program}|--hello|C:\Program Files\Sample App\current", "release"],
+            desktop.Calls);
         Assert.Empty(plain.Calls);
     }
 
@@ -88,7 +91,8 @@ public sealed class UnelevatedShellTests
     {
         Assert.True(UnelevatedShell.MustUseDesktop(null));
         Assert.True(UnelevatedShell.MustUseDesktop(new ProcessToken(ProcessToken.TypeFull, true)));
-        Assert.True(UnelevatedShell.MustUseDesktop(new ProcessToken(ProcessToken.TypeDefault, true)));   // the built-in Administrator, or User Account Control off
+        // the built-in Administrator, or User Account Control off
+        Assert.True(UnelevatedShell.MustUseDesktop(new ProcessToken(ProcessToken.TypeDefault, true)));
         Assert.False(UnelevatedShell.MustUseDesktop(new ProcessToken(ProcessToken.TypeLimited, false)));
         Assert.False(UnelevatedShell.MustUseDesktop(new ProcessToken(ProcessToken.TypeDefault, false)));   // a standard account
     }
@@ -114,7 +118,8 @@ public sealed class UnelevatedShellTests
     public void AShellThatRefusesIsANoAndNothingElseIsTried(Type refusal)
     {
 #pragma warning disable CA2201   // the shell's no, as COM gives it
-        Exception e = refusal == typeof(System.Reflection.TargetInvocationException) ? new System.Reflection.TargetInvocationException(new COMException("no"))
+        Exception e = refusal == typeof(System.Reflection.TargetInvocationException)
+            ? new System.Reflection.TargetInvocationException(new COMException("no"))
             : (Exception)Activator.CreateInstance(refusal, "no")!;
 #pragma warning restore CA2201
         FakeDesktop desktop = new() { Refuses = e };
@@ -154,7 +159,8 @@ public sealed class UnelevatedShellTests
         Assert.Empty(plain.Calls);
     }
 
-    // both ways leave the verb to the file type, so a button does the same with administrator rights and without them (sgc-labs/sgc-shared#244)
+    // both ways leave the verb to the file type, so a button does the same with administrator
+    // rights and without them (sgc-labs/sgc-shared#244)
     [Theory]
     [InlineData(false, 1)]
     [InlineData(true, 0)]
@@ -188,7 +194,8 @@ public sealed class UnelevatedShellTests
     {
         using ManualResetEventSlim hold = new(false);
         FakeDesktop desktop = new() { HoldFind = hold };
-        ShellStartResult result = UnelevatedShell.Start(Program, "", null, elevated: true, desktop, new FakePlain().Start, TimeSpan.FromMilliseconds(200));
+        ShellStartResult result = UnelevatedShell.Start(Program, "", null, elevated: true, desktop, new FakePlain().Start,
+            TimeSpan.FromMilliseconds(200));
         Assert.Equal(ShellStartOutcome.NoAnswer, result.Outcome);
         Assert.False(result.Started);
         hold.Set();   // the shell answers after the caller stopped waiting: the start it was told would not happen does not
@@ -201,7 +208,8 @@ public sealed class UnelevatedShellTests
     {
         using ManualResetEventSlim hold = new(false);
         FakeDesktop desktop = new() { HoldExecute = hold };
-        ShellStartResult result = UnelevatedShell.Start(Program, "", null, elevated: true, desktop, new FakePlain().Start, TimeSpan.FromMilliseconds(200));
+        ShellStartResult result = UnelevatedShell.Start(Program, "", null, elevated: true, desktop, new FakePlain().Start,
+            TimeSpan.FromMilliseconds(200));
         Assert.Equal(ShellStartOutcome.TimedOut, result.Outcome);   // it may still start: the result does not say it did not
         Assert.Contains("may still start", result.Detail, StringComparison.Ordinal);
         hold.Set();
@@ -235,7 +243,8 @@ public sealed class UnelevatedShellTests
         ProcessToken? token = ProcessToken.OfThisProcess();
         Assert.NotNull(token);
         Assert.InRange(token.Value.ElevationType, ProcessToken.TypeDefault, ProcessToken.TypeLimited);
-        Assert.False(token.Value.ElevationType == ProcessToken.TypeLimited && token.Value.Elevated);   // the person's own half is never elevated
+        // the person's own half is never elevated
+        Assert.False(token.Value.ElevationType == ProcessToken.TypeLimited && token.Value.Elevated);
     }
 
     [Fact]
@@ -260,12 +269,14 @@ public sealed class UnelevatedShellTests
     // an ordinary start cannot promise to show nothing: asking it to is a mistake in the caller
     [Fact]
     public void AStartWithNoWindowNeedsTheDesktopShell() =>
-        Assert.Throws<ArgumentException>(() => UnelevatedShell.Start(Program, "--save", null, elevated: false, new FakeDesktop(), new FakePlain().Start, Long, unseen: true));
+        Assert.Throws<ArgumentException>(() => UnelevatedShell.Start(Program, "--save", null, elevated: false, new FakeDesktop(),
+            new FakePlain().Start, Long, unseen: true));
 
     [Fact]
     public void TheRealDesktopShellIsFoundWhenExplorerRuns()
     {
-        if (System.Diagnostics.Process.GetProcessesByName("explorer").Length == 0) { return; }   // a session with no desktop shell (a build server's)
+        // a session with no desktop shell (a build server's)
+        if (System.Diagnostics.Process.GetProcessesByName("explorer").Length == 0) { return; }
         string? found = null;
         Thread sta = new(() =>
         {
@@ -291,7 +302,11 @@ public sealed class UnelevatedShellTests
         bool MadeAndDeleted()
         {
             if (!File.Exists(made)) { return false; }
-            try { File.Delete(made); return true; }
+            try
+            {
+                File.Delete(made);
+                return true;
+            }
             catch (IOException) { return false; }
         }
     }
@@ -307,7 +322,8 @@ public sealed class UnelevatedShellTests
     [InlineData("a\\\"b", "\"a\\\\\\\"b\"")]   // a backslash before a quotation mark is doubled, and the mark gets one of its own
     [InlineData("tab\there", "\"tab\there\"")]
     [InlineData("line\nbreak", "\"line\nbreak\"")]
-    // every white space .NET's own ArgumentList quotes, not only the four Puddle Jumper 0.9.1 listed: quoting more never changes what is read back
+    // every white space .NET's own ArgumentList quotes, not only the four Puddle Jumper 0.9.1 listed:
+    // quoting more never changes what is read back
     [InlineData("a\u00A0b", "\"a\u00A0b\"")]
     [InlineData("a\u3000b", "\"a\u3000b\"")]
     [InlineData("a\rb", "\"a\rb\"")]
@@ -318,18 +334,25 @@ public sealed class UnelevatedShellTests
     public void ArgumentsAreJoinedByOneSpaceAndNoneGivesAnEmptyLine()
     {
         Assert.Equal("--tray --restarted-unelevated", UnelevatedShell.CommandLine(["--tray", "--restarted-unelevated"]));
-        Assert.Equal("\"C:\\Program Files\\Sample App\\LICENSE\" \"\" -x", UnelevatedShell.CommandLine([@"C:\Program Files\Sample App\LICENSE", "", "-x"]));
+        Assert.Equal("\"C:\\Program Files\\Sample App\\LICENSE\" \"\" -x",
+            UnelevatedShell.CommandLine([@"C:\Program Files\Sample App\LICENSE", "", "-x"]));
         Assert.Equal("", UnelevatedShell.CommandLine([]));
     }
 
-    /// <summary>Arguments chosen to break a quoting rule: every mix of backslashes, quotation marks and white space at the start, the middle and the end.</summary>
+    /// <summary>Arguments chosen to break a quoting rule: every mix of backslashes,
+    /// quotation marks and white space at the start, the middle and the end.</summary>
     public static TheoryData<string[]> HardArguments()
     {
-        string[] pieces = ["", "a", " ", "\t", "\"", "\\", "\\\\", "\\\"", "\\\\\"", "\" \"", "&", "%PATH%", "^", "|", "'", "\u00A0", "\r\n"];
+        string[] pieces = ["", "a", " ", "\t", "\"", "\\", "\\\\", "\\\"", "\\\\\"", "\" \"", "&", "%PATH%",
+            "^", "|", "'", "\u00A0", "\r\n"];
         TheoryData<string[]> data = [];
         // each piece alone, each pair, and each triple that begins and ends alike: 17 + 289 + 289 arguments, sent a few at a time
         List<string> all = [.. pieces];
-        foreach (string a in pieces) { foreach (string b in pieces) { all.Add(a + b); all.Add(a + b + a); } }
+        foreach (string a in pieces) { foreach (string b in pieces)
+        {
+            all.Add(a + b);
+            all.Add(a + b + a);
+        } }
         foreach (string[] group in all.Chunk(40)) { data.Add(group); }
         data.Add([@"C:\Program Files\Sample App\", "--name=\"quoted value\"", @"\\server\share\", "end\\"]);
         data.Add(["https://www.example.org/?a=1&b=\"2\"", "x\" & calc.exe & \"", "\" \"calc.exe"]);
@@ -340,7 +363,8 @@ public sealed class UnelevatedShellTests
     [MemberData(nameof(HardArguments))]
     public void WindowsOwnParserReadsBackExactlyTheArgumentsThatWereGiven(string[] arguments)
     {
-        // CommandLineToArgvW is the documented reader of a command line (Microsoft Learn); a line built from N arguments must come back as those N, in order
+        // CommandLineToArgvW is the documented reader of a command line (Microsoft Learn);
+        // a line built from N arguments must come back as those N, in order
         string line = "program.exe " + UnelevatedShell.CommandLine(arguments);
         IntPtr argv = CommandLineToArgvW(line, out int count);
         Assert.NotEqual(IntPtr.Zero, argv);
@@ -356,7 +380,8 @@ public sealed class UnelevatedShellTests
     [Fact]
     public void AnArgumentWindowsCouldNotCarryIsRefused()
     {
-        Assert.Throws<ArgumentException>(() => UnelevatedShell.CommandLine(["before\0after"]));   // Windows ends a command line at a null character: what follows would be lost
+        // Windows ends a command line at a null character: what follows would be lost
+        Assert.Throws<ArgumentException>(() => UnelevatedShell.CommandLine(["before\0after"]));
         Assert.Throws<ArgumentException>(() => UnelevatedShell.CommandLine(["ok", null!]));
         Assert.Throws<ArgumentNullException>(() => UnelevatedShell.CommandLine(null!));
     }

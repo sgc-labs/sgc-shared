@@ -39,14 +39,22 @@ public static class ElevatedHelperChecks
             ["--pipe", Guid.NewGuid().ToString("N"), "--op", "snowflake-setup"],
             ["--pipe", @"..\..\evil", "--op", "snowflake-setup"],
             ["--run", "cmd /c format c:"],
-            ["--remove-for-uninstall"],   // what Windows Installer starts the helper with for a removal: from a build folder, and not as the system or an administrator, it does nothing either
+            // what Windows Installer starts the helper with for a removal: from a build folder, and not as the system or an administrator,
+            // it does nothing either
+            ["--remove-for-uninstall"],
             ["--remove-for-uninstall", "--pipe", Guid.NewGuid().ToString("N")],
             ["--ready-for-install"],   // what Windows Installer starts the helper with once the app is installed: the same holds
             ["--ready-for-install", "S-1-5-21-1111111111-2222222222-3333333333-1001"],
             ["--ready-for-install", "--pipe", Guid.NewGuid().ToString("N")],
         })
         {
-            ProcessStartInfo start = new(BuiltOutput.Exe(helper)) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+            ProcessStartInfo start = new(BuiltOutput.Exe(helper))
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            };
             foreach (string a in args) { start.ArgumentList.Add(a); }
             using Process process = Process.Start(start)!;
             Task<string> output = process.StandardOutput.ReadToEndAsync();
@@ -65,14 +73,16 @@ public static class ElevatedHelperChecks
         Assert.True(File.Exists(exe), $"{exe} was not built");
         string support = Path.Combine(folder, "support");
         Assert.False(Directory.Exists(support), "a support folder was already there before the run");
-        foreach (string[] args in new[] { Array.Empty<string>(), ["--pipe", Guid.NewGuid().ToString("N"), "--op", "snowflake-setup"], ["--remove-for-uninstall"], ["--ready-for-install"] })
+        foreach (string[] args in new[] { Array.Empty<string>(), ["--pipe", Guid.NewGuid().ToString("N"), "--op", "snowflake-setup"],
+            ["--remove-for-uninstall"], ["--ready-for-install"] })
         {
             ProcessStartInfo start = new(exe) { UseShellExecute = false, CreateNoWindow = true };
             foreach (string a in args) { start.ArgumentList.Add(a); }
             using Process process = Process.Start(start)!;
             Assert.True(process.WaitForExit(20000), "the helper did not end by itself");
             Assert.Equal(2, process.ExitCode);
-            Assert.False(Directory.Exists(support), "a helper that refused to run made a support folder");   // refused: not administrator, and the build folder is the person's
+            // refused: not administrator, and the build folder is the person's
+            Assert.False(Directory.Exists(support), "a helper that refused to run made a support folder");
         }
     }
 }

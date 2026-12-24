@@ -10,11 +10,12 @@ using Sgc.TestSupport;
 namespace Sgc.Shell.Tests.Design;
 
 /// <summary>
-/// Where a scrolling window lands when a "Learn more" opens: the whole expander if it fits; else the text's end at the foot with most of the header above it,
-/// or the header at the top if that would hide most of the header; if the text is taller than the window, the header at the top with the text's first line under it.
-/// The keyboard is on the header, as after a click or a key. Uses real laid-out windows; the app's windows are tested in PuddleJumper.App.Tests, the progress window at the end of this file.
-/// <see cref="Looks.FocusWithoutActivating"/> moves the keyboard without asking Windows for the foreground, which a desktop in use may refuse
-/// and which would let a window nobody can see take the keys of whoever is at the PC.
+/// Where a scrolling window lands when a "Learn more" opens: the whole expander if it fits; else the text's end at the foot with most of
+/// the header above it, or the header at the top if that would hide most of the header; if the text is taller than the window, the header
+/// at the top with the text's first line under it. The keyboard is on the header, as after a click or a key. Uses real laid-out windows;
+/// the app's windows are tested in PuddleJumper.App.Tests, the progress window at the end of this file.
+/// <see cref="Looks.FocusWithoutActivating"/> moves the keyboard without asking Windows for the foreground, which a desktop in use may
+/// refuse and which would let a window nobody can see take the keys of whoever is at the PC.
 /// </summary>
 [Trait("Tier", "Window")]
 public sealed class DisclosureRevealTests
@@ -36,8 +37,15 @@ public sealed class DisclosureRevealTests
             StackPanel panel = new() { Margin = new Thickness(10) };
             _ = panel.Children.Add(new Border { Height = 400 });
             _ = panel.Children.Add(Expander);
-            _ = panel.Children.Add(new Border { Height = 300 });   // and room after it, so a scroll is never held back by the end of the content
-            Scroll = new ScrollViewer { Content = panel, Height = Fold, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+            // and room after it, so a scroll is never held back by the end of the content
+            _ = panel.Children.Add(new Border { Height = 300 });
+            Scroll = new ScrollViewer
+            {
+                Content = panel,
+                Height = Fold,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
+            };
             Window = new Window { Content = Scroll, Width = 400, Height = 600, ShowInTaskbar = false };
             BrandTheme.Use(Window, BrandMode.Light);
             Expander.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Disclosure");
@@ -48,7 +56,8 @@ public sealed class DisclosureRevealTests
             if (keyboardOnHeader)
             {
                 _ = Looks.FocusWithoutActivating(Window, Header);
-                Looks.Settle(Window);   // getting the keyboard may have brought the header into view (it was below the fold): start from the top
+                // getting the keyboard may have brought the header into view (it was below the fold): start from the top
+                Looks.Settle(Window);
                 Scroll.ScrollToVerticalOffset(0);
                 Looks.Settle(Window);
                 Assert.Same(Header, Looks.Focused(Window));
@@ -87,7 +96,8 @@ public sealed class DisclosureRevealTests
         }
     }
 
-    /// <summary>What is above the text of an opened disclosure: the header and the space under it, which the arithmetic counts as the header.</summary>
+    /// <summary>What is above the text of an opened disclosure:
+    /// the header and the space under it, which the arithmetic counts as the header.</summary>
     private static double AboveTheText()
     {
         Rig r = new(10, keyboardOnHeader: false);
@@ -105,12 +115,14 @@ public sealed class DisclosureRevealTests
         Rig r = new(120, keyboardOnHeader);
         Assert.True(r.Whole.Top > r.View.Bottom, "the disclosure starts below the fold, so it has to be scrolled to");
         r.Open();
-        Assert.True(r.Whole.Top >= r.View.Top - 0.5 && r.Whole.Bottom <= r.View.Bottom + 0.5, $"the header and its text are at {r.Whole.Top:0}..{r.Whole.Bottom:0} in a viewer showing {r.View.Top:0}..{r.View.Bottom:0}");
+        Assert.True(r.Whole.Top >= r.View.Top - 0.5 && r.Whole.Bottom <= r.View.Bottom + 0.5,
+            $"the header and its text are at {r.Whole.Top:0}..{r.Whole.Bottom:0} in a viewer showing {r.View.Top:0}..{r.View.Bottom:0}");
         Assert.Null(Looks.OpenedNotInView(r.Scroll, r.Opened, r.Expander));
         r.Window.Close();
     });
 
-    /// <summary>The text fits and the header and text do not, with room for most of the header above the text: the end of the text is at the foot, and the header is mostly in view.</summary>
+    /// <summary>The text fits and the header and text do not, with room for most of the header above the text: the end of the text is at
+    /// the foot, and the header is mostly in view.</summary>
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -119,30 +131,34 @@ public sealed class DisclosureRevealTests
         double above = AboveTheText();
         Rig r = new(Fold - (above * 0.75), keyboardOnHeader);   // a quarter of the header has to go above the top: less than half
         r.Open();
-        Assert.True(r.Whole.Height > r.View.Height, "the header and the text do not fit together, so this is not the case it is meant to be");
+        Assert.True(r.Whole.Height > r.View.Height,
+            "the header and the text do not fit together, so this is not the case it is meant to be");
         Assert.Equal(r.View.Bottom, Looks.Placed(r.Opened, r.Scroll).Bottom, 0.5);
         Assert.True(r.HeaderShown >= 0.5, $"only {r.HeaderShown:P0} of the header is in view");
         Assert.Null(Looks.OpenedNotInView(r.Scroll, r.Opened, r.Expander));
         r.Window.Close();
     });
 
-    /// <summary>The text fits, but its end at the foot would push most of the header above the top: the header goes to the top and the text's end may fall below the fold.</summary>
+    /// <summary>The text fits, but its end at the foot would push most of the header above the top:
+    /// the header goes to the top and the text's end may fall below the fold.</summary>
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void WhenTheTextFitsButTheHeaderWouldBeMostlyHiddenTheHeaderIsAtTheTopAndTheEndOfTheTextScrolls(bool keyboardOnHeader) => Sta.Run(() =>
-    {
-        double above = AboveTheText();
-        Rig r = new(Fold - (above * 0.25), keyboardOnHeader);   // three quarters of the header would go above the top
-        r.Open();
-        Assert.True(r.Whole.Height > r.View.Height);
-        Assert.Equal(r.View.Top, Looks.Placed(r.Header, r.Scroll).Top, 0.5);
-        Assert.Equal(1.0, r.HeaderShown, 0.01);
-        Assert.True(Looks.Placed(r.Opened, r.Scroll).Bottom > r.View.Bottom, "the end of the text is below the fold, to be scrolled to");
-        Assert.True(r.Scroll.VerticalOffset < r.Scroll.ScrollableHeight, "and there is something to scroll to it with");
-        Assert.Null(Looks.OpenedNotInView(r.Scroll, r.Opened, r.Expander));
-        r.Window.Close();
-    });
+    public void WhenTheTextFitsButTheHeaderWouldBeMostlyHiddenTheHeaderIsAtTheTopAndTheEndOfTheTextScrolls(bool keyboardOnHeader) =>
+        Sta.Run(() =>
+        {
+            double above = AboveTheText();
+            Rig r = new(Fold - (above * 0.25), keyboardOnHeader);   // three quarters of the header would go above the top
+            r.Open();
+            Assert.True(r.Whole.Height > r.View.Height);
+            Assert.Equal(r.View.Top, Looks.Placed(r.Header, r.Scroll).Top, 0.5);
+            Assert.Equal(1.0, r.HeaderShown, 0.01);
+            Assert.True(Looks.Placed(r.Opened, r.Scroll).Bottom > r.View.Bottom,
+                "the end of the text is below the fold, to be scrolled to");
+            Assert.True(r.Scroll.VerticalOffset < r.Scroll.ScrollableHeight, "and there is something to scroll to it with");
+            Assert.Null(Looks.OpenedNotInView(r.Scroll, r.Opened, r.Expander));
+            r.Window.Close();
+        });
 
     [Theory]
     [InlineData(true)]
@@ -157,7 +173,8 @@ public sealed class DisclosureRevealTests
         r.Window.Close();
     });
 
-    /// <summary>The text is not an element (a plain string, which the template shows in a presenter of its own): it is found there, and the rule is the same as for one that is.</summary>
+    /// <summary>The text is not an element (a plain string, which the template shows in a presenter of its own):
+    /// it is found there, and the rule is the same as for one that is.</summary>
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -166,12 +183,14 @@ public sealed class DisclosureRevealTests
         Rig r = new(string.Join("\n", Enumerable.Range(1, 60).Select(i => "Line " + i)), keyboardOnHeader);
         r.Open();
         Assert.True(r.Opened.ActualHeight > r.View.Height, "the text is taller than the viewer");
-        Assert.Null(Looks.OpenedNotInView(r.Scroll, r.Opened, r.Expander));   // the header at the top and the first line under it: not the foot of the text with the header gone
+        // the header at the top and the first line under it: not the foot of the text with the header gone
+        Assert.Null(Looks.OpenedNotInView(r.Scroll, r.Opened, r.Expander));
         Assert.Equal(1.0, r.HeaderShown, 0.01);
         r.Window.Close();
     });
 
-    /// <summary>A non-element text that fits (but not with the header) is told apart from the rest of the expander, so its last line goes at the foot like an element's. Otherwise it would go at the header's top.</summary>
+    /// <summary>A non-element text that fits (but not with the header) is told apart from the rest of the expander, so its last line goes
+    /// at the foot like an element's. Otherwise it would go at the header's top.</summary>
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -185,7 +204,8 @@ public sealed class DisclosureRevealTests
         int lines = (int)Math.Floor((Fold - (above * 0.75)) / line);   // as tall as the text of the first of the two cases above, to a line
         Rig r = new(string.Join("\n", Enumerable.Range(1, lines).Select(i => "Line")), keyboardOnHeader);
         r.Open();
-        Assert.True(r.Whole.Height > r.View.Height && r.Opened.ActualHeight < r.View.Height, "the text fits and the header with it does not, so this is not the case it is meant to be");
+        Assert.True(r.Whole.Height > r.View.Height && r.Opened.ActualHeight < r.View.Height,
+            "the text fits and the header with it does not, so this is not the case it is meant to be");
         Assert.Equal(r.View.Bottom, Looks.Placed(r.Opened, r.Scroll).Bottom, 0.5);
         Assert.True(r.HeaderShown >= 0.5, $"only {r.HeaderShown:P0} of the header is in view");
         Assert.Null(Looks.OpenedNotInView(r.Scroll, r.Opened, r.Expander));
@@ -193,8 +213,9 @@ public sealed class DisclosureRevealTests
     });
 
     /// <summary>
-    /// Opening computes one position and never asks for anything to be brought into view. The two requests it replaced undid the scroll: the second used a position layout had not applied yet.
-    /// Counted whatever has the keyboard, so the test does not depend on what Windows gives the test window.
+    /// Opening computes one position and never asks for anything to be brought into view. The two requests it replaced undid the scroll:
+    /// the second used a position layout had not applied yet. Counted whatever has the keyboard,
+    /// so the test does not depend on what Windows gives the test window.
     /// </summary>
     [Theory]
     [InlineData(true)]
@@ -203,7 +224,8 @@ public sealed class DisclosureRevealTests
     {
         Rig r = new(Fold * 3, keyboardOnHeader);
         int asked = 0;
-        r.Expander.AddHandler(FrameworkElement.RequestBringIntoViewEvent, new RequestBringIntoViewEventHandler((_, _) => asked++), handledEventsToo: true);
+        r.Expander.AddHandler(FrameworkElement.RequestBringIntoViewEvent,
+            new RequestBringIntoViewEventHandler((_, _) => asked++), handledEventsToo: true);
         r.Open();
         Assert.Equal(0, asked);
         Assert.Equal(r.View.Top, r.Whole.Top, 0.5);
@@ -266,7 +288,8 @@ public sealed class DisclosureRevealTests
         Looks.ShowOutOfSight(w);
         w.End(new ElevatedResult(false, ElevatedLauncher.NotProtected, true));
         Looks.Settle(w);
-        w.MaxHeight = w.ActualHeight + 30;   // a screen only a little taller than the window as it is closed: what Learn more holds has to be scrolled to
+        // a screen only a little taller than the window as it is closed: what Learn more holds has to be scrolled to
+        w.MaxHeight = w.ActualHeight + 30;
         Looks.Settle(w);
         Assert.False(w.AMore.IsExpanded);
         if (keyboardOnHeader)

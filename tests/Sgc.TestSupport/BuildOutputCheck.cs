@@ -100,7 +100,11 @@ public static class BuildOutputCheck
         }
         else if (Path.GetExtension(name).Equals(".pdb", StringComparison.OrdinalIgnoreCase))
         {
-            if (!IsPortablePdb(bytes)) { found.Add($"{name}: not a portable PDB"); return found; }
+            if (!IsPortablePdb(bytes))
+            {
+                found.Add($"{name}: not a portable PDB");
+                return found;
+            }
             using MetadataReaderProvider pdb = MetadataReaderProvider.FromPortablePdbImage(bytes.ToImmutableArray());
             if (CheckPdbMapped(pdb.GetMetadataReader(), name, found) == 0 && needsSourceLink)
             {
@@ -117,7 +121,10 @@ public static class BuildOutputCheck
                 {
                     codeView = true;
                     string pdbPath = pe.ReadCodeViewDebugDirectoryData(entry).Path;
-                    if (!pdbPath.StartsWith(Mapped, StringComparison.Ordinal)) { found.Add($"{name}: debug directory PDB path {pdbPath} does not start {Mapped}"); }
+                    if (!pdbPath.StartsWith(Mapped, StringComparison.Ordinal))
+                    {
+                        found.Add($"{name}: debug directory PDB path {pdbPath} does not start {Mapped}");
+                    }
                 }
                 else if (entry.Type == DebugDirectoryEntryType.EmbeddedPortablePdb)
                 {

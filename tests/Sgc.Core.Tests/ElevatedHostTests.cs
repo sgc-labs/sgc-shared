@@ -7,10 +7,12 @@ using System.Text.Json;
 
 namespace Sgc.Core.Tests;
 
-/// <summary>The helper's loop, against an app's end of a real pipe (docs/elevated-helper.md): one request, progress, one result, an exit code.</summary>
+/// <summary>The helper's loop, against an app's end of a real pipe (docs/elevated-helper.md):
+/// one request, progress, one result, an exit code.</summary>
 public sealed class ElevatedHostTests
 {
-    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(45);   // a wait that succeeds returns at once; this is only how long a loaded build machine may take before it counts as stuck
+    // a wait that succeeds returns at once; this is only how long a loaded build machine may take before it counts as stuck
+    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(45);
 
     private sealed class Op(string name, List<string> log, bool fail = false) : IElevatedOperation
     {
@@ -18,12 +20,25 @@ public sealed class ElevatedHostTests
 
         public IReadOnlyList<ElevatedStep> Plan(IReadOnlyDictionary<string, JsonElement> args) =>
         [
-            new ElevatedStep("First step", _ => { log.Add("do 1"); return Task.CompletedTask; }, _ => { log.Add("undo 1"); return Task.CompletedTask; }),
-            new ElevatedStep("Second step", _ => { log.Add("do 2"); return fail ? throw new InvalidOperationException("no") : Task.CompletedTask; }),
+            new ElevatedStep("First step", _ =>
+            {
+                log.Add("do 1");
+                return Task.CompletedTask;
+            }, _ =>
+            {
+                log.Add("undo 1");
+                return Task.CompletedTask;
+            }),
+            new ElevatedStep("Second step", _ =>
+            {
+                log.Add("do 2");
+                return fail ? throw new InvalidOperationException("no") : Task.CompletedTask;
+            }),
         ];
     }
 
-    private static string RequestLine(string op) => ElevatedMessage.ToLine(new ElevatedRequest(op, new Dictionary<string, JsonElement>(), Guid.NewGuid().ToString("D")));
+    private static string RequestLine(string op) =>
+        ElevatedMessage.ToLine(new ElevatedRequest(op, new Dictionary<string, JsonElement>(), Guid.NewGuid().ToString("D")));
 
     [Fact]
     public async Task ARequestForTheStartedOperationRunsAndEndsWithDone()
@@ -32,7 +47,8 @@ public sealed class ElevatedHostTests
         string name = ElevatedPipe.NewName();
         await using NamedPipeServerStream server = ElevatedPipe.CreateServer(name);
         using CancellationTokenSource limit = new(Wait);
-        Task<int> helper = ElevatedHost.RunAsync(name, new Dictionary<string, IElevatedOperation> { ["fake-op"] = new Op("fake-op", log) }, "fake-op", new AnyPeerRule(), limit.Token);
+        Task<int> helper = ElevatedHost.RunAsync(name, new Dictionary<string, IElevatedOperation> { ["fake-op"] = new Op("fake-op", log) },
+            "fake-op", new AnyPeerRule(), limit.Token);
         await server.WaitForConnectionAsync(limit.Token);
         await ElevatedPipe.WriteLineAsync(server, RequestLine("fake-op"), limit.Token);
         string? p1 = await ElevatedPipe.ReadLineAsync(server, limit.Token);
@@ -51,22 +67,27 @@ public sealed class ElevatedHostTests
     [Fact]
     public async Task APipeThatIsNotOpenToThisAccountMeansAnotherAccountApproved()
     {
-        // The app's pipe lets in the app's account and SYSTEM. A helper another administrator approved meets it as this one does: open to SYSTEM alone.
+        // The app's pipe lets in the app's account and SYSTEM.
+        // A helper another administrator approved meets it as this one does: open to SYSTEM alone.
         List<string> ran = [];
         MemoryStore store = new();
         using SupportLogFile log = new(store, () => new DateTime(2026, 12, 24, 1, 0, 0, DateTimeKind.Utc));
         string name = ElevatedPipe.NewName();
         PipeSecurity security = new();
         security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
-        security.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null), PipeAccessRights.FullControl, AccessControlType.Allow));
-        await using NamedPipeServerStream server = NamedPipeServerStreamAcl.Create(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.FirstPipeInstance, 4096, 4096, security);
+        security.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null),
+            PipeAccessRights.FullControl, AccessControlType.Allow));
+        await using NamedPipeServerStream server = NamedPipeServerStreamAcl.Create(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte,
+            PipeOptions.Asynchronous | PipeOptions.FirstPipeInstance, 4096, 4096, security);
         using CancellationTokenSource limit = new(Wait);
-        int code = await ElevatedHost.RunAsync(name, new Dictionary<string, IElevatedOperation> { ["fake-op"] = new Op("fake-op", ran) }, "fake-op", new AnyPeerRule(), limit.Token, log);
+        int code = await ElevatedHost.RunAsync(name, new Dictionary<string, IElevatedOperation> { ["fake-op"] = new Op("fake-op", ran) },
+            "fake-op", new AnyPeerRule(), limit.Token, log);
         Assert.Equal(ElevatedHost.AnotherAccount, code);
         Assert.Equal("refused 2026-12-24T01:00Z AnotherAccount\n", store.Text);
         Assert.Empty(ran);
         Assert.False(server.IsConnected);
-        Assert.DoesNotContain(code, new[] { ElevatedHost.Worked, ElevatedHost.Failed, ElevatedHost.Refused, 3 });   // 3 is the launcher's own
+        // 3 is the launcher's own
+        Assert.DoesNotContain(code, new[] { ElevatedHost.Worked, ElevatedHost.Failed, ElevatedHost.Refused, 3 });
     }
 
     [Fact]
@@ -76,7 +97,9 @@ public sealed class ElevatedHostTests
         string name = ElevatedPipe.NewName();
         await using NamedPipeServerStream server = ElevatedPipe.CreateServer(name);
         using CancellationTokenSource limit = new(Wait);
-        Task<int> helper = ElevatedHost.RunAsync(name, new Dictionary<string, IElevatedOperation> { ["fake-op"] = new Op("fake-op", log, fail: true) }, "fake-op", new AnyPeerRule(), limit.Token);
+        Task<int> helper = ElevatedHost.RunAsync(name,
+            new Dictionary<string, IElevatedOperation> { ["fake-op"] = new Op("fake-op", log, fail: true) }, "fake-op",
+            new AnyPeerRule(), limit.Token);
         await server.WaitForConnectionAsync(limit.Token);
         await ElevatedPipe.WriteLineAsync(server, RequestLine("fake-op"), limit.Token);
         _ = await ElevatedPipe.ReadLineAsync(server, limit.Token);
@@ -115,7 +138,8 @@ public sealed class ElevatedHostTests
         string name = ElevatedPipe.NewName();
         await using NamedPipeServerStream server = ElevatedPipe.CreateServer(name);
         using CancellationTokenSource limit = new(Wait);
-        Task<int> helper = ElevatedHost.RunAsync(name, new Dictionary<string, IElevatedOperation> { ["fake-op"] = new Op("fake-op", log) }, "fake-op", new AnyPeerRule(), limit.Token);
+        Task<int> helper = ElevatedHost.RunAsync(name, new Dictionary<string, IElevatedOperation> { ["fake-op"] = new Op("fake-op", log) },
+            "fake-op", new AnyPeerRule(), limit.Token);
         await server.WaitForConnectionAsync(limit.Token);
         await ElevatedPipe.WriteLineAsync(server, "{\"op\":\"fake-op\",\"run\":\"cmd /c format c:\"}", limit.Token);
         Assert.Equal(ElevatedHost.Refused, await helper);
@@ -129,7 +153,8 @@ public sealed class ElevatedHostTests
         string name = ElevatedPipe.NewName();
         NamedPipeServerStream server = ElevatedPipe.CreateServer(name);
         using CancellationTokenSource limit = new(Wait);
-        Task<int> helper = ElevatedHost.RunAsync(name, new Dictionary<string, IElevatedOperation> { ["fake-op"] = new Op("fake-op", log) }, "fake-op", new AnyPeerRule(), limit.Token);
+        Task<int> helper = ElevatedHost.RunAsync(name, new Dictionary<string, IElevatedOperation> { ["fake-op"] = new Op("fake-op", log) },
+            "fake-op", new AnyPeerRule(), limit.Token);
         await server.WaitForConnectionAsync(limit.Token);
         await server.DisposeAsync();   // closed before sending a request
         Assert.Equal(ElevatedHost.Refused, await helper);
@@ -140,7 +165,8 @@ public sealed class ElevatedHostTests
     public async Task WithNobodyListeningTheHelperGivesUpWithoutAnException()
     {
         using CancellationTokenSource limit = new(TimeSpan.FromMilliseconds(300));
-        int exit = await ElevatedHost.RunAsync(ElevatedPipe.NewName(), new Dictionary<string, IElevatedOperation>(), "fake-op", new AnyPeerRule(), limit.Token);
+        int exit = await ElevatedHost.RunAsync(ElevatedPipe.NewName(), new Dictionary<string, IElevatedOperation>(), "fake-op",
+            new AnyPeerRule(), limit.Token);
         Assert.Equal(ElevatedHost.Refused, exit);
     }
 
@@ -174,22 +200,26 @@ public sealed class ElevatedHostTests
         string pipe = ElevatedPipe.NewName();
         Assert.True(ElevatedHost.TryParseArgs(["--pipe", pipe, "--op", "snowflake-settings"], out string p, out string op, out bool keep));
         Assert.True(keep);   // a log is kept unless the app says not
-        Assert.True(ElevatedHost.TryParseArgs(["--pipe", pipe, "--op", "snowflake-settings", "--support-log", "off"], out p, out op, out keep));
+        Assert.True(ElevatedHost.TryParseArgs(["--pipe", pipe, "--op", "snowflake-settings", "--support-log", "off"],
+            out p, out op, out keep));
         Assert.Equal((pipe, "snowflake-settings", false), (p, op, keep));
         foreach (string[] bad in new[]
         {
             new[] { "--pipe", pipe, "--op", "x", "--support-log" },                                        // no value
-            new[] { "--pipe", pipe, "--op", "x", "--support-log", "on" },                                  // only "off" is a value: keeping is the default
+            // only "off" is a value: keeping is the default
+            new[] { "--pipe", pipe, "--op", "x", "--support-log", "on" },
             new[] { "--pipe", pipe, "--op", "x", "--support-log", "OFF" },
             new[] { "--pipe", pipe, "--op", "x", "--support-log", @"C:\Windows\support.log" },              // never a path
             new[] { "--pipe", pipe, "--op", "x", "--support-log", "off", "--extra" },
             new[] { "--pipe", pipe, "--op", "x", "--log", "off" },
-            new[] { "--support-log", "off", "--pipe", pipe, "--op", "x" },                                  // after the pipe and the operation, nowhere else
+            // after the pipe and the operation, nowhere else
+            new[] { "--support-log", "off", "--pipe", pipe, "--op", "x" },
             new[] { "--pipe", pipe, "--support-log", "off", "--op", "x" },
         })
         {
             Assert.False(ElevatedHost.TryParseArgs(bad, out _, out _, out _), string.Join(' ', bad));
         }
-        Assert.False(ElevatedHost.TryParseArgs(["--pipe", pipe, "--op", "x", "--support-log", "off"], out _, out _));   // the older call takes only what it always did
+        // the older call takes only what it always did
+        Assert.False(ElevatedHost.TryParseArgs(["--pipe", pipe, "--op", "x", "--support-log", "off"], out _, out _));
     }
 }

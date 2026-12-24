@@ -41,24 +41,33 @@ public sealed class CheckBoxPictureTests
     public void TheBoxAndTheLinkShowInEverySetAndScaleAndThePicturesAreWrittenForTheGallery() => Sta.Run(() =>
     {
         using IDisposable motion = MotionPreference.Force(still: true);
-        string? dir = Environment.GetEnvironmentVariable("SGC_LOOKS_DIR") is { Length: > 0 } d ? d : null;   // set it to look at the pictures: nothing is written otherwise
+        // set it to look at the pictures: nothing is written otherwise
+        string? dir = Environment.GetEnvironmentVariable("SGC_LOOKS_DIR") is { Length: > 0 } d ? d : null;
         foreach (BrandMode mode in Modes)
         {
-            CheckBox empty = Box("Add a desktop shortcut", ticked: false), ticked = Box("Check for new versions", ticked: true), off = Box("Not to be changed", ticked: true, enabled: false);
+            CheckBox empty = Box("Add a desktop shortcut", ticked: false), ticked = Box("Check for new versions", ticked: true),
+                off = Box("Not to be changed", ticked: true, enabled: false);
             Button link = new() { Content = "Privacy policy", HorizontalAlignment = HorizontalAlignment.Left };
             link.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Button.Link");
             StackPanel stack = new();
             foreach (UIElement child in new UIElement[] { ticked, empty, off, link }) { _ = stack.Children.Add(child); }
             Border page = new() { Child = stack, Padding = new Thickness(24), Width = 320 };
             page.SetResourceReference(Border.BackgroundProperty, "Brand.Window");
-            Window window = new() { Content = page, SizeToContent = SizeToContent.WidthAndHeight, WindowStyle = WindowStyle.None, ShowInTaskbar = false };
+            Window window = new()
+            {
+                Content = page,
+                SizeToContent = SizeToContent.WidthAndHeight,
+                WindowStyle = WindowStyle.None,
+                ShowInTaskbar = false
+            };
             BrandTheme.Use(window, mode);
             Looks.ShowOutOfSight(window);
             try
             {
                 if (mode == BrandMode.HighContrast)
                 {
-                    // a real contrast theme cannot be switched on from a test: the stand-in gives the system colour keys "High contrast black"'s colours
+                    // a real contrast theme cannot be switched on from a test:
+                    // the stand-in gives the system colour keys "High contrast black"'s colours
                     ContrastStandIn.Set(window.Resources, on: true);
                     Looks.Settle(window);
                 }
@@ -73,7 +82,8 @@ public sealed class CheckBoxPictureTests
                     {
                         FrameworkElement drawn = (FrameworkElement)box.Template.FindName("ABox", box);
                         Rect at = drawn.TransformToAncestor(page).TransformBounds(new Rect(drawn.RenderSize));
-                        return pixels.NotBackground(than, (int)(at.Left * scale), (int)(at.Top * scale), (int)(at.Right * scale), (int)(at.Bottom * scale));
+                        return pixels.NotBackground(than, (int)(at.Left * scale), (int)(at.Top * scale),
+                            (int)(at.Right * scale), (int)(at.Bottom * scale));
                     }
                     int edge = Drawn(empty, back);
                     Assert.True(edge > 0, $"{mode} at {scale:0.#}: the empty box does not show");
@@ -84,7 +94,8 @@ public sealed class CheckBoxPictureTests
                     if (dir is null) { continue; }
                     PngBitmapEncoder png = new();
                     png.Frames.Add(BitmapFrame.Create(picture));
-                    using FileStream file = File.Create(Path.Combine(dir, $"check-box-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}.png"));
+                    using FileStream file = File.Create(Path.Combine(dir,
+                        $"check-box-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}.png"));
                     png.Save(file);
                 }
             }
@@ -105,7 +116,13 @@ public sealed class CheckBoxPictureTests
         double factor = percent / 100.0;
         CheckBox box = Box("Open Puddle Jumper when I sign in to this computer, every time", ticked: true);
         Border host = new() { Child = box, Width = 240 };
-        Window window = new() { Content = host, SizeToContent = SizeToContent.WidthAndHeight, WindowStyle = WindowStyle.None, ShowInTaskbar = false };
+        Window window = new()
+        {
+            Content = host,
+            SizeToContent = SizeToContent.WidthAndHeight,
+            WindowStyle = WindowStyle.None,
+            ShowInTaskbar = false
+        };
         BrandTheme.Use(window, BrandMode.Light);
         Looks.ShowOutOfSight(window);
         try

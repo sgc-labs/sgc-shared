@@ -5,7 +5,8 @@ using System.Text.Json;
 
 namespace Sgc.Core.Tests;
 
-/// <summary>The support log and the log file name the reason on the closed list that a check refused for, and records from before still read.</summary>
+/// <summary>The support log and the log file name the reason on the closed list that a check refused for,
+/// and records from before still read.</summary>
 public sealed class SupportWhyTests
 {
     private static readonly DateTime At = new(2026, 12, 2, 10, 15, 0, DateTimeKind.Utc);
@@ -19,7 +20,8 @@ public sealed class SupportWhyTests
             [new ElevatedStep("Checking your computer", _ => throw new ElevatedRefusal(why), Checks: true)];
     }
 
-    private static ElevatedRequest Request() => new(SupportVocabulary.SetupOperationName, new Dictionary<string, JsonElement>(), Guid.NewGuid().ToString("D"));
+    private static ElevatedRequest Request() =>
+        new(SupportVocabulary.SetupOperationName, new Dictionary<string, JsonElement>(), Guid.NewGuid().ToString("D"));
 
     public static TheoryData<ElevatedWhy> EveryReason() => [.. ElevatedReasons.All];
 
@@ -29,8 +31,10 @@ public sealed class SupportWhyTests
     {
         MemoryStore store = new();
         using SupportLogFile log = new(store, () => At);
-        ElevatedResult result = await ElevatedRunner.RunAsync(new Refusing(why), Request(), _ => Task.CompletedTask, CancellationToken.None, log);
-        log.RunEnded(SupportVocabulary.OutcomeOf(result), SupportVocabulary.WhyOf(result), ElevatedHost.Failed, TimeSpan.FromMilliseconds(40));
+        ElevatedResult result = await ElevatedRunner.RunAsync(new Refusing(why), Request(),
+            _ => Task.CompletedTask, CancellationToken.None, log);
+        log.RunEnded(SupportVocabulary.OutcomeOf(result), SupportVocabulary.WhyOf(result), ElevatedHost.Failed,
+            TimeSpan.FromMilliseconds(40));
 
         Assert.Equal(why, result.Why);
         Assert.Equal(SupportOutcome.Refused, SupportVocabulary.OutcomeOf(result));
@@ -59,7 +63,8 @@ public sealed class SupportWhyTests
     {
         MemoryStore store = new();
         using SupportLogFile log = new(store, () => At);
-        ElevatedResult result = await ElevatedRunner.RunAsync(new Refusing(ElevatedWhy.CouldNotCheckPc), Request(), _ => Task.CompletedTask, CancellationToken.None, log);
+        ElevatedResult result = await ElevatedRunner.RunAsync(new Refusing(ElevatedWhy.CouldNotCheckPc), Request(),
+            _ => Task.CompletedTask, CancellationToken.None, log);
         log.RunEnded(SupportVocabulary.OutcomeOf(result), SupportVocabulary.WhyOf(result), ElevatedHost.Failed, TimeSpan.Zero);
         Assert.DoesNotContain("end Other", store.Text, StringComparison.Ordinal);
         Assert.Contains("end Refused exit=1 0 why=CouldNotCheckPc", store.Text, StringComparison.Ordinal);
@@ -73,11 +78,13 @@ public sealed class SupportWhyTests
         string name = ElevatedPipe.NewName();
         await using NamedPipeServerStream server = ElevatedPipe.CreateServer(name);
         using CancellationTokenSource limit = new(TimeSpan.FromSeconds(45));
-        Task<int> helper = ElevatedHost.RunAsync(name, new Dictionary<string, IElevatedOperation> { [SupportVocabulary.SetupOperationName] = new Refusing(ElevatedWhy.OtherProxy) },
+        Task<int> helper = ElevatedHost.RunAsync(name,
+            new Dictionary<string, IElevatedOperation> { [SupportVocabulary.SetupOperationName] = new Refusing(ElevatedWhy.OtherProxy) },
             SupportVocabulary.SetupOperationName, new AnyPeerRule(), limit.Token, log);
         await server.WaitForConnectionAsync(limit.Token);
         await ElevatedPipe.WriteLineAsync(server, ElevatedMessage.ToLine(Request()), limit.Token);
-        while (await ElevatedPipe.ReadLineAsync(server, limit.Token) is { } line && !line.Contains("\"done\"", StringComparison.Ordinal)) { }
+        while (await ElevatedPipe.ReadLineAsync(server, limit.Token) is { } line
+            && !line.Contains("\"done\"", StringComparison.Ordinal)) { }
         Assert.Equal(ElevatedHost.Failed, await helper);
         Assert.Contains("\nend Refused exit=1 ", store.Text, StringComparison.Ordinal);
         Assert.EndsWith(" why=OtherProxy\n", store.Text, StringComparison.Ordinal);
@@ -91,7 +98,8 @@ public sealed class SupportWhyTests
         string name = ElevatedPipe.NewName();
         await using NamedPipeServerStream server = ElevatedPipe.CreateServer(name);
         using CancellationTokenSource limit = new(TimeSpan.FromSeconds(45));
-        Task<int> helper = ElevatedHost.RunAsync(name, new Dictionary<string, IElevatedOperation> { [SupportVocabulary.SetupOperationName] = new Refusing(ElevatedWhy.None) },
+        Task<int> helper = ElevatedHost.RunAsync(name,
+            new Dictionary<string, IElevatedOperation> { [SupportVocabulary.SetupOperationName] = new Refusing(ElevatedWhy.None) },
             SupportVocabulary.SetupOperationName, new AnyPeerRule(), limit.Token, log, busy: true);
         await server.WaitForConnectionAsync(limit.Token);
         await ElevatedPipe.WriteLineAsync(server, ElevatedMessage.ToLine(Request()), limit.Token);
@@ -115,18 +123,21 @@ public sealed class SupportWhyTests
         Assert.All(entries.Where(e => e.Kind == SupportEntryKind.End), e => Assert.Equal(ElevatedWhy.None, e.Why));
         string report = SupportReport.Build(old, "Sample App", "0.9.0", Now)!;
         Assert.Contains("Ended: it did not work, for another reason (exit code 1), 9 ms in all", report, StringComparison.Ordinal);
-        Assert.Contains("Ended: it could not go ahead, so nothing was changed (exit code 1), 9 ms in all", report, StringComparison.Ordinal);
+        Assert.Contains("Ended: it could not go ahead, so nothing was changed (exit code 1), 9 ms in all",
+            report, StringComparison.Ordinal);
         Assert.DoesNotContain("Why:", report, StringComparison.Ordinal);
     }
 
     [Fact]
     public void AReasonThisVersionDoesNotKnowReadsAsUnknownInsteadOfFailing()
     {
-        byte[] newer = System.Text.Encoding.ASCII.GetBytes("run 2026-12-02T10:15Z SnowflakeSetup\nend Refused exit=1 9 why=SomeLaterReason\n");
+        byte[] newer =
+            System.Text.Encoding.ASCII.GetBytes("run 2026-12-02T10:15Z SnowflakeSetup\nend Refused exit=1 9 why=SomeLaterReason\n");
         SupportEntry end = Assert.Single(SupportLogFormat.Read(newer), e => e.Kind == SupportEntryKind.End);
         Assert.Equal((SupportOutcome.Refused, ElevatedWhy.None), (end.Outcome, end.Why));
         Assert.Equal("end Refused exit=1 9 why=Unknown", SupportLogFormat.Render(end));   // the word is never kept
-        Assert.Contains("  Why: a reason this version does not know.\r\n", SupportReport.Build(newer, "Sample App", "0.9.0", Now), StringComparison.Ordinal);
+        Assert.Contains("  Why: a reason this version does not know.\r\n",
+            SupportReport.Build(newer, "Sample App", "0.9.0", Now), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -137,7 +148,8 @@ public sealed class SupportWhyTests
         log.RunStarted(SupportOp.SnowflakeSetup);
         log.RunEnded(SupportOutcome.Refused, (ElevatedWhy)9999, 1, TimeSpan.Zero);
         log.RunEnded(SupportOutcome.Refused, ElevatedWhy.None, 1, TimeSpan.Zero);
-        Assert.Equal("run 2026-12-02T10:15Z SnowflakeSetup\nend Refused exit=1 0 why=Unknown\nend Refused exit=1 0 why=Unknown\n", store.Text);
+        Assert.Equal("run 2026-12-02T10:15Z SnowflakeSetup\nend Refused exit=1 0 why=Unknown\nend Refused exit=1 0 why=Unknown\n",
+            store.Text);
     }
 
     [Fact]
@@ -156,9 +168,11 @@ public sealed class SupportWhyTests
     [Fact]
     public void ABuildBeforeReasonsWereKeptDropsTheNewEndLineAndKeepsTheRest()
     {
-        // The old rules, as they were: an end line is "end", an outcome, an exit code and the milliseconds, exactly four words, and the outcome must be on the
-        // old list, which is written out here by name (Worked to Other, before Refused was added), not read from today's enum.
-        string[] oldOutcomes = ["Worked", "NotUnderstood", "CouldNotGoAhead", "PutBack", "NotAllPutBack", "Stopped", "StoppedNotAllPutBack", "CouldNotFinish", "Other"];
+        // The old rules, as they were: an end line is "end", an outcome, an exit code and the milliseconds, exactly four words, and the
+        // outcome must be on the old list, which is written out here by name (Worked to Other,
+        // before Refused was added), not read from today's enum.
+        string[] oldOutcomes = ["Worked", "NotUnderstood", "CouldNotGoAhead", "PutBack", "NotAllPutBack", "Stopped",
+            "StoppedNotAllPutBack", "CouldNotFinish", "Other"];
         bool OldReaderKeeps(string line)
         {
             string[] w = line.Split(' ');
@@ -173,7 +187,8 @@ public sealed class SupportWhyTests
         Assert.Equal("end Refused exit=1 9 why=Busy", ends[0]);   // what is written, so the test depends on it
         Assert.False(OldReaderKeeps(ends[0]));
         Assert.True(OldReaderKeeps(ends[1]));
-        Assert.Equal(oldOutcomes, Enum.GetNames<SupportOutcome>()[..^4]);   // the old list is today's without Refused and the three after it, in the same order
+        // the old list is today's without Refused and the three after it, in the same order
+        Assert.Equal(oldOutcomes, Enum.GetNames<SupportOutcome>()[..^4]);
     }
 
     [Fact]

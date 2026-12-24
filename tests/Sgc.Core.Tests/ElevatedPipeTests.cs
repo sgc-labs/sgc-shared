@@ -10,7 +10,8 @@ namespace Sgc.Core.Tests;
 /// <summary>The pipe between an app and the elevated helper (docs/elevated-helper.md): who may open it, and how lines are read.</summary>
 public sealed class ElevatedPipeTests
 {
-    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(45);   // a wait that succeeds returns at once; this is only how long a loaded build machine may take before it counts as stuck
+    // a wait that succeeds returns at once; this is only how long a loaded build machine may take before it counts as stuck
+    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(45);
 
     [Fact]
     public async Task AClientConnectsAndLinesGoBothWays()
@@ -22,7 +23,8 @@ public sealed class ElevatedPipeTests
         Task accept = server.WaitForConnectionAsync(limit.Token);
         await client.ConnectAsync(limit.Token);
         await accept;
-        string request = ElevatedMessage.ToLine(new ElevatedRequest("snowflake-setup", new Dictionary<string, System.Text.Json.JsonElement>(), Guid.NewGuid().ToString("D")));
+        string request = ElevatedMessage.ToLine(new ElevatedRequest("snowflake-setup",
+            new Dictionary<string, System.Text.Json.JsonElement>(), Guid.NewGuid().ToString("D")));
         await ElevatedPipe.WriteLineAsync(server, request, limit.Token);
         Assert.Equal(request, await ElevatedPipe.ReadLineAsync(client, limit.Token));
         await ElevatedPipe.WriteLineAsync(client, ElevatedMessage.ToLine(new ElevatedProgress(1, 2, "Starting")), limit.Token);
@@ -46,7 +48,8 @@ public sealed class ElevatedPipeTests
         Assert.Contains((me, AccessControlType.Allow), rules);
         Assert.Contains(("S-1-5-18", AccessControlType.Allow), rules);
         Assert.Contains(("S-1-5-2", AccessControlType.Deny), rules);
-        Assert.DoesNotContain(rules, r => r.Type == AccessControlType.Allow && r.Sid is not ("S-1-5-18") && r.Sid != me);   // no Everyone, no Users, no Authenticated Users
+        // no Everyone, no Users, no Authenticated Users
+        Assert.DoesNotContain(rules, r => r.Type == AccessControlType.Allow && r.Sid is not ("S-1-5-18") && r.Sid != me);
     }
 
     [Fact]
@@ -54,7 +57,8 @@ public sealed class ElevatedPipeTests
     {
         string name = ElevatedPipe.NewName();
         using NamedPipeServerStream first = ElevatedPipe.CreateServer(name);
-        Exception e = Assert.ThrowsAny<Exception>(() => ElevatedPipe.CreateServer(name));   // Windows says "access denied" for a second first instance
+        // Windows says "access denied" for a second first instance
+        Exception e = Assert.ThrowsAny<Exception>(() => ElevatedPipe.CreateServer(name));
         Assert.True(e is IOException or UnauthorizedAccessException, e.GetType().Name);
     }
 
@@ -95,6 +99,7 @@ public sealed class ElevatedPipeTests
         Assert.Null(await ElevatedPipe.ReadLineAsync(two, CancellationToken.None));
         using CancellationTokenSource cancelled = new();
         await cancelled.CancelAsync();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ElevatedPipe.ReadLineAsync(new MemoryStream(Encoding.UTF8.GetBytes("x\n")), cancelled.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            ElevatedPipe.ReadLineAsync(new MemoryStream(Encoding.UTF8.GetBytes("x\n")), cancelled.Token));
     }
 }

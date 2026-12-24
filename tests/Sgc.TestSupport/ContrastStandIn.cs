@@ -7,9 +7,9 @@ using System.Windows.Media;
 namespace Sgc.TestSupport;
 
 /// <summary>
-/// A stand-in for Windows' "High contrast black" theme, for pictures and tests: a real contrast theme cannot be switched on from a test, so the system colour keys
-/// the high contrast token set reads are given that theme's colours in a resource dictionary instead. Built for .NET 11 here and linked into the setup window's
-/// .NET Framework 4.8 runner (tests/Sgc.Setup.Net48Run), so both draw high contrast alike.
+/// A stand-in for Windows' "High contrast black" theme, for pictures and tests: a real contrast theme cannot be switched on from a test, so
+/// the system colour keys the high contrast token set reads are given that theme's colours in a resource dictionary instead. Built for .NET
+/// 11 here and linked into the setup window's .NET Framework 4.8 runner (tests/Sgc.Setup.Net48Run), so both draw high contrast alike.
 /// </summary>
 public static class ContrastStandIn
 {

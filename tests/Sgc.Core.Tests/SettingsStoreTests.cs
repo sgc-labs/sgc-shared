@@ -67,7 +67,8 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal("Your settings file cannot be read, so changes are not being saved.", s.Unreadable);
         Assert.False(File.Exists(_path + ".tmp"));
         Assert.False(s.Save());
-        Assert.StartsWith("reading settings: ", Assert.Single(_logged), StringComparison.Ordinal);   // Windows' own words go to the log, once and not at every save
+        // Windows' own words go to the log, once and not at every save
+        Assert.StartsWith("reading settings: ", Assert.Single(_logged), StringComparison.Ordinal);
 
         // once the file parses again, saving goes on as before
         File.WriteAllText(_path, "{\"Unit\": \"KB/s\"}");
@@ -161,9 +162,11 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(
         [
             saved + "settings-unreadable.json.", saved + "settings-unreadable-2.json.", saved + "settings-unreadable-3.json.",
-            saved + "settings-unreadable.json, in place of the oldest of three.", saved + "settings-unreadable-2.json, in place of the oldest of three.",
+            saved + "settings-unreadable.json, in place of the oldest of three.",
+            saved + "settings-unreadable-2.json, in place of the oldest of three.",
         ], said);
-        Assert.Equal(["{ 5", "{ 3", "{ 4"], "-2,-3,".Split(',').Select(n => File.ReadAllText(Path.Combine(_dir, "settings-unreadable" + n + ".json"))));
+        Assert.Equal(["{ 5", "{ 3", "{ 4"],
+            "-2,-3,".Split(',').Select(n => File.ReadAllText(Path.Combine(_dir, "settings-unreadable" + n + ".json"))));
         Assert.Equal(4, Directory.GetFiles(_dir).Length);   // the settings and the three
     }
 
@@ -180,9 +183,13 @@ public sealed class SettingsStoreTests : IDisposable
             if (i < 4) { s.Fix(); }
         }
         // the new file can be written but not moved, and by then the fourth has been put aside
-        using (new FileStream(_path + ".tmp", FileMode.OpenOrCreate, FileAccess.Read, FileShare.ReadWrite)) { Assert.Equal(SettingsStore.NotBeingSaved, s.Fix()); }
+        using (new FileStream(_path + ".tmp", FileMode.OpenOrCreate, FileAccess.Read, FileShare.ReadWrite))
+        {
+            Assert.Equal(SettingsStore.NotBeingSaved, s.Fix());
+        }
         Assert.Equal("{ 4", File.ReadAllText(_path));
-        Assert.Equal(["{ 1", "{ 2", "{ 3"], ",-2,-3".Split(',').Select(n => File.ReadAllText(Path.Combine(_dir, "settings-unreadable" + n + ".json"))));
+        Assert.Equal(["{ 1", "{ 2", "{ 3"],
+            ",-2,-3".Split(',').Select(n => File.ReadAllText(Path.Combine(_dir, "settings-unreadable" + n + ".json"))));
         Assert.EndsWith("settings-unreadable.json, in place of the oldest of three.", s.Fix(), StringComparison.Ordinal);
         Assert.Equal(4, Directory.GetFiles(_dir).Length);
     }
@@ -243,9 +250,13 @@ public sealed class SettingsStoreTests : IDisposable
         s["Unit"] = "KB/s";
         const string repaired = "{\"Opacity\": 0.4}";
         File.WriteAllText(_path, repaired);
-        using (new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.Read)) { Assert.Equal(SettingsStore.StandardInUse, s.Fix()); }
+        using (new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            Assert.Equal(SettingsStore.StandardInUse, s.Fix());
+        }
         Assert.Equal((repaired, "KB/s", 0.96), (File.ReadAllText(_path), s["Unit"], s["Opacity"]));
-        File.WriteAllText(_path, "{\"Opacity\": 0.6}");   // changed by hand once more: what the Fix that failed had read does not count as the person's change
+        // changed by hand once more: what the Fix that failed had read does not count as the person's change
+        File.WriteAllText(_path, "{\"Opacity\": 0.6}");
         Assert.Equal("Your settings are back.", s.Fix());
         Assert.Equal(("KB/s", 0.6), (s["Unit"], s["Opacity"]));
     }
@@ -259,7 +270,10 @@ public sealed class SettingsStoreTests : IDisposable
         s["Unit"] = "KB/s";
         File.WriteAllText(_path, "{\"Opacity\": 0.4}");
         File.SetAttributes(_path, FileAttributes.ReadOnly);
-        using (new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.Read)) { Assert.Equal(SettingsStore.StandardInUse, s.Fix()); }
+        using (new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            Assert.Equal(SettingsStore.StandardInUse, s.Fix());
+        }
         Assert.True(File.GetAttributes(_path).HasFlag(FileAttributes.ReadOnly));   // as it was
         Assert.Equal("Your settings are back.", s.Fix());
         SettingsStore again = NewStore();
@@ -343,12 +357,17 @@ public sealed class SettingsStoreTests : IDisposable
         foreach (string content in new[] { "{1", "{2", "{3", "{4" })
         {
             File.WriteAllText(_path, content);
-            File.SetLastWriteTimeUtc(_path, new DateTime(2030 - content[1], 1, 1, 0, 0, 0, DateTimeKind.Utc));   // each file older than the one put aside before it
+            // each file older than the one put aside before it
+            File.SetLastWriteTimeUtc(_path, new DateTime(2030 - content[1], 1, 1, 0, 0, 0, DateTimeKind.Utc));
             File.SetAttributes(_path, FileAttributes.ReadOnly);
             SettingsStore s = NewStore();
             s.Load();
             Assert.Contains("is kept as", s.Fix(), StringComparison.Ordinal);
-            foreach (string kept in Directory.GetFiles(_dir, "settings-unreadable*.json")) { File.SetAttributes(kept, FileAttributes.ReadOnly); }   // as a person may
+            // as a person may
+            foreach (string kept in Directory.GetFiles(_dir, "settings-unreadable*.json"))
+            {
+                File.SetAttributes(kept, FileAttributes.ReadOnly);
+            }
             Thread.Sleep(20);   // the times on the kept files are to be apart
         }
         string[] left = Directory.GetFiles(_dir, "settings-unreadable*");
@@ -372,7 +391,11 @@ public sealed class SettingsStoreTests : IDisposable
         File.WriteAllText(_path, "{");
         SettingsStore s = NewStore();
         s.Load();
-        using (new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.Read)) { Assert.Equal(SettingsStore.StandardInUse, s.Fix()); }   // held by another program
+        // held by another program
+        using (new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            Assert.Equal(SettingsStore.StandardInUse, s.Fix());
+        }
         Assert.Equal(SettingsStore.StandardInUse, s.Unreadable);
         Assert.Equal("{", File.ReadAllText(_path));
         Assert.False(File.Exists(Path.Combine(_dir, "settings-unreadable.json")));
@@ -480,7 +503,11 @@ public sealed class SettingsStoreTests : IDisposable
 
     private sealed class WritesWhenRead(string path, string text) : IFormattable
     {
-        public override string ToString() { File.WriteAllText(path, text); return "MB/s"; }
+        public override string ToString()
+        {
+            File.WriteAllText(path, text);
+            return "MB/s";
+        }
         public string ToString(string? format, IFormatProvider? provider) => ToString();
     }
 
@@ -499,7 +526,10 @@ public sealed class SettingsStoreTests : IDisposable
     [Fact]
     public void TypedLoadThenSaveThroughATempFile()
     {
-        File.WriteAllText(_path, "{\"ShowPanel\": \"false\", \"Opacity\": \"0.85\", \"MetricsPort\": \"abc\", \"ListenPort\": 1e10, \"OldCookie\": \"C:\\\\old\\\\cookie\"}", new UTF8Encoding(true));
+        File.WriteAllText(_path,
+            "{\"ShowPanel\": \"false\", \"Opacity\": \"0.85\", \"MetricsPort\": \"abc\", \"ListenPort\": 1e10, "
+                + "\"OldCookie\": \"C:\\\\old\\\\cookie\"}",
+            new UTF8Encoding(true));
         SettingsStore s = NewStore();
         s.Load();
         Assert.Equal(false, s["ShowPanel"]);                 // "false" loads as false, not as a non-empty string
@@ -605,7 +635,9 @@ public sealed class SettingsStoreTests : IDisposable
     [Fact]
     public void ValuesAreConvertedAsPowerShellConvertsThem()
     {
-        File.WriteAllText(_path, "{\"unit\": 5, \"SHOWPANEL\": \" FALSE \", \"Opacity\": 1, \"MetricsPort\": 2.5, \"ListenPort\": \"3.5\", \"ServiceName\": true}");
+        File.WriteAllText(_path,
+            "{\"unit\": 5, \"SHOWPANEL\": \" FALSE \", \"Opacity\": 1, \"MetricsPort\": 2.5, \"ListenPort\": "
+                + "\"3.5\", \"ServiceName\": true}");
         SettingsStore s = NewStore();
         s.Load();
         Assert.Equal("5", s["Unit"]);                        // keys match without regard to case; text settings take any value as text

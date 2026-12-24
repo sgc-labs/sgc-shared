@@ -93,11 +93,16 @@ public sealed class ElevatedUninstallTests
         public IReadOnlyList<ElevatedStep> Plan(IReadOnlyDictionary<string, JsonElement> args)
         {
             log.Add("plan " + args.Count);
-            return [new ElevatedStep("Removing it", async ct => { log.Add("do"); if (work is not null) { await work(ct); } }, Irreversible: true)];
+            return [new ElevatedStep("Removing it", async ct =>
+            {
+                log.Add("do");
+                if (work is not null) { await work(ct); }
+            }, Irreversible: true)];
         }
     }
 
-    private static ElevatedUninstallJob Job(Func<IElevatedOperation>? make = null, bool keepsLog = true, TimeSpan? waits = null, TimeSpan? whole = null, List<string>? log = null) =>
+    private static ElevatedUninstallJob Job(Func<IElevatedOperation>? make = null, bool keepsLog = true, TimeSpan? waits = null,
+        TimeSpan? whole = null, List<string>? log = null) =>
         new(_ => (make ?? (() => new Op(log ?? [])))(), () => keepsLog, waits, whole);
 
     private static Func<string, IReadOnlyDictionary<string, IElevatedOperation>> NoOperations(List<string> asked) => folder =>
@@ -147,17 +152,31 @@ public sealed class ElevatedUninstallTests
         Env env = new();
         switch (kind)
         {
-            case "no-path": env.SelfPath = null; break;
-            case "relative-path": env.SelfPath = "Fake.Elevated.exe"; break;
-            case "folder-others-can-change": env.Problem = @"C:\Program Files\Fake can be changed by Users"; break;
-            case "not-administrator": env.IsAdministrator = false; env.UserSid = Me; break;
-            case "no-account": env.UserSid = null; break;
-            default: env.UserSid = "S-1-5-21-1111111111-2222222222-3333333333-1002"; break;
+            case "no-path":
+                env.SelfPath = null;
+                break;
+            case "relative-path":
+                env.SelfPath = "Fake.Elevated.exe";
+                break;
+            case "folder-others-can-change":
+                env.Problem = @"C:\Program Files\Fake can be changed by Users";
+                break;
+            case "not-administrator":
+                env.IsAdministrator = false;
+                env.UserSid = Me;
+                break;
+            case "no-account":
+                env.UserSid = null;
+                break;
+            default:
+                env.UserSid = "S-1-5-21-1111111111-2222222222-3333333333-1002";
+                break;
         }
         Assert.Equal(ElevatedHost.Refused, await RunAsync(Uninstall, env, Job(log: log)));
         Assert.Empty(log);
         Assert.Empty(env.Folders);   // nothing was even changed in the process
-        Assert.Equal((0, 0, 0), (env.LocksTaken, env.ExistingLogsOpened, env.CreatingLogsOpened));   // and no file was opened, made or locked
+        // and no file was opened, made or locked
+        Assert.Equal((0, 0, 0), (env.LocksTaken, env.ExistingLogsOpened, env.CreatingLogsOpened));
     }
 
     [Fact]
@@ -179,7 +198,8 @@ public sealed class ElevatedUninstallTests
             Assert.Empty(env.Folders);
         }
         Env noJob = new();
-        Assert.Equal(ElevatedHost.Refused, await RunAsync(Uninstall, noJob, job: null));   // a helper that has no such job (Chappa'ai's) is refused like any odd command line
+        // a helper that has no such job (Chappa'ai's) is refused like any odd command line
+        Assert.Equal(ElevatedHost.Refused, await RunAsync(Uninstall, noJob, job: null));
         Assert.Equal((0, 0), (noJob.LocksTaken, noJob.Folders.Count));
         Assert.Empty(log);
     }
@@ -196,17 +216,22 @@ public sealed class ElevatedUninstallTests
 
     private static readonly string[] Step = [ElevatedUninstallJob.Argument, StepName];
 
-    private static ElevatedUninstallJob WithStep(Func<IElevatedOperation> make, List<string>? removal = null, TimeSpan? whole = null, params ElevatedWhy[] nothing) =>
-        new(_ => new Op(removal ?? []), () => true, lockWait: TimeSpan.Zero) { Steps = [new(StepName, _ => make(), TimeSpan.FromMilliseconds(1), whole ?? TimeSpan.FromMinutes(1)) { NothingToDo = nothing }] };
+    private static ElevatedUninstallJob WithStep(Func<IElevatedOperation> make, List<string>? removal = null, TimeSpan? whole = null,
+        params ElevatedWhy[] nothing) =>
+        new(_ => new Op(removal ?? []), () => true,
+            lockWait: TimeSpan.Zero) { Steps = [new(StepName, _ => make(), TimeSpan.FromMilliseconds(1),
+                whole ?? TimeSpan.FromMinutes(1)) { NothingToDo = nothing }] };
 
     private sealed class Refuses(ElevatedWhy why) : IElevatedOperation
     {
         public string Name => "fake-refusal";
 
-        public IReadOnlyList<ElevatedStep> Plan(IReadOnlyDictionary<string, JsonElement> args) => [new ElevatedStep("Looking", _ => throw new ElevatedRefusal(why), Checks: true)];
+        public IReadOnlyList<ElevatedStep> Plan(IReadOnlyDictionary<string, JsonElement> args) =>
+            [new ElevatedStep("Looking", _ => throw new ElevatedRefusal(why), Checks: true)];
     }
 
-    /// <summary>A step before the removal is a run of its own, whose result the installer gets: 0 for done and for nothing to do, 1 for anything else.</summary>
+    /// <summary>A step before the removal is a run of its own, whose result the installer gets:
+    /// 0 for done and for nothing to do, 1 for anything else.</summary>
     [Fact]
     public async Task AStepsResultIsTheHelpersExitCodeAndTheRemovalItselfIsNotRunWithIt()
     {
@@ -218,7 +243,8 @@ public sealed class ElevatedUninstallTests
         Assert.Equal((1, 1), (env.LocksTaken, env.LocksReleased));
         Assert.Empty(env.LockFilesRemoved);   // the removal comes after it, and takes them
         Assert.Equal(ElevatedHost.Failed, await RunAsync(Step, new Env(), WithStep(() => new Op([], _ => throw new IOException("held")))));
-        Assert.Equal(ElevatedHost.Failed, await RunAsync(Step, new Env(), WithStep(() => throw new InvalidOperationException("cannot be made"))));
+        Assert.Equal(ElevatedHost.Failed,
+            await RunAsync(Step, new Env(), WithStep(() => throw new InvalidOperationException("cannot be made"))));
     }
 
     [Theory]
@@ -234,7 +260,10 @@ public sealed class ElevatedUninstallTests
         Assert.Equal(ElevatedHost.Failed, await RunAsync(Step, new Env { Busy = true }, WithStep(() => new Op(log))));
         Assert.Empty(log);
         Env env = new();
-        Assert.Equal(ElevatedHost.Failed, await RunAsync(Step, env, WithStep(() => new Op(log, ct => Task.Delay(Timeout.Infinite, CancellationToken.None)), whole: TimeSpan.FromMilliseconds(50))));
+        Assert.Equal(ElevatedHost.Failed,
+            await RunAsync(Step, env,
+                WithStep(() => new Op(log, ct => Task.Delay(Timeout.Infinite, CancellationToken.None)),
+                    whole: TimeSpan.FromMilliseconds(50))));
         Assert.Equal((1, 0), (env.LocksTaken, env.LocksReleased));   // the run has it until the helper ends
     }
 
@@ -243,19 +272,26 @@ public sealed class ElevatedUninstallTests
     {
         List<string> log = [];
         ElevatedUninstallJob job = WithStep(() => new Op(log));
-        foreach (Env env in new[] { new Env { Problem = "others can change it" }, new Env { IsAdministrator = false }, new Env { UserSid = "S-1-5-19" }, new Env { UserSid = Me }, new Env { SelfPath = null } })
+        foreach (Env env in new[] { new Env { Problem = "others can change it" }, new Env { IsAdministrator = false },
+            new Env { UserSid = "S-1-5-19" }, new Env { UserSid = Me }, new Env { SelfPath = null } })
         {
             Assert.Equal(ElevatedHost.Refused, await RunAsync(Step, env, job));
             Assert.Equal(0, env.LocksTaken);
         }
-        foreach (string[] args in new string[][] { [.. Step, "x"], [Step[0], StepName + "x"], [Step[0], "Remove-Sample"], [Step[0], ""], [StepName], [StepName, Step[0]] }) { Assert.Equal(ElevatedHost.Refused, await RunAsync(args, new Env(), job)); }
+        foreach (string[] args in new string[][] { [.. Step, "x"], [Step[0], StepName + "x"], [Step[0], "Remove-Sample"], [Step[0], ""],
+            [StepName], [StepName, Step[0]] })
+        {
+            Assert.Equal(ElevatedHost.Refused, await RunAsync(args, new Env(), job));
+        }
         Assert.Equal(ElevatedHost.Refused, await RunAsync(Step, new Env(), Job(log: log)));   // a helper with no such step
         Assert.Empty(log);
         foreach (string bad in new[] { "", "-a", "--op", "A", "a b", "a1" })
         {
-            Assert.ThrowsAny<ArgumentException>(() => new ElevatedUninstallStep(bad, _ => new Op([]), TimeSpan.Zero, TimeSpan.FromSeconds(1)));
+            Assert.ThrowsAny<ArgumentException>(() => new ElevatedUninstallStep(bad, _ => new Op([]),
+                TimeSpan.Zero, TimeSpan.FromSeconds(1)));
         }
-        Assert.Throws<ArgumentOutOfRangeException>(() => new ElevatedUninstallStep(StepName, _ => new Op([]), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ElevatedUninstallStep(StepName, _ => new Op([]),
+            TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1)));
     }
 
     [Fact]
@@ -331,20 +367,27 @@ public sealed class ElevatedUninstallTests
     {
         Env keeps = new();
         _ = await RunAsync(Uninstall, keeps, Job(keepsLog: true));
-        Assert.Equal((1, 0), (keeps.ExistingLogsOpened, keeps.CreatingLogsOpened));   // one that is there: a removal makes no file of its own
+        // one that is there: a removal makes no file of its own
+        Assert.Equal((1, 0), (keeps.ExistingLogsOpened, keeps.CreatingLogsOpened));
         Env off = new();
         _ = await RunAsync(Uninstall, off, Job(keepsLog: false));
         Assert.Equal((0, 0), (off.ExistingLogsOpened, off.CreatingLogsOpened));   // never opened: the person said so
         Env unknown = new();
-        _ = await RunAsync(Uninstall, unknown, new ElevatedUninstallJob(_ => new Op([]), () => throw new IOException("settings unreadable")));
-        Assert.Equal((0, 0), (unknown.ExistingLogsOpened, unknown.CreatingLogsOpened));   // a choice that cannot be read is not a choice to write
+        _ = await RunAsync(Uninstall, unknown,
+            new ElevatedUninstallJob(_ => new Op([]), () => throw new IOException("settings unreadable")));
+        // a choice that cannot be read is not a choice to write
+        Assert.Equal((0, 0), (unknown.ExistingLogsOpened, unknown.CreatingLogsOpened));
     }
 
     [Fact]
     public async Task TheOperationIsGivenAWaitThatGivesUpWhenItsTimeRunsOut()
     {
         Func<TimeSpan, CancellationToken, Task>? delay = null;
-        ElevatedUninstallJob job = new(d => { delay = d; return new Op([]); }, () => false, waits: TimeSpan.FromSeconds(35));
+        ElevatedUninstallJob job = new(d =>
+        {
+            delay = d;
+            return new Op([]);
+        }, () => false, waits: TimeSpan.FromSeconds(35));
         Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, new Env(), job));
         Assert.NotNull(delay);
         await delay(TimeSpan.FromMilliseconds(1), CancellationToken.None);   // within the time: an ordinary wait
@@ -360,7 +403,8 @@ public sealed class ElevatedUninstallTests
         UninstallDeadline deadline = new(TimeSpan.FromSeconds(10), () => elapsed);
         await deadline.Delay(TimeSpan.FromMilliseconds(1), CancellationToken.None);
         elapsed = TimeSpan.FromSeconds(9.5);
-        _ = Assert.Throws<TimeoutException>(() => { _ = deadline.Delay(TimeSpan.FromSeconds(1), CancellationToken.None); });   // thrown at once, not after the wait
+        // thrown at once, not after the wait
+        _ = Assert.Throws<TimeoutException>(() => { _ = deadline.Delay(TimeSpan.FromSeconds(1), CancellationToken.None); });
         elapsed = TimeSpan.FromSeconds(8);
         await deadline.Delay(TimeSpan.FromMilliseconds(1), CancellationToken.None);
     }
@@ -375,7 +419,7 @@ public sealed class ElevatedUninstallTests
     }
 
     [Fact]
-    public async Task TheAppLeftOpenIsEndedFirstBeforeTheRemovalAndOnlyThePathBesideTheHelperIsNamedWhetherTheRemovalWorksFailsOrRunsOutOfTime()
+    public async Task TheAppLeftOpenIsEndedBeforeTheRemovalAndOnlyThePathBesideTheHelperIsNamedWhetherTheRemovalWorksFailsOrRunsOutOfTime()
     {
         foreach (string kind in new[] { "worked", "failed", "out-of-time" })
         {
@@ -387,9 +431,11 @@ public sealed class ElevatedUninstallTests
                 "out-of-time" => () => new Op(log, _ => never.Task),
                 _ => () => new Op(log),
             };
-            ElevatedUninstallJob job = new(_ => make(), () => false, whole: kind == "out-of-time" ? TimeSpan.FromMilliseconds(200) : null, appEnder: new Ender(log));
+            ElevatedUninstallJob job = new(_ => make(), () => false,
+                whole: kind == "out-of-time" ? TimeSpan.FromMilliseconds(200) : null, appEnder: new Ender(log));
             Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, new Env(), job));
-            Assert.Equal(Folder + @"\Fake.App.exe 8", log[0][4..]);   // before the removal does anything, on the app's file name in the helper's own folder, with a bound
+            // before the removal does anything, on the app's file name in the helper's own folder, with a bound
+            Assert.Equal(Folder + @"\Fake.App.exe 8", log[0][4..]);
             Assert.StartsWith("end ", log[0], StringComparison.Ordinal);
             Assert.Single(log, l => l.StartsWith("end ", StringComparison.Ordinal));
             Assert.Contains("do", log);   // the removal still ran
@@ -408,13 +454,18 @@ public sealed class ElevatedUninstallTests
     [Fact]
     public async Task TheWholeRunsTimeIsCountedFromBeforeTheAppIsEndedSoEndingItIsNeverExtraTime()
     {
-        // Ending the app takes 1 s, the removal 1 s more, and the whole run may take 1.5 s: the time is up half way through the removal, so the helper
-        // does not wait for it. Counted from after the app was ended (the old way) it would have waited for it.
+        // Ending the app takes 1 s, the removal 1 s more, and the whole run may take 1.5 s: the time is up half way through the removal, so
+        // the helper does not wait for it. Counted from after the app was ended (the old way) it would have waited for it.
         TaskCompletionSource finished = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        ElevatedUninstallJob job = new(_ => new Op([], async ct => { await Task.Delay(TimeSpan.FromSeconds(1), ct); finished.TrySetResult(); }), () => false,
+        ElevatedUninstallJob job = new(_ => new Op([], async ct =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(1), ct);
+            finished.TrySetResult();
+        }), () => false,
             whole: TimeSpan.FromSeconds(1.5), appEnder: new SlowEnder(TimeSpan.FromSeconds(1)));
         Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, new Env(), job));
-        Assert.False(finished.Task.IsCompleted, "the helper waited for the removal past the whole run's time, counting it from after the app was ended");
+        Assert.False(finished.Task.IsCompleted,
+            "the helper waited for the removal past the whole run's time, counting it from after the app was ended");
         await finished.Task.WaitAsync(TimeSpan.FromSeconds(45));   // the removal it left behind still ends on its own
     }
 
@@ -430,13 +481,15 @@ public sealed class ElevatedUninstallTests
 
         public void StepBegan(int number, int count, SupportStep name) => Lines.Add("step " + number);
 
-        public void StepEnded(int number, int count, SupportStep name, SupportError kind, TimeSpan took) => Lines.Add("step ended " + number);
+        public void StepEnded(int number, int count, SupportStep name, SupportError kind, TimeSpan took) =>
+            Lines.Add("step ended " + number);
 
         public void UndoEnded(int number, int count, SupportStep name, SupportError kind, TimeSpan took) => Lines.Add("undo " + number);
 
         public void RunEnded(SupportOutcome outcome, int exitCode, TimeSpan took) => Lines.Add("end " + outcome + " " + exitCode);
 
-        public void RunEnded(SupportOutcome outcome, ElevatedWhy why, int exitCode, TimeSpan took) => Lines.Add("end " + outcome + " " + exitCode + " " + why);
+        public void RunEnded(SupportOutcome outcome, ElevatedWhy why, int exitCode, TimeSpan took) =>
+            Lines.Add("end " + outcome + " " + exitCode + " " + why);
 
         public void Refused(SupportRefusal why) => Lines.Add("refused " + why);
     }
@@ -463,10 +516,12 @@ public sealed class ElevatedUninstallTests
     {
         List<string> ran = [];
         RecordingLog log = new();
-        ElevatedUninstallJob job = new(_ => new Op(ran), () => true, whole: TimeSpan.FromMilliseconds(200), appEnder: new SlowEnder(TimeSpan.FromSeconds(1)));
+        ElevatedUninstallJob job = new(_ => new Op(ran), () => true, whole: TimeSpan.FromMilliseconds(200),
+            appEnder: new SlowEnder(TimeSpan.FromSeconds(1)));
         Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, new Env { Log = log }, job));
         Assert.Empty(ran);   // never planned, never begun
-        Assert.Equal(["start " + SupportVocabulary.OpOf("fake-remove"), "end CouldNotFinish 0"], log.Lines);   // the app was ended: not finished, not unchanged
+        // the app was ended: not finished, not unchanged
+        Assert.Equal(["start " + SupportVocabulary.OpOf("fake-remove"), "end CouldNotFinish 0"], log.Lines);
     }
 
     /// <summary>An ender that notes whether the account's start value was still there when the app was ended.</summary>
@@ -487,14 +542,26 @@ public sealed class ElevatedUninstallTests
         {
             string run = root + @"\S-1-5-21-1-2-3-1001\" + StartWithWindows.RunKeyPath;
             string other = root + @"\S-1-5-21-1-2-3-1002\" + StartWithWindows.RunKeyPath;
-            using (RegistryKey k = Registry.CurrentUser.CreateSubKey(run)) { k.SetValue("PjTest", StartWithWindows.CommandFor(Folder + @"\Fake.App.exe")); }
+            using (RegistryKey k = Registry.CurrentUser.CreateSubKey(run))
+            {
+                k.SetValue("PjTest", StartWithWindows.CommandFor(Folder + @"\Fake.App.exe"));
+            }
             string choice = root + @"\S-1-5-21-1-2-3-1002\Software\Maker\App";
             using (RegistryKey k = Registry.CurrentUser.CreateSubKey(choice)) { k.SetValue("PjTest", 0); }
-            using (RegistryKey k = Registry.CurrentUser.CreateSubKey(other)) { k.SetValue("PjTest", StartWithWindows.CommandFor(@"C:\Elsewhere\Fake.App.exe")); }
-            bool There(string key) { using RegistryKey? k = Registry.CurrentUser.OpenSubKey(key); return k?.GetValue("PjTest") is not null; }
+            using (RegistryKey k = Registry.CurrentUser.CreateSubKey(other))
+            {
+                k.SetValue("PjTest", StartWithWindows.CommandFor(@"C:\Elsewhere\Fake.App.exe"));
+            }
+            bool There(string key)
+            {
+                using RegistryKey? k = Registry.CurrentUser.OpenSubKey(key);
+                return k?.GetValue("PjTest") is not null;
+            }
             List<string> log = [];
-            ElevatedUninstallJob Make() => new(_ => new Op(log), () => false, appEnder: new WatchingEnder(log, () => There(run)), startEntry: "PjTest",
-                accounts: () => Registry.CurrentUser.OpenSubKey(root, writable: true)!, personal: new PersonalValues(@"Software\Maker\App", "PjTest"), lockWait: TimeSpan.Zero);
+            ElevatedUninstallJob Make() => new(_ => new Op(log), () => false,
+                appEnder: new WatchingEnder(log, () => There(run)), startEntry: "PjTest",
+                accounts: () => Registry.CurrentUser.OpenSubKey(root, writable: true)!,
+                personal: new PersonalValues(@"Software\Maker\App", "PjTest"), lockWait: TimeSpan.Zero);
 
             Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, new Env { Busy = true }, Make()));
             Assert.True(There(run));   // another helper at work: nothing is changed, this value included
@@ -503,7 +570,8 @@ public sealed class ElevatedUninstallTests
             Assert.True(There(choice));
 
             Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, new Env(), Make()));
-            Assert.Equal(["end, value there: True", "plan 0", "do"], log);   // ended first, so the app cannot write it again after it is taken
+            // ended first, so the app cannot write it again after it is taken
+            Assert.Equal(["end, value there: True", "plan 0", "do"], log);
             Assert.False(There(run));
             Assert.True(There(other));   // another program's value under the same name is left
             Assert.False(There(choice));   // what the app kept for a person goes with it
@@ -533,8 +601,8 @@ public sealed class ElevatedUninstallTests
     }
 
     /// <summary>
-    /// What a person chose goes last, and only when nothing says that the app will stay: a removal that failed on the service leaves an app that must still find
-    /// "do not check for new versions".
+    /// What a person chose goes last, and only when nothing says that the app will stay: a removal that failed on the service leaves an app
+    /// that must still find "do not check for new versions".
     /// </summary>
     [Theory]
     [InlineData("worked", true, false)]
@@ -546,14 +614,26 @@ public sealed class ElevatedUninstallTests
     public async Task APersonsChoicesGoLastAndStayWhenTheAppMayStay(string kind, bool goes, bool stay)
     {
         string root = @"Software\SgcTest-" + Guid.NewGuid().ToString("N")[..8];
-        string choice = root + @"\S-1-5-21-1-2-3-1001\Software\Maker\App", run = root + @"\S-1-5-21-1-2-3-1001\" + StartWithWindows.RunKeyPath;
+        string choice = root + @"\S-1-5-21-1-2-3-1001\Software\Maker\App",
+            run = root + @"\S-1-5-21-1-2-3-1001\" + StartWithWindows.RunKeyPath;
         TaskCompletionSource never = new(TaskCreationOptions.RunContinuationsAsynchronously);
         try
         {
             using (RegistryKey k = Registry.CurrentUser.CreateSubKey(choice)) { k.SetValue("Check", 0); }
-            using (RegistryKey k = Registry.CurrentUser.CreateSubKey(run)) { k.SetValue("PjTest", StartWithWindows.CommandFor(Folder + @"\Fake.App.exe")); }
-            bool Choice() { using RegistryKey? k = Registry.CurrentUser.OpenSubKey(choice); return k?.GetValue("Check") is not null; }
-            bool Start() { using RegistryKey? k = Registry.CurrentUser.OpenSubKey(run); return k?.GetValue("PjTest") is not null; }
+            using (RegistryKey k = Registry.CurrentUser.CreateSubKey(run))
+            {
+                k.SetValue("PjTest", StartWithWindows.CommandFor(Folder + @"\Fake.App.exe"));
+            }
+            bool Choice()
+            {
+                using RegistryKey? k = Registry.CurrentUser.OpenSubKey(choice);
+                return k?.GetValue("Check") is not null;
+            }
+            bool Start()
+            {
+                using RegistryKey? k = Registry.CurrentUser.OpenSubKey(run);
+                return k?.GetValue("PjTest") is not null;
+            }
             List<(bool, bool)> duringTheRemoval = [];
             Func<Task>? work = kind switch
             {
@@ -562,9 +642,11 @@ public sealed class ElevatedUninstallTests
                 _ => null,
             };
             ElevatedUninstallJob job = new(_ => new ServiceOp(goes, work, () => duringTheRemoval.Add((Choice(), Start()))), () => false,
-                whole: kind switch { "out-of-time" => TimeSpan.FromSeconds(3), "no-time" => TimeSpan.FromMilliseconds(300), _ => null },   // long enough for the step to begin on a busy PC
+                // long enough for the step to begin on a busy PC
+                whole: kind switch { "out-of-time" => TimeSpan.FromSeconds(3), "no-time" => TimeSpan.FromMilliseconds(300), _ => null },
                 appEnder: kind == "no-time" ? new SlowEnder(TimeSpan.FromSeconds(1)) : null, startEntry: "PjTest",
-                accounts: () => Registry.CurrentUser.OpenSubKey(root, writable: true)!, personal: new PersonalValues(@"Software\Maker\App", "Check"));
+                accounts: () => Registry.CurrentUser.OpenSubKey(root, writable: true)!,
+                personal: new PersonalValues(@"Software\Maker\App", "Check"));
             Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, new Env(), job));
             Assert.Equal(kind == "no-time" ? [] : [(true, true)], duringTheRemoval);   // still there while the service and the files go
             Assert.Equal((stay, stay), (Choice(), Start()));
@@ -580,7 +662,8 @@ public sealed class ElevatedUninstallTests
     public async Task AJobWithNoStartValueOrWhoseAccountsCannotBeOpenedStillRemovesAndEndsWithZero()
     {
         List<string> log = [];
-        ElevatedUninstallJob throwing = new(_ => new Op(log), () => false, startEntry: "PjTest", accounts: () => throw new UnauthorizedAccessException("no"), personal: new PersonalValues(@"Software\Maker\App", "PjTest"));
+        ElevatedUninstallJob throwing = new(_ => new Op(log), () => false, startEntry: "PjTest",
+            accounts: () => throw new UnauthorizedAccessException("no"), personal: new PersonalValues(@"Software\Maker\App", "PjTest"));
         Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, new Env(), throwing));
         Assert.Equal(["plan 0", "do"], log);
         Assert.Null(Job().Personal);
@@ -600,7 +683,8 @@ public sealed class ElevatedUninstallTests
         {
             Env env = new() { Log = new RecordingLog() };
             Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, env, Job(make)));
-            Assert.Equal([Folder + ", locks released 1, log closed True"], env.LockFilesRemoved);   // after both: the lock is ours to delete only once it is let go
+            // after both: the lock is ours to delete only once it is let go
+            Assert.Equal([Folder + ", locks released 1, log closed True"], env.LockFilesRemoved);
         }
     }
 
@@ -610,7 +694,8 @@ public sealed class ElevatedUninstallTests
         TaskCompletionSource never = new(TaskCreationOptions.RunContinuationsAsynchronously);
         RecordingLog log = new();
         Env late = new() { Log = log };
-        Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, late, Job(() => new Op([], _ => never.Task), whole: TimeSpan.FromMilliseconds(300))));
+        Assert.Equal(ElevatedHost.Worked,
+            await RunAsync(Uninstall, late, Job(() => new Op([], _ => never.Task), whole: TimeSpan.FromMilliseconds(300))));
         Assert.Equal(1, late.LocksTaken);
         Assert.Equal(0, late.LocksReleased);   // its next step could still run: no other helper may start beside it
         Assert.False(log.Closed);
@@ -633,7 +718,8 @@ public sealed class ElevatedUninstallTests
         Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, busy, WaitingJob([], [])));
         Assert.Empty(busy.LockFilesRemoved);   // another helper holds them
 
-        foreach (Env refused in new[] { new Env { IsAdministrator = false, UserSid = Me }, new Env { Problem = "folder others can change" } })
+        foreach (Env refused in new[] { new Env { IsAdministrator = false, UserSid = Me },
+            new Env { Problem = "folder others can change" } })
         {
             Assert.Equal(ElevatedHost.Refused, await RunAsync(Uninstall, refused, Job()));
             Assert.Empty(refused.LockFilesRemoved);   // a refused helper changes nothing
@@ -644,7 +730,8 @@ public sealed class ElevatedUninstallTests
     public async Task AnEnderThatThrowsNeverFailsTheRemovalAndARefusedHelperNeverEndsAnything()
     {
         List<string> log = [];
-        ElevatedUninstallJob throwing = new(_ => new Op([]), () => false, appEnder: new Ender(log, new InvalidOperationException("no process list")));
+        ElevatedUninstallJob throwing = new(_ => new Op([]), () => false,
+            appEnder: new Ender(log, new InvalidOperationException("no process list")));
         Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, new Env(), throwing));
         Assert.Single(log);
 
@@ -659,7 +746,8 @@ public sealed class ElevatedUninstallTests
     [Fact]
     public async Task AnOperationWhoseStopWaitsPastTheDeadlineFailsAtThatPointAndTheHelperStillEndsWithZero()
     {
-        // the real removal's service stop waits through the delay it is given; here a stand-in does, one second at a time, on a clock that jumps
+        // the real removal's service stop waits through the delay it is given;
+        // here a stand-in does, one second at a time, on a clock that jumps
         TimeSpan elapsed = TimeSpan.Zero;
         List<string> log = [];
         ElevatedUninstallJob job = new(_ => new Op(log, async ct =>

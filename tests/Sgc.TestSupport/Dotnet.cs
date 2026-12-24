@@ -7,12 +7,13 @@ using Xunit;
 
 namespace Sgc.TestSupport;
 
-/// <summary>What one run of the .NET command line said: <paramref name="Output"/> is everything, its answer and then its warnings and errors, for a failure's message.</summary>
+/// <summary>What one run of the .NET command line said: <paramref name="Output"/> is everything, its answer and then its warnings and
+/// errors, for a failure's message.</summary>
 public sealed record DotnetResult(int ExitCode, string Output)
 {
     /// <summary>
-    /// The answer alone (standard output). Read a value or JSON from this, never from <see cref="Output"/>: a warning about something else, such as NuGet's when it
-    /// cannot reach its list of known flaws (NU1900), comes with exit code 0 and would end up in the JSON.
+    /// The answer alone (standard output). Read a value or JSON from this, never from <see cref="Output"/>: a warning about something else,
+    /// such as NuGet's when it cannot reach its list of known flaws (NU1900), comes with exit code 0 and would end up in the JSON.
     /// </summary>
     public string Answer { get; init; } = Output;
 
@@ -37,25 +38,38 @@ public static class Dotnet
     {
         string? host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH");
         if (host is not null && File.Exists(host)) { return host; }
-        string user = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "dotnet", "dotnet.exe");
+        string user = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Microsoft", "dotnet", "dotnet.exe");
         return File.Exists(user) ? user : "dotnet";
     }
 
     /// <summary>The value of each named property as MSBuild evaluates it for the project (nothing is built).</summary>
     public static Dictionary<string, string> Evaluate(string project, bool releasePublish, params string[] names)
     {
-        List<string> args = ["msbuild", Repo.File(project), "-nologo", "-p:Configuration=Release", "-getProperty:" + string.Join(',', names)];
+        List<string> args = ["msbuild", Repo.File(project), "-nologo", "-p:Configuration=Release",
+            "-getProperty:" + string.Join(',', names)];
         if (releasePublish) { args.Add("-p:ReleasePublish=true"); }
         using JsonDocument json = Run(args).Json();
-        return json.RootElement.GetProperty("Properties").EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString() ?? string.Empty, StringComparer.Ordinal);
+        return json.RootElement.GetProperty("Properties")
+            .EnumerateObject()
+            .ToDictionary(p => p.Name, p => p.Value.GetString() ?? string.Empty, StringComparer.Ordinal);
     }
 
     public static DotnetResult Run(List<string> args)
     {
-        ProcessStartInfo start = new(Exe) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = Repo.Root };
+        ProcessStartInfo start = new(Exe)
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            WorkingDirectory = Repo.Root
+        };
         foreach (string a in args) { start.ArgumentList.Add(a); }
         // a nested build must not inherit the test run's own build settings
-        foreach (string key in start.Environment.Keys.Where(k => k.StartsWith("MSBUILD", StringComparison.OrdinalIgnoreCase) || k.StartsWith("VSTEST", StringComparison.OrdinalIgnoreCase)).ToList())
+        foreach (string key in start.Environment.Keys.Where(k => k.StartsWith("MSBUILD", StringComparison.OrdinalIgnoreCase)
+            || k.StartsWith("VSTEST", StringComparison.OrdinalIgnoreCase))
+            .ToList())
         {
             start.Environment.Remove(key);
         }

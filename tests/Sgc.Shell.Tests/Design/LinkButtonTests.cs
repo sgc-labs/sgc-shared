@@ -12,7 +12,8 @@ using Sgc.TestSupport;
 
 namespace Sgc.Shell.Tests.Design;
 
-/// <summary>The link button (DESIGN_SYSTEM.md section 6): an outline in high contrast before it is pointed at, a look of its own while it is pressed, and as high as its words.</summary>
+/// <summary>The link button (DESIGN_SYSTEM.md section 6): an outline in high contrast before it is pointed at,
+/// a look of its own while it is pressed, and as high as its words.</summary>
 [Trait("Tier", "Window")]
 [Collection("TextScale")]
 public sealed class LinkButtonTests
@@ -26,11 +27,13 @@ public sealed class LinkButtonTests
         return link;
     }
 
-    private static T Named<T>(Control control, string name) where T : class => Assert.IsType<T>(control.Template.FindName(name, control), exactMatch: false);
+    private static T Named<T>(Control control, string name) where T : class =>
+        Assert.IsType<T>(control.Template.FindName(name, control), exactMatch: false);
 
     private static void SetReadOnly(DependencyObject element, Type owner, string key, bool value)
     {
-        FieldInfo field = owner.GetField(key, BindingFlags.NonPublic | BindingFlags.Static) ?? throw new InvalidOperationException($"{key} is not on {owner.Name} in this version of WPF");
+        FieldInfo field = owner.GetField(key, BindingFlags.NonPublic | BindingFlags.Static)
+            ?? throw new InvalidOperationException($"{key} is not on {owner.Name} in this version of WPF");
         element.SetValue((DependencyPropertyKey)field.GetValue(null)!, value);
     }
 
@@ -77,7 +80,8 @@ public sealed class LinkButtonTests
                 Rect edge = sheet.Place(Named<Border>(link, "ARing"));
                 Color back = sheet.Colour("Brand.Window");
                 int seen = pixels.NotBackground(back, (int)edge.Left, (int)edge.Top + 8, (int)edge.Left + 1, (int)edge.Bottom - 8);
-                Assert.True(mode == BrandMode.HighContrast ? seen > 0 : seen == 0, $"{mode}: {link.Content} has {seen} pixels of an outline");
+                Assert.True(mode == BrandMode.HighContrast ? seen > 0 : seen == 0,
+                    $"{mode}: {link.Content} has {seen} pixels of an outline");
                 Assert.Equal(sheet.Colour("Brand." + token), ((SolidColorBrush)Named<Border>(link, "ARing").BorderBrush).Color);
             }
             if (mode == BrandMode.HighContrast) { Assert.NotEqual(sheet.Colour("Brand.Ring"), sheet.Colour("Brand.RingDisabled")); }
@@ -102,10 +106,12 @@ public sealed class LinkButtonTests
                 Looks.Settle(sheet.Window);
                 double[] edges = [.. three.Select(b => Named<Border>(b, "ARing").BorderThickness.Left)];
                 Assert.Equal([1, 2, 3], edges);
-                Assert.Equal([(0, 0), (1, 0), (1, 1)], three.Select(b => ((int)Named<Border>(b, "AHover").Opacity, (int)Named<Border>(b, "APress").Opacity)));
+                Assert.Equal([(0, 0), (1, 0), (1, 1)],
+                    three.Select(b => ((int)Named<Border>(b, "AHover").Opacity, (int)Named<Border>(b, "APress").Opacity)));
                 Assert.Equal(sheet.Colour("Brand.Pressed"), ((SolidColorBrush)Named<Border>(three[2], "APress").Background).Color);
             }
-            if (mode != BrandMode.HighContrast) { Assert.NotEqual(sheet.Colour("Brand.Pressed"), sheet.Colour("Brand.Well")); }   // there the ring says it
+            // there the ring says it
+            if (mode != BrandMode.HighContrast) { Assert.NotEqual(sheet.Colour("Brand.Pressed"), sheet.Colour("Brand.Well")); }
         }
     });
 
@@ -139,7 +145,8 @@ public sealed class LinkButtonTests
         _ = row.Children.Add(first);
         _ = row.Children.Add(second);
         using PartSheet sheet = Sheet(BrandMode.HighContrast, row, under);
-        Rect a = sheet.Place(Named<Border>(first, "ARing")), b = sheet.Place(Named<Border>(second, "ARing")), c = sheet.Place(Named<Border>(under, "ARing"));
+        Rect a = sheet.Place(Named<Border>(first, "ARing")), b = sheet.Place(Named<Border>(second, "ARing")),
+            c = sheet.Place(Named<Border>(under, "ARing"));
         Assert.Equal(8, b.Left - a.Right, 0.5);
         Assert.Equal(4, c.Top - a.Bottom, 0.5);   // one under another with no room given between them
     });
@@ -165,7 +172,8 @@ public sealed class LinkButtonTests
     [HiddenDesktopFact]
     public void TheGalleryShowsEveryStateAndTheKeyboardsRingStandsOutsideTheOutline() => Sta.Run(() =>
     {
-        PropertyInfo always = typeof(KeyboardNavigation).GetProperty("AlwaysShowFocusVisual", BindingFlags.NonPublic | BindingFlags.Static) ?? throw new InvalidOperationException("AlwaysShowFocusVisual is not in this version of WPF");
+        PropertyInfo always = typeof(KeyboardNavigation).GetProperty("AlwaysShowFocusVisual", BindingFlags.NonPublic | BindingFlags.Static)
+            ?? throw new InvalidOperationException("AlwaysShowFocusVisual is not in this version of WPF");
         object? was = always.GetValue(null);
         always.SetValue(null, true);
         try
@@ -186,11 +194,18 @@ public sealed class LinkButtonTests
                     _ = sheet.Window.Activate();
                     _ = Keyboard.Focus(keyboard);
                     Looks.Settle(sheet.Window);
-                    System.Windows.Shapes.Rectangle ring = Assert.Single(PartSheet.Every(sheet.Window).OfType<System.Windows.Shapes.Rectangle>(), r => r.IsVisible && r.StrokeThickness == 2 && r.RadiusX == 8);
+                    System.Windows.Shapes.Rectangle ring = Assert.Single(PartSheet.Every(sheet.Window)
+                        .OfType<System.Windows.Shapes.Rectangle>(), r => r.IsVisible && r.StrokeThickness == 2 && r.RadiusX == 8);
                     Rect at = sheet.Place(ring), edge = sheet.Place(Named<Border>(keyboard, "ARing"));
-                    Assert.Equal((4, 4, 4, 4), (Math.Round(edge.Left - at.Left), Math.Round(edge.Top - at.Top), Math.Round(at.Right - edge.Right), Math.Round(at.Bottom - edge.Bottom)));   // 2 of the ring, 2 free
+                    // 2 of the ring, 2 free
+                    Assert.Equal((4, 4, 4, 4),
+                        (Math.Round(edge.Left - at.Left), Math.Round(edge.Top - at.Top), Math.Round(at.Right - edge.Right),
+                            Math.Round(at.Bottom - edge.Bottom)));
                     foreach (double scale in PartSheet.Scales) { _ = sheet.Draw($"link-states-text{text}", scale); }
-                    if (mode != BrandMode.HighContrast) { Assert.DoesNotContain(sheet.WeakWords("Brand.Window"), w => !w.Contains("Off", StringComparison.Ordinal)); }
+                    if (mode != BrandMode.HighContrast)
+                    {
+                        Assert.DoesNotContain(sheet.WeakWords("Brand.Window"), w => !w.Contains("Off", StringComparison.Ordinal));
+                    }
                 }
             }
         }

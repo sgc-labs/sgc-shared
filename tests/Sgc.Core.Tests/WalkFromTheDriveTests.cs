@@ -38,12 +38,14 @@ public sealed class WalkFromTheDriveTests
         // The test folder belongs to this account, so a check from the top never gets as far as the link in it.
         using TestFolder folder = new();
         string path = ThroughALink(folder);
-        foreach (string? reason in new[] { AdminOnly.CheckChain(path), AdminOnly.CheckParentChain(path), AdminOnly.CheckInstall(path), Assert.Throws<UnsafePathException>(() => AdminOnly.OpenChecked(path, directory: false)).Message })
+        foreach (string? reason in new[] { AdminOnly.CheckChain(path), AdminOnly.CheckParentChain(path), AdminOnly.CheckInstall(path),
+            Assert.Throws<UnsafePathException>(() => AdminOnly.OpenChecked(path, directory: false)).Message })
         {
             Assert.NotNull(reason);
             Assert.DoesNotContain("link", reason, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain(MissingName, reason, StringComparison.Ordinal);
-            Assert.True(reason.Contains(" is owned by ", StringComparison.Ordinal) || reason.Contains(" can be changed by ", StringComparison.Ordinal), reason);
+            Assert.True(reason.Contains(" is owned by ", StringComparison.Ordinal)
+                || reason.Contains(" can be changed by ", StringComparison.Ordinal), reason);
         }
     }
 
@@ -53,9 +55,16 @@ public sealed class WalkFromTheDriveTests
         using TestFolder folder = new();
         string path = folder.MakeDirectory("one", "two");
         List<string> expected = [];
-        for (string? above = Path.GetDirectoryName(path); above is not null; above = Path.GetDirectoryName(above)) { expected.Insert(0, above); }
+        for (string? above = Path.GetDirectoryName(path); above is not null; above = Path.GetDirectoryName(above))
+        {
+            expected.Insert(0, above);
+        }
         List<string> seen = [];
-        using SafeNode node = SafeFs.OpenFromDrive(path, null, SafeAccess.None, SafeFs.ShareWithAll, (_, at) => { seen.Add(at); return null; });
+        using SafeNode node = SafeFs.OpenFromDrive(path, null, SafeAccess.None, SafeFs.ShareWithAll, (_, at) =>
+        {
+            seen.Add(at);
+            return null;
+        });
         Assert.Equal(expected, seen);
         Assert.True(node.IsDirectory);
     }
@@ -66,7 +75,8 @@ public sealed class WalkFromTheDriveTests
         using TestFolder folder = new();
         string stop = folder.MakeDirectory("one");
         List<string> seen = [];
-        string message = Assert.Throws<UnsafePathException>(() => SafeFs.OpenFromDrive(Path.Combine(stop, MissingName, "more"), null, SafeAccess.None, SafeFs.ShareWithAll, (_, at) =>
+        string message = Assert.Throws<UnsafePathException>(() => SafeFs.OpenFromDrive(Path.Combine(stop, MissingName, "more"), null,
+            SafeAccess.None, SafeFs.ShareWithAll, (_, at) =>
         {
             seen.Add(at);
             return at == stop ? "stop here" : null;
@@ -84,7 +94,8 @@ public sealed class WalkFromTheDriveTests
         string spelled = Host.ShortPath(folder.Combine("target", "a long folder name"));
         string path = folder.Combine("link", Path.GetFileName(spelled));
         Assert.Equal(path, SafeFs.FullPath(path));
-        Assert.Contains("a link above it", Assert.Throws<UnsafePathException>(() => SafeFs.OpenRoot(path, directory: true)).Message, StringComparison.Ordinal);
+        Assert.Contains("a link above it",
+            Assert.Throws<UnsafePathException>(() => SafeFs.OpenRoot(path, directory: true)).Message, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -115,7 +126,8 @@ public sealed class WalkFromTheDriveTests
         foreach (string name in new[] { "tail. ", "tail ", "file:stream", new string('x', 256) })
         {
             string path = folder.Combine(name) + @"\inside";
-            Assert.Contains("not a plain one", Assert.Throws<UnsafePathException>(() => SafeFs.OpenRoot(path, directory: false)).Message, StringComparison.Ordinal);
+            Assert.Contains("not a plain one",
+                Assert.Throws<UnsafePathException>(() => SafeFs.OpenRoot(path, directory: false)).Message, StringComparison.Ordinal);
             Assert.NotNull(AdminOnly.Check(path));
         }
         Assert.Throws<UnsafePathException>(() => SafeFs.OpenRoot(folder.MakeDirectory("tail") + @". \", directory: true));
@@ -126,7 +138,9 @@ public sealed class WalkFromTheDriveTests
     {
         using TestFolder folder = new();
         File.CreateSymbolicLink(folder.Combine("link"), folder.MakeFile("target"));
-        Assert.Contains("a link above it", Assert.Throws<UnsafePathException>(() => SafeFs.OpenRoot(folder.Combine("link", "inside"), directory: false)).Message, StringComparison.Ordinal);
+        Assert.Contains("a link above it",
+            Assert.Throws<UnsafePathException>(() => SafeFs.OpenRoot(folder.Combine("link", "inside"), directory: false)).Message,
+            StringComparison.Ordinal);
     }
 
     [Fact]
@@ -142,7 +156,8 @@ public sealed class WalkFromTheDriveTests
             Assert.True(Directory.Exists(letter + @"\inner"));
             foreach (string path in new[] { letter + @"\", letter + @"\inner" })
             {
-                Assert.Contains("a substituted drive", Assert.Throws<UnsafePathException>(() => SafeFs.OpenRoot(path, directory: true)).Message, StringComparison.Ordinal);
+                Assert.Contains("a substituted drive",
+                    Assert.Throws<UnsafePathException>(() => SafeFs.OpenRoot(path, directory: true)).Message, StringComparison.Ordinal);
             }
         }
         finally
@@ -153,7 +168,12 @@ public sealed class WalkFromTheDriveTests
 
         static void Subst(string arguments)
         {
-            using System.Diagnostics.Process subst = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "subst.exe"), arguments) { UseShellExecute = false, CreateNoWindow = true })!;
+            using System.Diagnostics.Process subst = System.Diagnostics.Process.Start(
+                new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "subst.exe"), arguments)
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true
+            })!;
             Assert.True(subst.WaitForExit(10_000));
             Assert.Equal(0, subst.ExitCode);
         }
@@ -197,10 +217,13 @@ public sealed class WalkFromTheDriveTests
         IOException e;
         using (Host.HoldOplock(held))
         {
-            e = await Assert.ThrowsAnyAsync<IOException>(() => Task.Run(() => SafeFs.OpenFromDrive(path, null, SafeAccess.Read, SafeFs.ShareWithAll, (_, _) => null).Dispose())
+            e = await Assert.ThrowsAnyAsync<IOException>(() => Task.Run(() => SafeFs.OpenFromDrive(path, null, SafeAccess.Read,
+                SafeFs.ShareWithAll, (_, _) => null)
+                .Dispose())
                 .WaitAsync(TimeSpan.FromSeconds(15)));
         }
-        if (onTheWay) { Assert.Equal(3, Assert.IsType<System.ComponentModel.Win32Exception>(e.InnerException).NativeErrorCode); }   // a file: no path leads through it
+        // a file: no path leads through it
+        if (onTheWay) { Assert.Equal(3, Assert.IsType<System.ComponentModel.Win32Exception>(e.InnerException).NativeErrorCode); }
         else { AssertStillHeld(e); }
         if (!onTheWay) { SafeFs.OpenRoot(held, directory: false, SafeAccess.Read).Dispose(); }   // let go of: opens as before
     }
@@ -246,7 +269,8 @@ public sealed class WalkFromTheDriveTests
         {
             using (Host.HoldOplock(file)) { Assert.True(await InUse(), file); }
             using (new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { Assert.True(await InUse(), file); }
-            using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read)) { Assert.False(await InUse(), file); }   // as a program that runs
+            // as a program that runs
+            using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read)) { Assert.False(await InUse(), file); }
         }
         using (Host.HoldOplock(below)) { Assert.False(await InUse()); }   // the helper answers for those itself
         Assert.False(await InUse());
@@ -257,7 +281,9 @@ public sealed class WalkFromTheDriveTests
         bool waited = false;
         for (int i = 0; i < 5 && !waited; i++)
         {
-            using IDisposable holder = i % 2 == 0 ? Host.HoldOplock(beside) : new FileStream(beside, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            using IDisposable holder = i % 2 == 0
+                ? Host.HoldOplock(beside)
+                : new FileStream(beside, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
             Task<bool> look = InUse();
             await Task.Delay(100);
             holder.Dispose();
@@ -267,7 +293,9 @@ public sealed class WalkFromTheDriveTests
     }
 
     /// <summary>The one error for "a program that holds it has not let go", whichever call met it.</summary>
-    private static void AssertStillHeld(IOException e) => Assert.Equal(742, Assert.IsType<System.ComponentModel.Win32Exception>(Assert.IsType<IOException>(e).InnerException).NativeErrorCode);
+    private static void AssertStillHeld(IOException e) =>
+        Assert.Equal(742,
+            Assert.IsType<System.ComponentModel.Win32Exception>(Assert.IsType<IOException>(e).InnerException).NativeErrorCode);
 
     // The root of a drive is opened by its path. A lock on the real root would hold up every program on the PC, so a file stands in for it.
     [Fact]
@@ -278,7 +306,9 @@ public sealed class WalkFromTheDriveTests
         string held = folder.MakeFile("held");
         using (Host.HoldOplock(held))
         {
-            AssertStillHeld(await Assert.ThrowsAnyAsync<IOException>(() => Task.Run(() => SafeFs.OpenByPath(held, Read, SafeFs.ShareWithAll).Dispose()).WaitAsync(TimeSpan.FromSeconds(15))));
+            AssertStillHeld(await Assert.ThrowsAnyAsync<IOException>(() => Task.Run(() => SafeFs.OpenByPath(held, Read, SafeFs.ShareWithAll)
+                .Dispose())
+                .WaitAsync(TimeSpan.FromSeconds(15))));
         }
         SafeFs.OpenByPath(held, Read, SafeFs.ShareWithAll).Dispose();
     }
@@ -315,8 +345,12 @@ public sealed class WalkFromTheDriveTests
         using SafeNode parent = SafeFs.OpenRoot(folder.Path, directory: true);
         using (Host.HoldOplock(held, readHandle: true, alone: true))
         {
-            IOException e = await Assert.ThrowsAnyAsync<IOException>(() => Task.Run(() => SafeFs.OpenChild(parent, "held", directory, access).Dispose()).WaitAsync(TimeSpan.FromSeconds(15)));
-            Assert.True(Assert.IsType<System.ComponentModel.Win32Exception>(e.InnerException).NativeErrorCode is 32 or 742, e.Message);   // in use, by its sharing or by its lock
+            IOException e = await Assert.ThrowsAnyAsync<IOException>(() => Task.Run(() => SafeFs.OpenChild(parent,
+                "held", directory, access)
+                .Dispose())
+                .WaitAsync(TimeSpan.FromSeconds(15)));
+            // in use, by its sharing or by its lock
+            Assert.True(Assert.IsType<System.ComponentModel.Win32Exception>(e.InnerException).NativeErrorCode is 32 or 742, e.Message);
         }
         SafeFs.OpenChild(parent, "held", directory, access).Dispose();
     }
@@ -370,11 +404,16 @@ public sealed class WalkFromTheDriveTests
         Assert.NotEmpty(SafeFs.GetSecurity(root));
         string first = folder.Path[drive.Length..].Split('\\')[0];
         using (SafeNode inside = SafeFs.OpenChild(root, first, directory: true)) { Assert.True(inside.IsDirectory); }
-        Assert.ThrowsAny<IOException>(() => SafeFs.ListChildren(root));   // it was not opened for that, so no other program's sharing counts
-        foreach (string wrong in new[] { folder.Path, "C:", @"\\server\share\" }) { Assert.ThrowsAny<Exception>(() => SafeFs.OpenDriveRoot(wrong).Dispose()); }
+        // it was not opened for that, so no other program's sharing counts
+        Assert.ThrowsAny<IOException>(() => SafeFs.ListChildren(root));
+        foreach (string wrong in new[] { folder.Path, "C:", @"\\server\share\" })
+        {
+            Assert.ThrowsAny<Exception>(() => SafeFs.OpenDriveRoot(wrong).Dispose());
+        }
     }
 
-    // Whoever holds a folder, whatever they share of it, keeps nobody from judging it, from closing it to them and from opening by name what is in it.
+    // Whoever holds a folder, whatever they share of it, keeps nobody from judging it,
+    // from closing it to them and from opening by name what is in it.
     [Fact]
     public void AFolderSomeoneHoldsForThemselvesAloneOpensForItsPermissions()
     {
@@ -394,7 +433,11 @@ public sealed class WalkFromTheDriveTests
             Assert.False(key.IsDirectory);
             Assert.ThrowsAny<IOException>(() => SafeFs.ListChildren(node));
         }
-        using (SafeNode look = SafeFs.OpenFolderForPermissions(parent, "held")) { Assert.ThrowsAny<Exception>(() => SafeFs.SetSecurity(look, SafeFs.GetSecurity(look))); }   // only when it was asked for
+        // only when it was asked for
+        using (SafeNode look = SafeFs.OpenFolderForPermissions(parent, "held"))
+        {
+            Assert.ThrowsAny<Exception>(() => SafeFs.SetSecurity(look, SafeFs.GetSecurity(look)));
+        }
         Assert.Throws<UnsafePathException>(() => SafeFs.OpenFolderForPermissions(parent, "link").Dispose());
         Assert.ThrowsAny<Exception>(() => SafeFs.OpenFolderForPermissions(parent, @"held\key").Dispose());
     }
@@ -460,7 +503,8 @@ public sealed class WalkFromTheDriveTests
         byte[] before = SafeFs.GetSecurity(node);
         using (Host.HoldOplock(held, readHandle: true))
         {
-            AssertStillHeld(await Assert.ThrowsAnyAsync<IOException>(() => Task.Run(() => SafeFs.SetSecurity(node, security)).WaitAsync(TimeSpan.FromSeconds(15))));
+            AssertStillHeld(await Assert.ThrowsAnyAsync<IOException>(() => Task.Run(() => SafeFs.SetSecurity(node, security))
+                .WaitAsync(TimeSpan.FromSeconds(15))));
             Assert.Equal(before, SafeFs.GetSecurity(node));
         }
         SafeFs.SetSecurity(node, security);   // let go of: as before
@@ -505,7 +549,8 @@ public sealed class WalkFromTheDriveTests
             Assert.ThrowsAny<IOException>(() => SafeFs.OpenFromDrive(file, false, SafeAccess.Read, share, null).Dispose());
         }
         using SafeNode node = SafeFs.OpenFromDrive(file, false, SafeAccess.Read, share, null);
-        Assert.ThrowsAny<IOException>(() => new FileStream(file, FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete).Dispose());
+        Assert.ThrowsAny<IOException>(() => new FileStream(file, FileMode.Open, FileAccess.Write,
+            FileShare.ReadWrite | FileShare.Delete).Dispose());
     }
 
     [Fact]
@@ -526,7 +571,8 @@ public sealed class WalkFromTheDriveTests
         DirectoryInfo closed = new(folder.Combine("closed"));
         using (SafeNode node = SafeFs.OpenRoot(inner, directory: true, SafeAccess.SetSecurity))
         {
-            SafeFs.SetSecurity(node, SafeFs.FromSddl($"O:{Host.CurrentUserSid}G:{Host.CurrentUserSid}D:P(A;OICI;FA;;;{Host.CurrentUserSid})"));
+            SafeFs.SetSecurity(node,
+                SafeFs.FromSddl($"O:{Host.CurrentUserSid}G:{Host.CurrentUserSid}D:P(A;OICI;FA;;;{Host.CurrentUserSid})"));
         }
         DirectorySecurity before = closed.GetAccessControl(AccessControlSections.Access);
         DirectorySecurity shut = new();

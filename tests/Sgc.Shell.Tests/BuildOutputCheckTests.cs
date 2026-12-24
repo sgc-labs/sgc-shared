@@ -11,9 +11,9 @@ namespace Sgc.Shell.Tests;
 
 /// <summary>
 /// The release gate is a check (<see cref="BuildOutputCheck"/>): no built .dll, .exe or .pdb, and no SourceLink map, names the user
-/// folder it was built in, and each project's own PDB, .dll and SourceLink map write /_/ for the build folder (Directory.Build.props), so a build
-/// made outside any user folder, as on GitHub, is checked too. These tests are of the check itself, on made-up files; the shared library's own
-/// build and each app's are checked by <see cref="OwnBuildOutput"/> in its own tests.
+/// folder it was built in, and each project's own PDB, .dll and SourceLink map write /_/ for the build folder (Directory.Build.props), so a
+/// build made outside any user folder, as on GitHub, is checked too. These tests are of the check itself, on made-up files; the shared
+/// library's own build and each app's are checked by <see cref="OwnBuildOutput"/> in its own tests.
 /// </summary>
 public sealed class BuildOutputCheckTests
 {
@@ -83,7 +83,8 @@ public sealed class BuildOutputCheckTests
     [Fact]
     public void MappedBuildPasses()
     {
-        byte[] pdb = Pdb("/_/src/Sample.App/App.xaml.cs", "{\"documents\":{\"/_/*\":\"https://raw.githubusercontent.com/owner/repo/commit/*\"}}");
+        byte[] pdb = Pdb("/_/src/Sample.App/App.xaml.cs",
+            "{\"documents\":{\"/_/*\":\"https://raw.githubusercontent.com/owner/repo/commit/*\"}}");
         Assert.Empty(BuildOutputCheck.Check("Clean.pdb", pdb));
         Assert.Empty(BuildOutputCheck.Check("Clean.dll", Dll("/_/src/Sample.App/obj/Release/net10.0-windows/Clean.pdb", pdb)));
     }
@@ -94,7 +95,8 @@ public sealed class BuildOutputCheckTests
     [Fact]
     public void UnmappedBuildOutsideUserFoldersFailsTheMappedCheck()
     {
-        string map = "{\"documents\":{\"" + Runner.Replace(@"\", @"\\", StringComparison.Ordinal) + "\\\\*\":\"https://raw.githubusercontent.com/owner/repo/commit/*\"}}";
+        string map = "{\"documents\":{\"" + Runner.Replace(@"\", @"\\", StringComparison.Ordinal)
+            + "\\\\*\":\"https://raw.githubusercontent.com/owner/repo/commit/*\"}}";
         byte[] pdb = Pdb(Runner + @"\src\Sample.App\App.xaml.cs", map);
         byte[] dll = Dll(Runner + @"\src\Sample.App\obj\Release\net10.0-windows\Planted.pdb", embeddedPdb: null);
         Assert.Empty(BuildOutputCheck.Check("Planted.pdb", pdb));
@@ -102,9 +104,11 @@ public sealed class BuildOutputCheckTests
         IReadOnlyList<string> found = BuildOutputCheck.CheckMapped("Planted.pdb", pdb);
         Assert.Contains(found, f => f.Contains("PDB document", StringComparison.Ordinal));
         Assert.Contains(found, f => f.Contains("SourceLink map: key", StringComparison.Ordinal));
-        Assert.Contains(BuildOutputCheck.CheckMapped("Planted.dll", dll), f => f.Contains("debug directory PDB path", StringComparison.Ordinal));
+        Assert.Contains(BuildOutputCheck.CheckMapped("Planted.dll", dll),
+            f => f.Contains("debug directory PDB path", StringComparison.Ordinal));
         byte[] embedded = Dll("/_/obj/Planted.pdb", Pdb(Runner + @"\src\App.cs", sourceLink: null));
-        Assert.Contains(BuildOutputCheck.CheckMapped("Planted.dll", embedded), f => f.Contains("(embedded PDB): PDB document", StringComparison.Ordinal));
+        Assert.Contains(BuildOutputCheck.CheckMapped("Planted.dll", embedded),
+            f => f.Contains("(embedded PDB): PDB document", StringComparison.Ordinal));
         Assert.NotEmpty(BuildOutputCheck.CheckMapped("Planted.sourcelink.json", Encoding.UTF8.GetBytes(map)));
     }
 
@@ -118,7 +122,8 @@ public sealed class BuildOutputCheckTests
         Assert.Empty(BuildOutputCheck.CheckMapped("Clean.sourcelink.json", Encoding.UTF8.GetBytes(map)));
         // when obj\ has a map, the PDB must carry it
         byte[] noMap = Pdb("/_/src/App.cs", sourceLink: null);
-        Assert.Contains(BuildOutputCheck.CheckMapped("Clean.pdb", noMap, needsSourceLink: true), f => f.Contains("no SourceLink map", StringComparison.Ordinal));
+        Assert.Contains(BuildOutputCheck.CheckMapped("Clean.pdb", noMap, needsSourceLink: true),
+            f => f.Contains("no SourceLink map", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -127,10 +132,12 @@ public sealed class BuildOutputCheckTests
     private static byte[] Pdb(string document, string? sourceLink)
     {
         MetadataBuilder md = new();
-        md.AddDocument(md.GetOrAddDocumentName(document), default, default, md.GetOrAddGuid(new Guid("3F5162F8-07C6-11D3-9053-00C04FA302A1")));
+        md.AddDocument(md.GetOrAddDocumentName(document), default, default,
+            md.GetOrAddGuid(new Guid("3F5162F8-07C6-11D3-9053-00C04FA302A1")));
         if (sourceLink is not null)
         {
-            md.AddCustomDebugInformation(EntityHandle.ModuleDefinition, md.GetOrAddGuid(new Guid("CC110556-A091-4D38-9FEC-25AB9A351A6A")), md.GetOrAddBlob(Encoding.UTF8.GetBytes(sourceLink)));
+            md.AddCustomDebugInformation(EntityHandle.ModuleDefinition, md.GetOrAddGuid(new Guid("CC110556-A091-4D38-9FEC-25AB9A351A6A")),
+                md.GetOrAddBlob(Encoding.UTF8.GetBytes(sourceLink)));
         }
         int[] rows = new int[MetadataTokens.TableCount];
         rows[(int)TableIndex.Module] = 1;
@@ -143,8 +150,10 @@ public sealed class BuildOutputCheckTests
     {
         MetadataBuilder md = new();
         md.AddModule(0, md.GetOrAddString("Planted.dll"), md.GetOrAddGuid(Guid.NewGuid()), default, default);
-        md.AddAssembly(md.GetOrAddString("Planted"), new Version(1, 0, 0, 0), default, default, 0, System.Reflection.AssemblyHashAlgorithm.None);
-        md.AddTypeDefinition(default, default, md.GetOrAddString("<Module>"), default, MetadataTokens.FieldDefinitionHandle(1), MetadataTokens.MethodDefinitionHandle(1));
+        md.AddAssembly(md.GetOrAddString("Planted"), new Version(1, 0, 0, 0), default, default, 0,
+            System.Reflection.AssemblyHashAlgorithm.None);
+        md.AddTypeDefinition(default, default, md.GetOrAddString("<Module>"), default, MetadataTokens.FieldDefinitionHandle(1),
+            MetadataTokens.MethodDefinitionHandle(1));
         DebugDirectoryBuilder debug = new();
         debug.AddCodeViewEntry(pdbPath, new BlobContentId(Guid.NewGuid(), 1), 0x0100);
         if (embeddedPdb is not null)
@@ -154,7 +163,8 @@ public sealed class BuildOutputCheckTests
             debug.AddEmbeddedPortablePdbEntry(pdb, 0x0100);
         }
         BlobBuilder blob = new();
-        new ManagedPEBuilder(PEHeaderBuilder.CreateLibraryHeader(), new MetadataRootBuilder(md), new BlobBuilder(), debugDirectoryBuilder: debug).Serialize(blob);
+        new ManagedPEBuilder(PEHeaderBuilder.CreateLibraryHeader(), new MetadataRootBuilder(md), new BlobBuilder(),
+            debugDirectoryBuilder: debug).Serialize(blob);
         return blob.ToArray();
     }
 }

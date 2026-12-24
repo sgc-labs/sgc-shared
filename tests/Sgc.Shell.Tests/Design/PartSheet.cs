@@ -15,7 +15,8 @@ using Xunit;
 
 namespace Sgc.Shell.Tests.Design;
 
-/// <summary>One part of a window, shown in a real window out of sight in one of the sets, and its picture. The pictures are kept only when SGC_LOOKS_DIR says where.</summary>
+/// <summary>One part of a window, shown in a real window out of sight in one of the sets, and its picture.
+/// The pictures are kept only when SGC_LOOKS_DIR says where.</summary>
 internal sealed class PartSheet : IDisposable
 {
     internal static readonly BrandMode[] Modes = [BrandMode.Light, BrandMode.Dark, BrandMode.HighContrast];
@@ -26,7 +27,15 @@ internal sealed class PartSheet : IDisposable
     internal PartSheet(FrameworkElement content, BrandMode mode, double width)
     {
         Mode = mode;
-        Window = new Window { Content = content, Width = width, SizeToContent = SizeToContent.Height, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false };
+        Window = new Window
+        {
+            Content = content,
+            Width = width,
+            SizeToContent = SizeToContent.Height,
+            WindowStyle = WindowStyle.None,
+            ResizeMode = ResizeMode.NoResize,
+            ShowInTaskbar = false
+        };
         BrandTheme.Use(Window, mode);
         Window.SetResourceReference(Control.BackgroundProperty, "Brand.Window");
         Window.SetResourceReference(Control.ForegroundProperty, "Brand.Text");
@@ -58,7 +67,8 @@ internal sealed class PartSheet : IDisposable
     internal static void Keep(FrameworkElement element, string name)
     {
         if (Environment.GetEnvironmentVariable("SGC_LOOKS_DIR") is not { Length: > 0 } dir) { return; }
-        RenderTargetBitmap picture = new((int)Math.Ceiling(element.ActualWidth * 1.5), (int)Math.Ceiling(element.ActualHeight * 1.5), 144, 144, PixelFormats.Pbgra32);
+        RenderTargetBitmap picture = new((int)Math.Ceiling(element.ActualWidth * 1.5), (int)Math.Ceiling(element.ActualHeight * 1.5),
+            144, 144, PixelFormats.Pbgra32);
         picture.Render(element);
         PngBitmapEncoder png = new();
         png.Frames.Add(BitmapFrame.Create(picture));
@@ -73,13 +83,15 @@ internal sealed class PartSheet : IDisposable
     internal static T Inside<T>(DependencyObject part, string? name = null)
         where T : FrameworkElement => Every(part).OfType<T>().First(e => name is null || e.Name == name);
 
-    /// <summary>The words that can be seen and stand out less than 4.5 to 1 from what is behind them, in the window or in one part of it.</summary>
+    /// <summary>The words that can be seen and stand out less than 4.5 to 1 from what is behind them,
+    /// in the window or in one part of it.</summary>
     internal List<string> WeakWords(string behind, DependencyObject? within = null)
     {
         Color back = Colour(behind);
         return [.. Every(within ?? Window).OfType<TextBlock>()
             .Where(t => t.IsVisible)
-            .SelectMany(t => t.Inlines.OfType<Run>().Select(r => (r.Text, r.Foreground)))   // the words themselves: a run can have a colour of its own
+            // the words themselves: a run can have a colour of its own
+            .SelectMany(t => t.Inlines.OfType<Run>().Select(r => (r.Text, r.Foreground)))
             .Where(t => t.Text.Trim().Length > 0)
             .Select(t => (t.Text, Ratio: Looks.Ratio(((SolidColorBrush)t.Foreground).Color, back)))
             .Where(t => t.Ratio < 4.5)
@@ -93,28 +105,34 @@ internal sealed class PartSheet : IDisposable
 
         bool Down(bool repeat)
         {
-            KeyEventArgs e = new(Keyboard.PrimaryDevice, PresentationSource.FromVisual(Window)!, 0, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent };
-            if (repeat) { _ = typeof(KeyEventArgs).GetMethod("SetRepeat", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(e, [true]); }
+            KeyEventArgs e = new(Keyboard.PrimaryDevice, PresentationSource.FromVisual(Window)!, 0,
+                key) { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+            if (repeat)
+            {
+                _ = typeof(KeyEventArgs).GetMethod("SetRepeat", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(e, [true]);
+            }
             on.RaiseEvent(e);
             return e.Handled;
         }
     }
 
     /// <summary>
-    /// An open menu gets the keyboard only when it could take the mouse, which on the hidden desktop WPF finds out only for a window the mouse was over: so the menu's window is told that
-    /// it was (the reason in full: <c>ChoiceButtonTests</c>).
+    /// An open menu gets the keyboard only when it could take the mouse, which on the hidden desktop WPF finds out only for a window the
+    /// mouse was over: so the menu's window is told that it was (the reason in full: <c>ChoiceButtonTests</c>).
     /// </summary>
     internal static void LetHoldTheMouse(ContextMenu menu) => PresentationSource.AddSourceChangedHandler(menu, (_, e) =>
     {
         if (e.NewSource is not { } source) { return; }
         const BindingFlags Hidden = BindingFlags.NonPublic | BindingFlags.Instance;
         object? mouse = typeof(PresentationSource).GetMethod("GetInputProvider", Hidden)?.Invoke(source, [typeof(MouseDevice)]);
-        FieldInfo active = mouse?.GetType().GetField("_active", Hidden) ?? throw new InvalidOperationException("The mouse's part of a window is not as it was in this version of WPF");
+        FieldInfo active = mouse?.GetType().GetField("_active", Hidden)
+            ?? throw new InvalidOperationException("The mouse's part of a window is not as it was in this version of WPF");
         active.SetValue(mouse, true);
     });
 
     /// <summary>
-    /// Does something while another program's window is used, and sees that this one is not made the active one and that nothing in it takes the keyboard; then goes back to this window.
+    /// Does something while another program's window is used, and sees that this one is not made the active one and that nothing in it
+    /// takes the keyboard; then goes back to this window.
     /// </summary>
     internal void WhileAnotherIsUsed(Action what)
     {

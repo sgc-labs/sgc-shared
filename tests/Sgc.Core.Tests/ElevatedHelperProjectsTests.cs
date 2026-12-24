@@ -28,11 +28,13 @@ public sealed class ElevatedHelperProjectsTests
     [Fact]
     public void AReleasePublishLeavesTheCommitIdOutOfTheProductVersion()
     {
-        // the launcher takes its helper's version block, so a commit id there changes the launcher's bytes with every commit (docs/decisions.md, 21 Dec 2026)
+        // the launcher takes its helper's version block, so a commit id there changes the launcher's
+        // bytes with every commit (docs/decisions.md, 21 Dec 2026)
         XDocument props = XDocument.Load(Path.Combine(RepoRoot.Path, "src", "Release.Publish.props"));
         XElement setting = props.Descendants("IncludeSourceRevisionInInformationalVersion").Single();
         Assert.Equal("false", setting.Value);
-        Assert.Equal("'$(ReleasePublish)' == 'true'", (string?)setting.Parent!.Attribute("Condition"));   // a plain build and a test run keep it
+        // a plain build and a test run keep it
+        Assert.Equal("'$(ReleasePublish)' == 'true'", (string?)setting.Parent!.Attribute("Condition"));
     }
 
     [Fact]
@@ -40,7 +42,8 @@ public sealed class ElevatedHelperProjectsTests
     {
         XDocument manifest = XDocument.Load(Path.Combine(RepoRoot.Path, "src", "Elevated.manifest"));
         XElement level = manifest.Descendants().Single(e => e.Name.LocalName == "requestedExecutionLevel");
-        Assert.Equal("asInvoker", (string?)level.Attribute("level"));   // the app starts it with "runas" and it refuses to run without administrator rights
+        // the app starts it with "runas" and it refuses to run without administrator rights
+        Assert.Equal("asInvoker", (string?)level.Attribute("level"));
         Assert.Equal("false", (string?)level.Attribute("uiAccess"));
     }
 }

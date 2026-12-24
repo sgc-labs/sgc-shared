@@ -12,7 +12,8 @@ using Sgc.TestSupport;
 
 namespace Sgc.Shell.Tests.Design;
 
-/// <summary>The design system's tokens: contrast of every pairing, the three sets say the same things, high contrast has no colour of its own.</summary>
+/// <summary>The design system's tokens: contrast of every pairing, the three sets say the same things,
+/// high contrast has no colour of its own.</summary>
 [Trait("Tier", "Window")]
 public sealed partial class BrandTokenTests
 {
@@ -53,18 +54,21 @@ public sealed partial class BrandTokenTests
 
     private static readonly XNamespace Xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
 
-    /// <summary>A line rather than a shape: one side of at most 3 pixels set and the other not (both that small is a dot, such as a star).</summary>
+    /// <summary>A line rather than a shape: one side of at most 3 pixels set and the other
+    /// not (both that small is a dot, such as a star).</summary>
     private static bool IsThin(XElement? element)
     {
         static bool Small(XElement e, string side) =>
-            double.TryParse((string?)e.Attribute(side), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double v) && v <= 3;
+            double.TryParse((string?)e.Attribute(side), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out double v)
+            && v <= 3;
         return element is not null && (Small(element, "Height") ^ Small(element, "Width"));
     }
 
     /// <summary>
-    /// Every token the styles draw as an edge or a line, read from the XAML as XML so the order of attributes does not matter: a <c>BorderBrush</c> or
-    /// <c>Stroke</c> wherever it is set, and the <c>Background</c> or <c>Fill</c> of a thin element, set on it, by a trigger naming it, or through a
-    /// <c>TemplateBinding</c> to what its style sets (the divider's line).
+    /// Every token the styles draw as an edge or a line, read from the XAML as XML so the order of attributes does not matter: a
+    /// <c>BorderBrush</c> or <c>Stroke</c> wherever it is set, and the <c>Background</c> or <c>Fill</c> of a thin element, set on it, by a
+    /// trigger naming it, or through a <c>TemplateBinding</c> to what its style sets (the divider's line).
     /// </summary>
     private static SortedSet<string> LineTokens(XDocument styles)
     {
@@ -73,13 +77,19 @@ public sealed partial class BrandTokenTests
         {
             if (value is null) { return; }
             Match token = TokenReference().Match(value.Trim());
-            if (token.Success) { _ = found.Add(token.Groups["key"].Value); return; }
+            if (token.Success)
+            {
+                _ = found.Add(token.Groups["key"].Value);
+                return;
+            }
             Match binding = TemplateBindingReference().Match(value.Trim());
             if (!binding.Success) { return; }
             // A TemplateBinding takes whatever the style sets. A standalone template (the buttons') gets its colours from the
             // button styles' setters, read below.
             XElement? style = at.Ancestors().FirstOrDefault(a => a.Name.LocalName == "Style");
-            foreach (XElement setter in style?.Elements().Where(s => s.Name.LocalName == "Setter" && (string?)s.Attribute("Property") == binding.Groups["property"].Value) ?? [])
+            foreach (XElement setter in style?.Elements()
+                .Where(s => s.Name.LocalName == "Setter" && (string?)s.Attribute("Property") == binding.Groups["property"].Value)
+                ?? [])
             {
                 Add((string?)setter.Attribute("Value"), setter);
             }
@@ -91,8 +101,14 @@ public sealed partial class BrandTokenTests
                 string? property = (string?)e.Attribute("Property");
                 string? target = (string?)e.Attribute("TargetName");
                 XElement? named = target is null ? null
-                    : e.Ancestors().FirstOrDefault(a => a.Name.LocalName == "ControlTemplate")?.Descendants().FirstOrDefault(d => (string?)d.Attribute(Xaml + "Name") == target);
-                if (property is "BorderBrush" or "Stroke" or "d:BrandMotion.HoverEdge" or "d:BrandMotion.PressEdge" || (property is "Background" or "Fill" && IsThin(named))) { Add((string?)e.Attribute("Value"), e); }
+                    : e.Ancestors()
+                        .FirstOrDefault(a => a.Name.LocalName == "ControlTemplate")?.Descendants()
+                            .FirstOrDefault(d => (string?)d.Attribute(Xaml + "Name") == target);
+                if (property is "BorderBrush" or "Stroke" or "d:BrandMotion.HoverEdge" or "d:BrandMotion.PressEdge"
+                    || (property is "Background" or "Fill" && IsThin(named)))
+                {
+                    Add((string?)e.Attribute("Value"), e);
+                }
                 continue;
             }
             Add((string?)e.Attribute("BorderBrush"), e);
@@ -117,13 +133,16 @@ public sealed partial class BrandTokenTests
         ["AccentPressed"] = ["Window", "Card"],
         ["AccentText"] = ["Window", "Card", "Well"],     // the disclosure's chevron, in its text colour; Well when hovered
         ["Blue"] = ["Window"],                           // the working emblem's ring around the hero
-        ["BorderControl"] = ["Window", "Card", "Well"],  // a secondary button, the switch's track, a number box, the progress bar's track, the menu
-        ["DangerText"] = ["Window", "Card", "Well"],     // the outline of a removal button (its label is checked as text as well); Well when hovered
+        // a secondary button, the switch's track, a number box, the progress bar's track, the menu
+        ["BorderControl"] = ["Window", "Card", "Well"],
+        // the outline of a removal button (its label is checked as text as well); Well when hovered
+        ["DangerText"] = ["Window", "Card", "Well"],
         ["Focus"] = ["Window", "Card"],
         ["FocusOnHeader"] = ["Header"],
         ["HeaderMuted"] = ["Header", "HeaderHover", "HeaderPressed"],   // the edged button on the band (About, under the version)
         ["OnAccent"] = ["Accent"],                       // the tick in a ticked box
-        ["Paused"] = ["Window", "Card"],                 // the hero's shapes, and its ring while checking (on the card's edge, over the window)
+        // the hero's shapes, and its ring while checking (on the card's edge, over the window)
+        ["Paused"] = ["Window", "Card"],
         ["Warning"] = ["Window", "Card"],
         ["Problem"] = ["Window", "Card"],
         ["PausedOnHeader"] = ["Header"],                 // a state mark on the band: the ring and the two edged shapes
@@ -144,7 +163,9 @@ public sealed partial class BrandTokenTests
         Assert.Contains("Hairline", lines);
         Assert.Equal(EdgesDrawnOn.Keys.Order(StringComparer.Ordinal), lines.Where(t => !BrandContrast.UncheckedLines.ContainsKey(t)));
         List<string> missing = [.. EdgesDrawnOn.SelectMany(e => e.Value.Select(surface => (Token: e.Key, Surface: surface)))
-            .Where(pair => !BrandContrast.Pairings.Any(p => p.Foreground == pair.Token && p.Background == pair.Surface && p.Minimum >= BrandContrast.Shape))
+            .Where(pair => !BrandContrast.Pairings.Any(p => p.Foreground == pair.Token
+                && p.Background == pair.Surface
+                && p.Minimum >= BrandContrast.Shape))
             .Select(pair => $"Brand.{pair.Token} on Brand.{pair.Surface}")];
         Assert.True(missing.Count == 0, "drawn as an edge or a line and not checked: " + string.Join(", ", missing));
         Assert.All(BrandContrast.UncheckedLines.Keys, token => Assert.DoesNotContain(BrandContrast.Pairings, p => p.Foreground == token));
@@ -154,14 +175,24 @@ public sealed partial class BrandTokenTests
     public void TheEdgeScanFindsALineHoweverItIsWritten() => Sta.Run(() =>
     {
         // the scan above is only as good as what it reads: each way a style can draw a line, in a token no pairing has
-        const string Head = """<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">""";
+        const string Head =
+            """<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" """
+            + """xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">""";
         static SortedSet<string> Scan(string body) => LineTokens(XDocument.Parse(Head + body + "</ResourceDictionary>"));
-        Assert.Equal(["A"], Scan("""<Style TargetType="Separator"><Setter Property="Background" Value="{DynamicResource Brand.A}"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Separator"><Border Height="1" Background="{TemplateBinding Background}"/></ControlTemplate></Setter.Value></Setter></Style>"""));
+        Assert.Equal(["A"],
+            Scan("""<Style TargetType="Separator"><Setter Property="Background" Value="{DynamicResource Brand.A}"/>"""
+                + """<Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Separator">"""
+                + """<Border Height="1" Background="{TemplateBinding Background}"/></ControlTemplate></Setter.Value></Setter></Style>"""));
         Assert.Equal(["B"], Scan("""<Border Background="{DynamicResource Brand.B}" Height="1.5" />"""));
         Assert.Equal(["C"], Scan("""<Rectangle Width="1" Fill="{DynamicResource Brand.C}" />"""));
-        Assert.Equal(["D"], Scan("""<ControlTemplate><Border x:Name="ALine" Height="2" /><ControlTemplate.Triggers><Trigger Property="IsEnabled" Value="False"><Setter TargetName="ALine" Property="Background" Value="{DynamicResource Brand.D}"/></Trigger></ControlTemplate.Triggers></ControlTemplate>"""));
+        Assert.Equal(["D"],
+            Scan("""<ControlTemplate><Border x:Name="ALine" Height="2" /><ControlTemplate.Triggers>"""
+                + """<Trigger Property="IsEnabled" Value="False"><Setter TargetName="ALine" Property="Background" """
+                + """Value="{DynamicResource Brand.D}"/></Trigger></ControlTemplate.Triggers></ControlTemplate>"""));
         Assert.Equal(["E"], Scan("""<Ellipse Stroke="{DynamicResource Brand.E}" />"""));
-        Assert.Empty(Scan("""<Ellipse Width="2" Height="2" Fill="{DynamicResource Brand.F}" /><Border Height="40" Background="{DynamicResource Brand.G}" />"""));   // a dot and a surface
+        // a dot and a surface
+        Assert.Empty(Scan("""<Ellipse Width="2" Height="2" Fill="{DynamicResource Brand.F}" />"""
+            + """<Border Height="40" Background="{DynamicResource Brand.G}" />"""));
     });
 
     public static TheoryData<BrandMode> AllSets => new() { BrandMode.Light, BrandMode.Dark, BrandMode.HighContrast };
@@ -170,7 +201,8 @@ public sealed partial class BrandTokenTests
     [MemberData(nameof(AllSets))]
     public void TheProgressBarsFillStandsOutFromItsTrackAndTheTrackFromTheWindowAsDrawn(BrandMode mode) => Sta.Run(() =>
     {
-        // the pixels, not the tokens: what the fill meets at its end is the track, and where the bar ends is the track's edge on the window (WCAG 2.2, 1.4.11: 3 to 1)
+        // the pixels, not the tokens: what the fill meets at its end is the track,
+        // and where the bar ends is the track's edge on the window (WCAG 2.2, 1.4.11: 3 to 1)
         ProgressBar bar = new() { Width = 200, Value = 0.5 };
         Border host = new() { Padding = new Thickness(10), Child = bar, SnapsToDevicePixels = true };
         if (mode == BrandMode.HighContrast)
@@ -190,8 +222,10 @@ public sealed partial class BrandTokenTests
         picture.Render(host);
         Looks.Pixels px = new(picture);
         Color fill = px.At(107, 14), track = px.At(113, 14), edge = px.At(160, 10), window = px.At(160, 5);
-        Assert.True(BrandContrast.Ratio(fill, track) >= BrandContrast.Shape, $"{mode}: the fill's end {fill} on the track {track}: {BrandContrast.Ratio(fill, track):0.00}");
-        Assert.True(BrandContrast.Ratio(edge, window) >= BrandContrast.Shape, $"{mode}: the track's edge {edge} on the window {window}: {BrandContrast.Ratio(edge, window):0.00}");
+        Assert.True(BrandContrast.Ratio(fill, track) >= BrandContrast.Shape,
+            $"{mode}: the fill's end {fill} on the track {track}: {BrandContrast.Ratio(fill, track):0.00}");
+        Assert.True(BrandContrast.Ratio(edge, window) >= BrandContrast.Shape,
+            $"{mode}: the track's edge {edge} on the window {window}: {BrandContrast.Ratio(edge, window):0.00}");
         Assert.NotEqual(track, edge);   // the samples are where they are meant to be: inside the track, and on its edge
     });
 
@@ -222,7 +256,9 @@ public sealed partial class BrandTokenTests
     {
         // A greyed Delete logs or Limit speed box kept a bright WindowText edge round its grey text, so it looked as if it could be used
         Color grey = Color.FromRgb(0xA6, 0xA6, 0xA6);
-        Control control = style.EndsWith("TextBox", StringComparison.Ordinal) ? new TextBox { Text = "20" } : new Button { Content = "Delete logs" };
+        Control control = style.EndsWith("TextBox", StringComparison.Ordinal)
+            ? new TextBox { Text = "20" }
+            : new Button { Content = "Delete logs" };
         control.IsEnabled = false;
         Border host = new() { Child = control };
         host.Resources[SystemColors.WindowColorKey] = Colors.Black;   // a stand-in for Windows' "High contrast black"
@@ -266,20 +302,22 @@ public sealed partial class BrandTokenTests
     [InlineData(BrandMode.Dark, 4.0)]
     public void TextThatIsOffCanStillBeReadOnEverySurface(BrandMode mode, double least) => Sta.Run(() =>
     {
-        // WCAG exempts text that is off, but a greyed setting still says what it is: 3 to 1 at least, and 4 to 1 in the dark set, where a dim grey on
-        // the darkest well was hard to read. It stays well below the notes' colour, so off still looks off.
+        // WCAG exempts text that is off, but a greyed setting still says what it is: 3 to 1 at least, and 4 to 1 in the dark set, where a
+        // dim grey on the darkest well was hard to read. It stays well below the notes' colour, so off still looks off.
         Dictionary<string, Brush> tokens = Brushes(mode);
         Color Of(string key) => ((SolidColorBrush)tokens[key]).Color;
         foreach (string surface in (string[])["Window", "Card", "Well"])
         {
             double ratio = BrandContrast.Ratio(Of("TextDisabled"), Of(surface));
             Assert.True(ratio >= least, $"{mode}: Brand.TextDisabled on Brand.{surface}: {ratio:0.00}");
-            Assert.True(BrandContrast.Ratio(Of("TextSecondary"), Of(surface)) > ratio + 1, $"{mode}: off text is as strong as a note on Brand.{surface}");
+            Assert.True(BrandContrast.Ratio(Of("TextSecondary"), Of(surface)) > ratio + 1,
+                $"{mode}: off text is as strong as a note on Brand.{surface}");
         }
         // the band's buttons go off too, and there the quiet colour they are told from is its own
         double band = BrandContrast.Ratio(Of("TextDisabled"), Of("Header"));
         Assert.True(band >= least, $"{mode}: Brand.TextDisabled on Brand.Header: {band:0.00}");
-        Assert.True(BrandContrast.Ratio(Of("HeaderText"), Of("Header")) > band + 1, $"{mode}: off text is as strong as a link on Brand.Header");
+        Assert.True(BrandContrast.Ratio(Of("HeaderText"), Of("Header")) > band + 1,
+            $"{mode}: off text is as strong as a link on Brand.Header");
     });
 
     [Fact]
@@ -294,7 +332,8 @@ public sealed partial class BrandTokenTests
             Assert.True(BrandContrast.Ratio(badge, Colors.White) >= BrandContrast.Shape, $"{level} on the white disc");
         }
 
-        Assert.True(BrandContrast.Ratio(TrayIconPainter.DotColour(Sgc.Core.SummaryLevel.Paused), Colors.White) > 5, "the paused ring on a light taskbar");
+        Assert.True(BrandContrast.Ratio(TrayIconPainter.DotColour(Sgc.Core.SummaryLevel.Paused), Colors.White) > 5,
+            "the paused ring on a light taskbar");
     });
 
     [Fact]
@@ -305,7 +344,11 @@ public sealed partial class BrandTokenTests
         Assert.Equal<IEnumerable<string>>(light, Brushes(BrandMode.HighContrast).Keys.Order(StringComparer.Ordinal));
         Assert.Contains("Window", light);
         // the pairings only name tokens that exist
-        foreach (BrandPairing p in BrandContrast.Pairings) { Assert.Contains(p.Foreground, light); Assert.Contains(p.Background, light); }
+        foreach (BrandPairing p in BrandContrast.Pairings)
+        {
+            Assert.Contains(p.Foreground, light);
+            Assert.Contains(p.Background, light);
+        }
     });
 
     [GeneratedRegex(@"DynamicResource Brand\.(?<key>[A-Za-z]+)")]
@@ -320,8 +363,13 @@ public sealed partial class BrandTokenTests
         foreach (BrandMode mode in Enum.GetValues<BrandMode>())
         {
             Dictionary<string, Brush> tokens = Brushes(mode);
-            Dictionary<string, object> all = BrandTheme.Tokens(mode).Cast<System.Collections.DictionaryEntry>().ToDictionary(e => (string)e.Key, e => e.Value!);
-            foreach (string key in used) { Assert.True(tokens.ContainsKey(key) || all.ContainsKey("Brand." + key), $"{mode}: Brand.{key}"); }
+            Dictionary<string, object> all = BrandTheme.Tokens(mode)
+                .Cast<System.Collections.DictionaryEntry>()
+                .ToDictionary(e => (string)e.Key, e => e.Value!);
+            foreach (string key in used)
+            {
+                Assert.True(tokens.ContainsKey(key) || all.ContainsKey("Brand." + key), $"{mode}: Brand.{key}");
+            }
         }
     });
 
@@ -345,7 +393,8 @@ public sealed partial class BrandTokenTests
         foreach (string name in Brushes(BrandMode.HighContrast).Keys)
         {
             SolidColorBrush brush = Assert.IsType<SolidColorBrush>(host.FindResource("Brand." + name));
-            Assert.True(brush.Color == Colors.Transparent || system.Contains(brush.Color), $"Brand.{name} is {brush.Color}, not a system colour");
+            Assert.True(brush.Color == Colors.Transparent || system.Contains(brush.Color),
+                $"Brand.{name} is {brush.Color}, not a system colour");
         }
     });
 
@@ -365,7 +414,8 @@ public sealed partial class BrandTokenTests
     [Fact]
     public void TheStylesDoNotWriteAColourOfTheirOwn() => Sta.Run(() =>
     {
-        // a colour in a style or template is one that high contrast and the dark theme cannot change (the few literals are fully see-through or black for a shadow or mask)
+        // a colour in a style or template is one that high contrast and the dark theme cannot change (the
+        // few literals are fully see-through or black for a shadow or mask)
         Regex literal = new(@"#[0-9A-Fa-f]{6,8}\b");
         foreach (string line in Source("BrandStyles.xaml").Split('\n'))
         {
@@ -391,22 +441,29 @@ public sealed partial class BrandTokenTests
             {
                 if (entry.Value is not Style style) { continue; }
                 // the one implicit style: a tooltip given as plain words has no place to name a style
-                if (entry.Key is Type implicitFor) { Assert.Equal(typeof(ToolTip), implicitFor); continue; }
+                if (entry.Key is Type implicitFor)
+                {
+                    Assert.Equal(typeof(ToolTip), implicitFor);
+                    continue;
+                }
                 Assert.StartsWith("Brand.Style.", (string)entry.Key, StringComparison.Ordinal);
                 if (style.TargetType == typeof(Window))
                 {
-                    // a window cannot sit in a panel: it takes the style, and its template (the one thing here that is not a control) is a plain Border
+                    // a window cannot sit in a panel: it takes the style,
+                    // and its template (the one thing here that is not a control) is a plain Border
                     Window window = new() { Style = style };
                     Assert.NotNull(window.Style);
                     built++;
                     continue;
                 }
-                if (!typeof(FrameworkElement).IsAssignableFrom(style.TargetType) || style.TargetType.IsAbstract) { continue; }   // the focus rectangle's style has no element of its own
+                // the focus rectangle's style has no element of its own
+                if (!typeof(FrameworkElement).IsAssignableFrom(style.TargetType) || style.TargetType.IsAbstract) { continue; }
                 FrameworkElement element = (FrameworkElement)Activator.CreateInstance(style.TargetType)!;
                 element.Style = style;
                 if (element is ContextMenu or ToolTip)
                 {
-                    // a menu and a tooltip have no parent of their own (each is shown in a popup): each holds the look itself and is measured where it is
+                    // a menu and a tooltip have no parent of their own (each is shown in a popup):
+                    // each holds the look itself and is measured where it is
                     element.Resources.MergedDictionaries.Add(BrandTheme.Tokens(mode));
                     element.Resources.MergedDictionaries.Add(BrandTheme.Styles());
                     if (element is ContextMenu menu) { _ = menu.Items.Add(new MenuItem { Header = "Open" }); }

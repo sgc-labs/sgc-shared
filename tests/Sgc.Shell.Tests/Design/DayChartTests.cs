@@ -12,14 +12,16 @@ using Sgc.TestSupport;
 
 namespace Sgc.Shell.Tests.Design;
 
-/// <summary>The chart by day: what each day looks like, says and is called, how the keyboard and the pointer go through the days, and what it shows with nothing counted.</summary>
+/// <summary>The chart by day: what each day looks like, says and is called, how the keyboard and the pointer go through the days,
+/// and what it shows with nothing counted.</summary>
 [Trait("Tier", "Window")]
 [Collection("TextScale")]
 public sealed class DayChartTests
 {
     private static readonly DateTime s_today = new(2026, 12, 23, 9, 30, 0);
 
-    /// <summary>A month with every kind of day: the most on 14 Dec, nobody counted 15 Dec, a day of data without connections on 16 Dec.</summary>
+    /// <summary>A month with every kind of day: the most on 14 Dec, nobody counted 15 Dec,
+    /// a day of data without connections on 16 Dec.</summary>
     private static List<DayCount> Month()
     {
         List<DayCount> days = [];
@@ -27,7 +29,10 @@ public sealed class DayChartTests
         {
             DateTime day = s_today.Date.AddDays(-back);
             if (day.Day == 15 && day.Month == 12) { continue; }
-            long connections = day is { Day: 14, Month: 12 } ? 120 : day is { Day: 16, Month: 12 } ? 0 : back == 0 ? 8 : 20 + (back * 37 % 70);
+            long connections = day is { Day: 14, Month: 12 } ? 120
+                : day is { Day: 16, Month: 12 } ? 0
+                : back == 0 ? 8
+                : 20 + (back * 37 % 70);
             days.Add(new DayCount(day.AddHours(7), connections, back == 0 ? 1.2e9 : 3.52e8 + (connections * 2e7)));
         }
         return days;
@@ -81,7 +86,8 @@ public sealed class DayChartTests
             {
                 Looks.Pixels pixels = sheet.Draw($"days-text{text}", scale);
                 Assert.Empty(sheet.WeakWords("Brand.Window"));
-                Assert.True(Looks.Ratio(sheet.Colour("Brand.ChartUse"), sheet.Colour("Brand.Window")) >= 3, $"{mode}: the bars do not stand out");
+                Assert.True(Looks.Ratio(sheet.Colour("Brand.ChartUse"), sheet.Colour("Brand.Window")) >= 3,
+                    $"{mode}: the bars do not stand out");
                 Assert.True(pixels.Count(sheet.Colour("Brand.ChartUse")) > 4000 * scale, $"{mode}, {scale}: the bars are not there");
                 foreach (TextBlock words in PartSheet.Every(chart).OfType<TextBlock>().Where(t => t.IsVisible && t.Text.Length > 0))
                 {
@@ -330,7 +336,8 @@ public sealed class DayChartTests
     {
         foreach (BrandMode mode in PartSheet.Modes)
         {
-            DayChart chart = Chart([new DayCount(s_today.AddDays(-3), 100, 1e9), new DayCount(s_today.AddDays(-1), 0, 1e9), new DayCount(s_today, 100, 1e9)]);
+            DayChart chart = Chart([new DayCount(s_today.AddDays(-3), 100, 1e9), new DayCount(s_today.AddDays(-1), 0, 1e9),
+                new DayCount(s_today, 100, 1e9)]);
             using PartSheet sheet = new(chart, mode, 600);   // 20 to a day
             Looks.Pixels pixels = sheet.Draw("days-kinds", 1);
             Rect at = sheet.Place(PartSheet.Inside<DayBars>(chart, "AConnections"));
@@ -342,7 +349,8 @@ public sealed class DayChartTests
             Assert.NotEqual(bar, Dot(2, 20));
             Assert.Equal(bar, Dot(2, 2.5));   // counted, none: a thin line
             Assert.NotEqual(bar, Dot(3, 20));   // still counting: only an outline
-            int outline = Enumerable.Range((int)at.Left + 60, 20).Count(x => Looks.Ratio(pixels.At(x, (int)at.Bottom - 20), sheet.Colour("Brand.Window")) > 1.5);
+            int outline = Enumerable.Range((int)at.Left + 60, 20)
+                .Count(x => Looks.Ratio(pixels.At(x, (int)at.Bottom - 20), sheet.Colour("Brand.Window")) > 1.5);
             Assert.InRange(outline, 2, 6);
         }
     });
@@ -350,7 +358,8 @@ public sealed class DayChartTests
     [Fact]
     public void WithNothingCountedItSaysSoAndNothingCanBeReached() => InEnglish(() =>
     {
-        DayChart chart = Chart([new DayCount(s_today, 0, 0), new DayCount(s_today.AddDays(-30), 9, 9), new DayCount(s_today.AddDays(1), 9, 9)]);
+        DayChart chart = Chart([new DayCount(s_today, 0, 0), new DayCount(s_today.AddDays(-30), 9, 9),
+            new DayCount(s_today.AddDays(1), 9, 9)]);
         using PartSheet sheet = new(chart, BrandMode.Light, 560);
         _ = sheet.Draw("days-nothing", 1);
         Assert.Empty(chart.Days);
@@ -366,7 +375,12 @@ public sealed class DayChartTests
     {
         using IDisposable size = TextScale.Force(225);
         DayChart chart = Chart(Month());
-        ScrollViewer viewer = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Height = 480, Content = new StackPanel { Children = { new Border { Height = 700 }, chart, new Border { Height = 700 } } } };
+        ScrollViewer viewer = new()
+        {
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Height = 480,
+            Content = new StackPanel { Children = { new Border { Height = 700 }, chart, new Border { Height = 700 } } }
+        };
         using PartSheet sheet = new(viewer, BrandMode.Light, 560);
         Assert.True(chart.ActualHeight <= 480, $"the chart is {chart.ActualHeight} high");
         ((ListBoxItem)List(chart).Items[29]).BringIntoView();

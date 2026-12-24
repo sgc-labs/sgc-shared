@@ -7,7 +7,8 @@ using Sgc.TestSupport;
 
 namespace Sgc.Shell.Tests;
 
-/// <summary>A person's choices about an app's windows (<see cref="AppLook"/>): the theme and staying in front, at once in the windows that are open.</summary>
+/// <summary>A person's choices about an app's windows (<see cref="AppLook"/>): the theme and staying in front, at once in the windows that
+/// are open.</summary>
 [Trait("Tier", "Window")]
 public sealed class AppLookTests
 {
@@ -41,7 +42,8 @@ public sealed class AppLookTests
         using Windows pc = new(BrandMode.Light);
         ResourceDictionary worn = new();
         using IDisposable following = BrandTheme.FollowWhile(worn);
-        bool Wears(BrandMode mode) => BrandTheme.TokenSetIn(worn)!.Source.OriginalString.EndsWith(BrandTheme.TokenFile(mode), StringComparison.Ordinal);
+        bool Wears(BrandMode mode) =>
+            BrandTheme.TokenSetIn(worn)!.Source.OriginalString.EndsWith(BrandTheme.TokenFile(mode), StringComparison.Ordinal);
         Assert.True(Wears(BrandMode.Light));
         AppLook.UseTheme(ThemeChoice.Dark);
         Assert.True(Sta.Until(() => Wears(BrandMode.Dark)));
@@ -53,7 +55,8 @@ public sealed class AppLookTests
     public void AWindowThatKeepsOnTopFollowsTheChoiceAndItsOwnWindowsComeWithIt() => Sta.Run(() =>
     {
         using Windows pc = new(BrandMode.Light);
-        Window main = new() { Content = new Button(), Width = 200, Height = 100 }, other = new() { Content = new Button(), Width = 200, Height = 100 };
+        Window main = new() { Content = new Button(), Width = 200, Height = 100 },
+            other = new() { Content = new Button(), Width = 200, Height = 100 };
         AppLook.SetKeepsOnTop(main, true);
         Looks.ShowOutOfSight(main);
         Looks.ShowOutOfSight(other);
@@ -63,13 +66,15 @@ public sealed class AppLookTests
         Looks.ShowOutOfSight(question);
         Assert.Equal((false, false, false, false), (InFront(main), InFront(owned), InFront(question), InFront(other)));
         AppLook.KeepOnTop(true);
-        Assert.Equal((true, true, true, false), (InFront(main), InFront(owned), InFront(question), InFront(other)));   // Windows' own answer, not WPF's
+        // Windows' own answer, not WPF's
+        Assert.Equal((true, true, true, false), (InFront(main), InFront(owned), InFront(question), InFront(other)));
         Assert.Equal((true, true, true), (Over(owned, main), Over(question, owned), Over(main, other)));
         Window later = new() { Content = new Button(), Width = 200, Height = 100, Owner = main };
         Looks.ShowOutOfSight(later);
         Assert.True(InFront(later));
         AppLook.KeepOnTop(false);
-        Assert.Equal((false, false, false, false, false), (InFront(main), InFront(owned), InFront(question), InFront(later), InFront(other)));
+        Assert.Equal((false, false, false, false, false),
+            (InFront(main), InFront(owned), InFront(question), InFront(later), InFront(other)));
         Assert.Equal((true, true), (Over(owned, main), Over(question, owned)));
         later.Close();
         question.Close();
@@ -94,7 +99,8 @@ public sealed class AppLookTests
     private static bool Over(Window above, Window below)
     {
         const uint Previous = 3;
-        IntPtr sought = new System.Windows.Interop.WindowInteropHelper(above).Handle, at = new System.Windows.Interop.WindowInteropHelper(below).Handle;
+        IntPtr sought = new System.Windows.Interop.WindowInteropHelper(above).Handle,
+            at = new System.Windows.Interop.WindowInteropHelper(below).Handle;
         while (at != IntPtr.Zero && at != sought) { at = GetWindow(at, Previous); }
         return at != IntPtr.Zero;
     }

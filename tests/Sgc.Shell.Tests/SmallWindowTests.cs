@@ -12,21 +12,24 @@ using Sgc.Shell.Design;
 namespace Sgc.Shell.Tests;
 
 /// <summary>
-/// The family's small windows, a question, a notice and the progress window, as one column wide as the main window (DESIGN_SYSTEM.md section 5): with the family's title bar once the app
-/// has given its mark, and with Windows' own until then. With <c>SGC_LOOKS_DIR</c> set to a folder they are drawn there in every set and at every text size.
+/// The family's small windows, a question, a notice and the progress window, as one column wide as the main window (DESIGN_SYSTEM.md
+/// section 5): with the family's title bar once the app has given its mark, and with Windows' own until then. With <c>SGC_LOOKS_DIR</c> set
+/// to a folder they are drawn there in every set and at every text size.
 /// </summary>
 [Collection("TextScale")]
 [Trait("Screen", "Size")]
 [Trait("Tier", "Window")]
 public sealed class SmallWindowTests
 {
-    private static readonly ConfirmCopy s_words = new("Reset settings?", "Your settings go back to how they were at first.", "Totals and logs are kept.", "Reset settings", "Cancel");
+    private static readonly ConfirmCopy s_words = new("Reset settings?", "Your settings go back to how they were at first.",
+        "Totals and logs are kept.", "Reset settings", "Cancel");
 
     private static readonly int[] s_sizes = [100, 150, 225];
 
     private static DrawingImage Mark()
     {
-        DrawingImage mark = new(new GeometryDrawing(null, new Pen(Brushes.LightSkyBlue, 3), new EllipseGeometry(new Point(14, 14), 12, 12)));
+        DrawingImage mark = new(new GeometryDrawing(null, new Pen(Brushes.LightSkyBlue, 3),
+            new EllipseGeometry(new Point(14, 14), 12, 12)));
         mark.Freeze();
         return mark;
     }
@@ -34,8 +37,12 @@ public sealed class SmallWindowTests
     private static readonly (string Name, Func<Window> Make)[] s_windows =
     [
         ("question", () => new ConfirmWindow("Sample App", s_words)),
-        ("removal", () => new ConfirmWindow("Sample App", s_words with { Question = "Remove the sample?", Line = "It is deleted for good.", Yes = "Remove sample", Removes = true, AsksForPermission = true })),
-        ("notice", () => ConfirmWindow.Notice("Sample App", "It was not removed", "Remove it from Windows' list of apps.", "Open installed apps")),
+        ("removal",
+            () => new ConfirmWindow("Sample App",
+                s_words with { Question = "Remove the sample?", Line = "It is deleted for good.", Yes = "Remove sample",
+                    Removes = true, AsksForPermission = true })),
+        ("notice",
+            () => ConfirmWindow.Notice("Sample App", "It was not removed", "Remove it from Windows' list of apps.", "Open installed apps")),
         ("progress", Working),
         ("progress-failed", () =>
         {
@@ -93,13 +100,15 @@ public sealed class SmallWindowTests
                 Assert.True(Math.Abs(w.ActualWidth - width) < 0.5, $"{name} at {size}%: {w.ActualWidth} wide");
                 CaptionButton close = Assert.Single(Buttons(w));
                 Assert.Equal(CaptionPart.Close, close.Part);
-                Assert.True(close.ActualWidth >= 24 && close.ActualHeight >= 24, $"{name} at {size}%: Close is {close.ActualWidth} by {close.ActualHeight}");
+                Assert.True(close.ActualWidth >= 24 && close.ActualHeight >= 24,
+                    $"{name} at {size}%: Close is {close.ActualWidth} by {close.ActualHeight}");
                 Assert.Empty(Tree.Descendants<MoveWindowButton>(w));
                 Assert.Contains(Tree.Descendants<Image>(WindowBar.GetBar(w)!), i => i.Source is not null);
                 // nothing under the page: the window is as high as what it says
                 FrameworkElement page = (FrameworkElement)w.Content;
                 double end = page.TransformToAncestor(w).Transform(new Point(0, page.ActualHeight)).Y;
-                Assert.True(Math.Abs(end - Looks.ClientSize(w).Height) <= 1.5, $"{name} at {size}%: the page ends at {end} in {Looks.ClientSize(w).Height}");
+                Assert.True(Math.Abs(end - Looks.ClientSize(w).Height) <= 1.5,
+                    $"{name} at {size}%: the page ends at {end} in {Looks.ClientSize(w).Height}");
             }
             finally { Close(w); }
         }
@@ -134,7 +143,8 @@ public sealed class SmallWindowTests
         Close(w);
     });
 
-    /// <summary>While the run is going Close looks off and does nothing, in the family's title bar as in Windows' own; when it has ended it closes the window.</summary>
+    /// <summary>While the run is going Close looks off and does nothing, in the family's title bar as in Windows' own;
+    /// when it has ended it closes the window.</summary>
     [Fact]
     public void TheBarsCloseIsOffWhileTheProgressWindowIsHeld() => WithAMark(() =>
     {
@@ -197,7 +207,8 @@ public sealed class SmallWindowTests
                         _ = Directory.CreateDirectory(folder);
                         PngBitmapEncoder png = new();
                         png.Frames.Add(BitmapFrame.Create(picture));
-                        using FileStream file = File.Create(Path.Combine(folder, string.Create(CultureInfo.InvariantCulture, $"small-{name}-{mode}-{size}.png").ToLowerInvariant()));
+                        using FileStream file = File.Create(Path.Combine(folder,
+                            string.Create(CultureInfo.InvariantCulture, $"small-{name}-{mode}-{size}.png").ToLowerInvariant()));
                         png.Save(file);
                     }
                 }

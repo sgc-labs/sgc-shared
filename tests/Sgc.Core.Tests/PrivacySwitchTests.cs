@@ -7,8 +7,8 @@ namespace Sgc.Core.Tests;
 
 /// <summary>
 /// The one privacy switch: "Keep history and logs". With it off a run writes no history, outage or log file; the delete
-/// offer lists and removes only Chappa'ai's own files; the widget (Chappaai.ps1) and the library name the same files (that is checked by Chappa'ai's tests, ChappaaiPrivacyTests). Every test works in a
-/// folder of its own under the temp folder, never in %APPDATA%.
+/// offer lists and removes only Chappa'ai's own files; the widget (Chappaai.ps1) and the library name the same files (that is checked by
+/// Chappa'ai's tests, ChappaaiPrivacyTests). Every test works in a folder of its own under the temp folder, never in %APPDATA%.
 /// </summary>
 public sealed class PrivacySwitchTests : IDisposable
 {
@@ -20,7 +20,8 @@ public sealed class PrivacySwitchTests : IDisposable
 
     private static readonly string[] NotOwn =
     [
-        "settings.json", "settings.json.tmp", "notes.txt", "history.jsonx", "my-history.json", "errors.log.bak", "history.json.keep", "outages.json.old", "errors.txt",
+        "settings.json", "settings.json.tmp", "notes.txt", "history.jsonx", "my-history.json", "errors.log.bak", "history.json.keep",
+        "outages.json.old", "errors.txt",
     ];
 
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "chappaai-core-privacy-" + Guid.NewGuid().ToString("N"));
@@ -31,7 +32,10 @@ public sealed class PrivacySwitchTests : IDisposable
         {
             if (Directory.Exists(_dir))
             {
-                foreach (string f in Directory.EnumerateFiles(_dir, "*", SearchOption.AllDirectories)) { File.SetAttributes(f, FileAttributes.Normal); }
+                foreach (string f in Directory.EnumerateFiles(_dir, "*", SearchOption.AllDirectories))
+                {
+                    File.SetAttributes(f, FileAttributes.Normal);
+                }
                 Directory.Delete(_dir, recursive: true);
             }
         }
@@ -68,7 +72,8 @@ public sealed class PrivacySwitchTests : IDisposable
         WriteSettings("{ \"KeepHistoryAndLogs\": false }");
         Assert.False(PrivacySwitch.IsKeeping(Settings));
         WriteSettings("{ \"keephistoryandlogs\": \"false\" }");
-        Assert.False(PrivacySwitch.IsKeeping(Settings));                      // a key is matched without regard to case; "false" reads as false, as the widget reads it
+        // a key is matched without regard to case; "false" reads as false, as the widget reads it
+        Assert.False(PrivacySwitch.IsKeeping(Settings));
         WriteSettings("{ \"KeepHistoryAndLogs\": \"maybe\" }");
         Assert.True(PrivacySwitch.IsKeeping(Settings));                       // not a yes or no: the default
         Assert.True(PrivacySwitch.IsKeeping(""));
@@ -108,7 +113,8 @@ public sealed class PrivacySwitchTests : IDisposable
         Directory.CreateDirectory(Path.Combine(_dir, "history.json.bak.d"));
         Directory.CreateDirectory(Path.Combine(_dir, "sub"));
         File.WriteAllText(Path.Combine(_dir, "sub", "history.json"), "x");   // a folder under the app folder is not looked into
-        Assert.Equal(Own.Order(StringComparer.Ordinal), PrivacySwitch.KeptFiles(_dir).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+        Assert.Equal(Own.Order(StringComparer.Ordinal),
+            PrivacySwitch.KeptFiles(_dir).Select(Path.GetFileName).Order(StringComparer.Ordinal));
         Assert.Equal(Own.Length, PrivacySwitch.KeptFiles(_dir).Count);
         Assert.Empty(PrivacySwitch.KeptFiles(Path.Combine(_dir, "no-such-folder")));
         Assert.Empty(PrivacySwitch.KeptFiles(""));
@@ -213,6 +219,7 @@ public sealed class PrivacySwitchTests : IDisposable
         WriteSettings("{ \"KeepHistoryAndLogs\": true }");                    // turned on in another app: seen at the next write
         log.Write("a place", "a failure");
         h.Save();
-        Assert.Equal(["errors.log", "history.json", "settings.json"], Directory.EnumerateFileSystemEntries(_dir).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+        Assert.Equal(["errors.log", "history.json", "settings.json"],
+            Directory.EnumerateFileSystemEntries(_dir).Select(Path.GetFileName).Order(StringComparer.Ordinal));
     }
 }

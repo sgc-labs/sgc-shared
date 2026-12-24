@@ -24,7 +24,8 @@ public sealed class HistoryViewsTests
     private static readonly DateTime Now = new(2026, 11, 20, 12, 0, 0);
     private static readonly DateOnly Today = new(2026, 11, 20);
     private static readonly CultureInfo Monday = CultureInfo.GetCultureInfo("en-GB");   // weeks start on Monday
-    private static readonly TimeZoneInfo Zone = TimeZoneInfo.CreateCustomTimeZone("Test +10", TimeSpan.FromHours(10), "Test +10", "Test +10");
+    private static readonly TimeZoneInfo Zone = TimeZoneInfo.CreateCustomTimeZone("Test +10",
+        TimeSpan.FromHours(10), "Test +10", "Test +10");
 
     private static Dictionary<string, double[]> Days() => new()
     {
@@ -137,7 +138,8 @@ public sealed class HistoryViewsTests
         Assert.Equal(p.Use, Bar(chart));
         Assert.Equal(p.Shade(4), Day(cal.Days[19]).Back);
         Assert.Contains(p.Use, Colours(both));
-        if (!high) { Assert.DoesNotContain(second, Colours(both)); }   // in high contrast the token is Windows' text colour, which the charts use too
+        // in high contrast the token is Windows' text colour, which the charts use too
+        if (!high) { Assert.DoesNotContain(second, Colours(both)); }
         w.Close();
     });
 
@@ -376,11 +378,13 @@ public sealed class HistoryViewsTests
         Window w = Shown(cal);
         var chosen = new List<DateOnly>();
         cal.DaySelected += (_, d) => chosen.Add(d);
-        cal.Days[18].RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent });
+        cal.Days[18].RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0,
+            MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent });
         Assert.Equal([new DateOnly(2026, 11, 19)], chosen);
         Press(Keyboard.FocusedElement, Key.Enter);
         Assert.Equal(2, chosen.Count);
-        ((IInvokeProvider)UIElementAutomationPeer.CreatePeerForElement(cal.Days[19])!.GetPattern(PatternInterface.Invoke)!).Invoke();   // a screen reader's Invoke
+        // a screen reader's Invoke
+        ((IInvokeProvider)UIElementAutomationPeer.CreatePeerForElement(cal.Days[19])!.GetPattern(PatternInterface.Invoke)!).Invoke();
         Assert.Equal(new DateOnly(2026, 11, 20), chosen[^1]);
         w.Close();
     });
@@ -467,7 +471,8 @@ public sealed class HistoryViewsTests
     private static readonly (Color Window, Color Text, Color Highlight) BlackTheme = (Colors.Black, Colors.White, Colors.Cyan);
     private static readonly (Color Window, Color Text, Color Highlight) WhiteTheme = (Colors.White, Colors.Black, Colors.Blue);
 
-    private static void Hold((Color Window, Color Text, Color Highlight) theme) => SystemColours.Hold(theme.Window, theme.Text, theme.Highlight);
+    private static void Hold((Color Window, Color Text, Color Highlight) theme) =>
+        SystemColours.Hold(theme.Window, theme.Text, theme.Highlight);
 
     private static void Wear((Color Window, Color Text, Color Highlight) theme)
     {
@@ -475,7 +480,8 @@ public sealed class HistoryViewsTests
         BrandTheme.WindowsChanged();
     }
 
-    /// <summary>A pixel of a view as it is drawn now, from a picture of its window: unlike <see cref="Draw"/> the view is not measured or arranged at another size first, which would draw it again.</summary>
+    /// <summary>A pixel of a view as it is drawn now, from a picture of its window: unlike <see cref="Draw"/> the view is not measured or
+    /// arranged at another size first, which would draw it again.</summary>
     private static Color Drawn(FrameworkElement e, double x, double y)
     {
         Window w = Window.GetWindow(e);
@@ -491,7 +497,13 @@ public sealed class HistoryViewsTests
     // the window's text colour is the view's own, and stays the same: only Windows' colours move
     private static MonthChartView Chart()
     {
-        var v = new MonthChartView { Foreground = Brushes.Gray, Width = 480, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+        var v = new MonthChartView
+        {
+            Foreground = Brushes.Gray,
+            Width = 480,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top
+        };
         v.Show(MonthChart.Build(Days(), true, Now, 40, 1));
         return v;
     }
@@ -513,7 +525,8 @@ public sealed class HistoryViewsTests
 
     private static Color Bar(MonthChartView v) => Drawn(v, 70 + 10.5 * ((480 - 70) / 12.0), 150 - 20 - 4);
 
-    private static (Color Back, Color Bar) Day(Control day) => (Drawn(day, day.ActualWidth / 2, 6), Drawn(day, day.ActualWidth / 2, day.ActualHeight - 5));
+    private static (Color Back, Color Bar) Day(Control day) =>
+        (Drawn(day, day.ActualWidth / 2, 6), Drawn(day, day.ActualWidth / 2, day.ActualHeight - 5));
 
     private static void AgainstWindows(Action<int> body)
     {
@@ -536,9 +549,11 @@ public sealed class HistoryViewsTests
         Looks.Settle(w);
         Assert.Equal(BlackTheme.Highlight, Bar(v));
         Wear(WhiteTheme);
-        Assert.True(Sta.Until(() => Bar(v) == WhiteTheme.Highlight, TimeSpan.FromSeconds(5)), $"the bar is {Bar(v)}, not {WhiteTheme.Highlight}");
+        Assert.True(Sta.Until(() => Bar(v) == WhiteTheme.Highlight, TimeSpan.FromSeconds(5)),
+            $"the bar is {Bar(v)}, not {WhiteTheme.Highlight}");
         Wear(BlackTheme);   // and again, not only the first time
-        Assert.True(Sta.Until(() => Bar(v) == BlackTheme.Highlight, TimeSpan.FromSeconds(5)), $"the bar is {Bar(v)}, not {BlackTheme.Highlight}");
+        Assert.True(Sta.Until(() => Bar(v) == BlackTheme.Highlight, TimeSpan.FromSeconds(5)),
+            $"the bar is {Bar(v)}, not {BlackTheme.Highlight}");
         w.Close();
         Looks.Settle(w);
     }));
@@ -552,12 +567,15 @@ public sealed class HistoryViewsTests
         Looks.Settle(w);
         Control day = cal.Days[19];
         Assert.True(day.Focus() || FocusManager.GetFocusedElement(w) == day);
-        Control swatch = Looks.Walk(cal).OfType<Control>().Last(c => c.GetType() == day.GetType() && !cal.Days.Contains(c) && Math.Abs(c.ActualWidth - 18) < 1);
+        Control swatch = Looks.Walk(cal)
+            .OfType<Control>()
+            .Last(c => c.GetType() == day.GetType() && !cal.Days.Contains(c) && Math.Abs(c.ActualWidth - 18) < 1);
         Assert.Equal((BlackTheme.Window, BlackTheme.Highlight), Day(day));
         Assert.Equal(BlackTheme.Window, Drawn(swatch, 4, 9));
 
         Wear(WhiteTheme);
-        Assert.True(Sta.Until(() => Day(cal.Days[19]) == (WhiteTheme.Window, WhiteTheme.Highlight), TimeSpan.FromSeconds(5)), $"the day is {Day(cal.Days[19])}");
+        Assert.True(Sta.Until(() => Day(cal.Days[19]) == (WhiteTheme.Window, WhiteTheme.Highlight), TimeSpan.FromSeconds(5)),
+            $"the day is {Day(cal.Days[19])}");
         Assert.Equal(WhiteTheme.Window, Drawn(swatch, 4, 9));   // the legend with it
         Assert.Same(day, cal.Days[19]);                                  // the same day, not one made in its place
         Assert.Same(day, FocusManager.GetFocusedElement(w));
@@ -583,7 +601,8 @@ public sealed class HistoryViewsTests
         Assert.Equal(light.Shade(0), Day(cal.Days[0]).Back);
         using IDisposable on = Contrast.Force(true);
         BrandTheme.WindowsChanged();
-        Assert.True(Sta.Until(() => Bar(v) == BlackTheme.Highlight && Day(cal.Days[0]).Back == BlackTheme.Window, TimeSpan.FromSeconds(5)), $"the bar is {Bar(v)} and the day {Day(cal.Days[0])}");
+        Assert.True(Sta.Until(() => Bar(v) == BlackTheme.Highlight && Day(cal.Days[0]).Back == BlackTheme.Window, TimeSpan.FromSeconds(5)),
+            $"the bar is {Bar(v)} and the day {Day(cal.Days[0])}");
         w.Close();
         Looks.Settle(w);
     }));
@@ -640,7 +659,8 @@ public sealed class HistoryViewsTests
         Assert.Equal(before, BrandTheme.FollowerCount);
     }));
 
-    /// <summary>A view taken out of a window that stays open is held by nothing of this: not by Windows' settings, and not by the window's thread.</summary>
+    /// <summary>A view taken out of a window that stays open is held by nothing of this:
+    /// not by Windows' settings, and not by the window's thread.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

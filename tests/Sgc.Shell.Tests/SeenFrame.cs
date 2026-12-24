@@ -7,7 +7,8 @@ using Sgc.TestSupport;
 
 namespace Sgc.Shell.Tests;
 
-/// <summary>The part of an open window that a person sees, in WPF units: a window has invisible borders at its left, right and bottom, and those may reach past the edge of a screen. Asked of Windows here, not of the code under test.</summary>
+/// <summary>The part of an open window that a person sees, in WPF units: a window has invisible borders at its left, right and bottom, and
+/// those may reach past the edge of a screen. Asked of Windows here, not of the code under test.</summary>
 internal static class SeenFrame
 {
     /// <summary>The seen frame of an open window; the whole window while it has no handle.</summary>
@@ -17,10 +18,12 @@ internal static class SeenFrame
         Thickness border = Borders(window);
         return new Rect(
             new Point(window.Left + (border.Left / scale), window.Top + (border.Top / scale)),
-            new Point(window.Left + window.ActualWidth - (border.Right / scale), window.Top + window.ActualHeight - (border.Bottom / scale)));
+            new Point(window.Left + window.ActualWidth - (border.Right / scale),
+                window.Top + window.ActualHeight - (border.Bottom / scale)));
     }
 
-    /// <summary>Its invisible borders, in the units this thread is given the window's own rectangle in: Windows gives the frame in device pixels whatever the thread, so both are read that way and brought back.</summary>
+    /// <summary>Its invisible borders, in the units this thread is given the window's own rectangle in: Windows gives the frame in device
+    /// pixels whatever the thread, so both are read that way and brought back.</summary>
     internal static Thickness Borders(Window window)
     {
         IntPtr handle = new WindowInteropHelper(window).Handle;
@@ -30,9 +33,12 @@ internal static class SeenFrame
         Assert.NotEqual(0, before);
         Assert.True(NativeMethods.GetWindowRect(handle, out Placement.PixelRect all));
         Assert.NotEqual(0, NativeMethods.SetThreadDpiAwarenessContext(before));
-        Assert.Equal(0, NativeMethods.DwmGetWindowAttribute(handle, 9, out Placement.PixelRect seen, Marshal.SizeOf<Placement.PixelRect>()));   // DWMWA_EXTENDED_FRAME_BOUNDS
+        // DWMWA_EXTENDED_FRAME_BOUNDS
+        Assert.Equal(0,
+            NativeMethods.DwmGetWindowAttribute(handle, 9, out Placement.PixelRect seen, Marshal.SizeOf<Placement.PixelRect>()));
         double pixels = (double)(all.Right - all.Left) / (given.Right - given.Left);
-        return new Thickness(Math.Round((seen.Left - all.Left) / pixels), Math.Round((seen.Top - all.Top) / pixels), Math.Round((all.Right - seen.Right) / pixels), Math.Round((all.Bottom - seen.Bottom) / pixels));
+        return new Thickness(Math.Round((seen.Left - all.Left) / pixels), Math.Round((seen.Top - all.Top) / pixels),
+            Math.Round((all.Right - seen.Right) / pixels), Math.Round((all.Bottom - seen.Bottom) / pixels));
     }
 
     private static class NativeMethods
@@ -52,7 +58,8 @@ internal static class SeenFrame
     }
 }
 
-/// <summary>What <see cref="HiddenBorder"/> says of real windows, and of them in a program that Windows scales: the full check runs the marked classes that way once more (it differs only on a screen above 100%).</summary>
+/// <summary>What <see cref="HiddenBorder"/> says of real windows, and of them in a program that Windows scales: the full check runs the
+/// marked classes that way once more (it differs only on a screen above 100%).</summary>
 [Collection("TextScale")]
 [Trait("Tier", "Window")]
 [Trait("Screen", "Size")]
@@ -64,13 +71,24 @@ public sealed class HiddenBorderTests
     [InlineData(ResizeMode.NoResize)]
     public void AWindowsInvisibleBordersAreAtItsSidesAndBottomBeforeAndAfterItIsShown(ResizeMode sizes) => Sta.Run(() =>
     {
-        Window w = new() { ResizeMode = sizes, Width = 300, Height = 200, ShowInTaskbar = false, ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -10000, Top = 0 };
+        Window w = new()
+        {
+            ResizeMode = sizes,
+            Width = 300,
+            Height = 200,
+            ShowInTaskbar = false,
+            ShowActivated = false,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            Left = -10000,
+            Top = 0
+        };
         IntPtr handle = new WindowInteropHelper(w).EnsureHandle();
         HiddenBorder made = HiddenBorder.Of(handle);
         w.Show();
         w.UpdateLayout();
         Thickness border = SeenFrame.Borders(w);
-        Assert.Equal((border.Left, border.Top, border.Right, border.Bottom), ((double)made.Left, (double)made.Top, (double)made.Right, (double)made.Bottom));
+        Assert.Equal((border.Left, border.Top, border.Right, border.Bottom),
+            ((double)made.Left, (double)made.Top, (double)made.Right, (double)made.Bottom));
         Assert.Equal(made, HiddenBorder.Of(handle));
         Assert.True(border is { Left: > 1, Top: 0, Right: > 1, Bottom: > 1 }, $"{border}");
         w.Close();

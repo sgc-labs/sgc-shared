@@ -25,7 +25,8 @@ public sealed class ProgressWindowTests
     private static ProgressWindow Waiting(ManualClock clock, List<UIElement> said)
     {
         var w = new ProgressWindow("Sample App") { Clock = clock };
-        Looks.ShowOutOfSight(w);                                              // shown: Windows' question is being asked, and the wait starts
+        // shown: Windows' question is being asked, and the wait starts
+        Looks.ShowOutOfSight(w);
         Assert.Equal(1, clock.Set);
         Assert.Equal(Visibility.Collapsed, w.AHint.Visibility);
         Assert.DoesNotContain(w.AHint, said);
@@ -93,7 +94,8 @@ public sealed class ProgressWindowTests
             clock.Advance(ElevatedProgressModel.WaitingHintAfter);
             Looks.Settle(stepped);
             Assert.True(stepped.AHint.IsVisible);
-            stepped.Step(new ElevatedProgress(1, 3, "Checking"));             // a helper that never reported the yes still takes the hint away
+            // a helper that never reported the yes still takes the hint away
+            stepped.Step(new ElevatedProgress(1, 3, "Checking"));
             Assert.Equal(Visibility.Collapsed, stepped.AHint.Visibility);
             Assert.Equal("Checking…", stepped.ASay.Text);
             stepped.Close();
@@ -165,7 +167,8 @@ public sealed class ProgressWindowTests
         plain.Close();
 
         ProgressWindow failed = new();
-        failed.End(new ElevatedResult(false, ElevatedRunner.PutBack, true), note: note);   // the reason says it of a run that did not finish
+        // the reason says it of a run that did not finish
+        failed.End(new ElevatedResult(false, ElevatedRunner.PutBack, true), note: note);
         Assert.Equal((SummaryLevel.Problem, ElevatedRunner.PutBack), (failed.AHero.Level, failed.AHero.Line));
         failed.Close();
     });
@@ -229,7 +232,8 @@ public sealed class ProgressWindowTests
 
         var plain = new ProgressWindow();
         Assert.Same(ProgressHeadlines.Plain, plain.Headlines);              // an app that names no job keeps the plain pair
-        Assert.Equal((ProgressWindow.DoneTitle, ProgressWindow.FailedTitle), (ProgressHeadlines.Plain.Done, ProgressHeadlines.Plain.Failed));
+        Assert.Equal((ProgressWindow.DoneTitle, ProgressWindow.FailedTitle),
+            (ProgressHeadlines.Plain.Done, ProgressHeadlines.Plain.Failed));
         Assert.Throws<ArgumentNullException>(() => plain.Headlines = null!);
         plain.Close();
         Assert.Throws<ArgumentException>(() => new ProgressHeadlines(" ", "Not done"));
@@ -285,14 +289,16 @@ public sealed class ProgressWindowTests
         Assert.Equal(Visibility.Visible, w.AHero.Visibility);
         Assert.Equal(SummaryLevel.Problem, w.AHero.Level);
         Assert.Equal("It did not finish", w.AHero.Headline);
-        Assert.Equal(ElevatedRunner.PutBack, w.AHero.Line);                // the statement's own line, drawn as the main window's line under its headline is
+        // the statement's own line, drawn as the main window's line under its headline is
+        Assert.Equal(ElevatedRunner.PutBack, w.AHero.Line);
         Assert.False(w.ASay.IsVisible);                                      // one way to draw a headline and its line, in every window
         w.UpdateLayout();
         System.Windows.Controls.TextBlock line = w.ALine;
         Assert.True(line.IsVisible);
         Assert.Equal(ElevatedRunner.PutBack, line.Text);
         Assert.Equal(TextAlignment.Center, line.TextAlignment);
-        Assert.Equal(TextWrapping.Wrap, line.TextWrapping);                  // a long reason wraps under the statement, never runs off the window
+        // a long reason wraps under the statement, never runs off the window
+        Assert.Equal(TextWrapping.Wrap, line.TextWrapping);
         Assert.False(w.ABar.IsVisible);
         Assert.True(w.AClose.IsVisible);
         Assert.Equal(0.5, w.ABar.Value);                                    // where it stopped, for anything that reads the bar
@@ -304,13 +310,15 @@ public sealed class ProgressWindowTests
     {
         var w = new ProgressWindow();
         Looks.ShowOutOfSight(w);
-        w.End(new ElevatedResult(false, "It did not work.", true), new ElevatedFix(ElevatedFixKind.GetInstaller, "https://example.test/"), _ => { });
+        w.End(new ElevatedResult(false, "It did not work.", true),
+            new ElevatedFix(ElevatedFixKind.GetInstaller, "https://example.test/"), _ => { });
         Assert.Same(Resolved(w, "Brand.Style.Button.Primary"), w.AFix.Style);
         Assert.Same(Resolved(w, "Brand.Style.Button.Secondary"), w.AClose.Style);
         Assert.True(w.AFix.IsVisible && w.AClose.IsVisible);
         var row = Assert.IsType<ButtonRow>(w.AFix.Parent);       // the buttons wrap when the text is large, never run off the window
         w.UpdateLayout();
-        Assert.True(row.Children.IndexOf(w.AClose) < row.Children.IndexOf(w.AFix));      // the primary one is rightmost (DESIGN_SYSTEM section 5)
+        // the primary one is rightmost (DESIGN_SYSTEM section 5)
+        Assert.True(row.Children.IndexOf(w.AClose) < row.Children.IndexOf(w.AFix));
         Assert.True(w.AFix.TranslatePoint(new Point(0, 0), row).X > w.AClose.TranslatePoint(new Point(0, 0), row).X);
         w.Close();
     });
@@ -321,21 +329,27 @@ public sealed class ProgressWindowTests
         var w = new ProgressWindow();
         Looks.ShowOutOfSight(w);
         w.End(new ElevatedResult(true, null, false));
-        System.Windows.Automation.Peers.AutomationPeer done = System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(w.AHero);
+        System.Windows.Automation.Peers.AutomationPeer done =
+            System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(w.AHero);
         Assert.Equal("Done", done.GetName());
-        Assert.Equal("Finished", done.GetItemStatus());         // what ended: not "Working", which says the opposite of a window that has stopped
+        // what ended: not "Working", which says the opposite of a window that has stopped
+        Assert.Equal("Finished", done.GetItemStatus());
         w.Close();
         var failed = new ProgressWindow();
         Looks.ShowOutOfSight(failed);
         failed.End(new ElevatedResult(false, "It did not work.", true));
-        System.Windows.Automation.Peers.AutomationPeer notDone = System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(failed.AHero);
+        System.Windows.Automation.Peers.AutomationPeer notDone =
+            System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(failed.AHero);
         Assert.Equal("It did not finish. It did not work.", notDone.GetName());   // what it is, then why
-        Assert.Equal("Not finished", notDone.GetItemStatus());   // the diamond is a picture: the state is said in words, and not as "Not working", which a person takes for the app being broken
-        Assert.Equal(System.Windows.Automation.AutomationLiveSetting.Polite, System.Windows.Automation.AutomationProperties.GetLiveSetting(failed.AHero));
+        // the diamond is a picture: the state is said in words, and not as "Not working", which a person takes for the app being broken
+        Assert.Equal("Not finished", notDone.GetItemStatus());
+        Assert.Equal(System.Windows.Automation.AutomationLiveSetting.Polite,
+            System.Windows.Automation.AutomationProperties.GetLiveSetting(failed.AHero));
         failed.Close();
     });
 
-    // ---- the end of a run is always told to a screen reader (the sentence is hidden on success, and what is hidden is not in what a screen reader sees) ----
+    // ---- the end of a run is always told to a screen reader (the sentence is hidden on success,
+    // and what is hidden is not in what a screen reader sees) ----
 
     /// <summary>Waits until what the window opened on was said, so that what is heard from here on is an ordinary step or end.</summary>
     private static void HearTheOpening(List<UIElement> heard)
@@ -358,9 +372,11 @@ public sealed class ProgressWindowTests
         w.End(new ElevatedResult(true, null, false));
         _ = Sta.Until(() => false, LiveRegion.OpeningStep + LiveRegion.OpeningStep);   // long enough for a second one to be heard
         Assert.Equal(1, heard.Count(e => ReferenceEquals(e, w.AHero)));          // told once, not never and not twice
-        Assert.True(heard.IndexOf(onShow) >= 0 && heard.IndexOf(onShow) < heard.IndexOf(w.AHero), "announced before it was on show: an element that is not shown is not in what a screen reader sees");
+        Assert.True(heard.IndexOf(onShow) >= 0 && heard.IndexOf(onShow) < heard.IndexOf(w.AHero),
+            "announced before it was on show: an element that is not shown is not in what a screen reader sees");
         Assert.True(w.AHero.IsVisible);
-        Assert.Equal("Done", System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(w.AHero).GetName());   // and what it says is "Done"
+        // and what it says is "Done"
+        Assert.Equal("Done", System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(w.AHero).GetName());
         Assert.False(w.ALineSaid.IsVisible);                                        // done, and nothing under it
         w.Close();
     });
@@ -377,7 +393,8 @@ public sealed class ProgressWindowTests
         _ = Sta.Until(() => false, LiveRegion.OpeningStep + LiveRegion.OpeningStep);
         Assert.Equal(1, heard.Count(e => ReferenceEquals(e, w.AHero)));      // what it is, then why, in one announcement
         Assert.Equal(0, heard.Count(e => ReferenceEquals(e, w.ASay)));       // the hidden sentence is not told as well
-        Assert.Equal("It did not finish. " + ElevatedRunner.PutBack, System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(w.AHero).GetName());
+        Assert.Equal("It did not finish. " + ElevatedRunner.PutBack,
+            System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(w.AHero).GetName());
         w.Close();
     });
 
@@ -463,24 +480,33 @@ public sealed class ProgressWindowTests
             void Branded(string when)
             {
                 bool dark = BrandTheme.Current == BrandMode.Dark;
-                Assert.True(Sta.Until(() => Last(BrandTitleBar.AttributeCaptionColor) == (dark ? BrandTitleBar.Surface : BrandTitleBar.LightPage), TimeSpan.FromSeconds(5)), $"{when}: the title bar is not the brand's surface");
-                Assert.Equal(dark ? BrandTitleBar.Text : BrandTitleBar.LightText, Last(BrandTitleBar.AttributeTextColor));          // no band of its own: the title bar says whose window it is
+                Assert.True(Sta.Until(() => Last(BrandTitleBar.AttributeCaptionColor) == (dark
+                    ? BrandTitleBar.Surface
+                    : BrandTitleBar.LightPage), TimeSpan.FromSeconds(5)), $"{when}: the title bar is not the brand's surface");
+                // no band of its own: the title bar says whose window it is
+                Assert.Equal(dark ? BrandTitleBar.Text : BrandTitleBar.LightText, Last(BrandTitleBar.AttributeTextColor));
                 Assert.Equal(dark ? BrandTitleBar.Edge : BrandTitleBar.Default, Last(BrandTitleBar.AttributeBorderColor));
-                Assert.Equal(dark ? 1 : 0, Last(BrandTitleBar.AttributeUseImmersiveDarkMode));               // Windows' buttons for that surface
+                // Windows' buttons for that surface
+                Assert.Equal(dark ? 1 : 0, Last(BrandTitleBar.AttributeUseImmersiveDarkMode));
             }
             Branded("opened");
             following = BrandTheme.FollowerCount;
             // through Windows' real subscription (the one shared by everything that follows the look), as Windows' own message would
-            System.Reflection.FieldInfo field = typeof(SystemParameters).GetField(nameof(SystemParameters.StaticPropertyChanged), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
-            Delegate mine = Assert.Single(((Delegate)field.GetValue(null)!).GetInvocationList(), d => d.Method.DeclaringType == typeof(BrandTheme));
-            void Switched() => _ = mine.DynamicInvoke(null, new System.ComponentModel.PropertyChangedEventArgs(nameof(SystemParameters.HighContrast)));
+            System.Reflection.FieldInfo field = typeof(SystemParameters).GetField(nameof(SystemParameters.StaticPropertyChanged),
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+            Delegate mine = Assert.Single(((Delegate)field.GetValue(null)!).GetInvocationList(),
+                d => d.Method.DeclaringType == typeof(BrandTheme));
+            void Switched() =>
+                _ = mine.DynamicInvoke(null, new System.ComponentModel.PropertyChangedEventArgs(nameof(SystemParameters.HighContrast)));
             using (Contrast.Force(true))
             {
                 Switched();
-                Assert.True(Sta.Until(() => Last(BrandTitleBar.AttributeCaptionColor) == BrandTitleBar.Default, TimeSpan.FromSeconds(5)), "the title bar was not given back to Windows");
+                Assert.True(Sta.Until(() => Last(BrandTitleBar.AttributeCaptionColor) == BrandTitleBar.Default, TimeSpan.FromSeconds(5)),
+                    "the title bar was not given back to Windows");
                 Assert.Equal(BrandTitleBar.Default, Last(BrandTitleBar.AttributeTextColor));
                 Assert.Equal(BrandTitleBar.Default, Last(BrandTitleBar.AttributeBorderColor));
-                Assert.Equal(0, Last(BrandTitleBar.AttributeUseImmersiveDarkMode));               // Windows' own title bar, light or dark as the contrast theme draws it
+                // Windows' own title bar, light or dark as the contrast theme draws it
+                Assert.Equal(0, Last(BrandTitleBar.AttributeUseImmersiveDarkMode));
             }
             Switched();   // and switched off again while it is still open
             Branded("high contrast switched off");
@@ -498,10 +524,14 @@ public sealed class ProgressWindowTests
         var w = new ProgressWindow("Sample App");   // made in the brand's set
         try
         {
-            using IDisposable on = Contrast.Force(true);   // high contrast is switched on before the window is shown (the app makes it, then Windows' permission prompt comes first), with no report reaching it yet
+            // high contrast is switched on before the window is shown (the app makes it, then Windows' permission prompt comes first), with
+            // no report reaching it yet
+            using IDisposable on = Contrast.Force(true);
             Looks.ShowOutOfSight(w);
             IntPtr handle = new System.Windows.Interop.WindowInteropHelper(w).Handle;
-            Assert.Equal(BrandTitleBar.Default, set.Last(s => s.Window == handle && s.Attribute == BrandTitleBar.AttributeCaptionColor).Value);   // Windows' own title bar, not the brand's
+            // Windows' own title bar, not the brand's
+            Assert.Equal(BrandTitleBar.Default,
+                set.Last(s => s.Window == handle && s.Attribute == BrandTitleBar.AttributeCaptionColor).Value);
             Assert.Equal(0, set.Last(s => s.Window == handle && s.Attribute == BrandTitleBar.AttributeUseImmersiveDarkMode).Value);
         }
         finally { w.Close(); }
@@ -523,7 +553,8 @@ public sealed class ProgressWindowTests
             {
                 now = mode;
                 BrandTheme.WindowsChanged();
-                System.Windows.Media.Color expected = Assert.IsType<System.Windows.Media.SolidColorBrush>(BrandTheme.Tokens(mode)["Brand.Window"]).Color;
+                System.Windows.Media.Color expected =
+                    Assert.IsType<System.Windows.Media.SolidColorBrush>(BrandTheme.Tokens(mode)["Brand.Window"]).Color;
                 Assert.True(Sta.Until(() => Page() == expected, TimeSpan.FromSeconds(10)), $"{mode}: the body is {Page()}, not {expected}");
             }
             Assert.Equal(light, Page());
@@ -548,13 +579,15 @@ public sealed class ProgressWindowTests
         var longOne = new ProgressWindow();
         Looks.ShowOutOfSight(longOne);
         longOne.End(new ElevatedResult(false, whole, true));
-        Assert.StartsWith(ElevatedProgressModel.NothingChangedLine, longOne.AHero.Line);   // what matters most, true of every such reason, and the short line adds the next step
+        // what matters most, true of every such reason, and the short line adds the next step
+        Assert.StartsWith(ElevatedProgressModel.NothingChangedLine, longOne.AHero.Line);
         Assert.Equal("Nothing was changed. Install the app with its installer first.", longOne.AHero.Line);
         Assert.True(longOne.AMore.IsVisible);
         Assert.False(longOne.AMore.IsExpanded);
         Assert.False(longOne.AWhy.IsVisible);                           // closed: not on show
         Assert.Equal(whole, longOne.AWhy.Text);                         // and all of it is behind it
-        Assert.Same(Resolved(longOne, "Brand.Style.Text.Secondary"), longOne.AWhy.Style);   // what Learn more opens is secondary text (DESIGN_SYSTEM section 3)
+        // what Learn more opens is secondary text (DESIGN_SYSTEM section 3)
+        Assert.Same(Resolved(longOne, "Brand.Style.Text.Secondary"), longOne.AWhy.Style);
         longOne.AMore.IsExpanded = true;
         longOne.UpdateLayout();
         Assert.True(longOne.AWhy.IsVisible);
@@ -562,7 +595,8 @@ public sealed class ProgressWindowTests
 
         var partly = new ProgressWindow();
         partly.End(new ElevatedResult(false, ElevatedRunner.NotAllPutBack, false));
-        Assert.Equal("It may be only part done. Press the same button to try\u00A0again.", partly.AHero.Line);   // not every change was put back: the line says so and the next step, and it never says "nothing was changed"
+        // not every change was put back: the line says so and the next step, and it never says "nothing was changed"
+        Assert.Equal("It may be only part done. Press the same button to try\u00A0again.", partly.AHero.Line);
         Assert.Equal(ElevatedRunner.NotAllPutBack, partly.AWhy.Text);
         partly.Close();
     });
@@ -574,7 +608,9 @@ public sealed class ProgressWindowTests
         Looks.ShowOutOfSight(w);
         w.End(new ElevatedResult(false, ElevatedLauncher.NotProtected, true));
         Assert.Equal("Nothing was changed. Install the app with its installer first.", w.AHero.Line);
-        Assert.Equal("It did not finish. " + ElevatedLauncher.NotProtected, System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(w.AHero).GetName());   // the whole reason, not the short line, after the statement
+        // the whole reason, not the short line, after the statement
+        Assert.Equal("It did not finish. " + ElevatedLauncher.NotProtected,
+            System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(w.AHero).GetName());
         w.Close();
     });
 
@@ -583,7 +619,8 @@ public sealed class ProgressWindowTests
     [InlineData(BrandMode.Dark)]
     public void AnAppWithoutTheFamilysLookGetsItInTheColoursWindowsAsksFor(BrandMode mode) => Sta.Run(() =>
     {
-        Assert.Null(Application.Current?.TryFindResource("Brand.Style.Window"));   // a test has no App.xaml, as Chappa'ai and MALP have none of the family's look yet
+        // a test has no App.xaml, as Chappa'ai and MALP have none of the family's look yet
+        Assert.Null(Application.Current?.TryFindResource("Brand.Style.Window"));
         using IDisposable forced = BrandTheme.Force(mode);
         var w = new ProgressWindow();
         System.Windows.Media.Color page = Assert.IsType<System.Windows.Media.SolidColorBrush>(w.Background).Color;
@@ -632,7 +669,8 @@ public sealed class ProgressWindowTests
         Assert.Equal(330, w.MaxHeight);                                        // the screen's, from the moment it is shown
         Assert.True(w.ActualHeight <= 330.5, $"{w.ActualHeight} tall on a screen 330 tall");
         Assert.True(w.AScroll.ScrollableHeight > 0);
-        Assert.True(w.AScroll.IsTabStop && w.AScroll.Focusable);              // Tab reaches the text, then the arrow and Page keys scroll it
+        // Tab reaches the text, then the arrow and Page keys scroll it
+        Assert.True(w.AScroll.IsTabStop && w.AScroll.Focusable);
         Assert.True(w.AClose.TransformToAncestor(w).TransformBounds(new Rect(w.AClose.RenderSize)).Bottom <= w.RenderSize.Height + 0.5);
         w.Close();
     });

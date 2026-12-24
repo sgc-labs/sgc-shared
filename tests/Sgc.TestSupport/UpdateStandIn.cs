@@ -9,9 +9,10 @@ using Sgc.Core.Tests;
 namespace Sgc.TestSupport;
 
 /// <summary>
-/// An app's update that a test walks through its steps, for the windows that show one: the real <see cref="AppUpdate"/> with everything outside the PC and every
-/// program start replaced. The newest version is whatever <see cref="Newest"/> says and is vouched for, the download waits for the test to end it, the file is one of
-/// zeros in a folder of its own, and the setup is never started. Use inside <see cref="Sta.Run"/>.
+/// An app's update that a test walks through its steps, for the windows that show one: the real <see cref="AppUpdate"/> with everything
+/// outside the PC and every program start replaced. The newest version is whatever <see cref="Newest"/> says and is vouched for, the
+/// download waits for the test to end it, the file is one of zeros in a folder of its own, and the setup is never started. Use inside
+/// <see cref="Sta.Run"/>.
 /// </summary>
 public sealed class UpdateStandIn : IDisposable
 {
@@ -168,9 +169,11 @@ public sealed class UpdateStandIn : IDisposable
         if (!Sta.Until(done)) { throw new TimeoutException("Not in time: " + what + "."); }
     }
 
-    private static ReleaseVersion V(string text) => ReleaseVersion.TryParse(text, out ReleaseVersion? version) ? version! : throw new ArgumentException(text, nameof(text));
+    private static ReleaseVersion V(string text) =>
+        ReleaseVersion.TryParse(text, out ReleaseVersion? version) ? version! : throw new ArgumentException(text, nameof(text));
 
-    private async Task<(DownloadEnd End, UpdateFile? File)> DownloadAsync(ProvenSetup setup, Action<long> progress, CancellationToken cancel)
+    private async Task<(DownloadEnd End, UpdateFile? File)> DownloadAsync(ProvenSetup setup,
+        Action<long> progress, CancellationToken cancel)
     {
         Downloads++;
         _progress = progress;
@@ -180,7 +183,9 @@ public sealed class UpdateStandIn : IDisposable
         _folder ??= new TestFolder();
         UpdateFile file = new UpdateFolder(_source, _folder.Path, () => false).NewFile(setup);
         file.Reserve();
-        return await file.ProveAsync(cancel).ConfigureAwait(false) ? (end, file) : throw new InvalidOperationException("The stand-in's file is not what it vouched for.");
+        return await file.ProveAsync(cancel).ConfigureAwait(false)
+            ? (end, file)
+            : throw new InvalidOperationException("The stand-in's file is not what it vouched for.");
     }
 
     private sealed class NoProofs : IReleaseProofs

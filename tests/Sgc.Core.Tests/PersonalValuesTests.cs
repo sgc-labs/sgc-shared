@@ -29,9 +29,17 @@ public sealed class PersonalValuesTests : IDisposable
         key.SetValue(name, value);
     }
 
-    private bool Has(string path) { using RegistryKey? key = _users.OpenSubKey(path); return key is not null; }
+    private bool Has(string path)
+    {
+        using RegistryKey? key = _users.OpenSubKey(path);
+        return key is not null;
+    }
 
-    private object? Value(string path, string name) { using RegistryKey? key = _users.OpenSubKey(path); return key?.GetValue(name); }
+    private object? Value(string path, string name)
+    {
+        using RegistryKey? key = _users.OpenSubKey(path);
+        return key?.GetValue(name);
+    }
 
     [Fact]
     public void TheValuesGoFromEveryAccountAndSoDoTheKeysLeftEmpty()

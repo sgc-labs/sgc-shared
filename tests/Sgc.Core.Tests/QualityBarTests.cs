@@ -22,7 +22,8 @@ public sealed class QualityBarTests : IDisposable
         Footprint f = Footprint.Measure(s, 4)!;
         Assert.Equal(44 * MiB, f.MemoryBytes);
         Assert.Equal(0.2, f.CpuPercent, 9);                          // 0.8 s over 100 s, shared by 4
-        Assert.Equal("Idle, a release build uses about 44 MB of memory (Commit size in Task Manager's Details tab) and 0.2% of the processor.", f.ReadmeText());
+        Assert.Equal("Idle, a release build uses about 44 MB of memory (Commit size in Task Manager's Details "
+            + "tab) and 0.2% of the processor.", f.ReadmeText());
         Assert.Equal(45 * MiB, Footprint.Measure([new(0, 40 * MiB, 1), new(60, 50 * MiB, 1)], 1)!.MemoryBytes);
     }
 
@@ -39,7 +40,8 @@ public sealed class QualityBarTests : IDisposable
     {
         Footprint f = Footprint.Measure([new(0, 30 * MiB, 2), new(60, 30 * MiB, 1.9)], 8)!;   // a counter that went back counts as none
         Assert.Equal(0, f.CpuPercent);
-        Assert.Equal("Idle, a release build uses about 30 MB of memory (Commit size in Task Manager's Details tab) and under 0.1% of the processor.", f.ReadmeText());
+        Assert.Equal("Idle, a release build uses about 30 MB of memory (Commit size in Task Manager's Details tab) "
+            + "and under 0.1% of the processor.", f.ReadmeText());
     }
 
     [Fact]

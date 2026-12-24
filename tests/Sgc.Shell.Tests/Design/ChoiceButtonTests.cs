@@ -21,8 +21,9 @@ using Path = System.IO.Path;
 namespace Sgc.Shell.Tests.Design;
 
 /// <summary>
-/// The choice of several (<see cref="ChoiceButton"/>): what a screen reader is told, its menu by keyboard, by mouse and by a screen reader, where the menu stands, and its pictures.
-/// Plain facts, so that the checks run them too: those stay on the desktop the script is on, and a <see cref="HiddenDesktopFactAttribute"/> skips itself there.
+/// The choice of several (<see cref="ChoiceButton"/>): what a screen reader is told, its menu by keyboard, by mouse and by a screen reader,
+/// where the menu stands, and its pictures. Plain facts, so that the checks run them too: those stay on the desktop the script is on, and a
+/// <see cref="HiddenDesktopFactAttribute"/> skips itself there.
 /// </summary>
 [Collection("TextScale")]
 [Trait("Screen", "Size")]
@@ -46,12 +47,20 @@ public sealed class ChoiceButtonTests
     {
         Border page = new() { Child = content, Padding = new Thickness(24) };
         page.SetResourceReference(Border.BackgroundProperty, "Brand.Card");
-        Window window = new() { Content = page, SizeToContent = SizeToContent.WidthAndHeight, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false };
+        Window window = new()
+        {
+            Content = page,
+            SizeToContent = SizeToContent.WidthAndHeight,
+            WindowStyle = WindowStyle.None,
+            ResizeMode = ResizeMode.NoResize,
+            ShowInTaskbar = false
+        };
         BrandTheme.Use(window, mode);
         if (mouse && content is ChoiceButton button) { LetItsMenuHoldTheMouse(button); }
         if (at is { } place)
         {
-            (window.WindowStartupLocation, window.Left, window.Top, window.ShowActivated) = (WindowStartupLocation.Manual, place.X, place.Y, false);
+            (window.WindowStartupLocation, window.Left, window.Top, window.ShowActivated) = (WindowStartupLocation.Manual,
+                place.X, place.Y, false);
             window.Show();
         }
         else { Looks.ShowOutOfSight(window); }
@@ -61,8 +70,9 @@ public sealed class ChoiceButtonTests
     }
 
     /// <summary>
-    /// WPF gives the keyboard to an open menu, and takes it back, only when the menu could take the mouse. For a window the mouse was never over it asks Windows for the pointer first
-    /// (HwndMouseInputProvider.CaptureMouse), and Windows gives it only on the desktop in use (GetCursorPos), never on the hidden one. So the menu's window is told that the mouse was over it.
+    /// WPF gives the keyboard to an open menu, and takes it back, only when the menu could take the mouse. For a window the mouse was never
+    /// over it asks Windows for the pointer first (HwndMouseInputProvider.CaptureMouse), and Windows gives it only on the desktop in use
+    /// (GetCursorPos), never on the hidden one. So the menu's window is told that the mouse was over it.
     /// </summary>
     private static void LetItsMenuHoldTheMouse(ChoiceButton button) => PresentationSource.AddSourceChangedHandler(MenuOf(button), (_, e) =>
     {
@@ -73,28 +83,35 @@ public sealed class ChoiceButtonTests
     {
         const BindingFlags Hidden = BindingFlags.NonPublic | BindingFlags.Instance;
         object? mouse = typeof(PresentationSource).GetMethod("GetInputProvider", Hidden)?.Invoke(source, [typeof(MouseDevice)]);
-        FieldInfo active = mouse?.GetType().GetField("_active", Hidden) ?? throw new InvalidOperationException("The mouse's part of a window is not as it was in this version of WPF");
+        FieldInfo active = mouse?.GetType().GetField("_active", Hidden)
+            ?? throw new InvalidOperationException("The mouse's part of a window is not as it was in this version of WPF");
         active.SetValue(mouse, has);
     }
 
     private static ContextMenu MenuOf(ChoiceButton button) => button.ContextMenu!;
 
-    /// <summary>What is drawn, the parts of a template and a row's words included: <see cref="Looks.Walk"/> does not go into those.</summary>
+    /// <summary>What is drawn, the parts of a template and a row's words included: <see cref="Looks.Walk"/> does not go into
+    /// those.</summary>
     private static IEnumerable<DependencyObject> Drawn(DependencyObject root) =>
-        Enumerable.Range(0, VisualTreeHelper.GetChildrenCount(root)).Select(i => VisualTreeHelper.GetChild(root, i)).SelectMany(Drawn).Prepend(root);
+        Enumerable.Range(0, VisualTreeHelper.GetChildrenCount(root))
+            .Select(i => VisualTreeHelper.GetChild(root, i))
+            .SelectMany(Drawn)
+            .Prepend(root);
 
     private static List<MenuItem> Rows(ChoiceButton button) => [.. MenuOf(button).Items.Cast<MenuItem>()];
 
     private static void Mark(KeyEventArgs args, string method, params object[] with)
     {
-        MethodInfo mark = typeof(KeyEventArgs).GetMethod(method, BindingFlags.NonPublic | BindingFlags.Instance) ?? throw new InvalidOperationException(method + " is not in this version of WPF");
+        MethodInfo mark = typeof(KeyEventArgs).GetMethod(method, BindingFlags.NonPublic | BindingFlags.Instance)
+            ?? throw new InvalidOperationException(method + " is not in this version of WPF");
         _ = mark.Invoke(args, with);
     }
 
     /// <summary>One repeat of a key that is held down.</summary>
     private static void Repeat(IInputElement on, Key key)
     {
-        KeyEventArgs args = new(Keyboard.PrimaryDevice, PresentationSource.FromDependencyObject((DependencyObject)on)!, Environment.TickCount, key) { RoutedEvent = Keyboard.KeyDownEvent };
+        KeyEventArgs args = new(Keyboard.PrimaryDevice, PresentationSource.FromDependencyObject((DependencyObject)on)!,
+            Environment.TickCount, key) { RoutedEvent = Keyboard.KeyDownEvent };
         Mark(args, "SetRepeat", true);
         Assert.True(args.IsRepeat);
         on.RaiseEvent(args);
@@ -104,7 +121,9 @@ public sealed class ChoiceButtonTests
     private static void Press(IInputElement on, Key key, bool alt = false)
     {
         PresentationSource source = PresentationSource.FromDependencyObject((DependencyObject)on)!;
-        foreach ((RoutedEvent tunnel, RoutedEvent bubble) in new[] { (Keyboard.PreviewKeyDownEvent, Keyboard.KeyDownEvent), (Keyboard.PreviewKeyUpEvent, Keyboard.KeyUpEvent) })
+        foreach ((RoutedEvent tunnel,
+            RoutedEvent bubble) in new[] { (Keyboard.PreviewKeyDownEvent, Keyboard.KeyDownEvent),
+                (Keyboard.PreviewKeyUpEvent, Keyboard.KeyUpEvent) })
         {
             KeyEventArgs args = new(Keyboard.PrimaryDevice, source, Environment.TickCount, key) { RoutedEvent = tunnel };
             if (alt)
@@ -121,18 +140,21 @@ public sealed class ChoiceButtonTests
 
     /// <summary>What WPF raises for the right button at a place, or for the menu key at -1.</summary>
     private static ContextMenuEventArgs MenuAsked(ChoiceButton button, double at) =>
-        (ContextMenuEventArgs)Activator.CreateInstance(typeof(ContextMenuEventArgs), BindingFlags.NonPublic | BindingFlags.Instance, null, [button, true, at, at], null)!;
+        (ContextMenuEventArgs)Activator.CreateInstance(typeof(ContextMenuEventArgs), BindingFlags.NonPublic | BindingFlags.Instance, null,
+            [button, true, at, at], null)!;
 
     private static IExpandCollapseProvider Opener(ChoiceButton button) =>
         (IExpandCollapseProvider)UIElementAutomationPeer.CreatePeerForElement(button).GetPattern(PatternInterface.ExpandCollapse);
 
     /// <summary>
-    /// A press of a mouse button on the control as Windows sends it, down and up: posted to the window that holds the mouse, or else to the control's own. Only the pointer itself stays
-    /// where it is, so the control's window is given the mouse first: WPF takes its messages for stray ones otherwise (HwndMouseInputProvider.ReportInput). And a window that gets the
-    /// mouse from another one is told that it did not have it, or WPF goes on listening to the other one alone.
+    /// A press of a mouse button on the control as Windows sends it, down and up: posted to the window that holds the mouse, or else to the
+    /// control's own. Only the pointer itself stays where it is, so the control's window is given the mouse first: WPF takes its messages
+    /// for stray ones otherwise (HwndMouseInputProvider.ReportInput). And a window that gets the mouse from another one is told that it did
+    /// not have it, or WPF goes on listening to the other one alone.
     /// </summary>
-    /// <param name="mouse">Whether the menu can take the mouse, as in <see cref="Open"/>. Without a pointer Windows still counts its window as holding it, where WPF does not: a press
-    /// would go there and nowhere else, so that window lets go first. A menu that can take it is told so again for its next opening, because WPF asks Windows anew each time.</param>
+    /// <param name="mouse">Whether the menu can take the mouse, as in <see cref="Open"/>. Without a pointer Windows still counts its window
+    /// as holding it, where WPF does not: a press would go there and nowhere else, so that window lets go first. A menu that can take it is
+    /// told so again for its next opening, because WPF asks Windows anew each time.</param>
     private static void Click(ChoiceButton button, bool right = false, bool mouse = true)
     {
         if (!mouse) { _ = NativeMethods.ReleaseCapture(); }
@@ -148,7 +170,8 @@ public sealed class ChoiceButtonTests
             Assert.True(NativeMethods.ScreenToClient(to, ref at));
             byte[] keys = new byte[256];
             Assert.True(NativeMethods.GetKeyboardState(keys));
-            keys[right ? 2 : 1] = (byte)(held != 0 ? 0x80 : 0);   // a posted message leaves the buttons' state as it was, a real one does not
+            // a posted message leaves the buttons' state as it was, a real one does not
+            keys[right ? 2 : 1] = (byte)(held != 0 ? 0x80 : 0);
             Assert.True(NativeMethods.SetKeyboardState(keys));
             Assert.True(NativeMethods.PostMessageW(to, message, held, (at.Y << 16) | (at.X & 0xFFFF)));
             Looks.Settle(Window.GetWindow(button)!);
@@ -157,13 +180,17 @@ public sealed class ChoiceButtonTests
         Send(right ? 0x0204 : 0x0201, right ? 2 : 1);
         Send(right ? 0x0205 : 0x0202, 0);
         if (NativeMethods.GetCapture() == own) { _ = NativeMethods.ReleaseCapture(); }
-        if (mouse && !MenuOf(button).IsOpen && PresentationSource.FromVisual(MenuOf(button)) is { } closing) { SayItHasTheMouse(closing, true); }
+        if (mouse && !MenuOf(button).IsOpen && PresentationSource.FromVisual(MenuOf(button)) is { } closing)
+        {
+            SayItHasTheMouse(closing, true);
+        }
         Thread.Sleep(30);   // the next press is another one, with a time of its own
     }
 
     /// <summary>
-    /// A test that brings about itself what the mouse does. On the desktop in use Windows tells WPF where the real pointer is: a menu takes the mouse unasked, and a press made
-    /// here is not where the pointer is. The checks on a PC are on a desktop that is not in use, as the hidden one is; the trial on GitHub's small screen is on the one in use.
+    /// A test that brings about itself what the mouse does. On the desktop in use Windows tells WPF where the real pointer is: a menu takes
+    /// the mouse unasked, and a press made here is not where the pointer is. The checks on a PC are on a desktop that is not in use, as the
+    /// hidden one is; the trial on GitHub's small screen is on the one in use.
     /// </summary>
     private sealed class NoPointerFactAttribute : FactAttribute
     {
@@ -180,7 +207,8 @@ public sealed class ChoiceButtonTests
         }
     }
 
-    /// <summary>A pointer that answers where there is none would leave tests out in silence: on every desktop but Windows' own, by its name, all of them run.</summary>
+    /// <summary>A pointer that answers where there is none would leave tests out in silence:
+    /// on every desktop but Windows' own, by its name, all of them run.</summary>
     [Fact]
     public void NoTestHereIsLeftOutOnADesktopThatIsNotInUse()
     {
@@ -188,12 +216,18 @@ public sealed class ChoiceButtonTests
         Sta.Run(() =>
         {
             char[] name = new char[256];
-            Assert.True(NativeMethods.GetUserObjectInformationW(NativeMethods.GetThreadDesktop(NativeMethods.GetCurrentThreadId()), 2, name, name.Length * sizeof(char), out int bytes));   // UOI_NAME
+            // UOI_NAME
+            Assert.True(NativeMethods.GetUserObjectInformationW(NativeMethods.GetThreadDesktop(NativeMethods.GetCurrentThreadId()), 2, name,
+                name.Length * sizeof(char), out int bytes));
             desktop = new string(name, 0, (bytes / sizeof(char)) - 1);   // without the null at its end
         });
         Assert.NotEqual("", desktop);
-        if (desktop.Equals("Default", StringComparison.OrdinalIgnoreCase)) { return; }   // the one in use: NoPointerFact may leave its tests out there
-        Assert.Equal([], typeof(ChoiceButtonTests).GetMethods().Where(test => test.GetCustomAttribute<FactAttribute>()?.Skip is not null).Select(test => test.Name + " on " + desktop));
+        // the one in use: NoPointerFact may leave its tests out there
+        if (desktop.Equals("Default", StringComparison.OrdinalIgnoreCase)) { return; }
+        Assert.Equal([],
+            typeof(ChoiceButtonTests).GetMethods()
+                .Where(test => test.GetCustomAttribute<FactAttribute>()?.Skip is not null)
+                .Select(test => test.Name + " on " + desktop));
     }
 
     private static class NativeMethods
@@ -384,7 +418,11 @@ public sealed class ChoiceButtonTests
         int chosen = 0;
         ChoiceButton button = Unit();
         Func<IReadOnlyList<Choice>> units = button.Choices;
-        button.Choices = () => [.. units().Select(unit => unit with { Choose = () => { chosen++; unit.Choose(); } })];
+        button.Choices = () => [.. units().Select(unit => unit with { Choose = () =>
+        {
+            chosen++;
+            unit.Choose();
+        } })];
         Window window = Open(button, at: new Point(200, 100));
         try
         {
@@ -415,7 +453,12 @@ public sealed class ChoiceButtonTests
     private static void Hold(Key key)
     {
         int chosen = 0;
-        ChoiceButton button = new() { Label = "Move to a corner", Words = "Choose", Choices = () => [.. Corners.Select(corner => new Choice(corner, null, () => chosen++))] };
+        ChoiceButton button = new()
+        {
+            Label = "Move to a corner",
+            Words = "Choose",
+            Choices = () => [.. Corners.Select(corner => new Choice(corner, null, () => chosen++))]
+        };
         Window window = Open(button, at: new Point(200, 100));
         try
         {
@@ -445,7 +488,8 @@ public sealed class ChoiceButtonTests
         try
         {
             _ = window.Activate();
-            foreach (bool held in (bool[])[true, false, true, false])   // no key-up between them: it went to the other window, so WPF calls each after the first a repeat
+            // no key-up between them: it went to the other window, so WPF calls each after the first a repeat
+            foreach (bool held in (bool[])[true, false, true, false])
             {
                 _ = Keyboard.Focus(button);
                 KeyMessages.Down(window, Key.Enter, held);
@@ -487,7 +531,11 @@ public sealed class ChoiceButtonTests
         int chosen = 0;
         ChoiceButton button = Unit();
         Func<IReadOnlyList<Choice>> units = button.Choices;
-        button.Choices = () => [.. units().Select(unit => unit with { Choose = () => { chosen++; unit.Choose(); } })];
+        button.Choices = () => [.. units().Select(unit => unit with { Choose = () =>
+        {
+            chosen++;
+            unit.Choose();
+        } })];
         Window window = Open(button, at: new Point(200, 100));
         try
         {
@@ -495,7 +543,8 @@ public sealed class ChoiceButtonTests
             opener.Expand();
             Looks.Settle(window);
             Assert.Equal(ExpandCollapseState.Expanded, opener.ExpandCollapseState);
-            IToggleProvider[] rows = [.. Rows(button).Select(row => (IToggleProvider)UIElementAutomationPeer.CreatePeerForElement(row).GetPattern(PatternInterface.Toggle))];
+            IToggleProvider[] rows = [.. Rows(button)
+                .Select(row => (IToggleProvider)UIElementAutomationPeer.CreatePeerForElement(row).GetPattern(PatternInterface.Toggle))];
             Assert.Equal([ToggleState.Off, ToggleState.On, ToggleState.Off], rows.Select(row => row.ToggleState));
             rows[2].Toggle();
             Looks.Settle(window);
@@ -517,7 +566,12 @@ public sealed class ChoiceButtonTests
     public void CommandsHaveNoTickAndStartAtTheFirstAndNoChoicesOpenNothing() => Sta.Run(() =>
     {
         string? sent = null;
-        ChoiceButton button = new() { Label = "Move to a corner", Words = "Choose", Choices = () => [.. Corners.Select(corner => new Choice(corner, null, () => sent = corner))] };
+        ChoiceButton button = new()
+        {
+            Label = "Move to a corner",
+            Words = "Choose",
+            Choices = () => [.. Corners.Select(corner => new Choice(corner, null, () => sent = corner))]
+        };
         Window window = Open(button, at: new Point(200, 100));
         try
         {
@@ -552,7 +606,9 @@ public sealed class ChoiceButtonTests
                 Opener(button).Expand();
                 Looks.Settle(window);
                 Assert.True(MenuOf(button).IsOpen);
-                MenuOf(button).RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, time, MouseButton.Left) { RoutedEvent = Mouse.PreviewMouseDownOutsideCapturedElementEvent });
+                MenuOf(button)
+                    .RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, time,
+                        MouseButton.Left) { RoutedEvent = Mouse.PreviewMouseDownOutsideCapturedElementEvent });
                 Assert.False(MenuOf(button).IsOpen);
             }
             bool Swallows(int time)
@@ -573,7 +629,8 @@ public sealed class ChoiceButtonTests
     [NoPointerFact]
     public void AClickOpensItTheNextOneClosesItForGoodAndTheOneAfterOpensItAgain() => Sta.Run(() =>
     {
-        foreach (bool mouse in (bool[])[true, false])   // false: a menu that Windows did not give the mouse to, where the press is the button's alone
+        // false: a menu that Windows did not give the mouse to, where the press is the button's alone
+        foreach (bool mouse in (bool[])[true, false])
         {
             foreach (bool right in (bool[])[false, true])
             {
@@ -614,7 +671,8 @@ public sealed class ChoiceButtonTests
             Click(button);
             Click(button);
             Assert.False(MenuOf(button).IsOpen);
-            MouseButtonEventArgs later = new(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Right) { RoutedEvent = Mouse.PreviewMouseUpEvent };
+            MouseButtonEventArgs later = new(Mouse.PrimaryDevice, Environment.TickCount,
+                MouseButton.Right) { RoutedEvent = Mouse.PreviewMouseUpEvent };
             button.RaiseEvent(later);
             Assert.False(later.Handled, "the press that closed the menu was let go before");
             button.RaiseEvent(MenuAsked(button, -1));
@@ -713,7 +771,8 @@ public sealed class ChoiceButtonTests
     [Fact]
     public void TheTooltipIsRightAtTheBiggestTextSizeAndWhileTheButtonIsOff() => Sta.Run(() =>
     {
-        const string Cut = "Intel(R) Wi-Fi 6E AX211 160MHz";   // cut at both sizes, and narrower than the big button if it were measured in the small text
+        // cut at both sizes, and narrower than the big button if it were measured in the small text
+        const string Cut = "Intel(R) Wi-Fi 6E AX211 160MHz";
         ChoiceButton button = Unit(Cut);
         Window window = Open(button);
         try
@@ -772,11 +831,13 @@ public sealed class ChoiceButtonTests
         try
         {
             IntPtr handle = new WindowInteropHelper(window).Handle;
-            (int, int) opens = ((int)ExpandCollapseState.Collapsed, (int)ExpandCollapseState.Expanded), closes = ((int)ExpandCollapseState.Expanded, (int)ExpandCollapseState.Collapsed);
+            (int, int) opens = ((int)ExpandCollapseState.Collapsed, (int)ExpandCollapseState.Expanded),
+                closes = ((int)ExpandCollapseState.Expanded, (int)ExpandCollapseState.Collapsed);
             System.Collections.Concurrent.ConcurrentQueue<(int, int)> heard = new();
             // the listener asks this thread for what it wants to know, so it goes on working while it waits
             void Wait(Func<bool> until) => Assert.True(Sta.Until(until), "it never came; heard: " + string.Join(", ", heard));
-            Task listening = Task.Run(() => Automation.AddAutomationPropertyChangedEventHandler(AutomationElement.FromHandle(handle), TreeScope.Subtree,
+            Task listening = Task.Run(() => Automation.AddAutomationPropertyChangedEventHandler(AutomationElement.FromHandle(handle),
+                TreeScope.Subtree,
                 (_, e) => heard.Enqueue(((int)e.OldValue, (int)e.NewValue)), ExpandCollapsePattern.ExpandCollapseStateProperty));
             Wait(() => listening.IsCompleted);
             listening.GetAwaiter().GetResult();
@@ -784,7 +845,8 @@ public sealed class ChoiceButtonTests
             {
                 Opener(button).Expand();
                 Wait(() => heard.Contains(opens));
-                Assert.False(Sta.Until(() => heard.Contains(closes), TimeSpan.FromSeconds(0.3)), "told that it closed while it is open; heard: " + string.Join(", ", heard));
+                Assert.False(Sta.Until(() => heard.Contains(closes), TimeSpan.FromSeconds(0.3)),
+                    "told that it closed while it is open; heard: " + string.Join(", ", heard));
                 Opener(button).Collapse();
                 Wait(() => heard.Contains(closes));
             }
@@ -836,14 +898,18 @@ public sealed class ChoiceButtonTests
                         Opener(button).Expand();
                         Looks.Settle(window);
                         Border card = (Border)MenuOf(button).Template.FindName("AShadow", MenuOf(button));
-                        Point start = button.PointToScreen(new Point(0, 0)), end = button.PointToScreen(new Point(button.ActualWidth, button.ActualHeight));
-                        Point cardStart = card.PointToScreen(new Point(0, 0)), cardEnd = card.PointToScreen(new Point(card.ActualWidth, card.ActualHeight));
+                        Point start = button.PointToScreen(new Point(0, 0)),
+                            end = button.PointToScreen(new Point(button.ActualWidth, button.ActualHeight));
+                        Point cardStart = card.PointToScreen(new Point(0, 0)),
+                            cardEnd = card.PointToScreen(new Point(card.ActualWidth, card.ActualHeight));
                         Assert.Equal(end.X, cardEnd.X, 1.01);
-                        Assert.True(cardStart.X <= start.X + 1.01, $"{percent}%: the menu starts at {cardStart.X}, the button at {start.X}");
+                        Assert.True(cardStart.X <= start.X + 1.01,
+                            $"{percent}%: the menu starts at {cardStart.X}, the button at {start.X}");
                         Assert.Equal(low ? start.Y : end.Y, low ? cardEnd.Y : cardStart.Y, 1.01);
                         TextBlock words = Drawn(Rows(button)[0]).OfType<TextBlock>().First(each => each.ActualWidth > 0);
                         words.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-                        Assert.True(words.ActualWidth >= words.DesiredSize.Width - words.Margin.Left - words.Margin.Right - 0.5, $"{percent}%: '{first}' is cut");
+                        Assert.True(words.ActualWidth >= words.DesiredSize.Width - words.Margin.Left - words.Margin.Right - 0.5,
+                            $"{percent}%: '{first}' is cut");
                     }
                     finally { window.Close(); }
                 }
@@ -864,7 +930,8 @@ public sealed class ChoiceButtonTests
             Looks.Settle(window);
             Border card = (Border)MenuOf(button).Template.FindName("AShadow", MenuOf(button));
             Assert.True(card.ActualWidth > button.ActualWidth + 24, "the menu is not wide enough to prove it");
-            Assert.True(card.PointToScreen(new Point(0, 0)).X >= window.PointToScreen(new Point(0, 0)).X - 1.01, "the menu starts off the screen");
+            Assert.True(card.PointToScreen(new Point(0, 0)).X >= window.PointToScreen(new Point(0, 0)).X - 1.01,
+                "the menu starts off the screen");
         }
         finally { window.Close(); }
     });
@@ -882,8 +949,10 @@ public sealed class ChoiceButtonTests
             Window window = Open(column);
             try
             {
-                Assert.Equal(((DockPanel)small.Content).ActualWidth, ((DockPanel)large.Content).ActualWidth);   // the buttons themselves fill their column
-                Assert.Equal((148 * percent / 100.0) + 40, ((DockPanel)small.Content).ActualWidth + small.Padding.Left + small.Padding.Right, 1.0);
+                // the buttons themselves fill their column
+                Assert.Equal(((DockPanel)small.Content).ActualWidth, ((DockPanel)large.Content).ActualWidth);
+                Assert.Equal((148 * percent / 100.0) + 40,
+                    ((DockPanel)small.Content).ActualWidth + small.Padding.Left + small.Padding.Right, 1.0);
                 Shape chevron = ((DockPanel)large.Content).Children.OfType<Shape>().Single();
                 TextBlock words = ((DockPanel)large.Content).Children.OfType<TextBlock>().Single();
                 double Right(FrameworkElement part, double to) => part.TransformToAncestor(large).Transform(new Point(to, 0)).X;
@@ -898,14 +967,16 @@ public sealed class ChoiceButtonTests
     public void ItsArrowIsTheColourOfItsWordsInEverySetAndItsPictures() => Sta.Run(() =>
     {
         using IDisposable motion = MotionPreference.Force(still: true);
-        string? dir = Environment.GetEnvironmentVariable("SGC_LOOKS_DIR") is { Length: > 0 } d ? d : null;   // set it to look at the pictures: nothing is written otherwise
+        // set it to look at the pictures: nothing is written otherwise
+        string? dir = Environment.GetEnvironmentVariable("SGC_LOOKS_DIR") is { Length: > 0 } d ? d : null;
         foreach (int percent in (int[])[100, 225])
         {
             using IDisposable text = TextScale.Force(percent);
             foreach (BrandMode mode in Modes)
             {
                 ChoiceButton open = Unit(), wide = Unit(Long), off = Unit();
-                open.Choices = () => [new("Automatic", false, static () => { }), new("Mbps", true, static () => { }), new(Long, false, static () => { })];
+                open.Choices = () => [new("Automatic", false, static () => { }), new("Mbps", true, static () => { }),
+                    new(Long, false, static () => { })];
                 off.IsEnabled = false;
                 StackPanel column = new() { HorizontalAlignment = HorizontalAlignment.Left };
                 foreach (ChoiceButton each in new[] { open, wide, off })
@@ -952,9 +1023,13 @@ public sealed class ChoiceButtonTests
         }
         ((UIElement)root).UpdateLayout();
         window.UpdateLayout();
-        RenderTargetBitmap bitmap = new((int)Math.Ceiling(menu.ActualWidth * scale), (int)Math.Ceiling(menu.ActualHeight * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
+        RenderTargetBitmap bitmap = new((int)Math.Ceiling(menu.ActualWidth * scale), (int)Math.Ceiling(menu.ActualHeight * scale),
+            96 * scale, 96 * scale, PixelFormats.Pbgra32);
         DrawingVisual page = new();
-        using (DrawingContext draw = page.RenderOpen()) { draw.DrawRectangle(new SolidColorBrush(back), null, new Rect(0, 0, menu.ActualWidth, menu.ActualHeight)); }
+        using (DrawingContext draw = page.RenderOpen())
+        {
+            draw.DrawRectangle(new SolidColorBrush(back), null, new Rect(0, 0, menu.ActualWidth, menu.ActualHeight));
+        }
         bitmap.Render(page);
         bitmap.Render(menu);
         return bitmap;

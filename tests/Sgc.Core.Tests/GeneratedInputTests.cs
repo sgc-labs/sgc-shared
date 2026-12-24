@@ -40,7 +40,12 @@ public sealed class GeneratedInputTests : IDisposable
         NetworkUsage u = Usage(r, Ordinary);
         string before = u.ToJson();
         try { u.Import(Damage(r, before)); }
-        catch (InvalidDataException) { Assert.Equal(before, u.ToJson()); return; }      // as Import's comment says; anything else fails the test
+        // as Import's comment says; anything else fails the test
+        catch (InvalidDataException)
+        {
+            Assert.Equal(before, u.ToJson());
+            return;
+        }
         SavesAndReadsBack(u);
     });
 
@@ -55,7 +60,8 @@ public sealed class GeneratedInputTests : IDisposable
     public void HistorySavesWhateverTheReadings() => ForSeeds(Many, r =>
     {
         HistoryStore h = History(r, Any);
-        Assert.All(h.Days.Values.Concat(h.Minutes.Values).Concat(h.Hours.Values).SelectMany(row => row), x => Assert.InRange(x, 0, double.MaxValue));
+        Assert.All(h.Days.Values.Concat(h.Minutes.Values).Concat(h.Hours.Values).SelectMany(row => row),
+            x => Assert.InRange(x, 0, double.MaxValue));
         HistoryStore back = ReadHistory(h.ToJson());
         Assert.Equal(h.Days.Keys.Order(StringComparer.Ordinal), back.Days.Keys.Order(StringComparer.Ordinal));
         Assert.Equal(h.Minutes.Keys, back.Minutes.Keys);
@@ -67,7 +73,12 @@ public sealed class GeneratedInputTests : IDisposable
         HistoryStore h = History(r, Ordinary);
         string before = h.ToJson();
         try { h.Import(Damage(r, before)); }
-        catch (Exception) { Assert.Equal(before, h.ToJson()); return; }     // Import names no kind of error: Load takes them all
+        // Import names no kind of error: Load takes them all
+        catch (Exception)
+        {
+            Assert.Equal(before, h.ToJson());
+            return;
+        }
         ReadHistory(h.ToJson());
     });
 
@@ -158,7 +169,8 @@ public sealed class GeneratedInputTests : IDisposable
     /// <summary>A figure a PC could produce: 0, or up to about a terabyte.</summary>
     private static double Ordinary(Random r) => r.Next(8) == 0 ? 0 : r.NextDouble() * Math.Pow(10, r.Next(0, 13));
 
-    /// <summary>A figure from a counter gone wrong, half the time. No finite one is past what a PC could count: those only give false alarms.</summary>
+    /// <summary>A figure from a counter gone wrong, half the time. No finite one is past what a PC could count:
+    /// those only give false alarms.</summary>
     private static double Any(Random r) => r.Next(14) switch
     {
         0 => double.NaN,
@@ -171,13 +183,15 @@ public sealed class GeneratedInputTests : IDisposable
         _ => Ordinary(r),
     };
 
-    /// <summary>A local time in 2024 to 2026: a leap year, every month's end, and the clock changes where the PC's time zone has them.</summary>
+    /// <summary>A local time in 2024 to 2026: a leap year, every month's end,
+    /// and the clock changes where the PC's time zone has them.</summary>
     private static DateTime When(Random r) =>
         new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Local).AddTicks(r.NextInt64(1096 * TimeSpan.TicksPerDay));
 
     private static string Name(Random r)
     {
-        string[] pieces = ["", " ", "Home", "home", "HOME ", "Kafé", "\"q\"", "a\\b", "\n", "\0", "日本", "😀", "\ud83d", "İ", "ı", "ß", "{", "}", "\u202e", "null"];
+        string[] pieces = ["", " ", "Home", "home", "HOME ", "Kafé", "\"q\"", "a\\b", "\n", "\0", "日本", "😀", "\ud83d", "İ", "ı",
+            "ß", "{", "}", "\u202e", "null"];
         return string.Concat(Enumerable.Range(0, r.Next(1, 4)).Select(_ => pieces[r.Next(pieces.Length)]));
     }
 
@@ -208,7 +222,9 @@ public sealed class GeneratedInputTests : IDisposable
         var days = new Dictionary<string, double[]>();
         for (int i = r.Next(0, 30); i > 0; i--)
         {
-            days[near.AddDays(-r.Next(-3, 400)).ToString("yyyy-MM-dd", Inv)] = Enumerable.Range(0, r.Next(3, 11)).Select(_ => Ordinary(r)).ToArray();
+            days[near.AddDays(-r.Next(-3, 400)).ToString("yyyy-MM-dd", Inv)] = Enumerable.Range(0, r.Next(3, 11))
+                .Select(_ => Ordinary(r))
+                .ToArray();
         }
         return days;
     }
@@ -216,7 +232,8 @@ public sealed class GeneratedInputTests : IDisposable
     private static UsageCorrection Correction(Random r)
     {
         DateTime now = When(r);
-        return UsageCorrection.Create(Days(r, now), Ordinary(r) / 1e9, r.Next(-2, 34), r.Next(2) == 0, now, r.Next(3) == 0 ? null : new NetworkIdentity(Name(r), null).Key);
+        return UsageCorrection.Create(Days(r, now), Ordinary(r) / 1e9, r.Next(-2, 34), r.Next(2) == 0, now,
+            r.Next(3) == 0 ? null : new NetworkIdentity(Name(r), null).Key);
     }
 
     /// <summary>
@@ -227,7 +244,8 @@ public sealed class GeneratedInputTests : IDisposable
     {
         string[] pieces =
         [
-            "-", "-0", "0", "1.5", "1e308", "1e999", "99999999999999999999", "null", "true", "\"\"", "[", "]", "{", "}", "[]", "{}", ",", ":", "\0",
+            "-", "-0", "0", "1.5", "1e308", "1e999", "99999999999999999999", "null", "true", "\"\"", "[", "]", "{",
+            "}", "[]", "{}", ",", ":", "\0",
             "\\ude00", "\"\\ude00\"", "\"2024-02-31\"", "\"9999-12-01\"", "\"0001-01-01\"", "2024-02-31", "9999-12-31",
         ];
         var sb = new StringBuilder(text);
@@ -237,9 +255,15 @@ public sealed class GeneratedInputTests : IDisposable
             string piece = pieces[r.Next(pieces.Length)];
             switch (r.Next(8))
             {
-                case 0: sb.Remove(at, Math.Min(r.Next(1, 9), sb.Length - at)); break;
-                case 1: sb.Insert(at, piece); break;
-                case 2: sb.Length = at; break;
+                case 0:
+                    sb.Remove(at, Math.Min(r.Next(1, 9), sb.Length - at));
+                    break;
+                case 1:
+                    sb.Insert(at, piece);
+                    break;
+                case 2:
+                    sb.Length = at;
+                    break;
                 default:
                     const string between = ",:[]{}";
                     int from = at, to = at;

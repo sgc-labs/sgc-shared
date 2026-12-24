@@ -15,7 +15,9 @@ public sealed class ElevatedMessageTests
     [Fact]
     public void ARequestRoundTrips()
     {
-        ElevatedRequest sent = new("snowflake-settings", new Dictionary<string, JsonElement> { ["capacity"] = Num(5), ["pauseOnBattery"] = JsonSerializer.SerializeToElement(true) }, Id);
+        ElevatedRequest sent = new("snowflake-settings",
+            new Dictionary<string, JsonElement> { ["capacity"] = Num(5), ["pauseOnBattery"] = JsonSerializer.SerializeToElement(true) },
+            Id);
         string line = ElevatedMessage.ToLine(sent);
         Assert.DoesNotContain('\n', line);
         Assert.True(ElevatedMessage.TryReadRequest(line, Allowed, out ElevatedRequest? got, out _));
@@ -31,7 +33,8 @@ public sealed class ElevatedMessageTests
     [InlineData("""{"op":"snowflake-settings","args":{},"id":"not-a-guid"}""")]
     [InlineData("""{"op":"snowflake-settings","args":[],"id":"3f2504e0-4f89-41d3-9a0c-0305e82c3301"}""")]   // args not an object
     [InlineData("""{"op":"snowflake-settings","args":{"a b":1},"id":"3f2504e0-4f89-41d3-9a0c-0305e82c3301"}""")]
-    [InlineData("""{"op":"snowflake-settings","args":{},"id":"3f2504e0-4f89-41d3-9a0c-0305e82c3301","run":"cmd"}""")]   // a field not expected
+    // a field not expected
+    [InlineData("""{"op":"snowflake-settings","args":{},"id":"3f2504e0-4f89-41d3-9a0c-0305e82c3301","run":"cmd"}""")]
     [InlineData("""{"op":5,"args":{},"id":"3f2504e0-4f89-41d3-9a0c-0305e82c3301"}""")]
     [InlineData("""{"args":{},"id":"3f2504e0-4f89-41d3-9a0c-0305e82c3301"}""")]
     [InlineData("[1,2]")]
@@ -50,15 +53,20 @@ public sealed class ElevatedMessageTests
     {
         string good = ElevatedMessage.ToLine(new ElevatedRequest("snowflake-setup", new Dictionary<string, JsonElement>(), Id));
         Assert.False(ElevatedMessage.TryReadRequest(good + "\n{}", Allowed, out _, out _));
-        Assert.False(ElevatedMessage.TryReadRequest(good.Replace("snowflake-setup", "snowflake-setup\t", StringComparison.Ordinal), Allowed, out _, out _));
+        Assert.False(ElevatedMessage.TryReadRequest(good.Replace("snowflake-setup", "snowflake-setup\t", StringComparison.Ordinal),
+            Allowed, out _, out _));
     }
 
     [Fact]
     public void ALineOver64KbIsRefusedToReadAndToWrite()
     {
-        string padded = """{"op":"snowflake-setup","args":{},"id":"3f2504e0-4f89-41d3-9a0c-0305e82c3301","x":""" + "\"" + new string('a', ElevatedMessage.MostBytes) + "\"}";
+        string padded = """{"op":"snowflake-setup","args":{},"id":"3f2504e0-4f89-41d3-9a0c-0305e82c3301","x":""" + "\""
+            + new string('a', ElevatedMessage.MostBytes) + "\"}";
         Assert.False(ElevatedMessage.TryReadRequest(padded, Allowed, out _, out _));
-        ElevatedRequest big = new("snowflake-setup", new Dictionary<string, JsonElement> { ["note"] = JsonSerializer.SerializeToElement(new string('a', ElevatedMessage.MostBytes)) }, Id);
+        ElevatedRequest big = new("snowflake-setup",
+            new Dictionary<string, JsonElement> { ["note"] = JsonSerializer.SerializeToElement(new string('a',
+                ElevatedMessage.MostBytes)) },
+            Id);
         Assert.Throws<ArgumentException>(() => ElevatedMessage.ToLine(big));
     }
 
@@ -67,7 +75,8 @@ public sealed class ElevatedMessageTests
     {
         ElevatedProgress p = new(1, 2, "First\nSecond");
         Assert.Throws<ArgumentException>(() => ElevatedMessage.ToLine(p));   // the writer refuses what the reader would
-        Assert.False(ElevatedMessage.TryReadProgress("{\"step\":1,\"of\":2,\"say\":\"First\\nSecond\"}", out _));   // and the reader refuses a sentence with a control character in it
+        // and the reader refuses a sentence with a control character in it
+        Assert.False(ElevatedMessage.TryReadProgress("{\"step\":1,\"of\":2,\"say\":\"First\\nSecond\"}", out _));
     }
 
     [Fact]
@@ -81,12 +90,15 @@ public sealed class ElevatedMessageTests
     [Fact]
     public void ProgressRoundTripsAndKeepsToItsRules()
     {
-        Assert.True(ElevatedMessage.TryReadProgress(ElevatedMessage.ToLine(new ElevatedProgress(3, 8, "Setting the speed limit")), out ElevatedProgress? p));
+        Assert.True(ElevatedMessage.TryReadProgress(ElevatedMessage.ToLine(new ElevatedProgress(3, 8, "Setting the speed limit")),
+            out ElevatedProgress? p));
         Assert.Equal((3, 8, "Setting the speed limit"), (p!.Step, p.Of, p.Say));
         foreach (string bad in new[]
         {
-            """{"step":0,"of":8,"say":"x"}""", """{"step":9,"of":8,"say":"x"}""", """{"step":1,"of":101,"say":"x"}""", """{"step":1,"of":2,"say":""}""",
-            """{"step":1,"of":2,"say":"C:\\Windows\\System32"}""", """{"step":"1","of":2,"say":"x"}""", """{"step":1,"of":2,"say":"x","extra":1}""", """{"step":1.5,"of":2,"say":"x"}""",
+            """{"step":0,"of":8,"say":"x"}""", """{"step":9,"of":8,"say":"x"}""", """{"step":1,"of":101,"say":"x"}""",
+            """{"step":1,"of":2,"say":""}""",
+            """{"step":1,"of":2,"say":"C:\\Windows\\System32"}""", """{"step":"1","of":2,"say":"x"}""",
+            """{"step":1,"of":2,"say":"x","extra":1}""", """{"step":1.5,"of":2,"say":"x"}""",
         })
         {
             Assert.False(ElevatedMessage.TryReadProgress(bad, out _), bad);
@@ -105,7 +117,8 @@ public sealed class ElevatedMessageTests
     {
         Assert.True(ElevatedMessage.TryReadResult(ElevatedMessage.ToLine(new ElevatedResult(true, null, false)), out ElevatedResult? ok));
         Assert.True(ok!.Done);
-        Assert.True(ElevatedMessage.TryReadResult(ElevatedMessage.ToLine(new ElevatedResult(false, "The speed limit could not be set.", true)), out ElevatedResult? failed));
+        Assert.True(ElevatedMessage.TryReadResult(ElevatedMessage.ToLine(new ElevatedResult(false, "The speed limit could not be set.",
+            true)), out ElevatedResult? failed));
         Assert.False(failed!.Done);
         Assert.Equal("The speed limit could not be set.", failed.Reason);
         Assert.True(failed.Undone);

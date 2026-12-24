@@ -13,7 +13,8 @@ namespace Sgc.Shell.Tests;
 [Trait("Tier", "Window")]
 public sealed partial class WindowSnapWindowTests
 {
-    private static readonly ScreenSpot[] FourCorners = [ScreenSpot.TopLeft, ScreenSpot.TopRight, ScreenSpot.BottomLeft, ScreenSpot.BottomRight];
+    private static readonly ScreenSpot[] FourCorners = [ScreenSpot.TopLeft, ScreenSpot.TopRight,
+        ScreenSpot.BottomLeft, ScreenSpot.BottomRight];
 
     /// <summary>Whether the edges a person sees are at that corner of the area.</summary>
     private static void AssertIn(ScreenSpot spot, PixelRect area, Window window)
@@ -48,7 +49,8 @@ public sealed partial class WindowSnapWindowTests
     public void ASecondAndAThirdWindowLineUpAndTheFirstStays() => Sta.Run(() =>
     {
         using Desk desk = new();
-        Window first = desk.Open(Area.Left + 900, Area.Top + 400), second = desk.Open(Area.Left + 1400, Area.Top + 100, 425, 129), third = desk.Open(Area.Left + 100, Area.Top + 100, 300, 200);
+        Window first = desk.Open(Area.Left + 900, Area.Top + 400), second = desk.Open(Area.Left + 1400, Area.Top + 100, 425, 129),
+            third = desk.Open(Area.Left + 100, Area.Top + 100, 300, 200);
         WindowCorner.Send(first, ScreenSpot.BottomRight);
         PixelRect one = Frame(first);
         WindowCorner.Send(second, ScreenSpot.BottomRight);
@@ -147,7 +149,8 @@ public sealed partial class WindowSnapWindowTests
     {
         using Desk desk = new();
         Window main = desk.Open(Area.Left + 900, Area.Top + 400);
-        Window meter = desk.Open(Area.Left + 100, Area.Top + 100, 425, 129, ResizeMode.NoResize, window: new Window { WindowStyle = WindowStyle.None, AllowsTransparency = true });
+        Window meter = desk.Open(Area.Left + 100, Area.Top + 100, 425, 129, ResizeMode.NoResize,
+            window: new Window { WindowStyle = WindowStyle.None, AllowsTransparency = true });
         Assert.Equal(Outer(meter), Frame(meter));   // no invisible border
         int gap = (int)Math.Round(12 * VisualTreeHelper.GetDpi(meter).DpiScaleX);
         if (!seeThroughFirst) { WindowCorner.Send(main, ScreenSpot.BottomRight); }
@@ -176,7 +179,8 @@ public sealed partial class WindowSnapWindowTests
         TwoScreensFactAttribute.ScaleAsTheAppsDo();
         using Desk desk = new(realScreen: true);
         Rect work = TwoScreensFactAttribute.Second().Work;
-        PixelRect second = new((int)work.Left, (int)work.Top, (int)work.Right, (int)work.Bottom), main = Placement.UsableAreaOf(new PixelRect(0, 0, 100, 100))!.Value;
+        PixelRect second = new((int)work.Left, (int)work.Top, (int)work.Right, (int)work.Bottom),
+            main = Placement.UsableAreaOf(new PixelRect(0, 0, 100, 100))!.Value;
         Window there = desk.Open(second.Left + 200, second.Top + 200), sent = desk.Open(second.Left + 700, second.Top + 100, 425, 129);
         WindowCorner.Send(there, ScreenSpot.BottomLeft);
         Settled(there);
@@ -194,7 +198,8 @@ public sealed partial class WindowSnapWindowTests
 
     /// <summary>The usable area of the main screen while a taskbar hides at one of its edges: two pixels less there.</summary>
     private static PixelRect LessAt(int edge, PixelRect area) => new(
-        area.Left + (edge == 0 ? HiddenTaskbar.Room : 0), area.Top + (edge == 1 ? HiddenTaskbar.Room : 0), area.Right - (edge == 2 ? HiddenTaskbar.Room : 0), area.Bottom - (edge == 3 ? HiddenTaskbar.Room : 0));
+        area.Left + (edge == 0 ? HiddenTaskbar.Room : 0), area.Top + (edge == 1 ? HiddenTaskbar.Room : 0),
+        area.Right - (edge == 2 ? HiddenTaskbar.Room : 0), area.Bottom - (edge == 3 ? HiddenTaskbar.Room : 0));
 
     /// <summary>The usable area of the main screen, whatever this PC's own taskbar does.</summary>
     private static PixelRect WithNothingHidden()
@@ -250,7 +255,8 @@ public sealed partial class WindowSnapWindowTests
             {
                 PixelRect now = Frame(window);
                 bool left = spot is ScreenSpot.TopLeft or ScreenSpot.BottomLeft, top = spot is ScreenSpot.TopLeft or ScreenSpot.TopRight;
-                PutFrame(window, left ? area.Left - 40 : area.Right - (now.Right - now.Left) + 40, top ? area.Top - 40 : area.Bottom - (now.Bottom - now.Top) + 40);
+                PutFrame(window, left ? area.Left - 40 : area.Right - (now.Right - now.Left) + 40,
+                    top ? area.Top - 40 : area.Bottom - (now.Bottom - now.Top) + 40);
                 WindowCorner.KeepInside(window);
                 AssertIn(spot, area, window);
             }
@@ -268,18 +274,22 @@ public sealed partial class WindowSnapWindowTests
             {
                 PixelRect now = Frame(window);
                 bool left = spot is ScreenSpot.TopLeft or ScreenSpot.BottomLeft, top = spot is ScreenSpot.TopLeft or ScreenSpot.TopRight;
-                Drag(window, left ? area.Left + 5 : area.Right - (now.Right - now.Left) - 5, top ? area.Top + 5 : area.Bottom - (now.Bottom - now.Top) - 5);
+                Drag(window, left ? area.Left + 5 : area.Right - (now.Right - now.Left) - 5,
+                    top ? area.Top + 5 : area.Bottom - (now.Bottom - now.Top) - 5);
                 window.Dispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle);
                 AssertIn(spot, area, window);
             }
         });
     });
 
-    /// <summary>One kept in front that grows past the edge is moved back to before it; its largest size stays the whole usable area, which a maximised window needs. It is only ever moved up or left.</summary>
+    /// <summary>One kept in front that grows past the edge is moved back to before it; its largest size stays the whole usable area, which
+    /// a maximised window needs. It is only ever moved up or left.</summary>
     [HiddenDesktopFact(RealScreen = true)]
-    public void KeptInFrontAndGrownPastTheRightOrTheBottomItLeavesTwoPixelsWhereATaskbarHides() => Sta.Run(() => GrowsInFront(byItsOwner: false));
+    public void KeptInFrontAndGrownPastTheRightOrTheBottomItLeavesTwoPixelsWhereATaskbarHides() =>
+        Sta.Run(() => GrowsInFront(byItsOwner: false));
 
-    /// <summary>Windows keeps a window in front when it keeps the owner there (Microsoft Learn, SetWindowPos), and WPF's Topmost of it says nothing of that.</summary>
+    /// <summary>Windows keeps a window in front when it keeps the owner there (Microsoft Learn,
+    /// SetWindowPos), and WPF's Topmost of it says nothing of that.</summary>
     [HiddenDesktopFact(RealScreen = true)]
     public void OwnedByOneKeptInFrontAndGrownItLeavesTwoPixelsWhereATaskbarHides() => Sta.Run(() => GrowsInFront(byItsOwner: true));
 
@@ -301,7 +311,8 @@ public sealed partial class WindowSnapWindowTests
         });
     }
 
-    /// <summary>The area asked about is what comes back, two pixels less where a taskbar hides, and never stretched to the screen the window is mostly on: one that grew across the edge must still come back.</summary>
+    /// <summary>The area asked about is what comes back, two pixels less where a taskbar hides, and never stretched to the screen the
+    /// window is mostly on: one that grew across the edge must still come back.</summary>
     [TwoScreensFact(RealScreen = true)]
     public void KeptInFrontOnAnotherScreenItIsHeldToTheAreaAskedAbout() => Sta.RunOnNewThread(() =>
     {
@@ -331,7 +342,8 @@ public sealed partial class WindowSnapWindowTests
         finally { HiddenTaskbar.HidesAt = null; }
     });
 
-    /// <summary>Windows Snap and FancyZones put windows flush with the edge: an ordinary one there does not keep the taskbar in, and is not moved off its place when it is let go of.</summary>
+    /// <summary>Windows Snap and FancyZones put windows flush with the edge: an ordinary one there does not keep the taskbar in, and is not
+    /// moved off its place when it is let go of.</summary>
     [HiddenDesktopFact]
     public void AnOrdinaryWindowThatWindowsSnapPutFlushWithTheEdgeATaskbarHidesAtStaysThere() => Sta.Run(() =>
     {
@@ -368,7 +380,8 @@ public sealed partial class WindowSnapWindowTests
                 {
                     Window left = Remembered(), again;
                     PixelRect now = Frame(left);
-                    PutFrame(left, spot is ScreenSpot.TopLeft or ScreenSpot.BottomLeft ? all.Left : all.Right - (now.Right - now.Left), spot is ScreenSpot.TopLeft or ScreenSpot.TopRight ? all.Top : all.Bottom - (now.Bottom - now.Top));
+                    PutFrame(left, spot is ScreenSpot.TopLeft or ScreenSpot.BottomLeft ? all.Left : all.Right - (now.Right - now.Left),
+                        spot is ScreenSpot.TopLeft or ScreenSpot.TopRight ? all.Top : all.Bottom - (now.Bottom - now.Top));
                     left.Close();
                     again = Remembered();
                     AssertIn(spot, area, again);
@@ -380,7 +393,17 @@ public sealed partial class WindowSnapWindowTests
 
         static Window Remembered()
         {
-            Window window = new() { Width = 425, Height = 300, ResizeMode = ResizeMode.CanResize, WindowStartupLocation = WindowStartupLocation.Manual, Left = 300, Top = 200, ShowActivated = false, ShowInTaskbar = false };
+            Window window = new()
+            {
+                Width = 425,
+                Height = 300,
+                ResizeMode = ResizeMode.CanResize,
+                WindowStartupLocation = WindowStartupLocation.Manual,
+                Left = 300,
+                Top = 200,
+                ShowActivated = false,
+                ShowInTaskbar = false
+            };
             Placement.SetRemembers(window, "corner");
             ScrollAccess.FitToScreen(window);
             window.Show();

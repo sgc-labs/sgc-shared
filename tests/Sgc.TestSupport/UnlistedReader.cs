@@ -15,8 +15,9 @@ using System.Windows.Threading;
 namespace Sgc.TestSupport;
 
 /// <summary>
-/// A UI Automation client that listens for announcements from a window, as a screen reader does, and that WPF has then lost from its list of listeners
-/// (<see cref="AutomationPeer.ListenerExists"/> says no) while Windows still has it. Compiled into the .NET Framework 4.8 runner as well.
+/// A UI Automation client that listens for announcements from a window, as a screen reader does, and that WPF has then lost from its list
+/// of listeners (<see cref="AutomationPeer.ListenerExists"/> says no) while Windows still has it. Compiled into the .NET Framework 4.8
+/// runner as well.
 /// </summary>
 public sealed class UnlistedReader : IDisposable
 {
@@ -24,7 +25,8 @@ public sealed class UnlistedReader : IDisposable
     private readonly AutomationEventHandler _told;
     private readonly AutomationElement _root;
 
-    /// <summary>Starts to listen to a window on show, on this thread, and takes itself off WPF's list. What was said until then is forgotten.</summary>
+    /// <summary>Starts to listen to a window on show, on this thread, and takes itself off WPF's list.
+    /// What was said until then is forgotten.</summary>
     public UnlistedReader(Window window)
     {
         IntPtr handle = new WindowInteropHelper(window).Handle;
@@ -53,7 +55,8 @@ public sealed class UnlistedReader : IDisposable
     /// <summary>Whether WPF knew of a listener after all, when last looked.</summary>
     public bool Listed { get; private set; }
 
-    /// <summary>What was heard, each thing once: a client in the program it listens to is handed one event more than once. Waits for the first, then a second more.</summary>
+    /// <summary>What was heard, each thing once: a client in the program it listens to is handed one event more than once.
+    /// Waits for the first, then a second more.</summary>
     public string[] Hear(TimeSpan limit)
     {
         Wait(() => !_heard.IsEmpty, limit);
@@ -65,7 +68,8 @@ public sealed class UnlistedReader : IDisposable
     /// <inheritdoc />
     public void Dispose()
     {
-        Task leaving = Task.Run(() => Automation.RemoveAutomationEventHandler(AutomationElementIdentifiers.LiveRegionChangedEvent, _root, _told));
+        Task leaving = Task.Run(() => Automation.RemoveAutomationEventHandler(AutomationElementIdentifiers.LiveRegionChangedEvent,
+            _root, _told));
         Wait(() => leaving.IsCompleted, TimeSpan.FromSeconds(20));
     }
 

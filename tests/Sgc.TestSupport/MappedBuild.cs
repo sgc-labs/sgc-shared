@@ -6,8 +6,9 @@ using Xunit;
 namespace Sgc.TestSupport;
 
 /// <summary>
-/// Whether Directory.Build.props mapped the build folder to /_/ in this build. Sgc.TestSupport.csproj records ContinuousIntegrationBuild, which is
-/// true in Release and in every build on GitHub; every project of a build is mapped alike, so it tells the test project's build too.
+/// Whether Directory.Build.props mapped the build folder to /_/ in this build. Sgc.TestSupport.csproj records ContinuousIntegrationBuild,
+/// which is true in Release and in every build on GitHub;
+/// every project of a build is mapped alike, so it tells the test project's build too.
 /// </summary>
 public static class MappedBuild
 {

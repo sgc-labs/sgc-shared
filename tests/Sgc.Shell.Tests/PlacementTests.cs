@@ -9,8 +9,9 @@ using Sgc.TestSupport;
 namespace Sgc.Shell.Tests;
 
 /// <summary>
-/// A window reopens where the person last left it (<see cref="Placement"/>). The screens are made-up areas far from any real one, so no window is seen and the
-/// answer does not depend on the PC the test runs on; each test keeps its places in a file of its own under the temp folder, never the person's.
+/// A window reopens where the person last left it (<see cref="Placement"/>). The screens are made-up areas far from any real one, so no
+/// window is seen and the answer does not depend on the PC the test runs on;
+/// each test keeps its places in a file of its own under the temp folder, never the person's.
 /// </summary>
 [Collection("TextScale")]
 [Trait("Screen", "Size")]   // also run on the runner's small screen emulated (tests\check.ps1, Sgc.TestSupport's ScreenLimits)
@@ -33,7 +34,8 @@ public sealed class PlacementTests : IDisposable
         if (Directory.Exists(_folder)) { Directory.Delete(_folder, recursive: true); }
     }
 
-    /// <summary>One made-up screen, for the window's limits (in its units) and for the lookup of a saved place (in device pixels).</summary>
+    /// <summary>One made-up screen, for the window's limits (in its units) and for the
+    /// lookup of a saved place (in device pixels).</summary>
     private sealed class Desk : IDisposable
     {
         private readonly string _path;
@@ -56,7 +58,8 @@ public sealed class PlacementTests : IDisposable
         private Placement.PixelRect? On(Placement.PixelRect place)
         {
             if (Gone) { return null; }
-            Placement.PixelRect all = new((int)Math.Round(Area.Left * _scale), (int)Math.Round(Area.Top * _scale), (int)Math.Round(Area.Right * _scale), (int)Math.Round(Area.Bottom * _scale));
+            Placement.PixelRect all = new((int)Math.Round(Area.Left * _scale), (int)Math.Round(Area.Top * _scale),
+                (int)Math.Round(Area.Right * _scale), (int)Math.Round(Area.Bottom * _scale));
             bool touches = place.Left < all.Right && place.Right > all.Left && place.Top < all.Bottom && place.Bottom > all.Top;
             return touches ? all : null;
         }
@@ -238,7 +241,8 @@ public sealed class PlacementTests : IDisposable
     [InlineData(0, 48, 0, 0)]
     [InlineData(0, 0, 60, 0)]
     [InlineData(0, 0, 0, 48)]
-    public void AWindowWhoseSeenEdgesMeetTheUsableAreasReopensExactlyThere(double left, double top, double right, double bottom) => Sta.Run(() =>
+    public void AWindowWhoseSeenEdgesMeetTheUsableAreasReopensExactlyThere(double left, double top, double right,
+        double bottom) => Sta.Run(() =>
     {
         Rect usable = new(new Point(Big.Left + left, Big.Top + top), new Point(Big.Right - right, Big.Bottom - bottom));
         using Desk desk = new(PlacesFile, usable);
@@ -258,7 +262,8 @@ public sealed class PlacementTests : IDisposable
         w.Close();
     });
 
-    // until the invisible borders were allowed for, a window pulled into view had its own rectangle against the area's edge: a place saved then is still a good one
+    // until the invisible borders were allowed for, a window pulled into view had its own rectangle against the area's edge:
+    // a place saved then is still a good one
     [Theory]
     [InlineData(0, 0)]
     [InlineData(1920 - 480, 0)]
@@ -290,7 +295,8 @@ public sealed class PlacementTests : IDisposable
         desk.Area = new Rect(Big.Left, Big.Top, 1000, 700);
         Window small = desk.Reopen(first, MainWindow());
         Rect seen = SeenFrame.Of(small);
-        Assert.True(seen.Left >= Big.Left - 1 && seen.Top >= Big.Top - 1 && seen.Right <= Big.Left + 1001 && seen.Bottom <= Big.Top + 701, $"{seen} is not inside the small screen");
+        Assert.True(seen.Left >= Big.Left - 1 && seen.Top >= Big.Top - 1 && seen.Right <= Big.Left + 1001 && seen.Bottom <= Big.Top + 701,
+            $"{seen} is not inside the small screen");
         AssertSize(small, 1000, 700);
         desk.Area = Big;
         Window big = desk.Reopen(small, MainWindow());
@@ -341,11 +347,13 @@ public sealed class PlacementTests : IDisposable
         using IDisposable area = ScrollAccess.UseWorkArea(w => double.IsNaN(w.Left) || w.Left < Big.Left ? small : Big);
         double scale = 1;
         using IDisposable places = Placement.UseFile(PlacesFile, _ => new Placement.PixelRect(
-            (int)Math.Round(Big.Left * scale), (int)Math.Round(Big.Top * scale), (int)Math.Round(Big.Right * scale), (int)Math.Round(Big.Bottom * scale)));
+            (int)Math.Round(Big.Left * scale), (int)Math.Round(Big.Top * scale), (int)Math.Round(Big.Right * scale),
+            (int)Math.Round(Big.Bottom * scale)));
         Window again = MainWindow();
         (again.Left, again.Top) = (small.Left + 20, small.Top);
         again.ShowActivated = false;
-        ScreenFollower.Of(again).Refit(force: true);   // its limits are the small screen's before it has a handle, as an app's main window's are
+        // its limits are the small screen's before it has a handle, as an app's main window's are
+        ScreenFollower.Of(again).Refit(force: true);
         Assert.Equal(450, again.MaxHeight);
         scale = Scale();
         again.Show();
@@ -358,7 +366,15 @@ public sealed class PlacementTests : IDisposable
 
     private static double Scale()
     {
-        Window probe = new() { Left = Big.Left, Top = Big.Top, WindowStartupLocation = WindowStartupLocation.Manual, ShowActivated = false, Width = 100, Height = 100 };
+        Window probe = new()
+        {
+            Left = Big.Left,
+            Top = Big.Top,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            ShowActivated = false,
+            Width = 100,
+            Height = 100
+        };
         probe.Show();
         double scale = PresentationSource.FromVisual(probe)!.CompositionTarget.TransformToDevice.M11;
         probe.Close();
@@ -389,7 +405,8 @@ public sealed class PlacementTests : IDisposable
     [HiddenDesktopFact]
     public void LeftMaximisedItReopensMaximisedAndGoesBackToTheSizeItHadBefore() => Sta.Run(() =>
     {
-        // the main screen itself, on a desktop nobody sees: Windows brings the place a maximised window goes back to onto a real screen, so a made-up one far away cannot show this
+        // the main screen itself, on a desktop nobody sees: Windows brings the place a maximised window goes back to onto a real screen,
+        // so a made-up one far away cannot show this
         Rect work = SystemParameters.WorkArea;
         using IDisposable area = ScrollAccess.UseWorkArea(_ => work);
         for (int i = 0; i < 3; i++)
@@ -430,7 +447,8 @@ public sealed class PlacementTests : IDisposable
         return w;
     }
 
-    /// <summary>Maximises as the person does, with the window's own button: WPF hears that one differently from its WindowState being set.</summary>
+    /// <summary>Maximises as the person does, with the window's own button:
+    /// WPF hears that one differently from its WindowState being set.</summary>
     private static void MaximiseByHand(Window w)
     {
         const int SysCommand = 0x0112, Maximise = 0xF030;
@@ -481,7 +499,8 @@ public sealed class PlacementTests : IDisposable
     {
         Rect work = SystemParameters.WorkArea;
         using IDisposable area = ScrollAccess.UseWorkArea(_ => work);
-        Window owner = OnTheHiddenDesktop(new Window { Width = 300, Height = 200, WindowStartupLocation = WindowStartupLocation.Manual }, work);
+        Window owner = OnTheHiddenDesktop(new Window { Width = 300, Height = 200, WindowStartupLocation = WindowStartupLocation.Manual },
+            work);
         double height;
         using (Placement.UseFile(PlacesFile))
         {
@@ -573,8 +592,10 @@ public sealed class PlacementTests : IDisposable
     [InlineData("{\"version\":1,\"windows\":{\"main\":7}}")]
     [InlineData("{\"version\":1,\"windows\":{\"main\":{\"left\":1}}}")]
     [InlineData("{\"version\":1,\"windows\":{\"main\":{\"left\":1e99,\"top\":0,\"right\":9,\"bottom\":9,\"maximized\":false}}}")]
-    [InlineData("{\"version\":1,\"windows\":{\"main\":{\"left\":-14000,\"top\":-14000,\"right\":-14000,\"bottom\":-14000,\"maximized\":false}}}")]
-    [InlineData("{\"version\":2,\"windows\":{\"main\":{\"left\":-9500,\"top\":-9500,\"right\":-9000,\"bottom\":-9000,\"maximized\":false}}}")]
+    [InlineData("{\"version\":1,\"windows\":{\"main\":{\"left\":-14000,\"top\":-14000,\"right\":-14000,"
+        + "\"bottom\":-14000,\"maximized\":false}}}")]
+    [InlineData("{\"version\":2,\"windows\":{\"main\":{\"left\":-9500,\"top\":-9500,\"right\":-9000,"
+        + "\"bottom\":-9000,\"maximized\":false}}}")]
     public void AFileThatIsDamagedOrOfAnotherVersionIsAsNoneAndTheNextCloseReplacesIt(string content) => Sta.Run(() =>
     {
         _ = Directory.CreateDirectory(_folder);
@@ -701,7 +722,16 @@ public sealed class PlacementTests : IDisposable
     {
         using Desk desk = NewDesk();
         Window w = desk.Open(MainWindow());
-        Window settings = desk.Open(new Window { Content = new Grid(), Width = 300, Height = 200, Owner = w, WindowStartupLocation = WindowStartupLocation.Manual, Left = Big.Left + 100, Top = Big.Top + 100 });
+        Window settings = desk.Open(new Window
+        {
+            Content = new Grid(),
+            Width = 300,
+            Height = 200,
+            Owner = w,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            Left = Big.Left + 100,
+            Top = Big.Top + 100
+        });
         Placement.SetRemembers(settings, "settings");
         Put(w, 400, 200);
         Placement.StopSaving();
@@ -721,8 +751,10 @@ public sealed class PlacementTests : IDisposable
 
     private static Placement.Place PlaceAt(int left) => new(new Placement.PixelRect(left, 100, left + 480, 680), null, Maximized: false);
 
-    /// <summary>A store whose writes say when they start, wait for <paramref name="go"/> and are recorded, with the thread each ran on.</summary>
-    private Placement.PlaceStore HeldStore(ManualResetEventSlim started, ManualResetEventSlim go, List<(string Text, int Thread)> writes) => new(PlacesFile, (path, text) =>
+    /// <summary>A store whose writes say when they start, wait for <paramref name="go"/> and are recorded, with the thread each ran
+    /// on.</summary>
+    private Placement.PlaceStore HeldStore(ManualResetEventSlim started, ManualResetEventSlim go,
+        List<(string Text, int Thread)> writes) => new(PlacesFile, (path, text) =>
     {
         started.Set();
         Assert.True(go.Wait(TimeSpan.FromSeconds(30)));
@@ -777,7 +809,11 @@ public sealed class PlacementTests : IDisposable
         store.Keep("main", PlaceAt(100));
         Assert.True(started.Wait(TimeSpan.FromSeconds(30)));
         store.Keep("main", PlaceAt(200));   // still waiting when setup asks the app to close
-        _ = Task.Run(() => { Thread.Sleep(200); go.Set(); });
+        _ = Task.Run(() =>
+        {
+            Thread.Sleep(200);
+            go.Set();
+        });
         store.Stop(TimeSpan.FromSeconds(30));   // waits for the write under way
         store.Keep("main", PlaceAt(300));
         Assert.True(store.Finish(TimeSpan.FromSeconds(30)));
@@ -845,10 +881,12 @@ public sealed class PlacementTests : IDisposable
         Window w = Shown();
         foreach ((bool atRight, bool atBottom) in new[] { (false, false), (true, false), (false, true), (true, true) })
         {
-            Assert.True(TwoScreensFactAttribute.PutAt(w, work.Left + (work.Width / 2), work.Top + (work.Height / 4)));   // first well on that screen, for its scale
+            // first well on that screen, for its scale
+            Assert.True(TwoScreensFactAttribute.PutAt(w, work.Left + (work.Width / 2), work.Top + (work.Height / 4)));
             Looks.Settle(w);
             Rect whole = InPixels(w, new Rect(w.Left, w.Top, w.ActualWidth, w.ActualHeight));
-            Assert.True(TwoScreensFactAttribute.PutAt(w, atRight ? work.Right - whole.Width + 90 : work.Left - 90, atBottom ? work.Bottom - whole.Height + 90 : work.Top - 90));
+            Assert.True(TwoScreensFactAttribute.PutAt(w, atRight ? work.Right - whole.Width + 90 : work.Left - 90,
+                atBottom ? work.Bottom - whole.Height + 90 : work.Top - 90));
             for (int i = 0; i < 2; i++)   // from past the corner, and then from the place it came back to
             {
                 w.Close();
@@ -879,11 +917,15 @@ public sealed class PlacementTests : IDisposable
     });
 }
 
-/// <summary>A test that reads the main screen's left edge as the edge of all screens. Skipped, with the reason, where a screen is left of the main one.</summary>
+/// <summary>A test that reads the main screen's left edge as the edge of all screens.
+/// Skipped, with the reason, where a screen is left of the main one.</summary>
 internal sealed class NothingLeftOfMainScreenFactAttribute : FactAttribute
 {
     public NothingLeftOfMainScreenFactAttribute()
     {
-        if (System.Windows.SystemParameters.VirtualScreenLeft < 0) { Skip = "needs nothing left of the main screen, and this PC has a screen there"; }
+        if (System.Windows.SystemParameters.VirtualScreenLeft < 0)
+        {
+            Skip = "needs nothing left of the main screen, and this PC has a screen there";
+        }
     }
 }

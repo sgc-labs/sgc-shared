@@ -26,7 +26,8 @@ public sealed class ScreenLimitsTests
     public void WindowsOwnLimitIsLeftAloneWhenNothingIsMadeUpAndNothingEmulated()
     {
         Assert.Equal((5844, 1460), ScreenLimits.Limit((5844, 1460), 96, madeUp: false, emulating: false));
-        Assert.Equal((1044, 788), ScreenLimits.Limit((1044, 788), 96, madeUp: false, emulating: false));   // and it is never raised for a window on the real screen
+        // and it is never raised for a window on the real screen
+        Assert.Equal((1044, 788), ScreenLimits.Limit((1044, 788), 96, madeUp: false, emulating: false));
     }
 
     [Theory]
@@ -46,7 +47,15 @@ public sealed class ScreenLimitsTests
         Sta.Run(() =>
         {
             using IDisposable inThread = ScrollAccess.UseWorkArea(_ => area);
-            Window w = new() { Width = 800, Height = 1400, WindowStartupLocation = WindowStartupLocation.Manual, Left = area.Left + 10, Top = area.Top + 10, ShowActivated = false };
+            Window w = new()
+            {
+                Width = 800,
+                Height = 1400,
+                WindowStartupLocation = WindowStartupLocation.Manual,
+                Left = area.Left + 10,
+                Top = area.Top + 10,
+                ShowActivated = false
+            };
             w.Show();
             w.UpdateLayout();
             Assert.Equal(1400, w.ActualHeight, 0.5);
@@ -62,7 +71,15 @@ public sealed class ScreenLimitsTests
     {
         Sta.Run(() =>
         {
-            Window w = new() { Width = 800, Height = 600, WindowStartupLocation = WindowStartupLocation.Manual, Left = 50, Top = 50, ShowActivated = false };
+            Window w = new()
+            {
+                Width = 800,
+                Height = 600,
+                WindowStartupLocation = WindowStartupLocation.Manual,
+                Left = 50,
+                Top = 50,
+                ShowActivated = false
+            };
             w.Show();
             w.UpdateLayout();
             w.Height = 1400;
@@ -72,7 +89,8 @@ public sealed class ScreenLimitsTests
         });
     }
 
-    /// <summary>The step that emulates the runner's screen draws at its scaling too, or it would pass what fails there (three commits did, in December 2026).</summary>
+    /// <summary>The step that emulates the runner's screen draws at its scaling too,
+    /// or it would pass what fails there (three commits did, in December 2026).</summary>
     [EmulatedScreenFact]
     public void WhileTheRunnersScreenIsEmulatedWindowsAreDrawnAtItsScaling()
     {
@@ -82,7 +100,9 @@ public sealed class ScreenLimitsTests
             Looks.ShowOutOfSight(w);
             double scale = System.Windows.Media.VisualTreeHelper.GetDpi(w).DpiScaleX;
             w.Close();
-            Assert.True(scale == 1, $"windows are drawn at {scale:P0}: start this run with the environment variable __COMPAT_LAYER set to DPIUNAWARE, as tests\\check.ps1 does");
+            Assert.True(scale == 1,
+                $"windows are drawn at {scale:P0}: start this run with the environment variable __COMPAT_LAYER set to "
+                    + "DPIUNAWARE, as tests\\check.ps1 does");
         });
     }
 
@@ -149,7 +169,10 @@ public sealed class ScreenLimitsTests
         {
             if (Path.GetFileName(file) is "ScreenLimits.cs" or "ScreenLimitsTests.cs" or "Looks.cs") { continue; }
             string text = System.IO.File.ReadAllText(file);
-            if (!text.Contains("UseWorkArea(", StringComparison.Ordinal) && !text.Contains("ShowOutOfSight(", StringComparison.Ordinal)) { continue; }
+            if (!text.Contains("UseWorkArea(", StringComparison.Ordinal) && !text.Contains("ShowOutOfSight(", StringComparison.Ordinal))
+            {
+                continue;
+            }
             string name = Path.GetRelativePath(tests, file).Replace('\\', '/');
             bool marked = text.Contains(Mark, StringComparison.Ordinal);
             if (NotSizeDependent.Contains(name))
@@ -159,9 +182,16 @@ public sealed class ScreenLimitsTests
             }
             else if (!marked) { unmarked.Add(name); }
         }
-        // an entry for a test project that is not in this repository (an app's, in the library's own repository after the split) is not stale
-        stale.AddRange(NotSizeDependent.Where(n => Directory.Exists(Path.Combine(tests, n.Split('/')[0])) && !seen.Contains(n) &&!stale.Any(s => s.StartsWith(n, StringComparison.Ordinal))).Select(n => n + " (no longer there, or no longer shows a window)"));
-        Assert.True(unmarked.Count == 0, "these make up a screen or show a window and are neither marked " + Mark + " nor in NotSizeDependent: " + string.Join(", ", unmarked));
-        Assert.True(stale.Count == 0, "NotSizeDependent lists files that are marked now, gone, or show no window: " + string.Join(", ", stale));
+        // an entry for a test project that is not in this repository (an app's,
+        // in the library's own repository after the split) is not stale
+        stale.AddRange(NotSizeDependent.Where(n => Directory.Exists(Path.Combine(tests, n.Split('/')[0]))
+            && !seen.Contains(n)
+            &&!stale.Any(s => s.StartsWith(n, StringComparison.Ordinal)))
+            .Select(n => n + " (no longer there, or no longer shows a window)"));
+        Assert.True(unmarked.Count == 0,
+            "these make up a screen or show a window and are neither marked " + Mark + " nor in NotSizeDependent: "
+                + string.Join(", ", unmarked));
+        Assert.True(stale.Count == 0,
+            "NotSizeDependent lists files that are marked now, gone, or show no window: " + string.Join(", ", stale));
     }
 }

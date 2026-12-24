@@ -108,7 +108,8 @@ public sealed class MonthChartTests : IDisposable
         Assert.All(c.Bars, b => Assert.False(b.HasData));
         Assert.Equal(0, c.Fraction(c.Bars[11]));
         Assert.Equal("Chart, last 12 months: nothing recorded yet", c.Summary);
-        Assert.Equal("Chart, last 12 months: nothing recorded yet; allowance 20 GB", MonthChart.Build(new Dictionary<string, double[]>(), true, Now, 20, 1).Summary);
+        Assert.Equal("Chart, last 12 months: nothing recorded yet; allowance 20 GB",
+            MonthChart.Build(new Dictionary<string, double[]>(), true, Now, 20, 1).Summary);
     }
 
     [Fact]
@@ -132,7 +133,8 @@ public sealed class MonthChartTests : IDisposable
         MonthChart c = MonthChart.Build(Days(), true, Now, 1e-9, 15);
         Assert.Equal("15 Nov to 14 Dec 2026 so far: 12 GB (1200000000000% of the 0.000000001 GB allowance)", c.Bars[11].Tip);
         MonthChart least = MonthChart.Build(Days(), true, Now, double.Epsilon, 15);
-        Assert.Contains("(" + long.MaxValue.ToString(CultureInfo.InvariantCulture) + "% of the ", least.Bars[11].Tip, StringComparison.Ordinal);
+        Assert.Contains("(" + long.MaxValue.ToString(CultureInfo.InvariantCulture) + "% of the ",
+            least.Bars[11].Tip, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -142,7 +144,8 @@ public sealed class MonthChartTests : IDisposable
     [Fact]
     public void TheYearTurnsOnTheChart()
     {
-        MonthChart c = MonthChart.Build(new Dictionary<string, double[]> { ["2026-01-05"] = [1e9, 0, 0, 0] }, true, new DateTime(2026, 2, 3), 0, 1);
+        MonthChart c = MonthChart.Build(new Dictionary<string, double[]> { ["2026-01-05"] = [1e9, 0, 0, 0] }, true,
+            new DateTime(2026, 2, 3), 0, 1);
         Assert.Equal(new DateTime(2025, 3, 1), c.Bars[0].Start);
         Assert.Equal("January 2026 (from 5 Jan): 1 GB", c.Bars[10].Tip);
         Assert.Equal("February 2026 so far: nothing recorded", c.Bars[11].Tip);
@@ -170,13 +173,15 @@ public sealed class MonthChartTests : IDisposable
     public void TheCurrentBarIncludesTheCorrectionAndSaysSo()
     {
         Dictionary<string, double[]> days = Days();
-        UsageCorrection c = UsageCorrection.Create(days, 20, 15, true, new DateTime(2026, 11, 20, 9, 30, 0));   // 12 GB counted, the provider says 20
+        // 12 GB counted, the provider says 20
+        UsageCorrection c = UsageCorrection.Create(days, 20, 15, true, new DateTime(2026, 11, 20, 9, 30, 0));
         MonthChart chart = MonthChart.Build(days, true, Now, 50, 15, c);
         MonthBar bar = chart.Bars[11];
         Assert.True(bar.Corrected);
         Assert.Equal(20e9, bar.Bytes);                                          // as the allowance reads it
         Assert.Equal(Allowance.Status(days, 50, 15, true, Now, c)!.Used, bar.Bytes);
-        Assert.Equal("15 Nov to 14 Dec 2026 so far: 20 GB (40% of the 50 GB allowance), corrected to your provider's count on 20 Nov", bar.Tip);
+        Assert.Equal("15 Nov to 14 Dec 2026 so far: 20 GB (40% of the 50 GB allowance), corrected to your provider's count on 20 Nov",
+            bar.Tip);
         Assert.False(chart.Bars[10].Corrected);
         Assert.Equal(65e9, chart.Bars[10].Bytes);                               // earlier periods: as measured
         // not when it was made for something else, nor without an allowance

@@ -17,12 +17,17 @@ internal static class TestInit
     internal static void Init()
     {
         TextScale.Reader = () => 100;
-        ScrollAccess.TestScreenOf = ScreenLimits.ScreenOf;   // the screen a window out of sight is on, and, with SGC_EMULATE_SMALL_SCREEN=1, the runner's (Sgc.TestSupport's ScreenLimits)
+        // the screen a window out of sight is on, and, with SGC_EMULATE_SMALL_SCREEN=1, the runner's (Sgc.TestSupport's ScreenLimits)
+        ScrollAccess.TestScreenOf = ScreenLimits.ScreenOf;
         ScreenLimits.MadeUpScreenInUse = () => ScrollAccess.MadeUpWorkAreaInUse;   // a window on a made-up screen can be as big as it
-        Sgc.Shell.Design.BrandTheme.Reader = () => Sgc.Shell.Design.BrandMode.Light;   // and never on its theme: a window is drawn in the light set unless the test says otherwise
-        Sgc.Shell.Design.BrandMotion.SessionReader = () => new(false, false);   // nor on whether it is locked or disconnected (tests run while nobody is at the PC): the breath runs unless the test locks it
-        MotionPreference.HoldStill();   // nor on its animation setting: every change lands at once, and a test of motion asks for it (MotionPreference.Force)
-        Sta.Prepare = XamlWarmUp.Run;   // runs before the first test body (not here: this thread holds the module's start-up lock), with the Text size already fixed
+        // and never on its theme: a window is drawn in the light set unless the test says otherwise
+        Sgc.Shell.Design.BrandTheme.Reader = () => Sgc.Shell.Design.BrandMode.Light;
+        // nor on whether it is locked or disconnected (tests run while nobody is at the PC): the breath runs unless the test locks it
+        Sgc.Shell.Design.BrandMotion.SessionReader = () => new(false, false);
+        // nor on its animation setting: every change lands at once, and a test of motion asks for it (MotionPreference.Force)
+        MotionPreference.HoldStill();
+        // runs before the first test body (not here: this thread holds the module's start-up lock), with the Text size already fixed
+        Sta.Prepare = XamlWarmUp.Run;
     }
 }
 

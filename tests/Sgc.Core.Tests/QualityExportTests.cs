@@ -9,7 +9,8 @@ namespace Sgc.Core.Tests;
 public sealed class QualityExportTests : IDisposable
 {
     // ten hours ahead of UTC all year, so the local days below do not depend on the test PC
-    private static readonly TimeZoneInfo Zone = TimeZoneInfo.CreateCustomTimeZone("Test +10", TimeSpan.FromHours(10), "Test +10", "Test +10");
+    private static readonly TimeZoneInfo Zone = TimeZoneInfo.CreateCustomTimeZone("Test +10",
+        TimeSpan.FromHours(10), "Test +10", "Test +10");
     private static readonly DateTime NowUtc = new(2026, 11, 20, 5, 0, 0, DateTimeKind.Utc);    // 3 pm on 20 Nov, local
     private readonly CultureInfo _before = CultureInfo.CurrentCulture;
 
@@ -17,7 +18,8 @@ public sealed class QualityExportTests : IDisposable
 
     public void Dispose() => CultureInfo.CurrentCulture = _before;
 
-    private static long Utc(int month, int day, int hour, int minute, int second = 0) => new DateTime(2026, month, day, hour, minute, second, DateTimeKind.Utc).Ticks;
+    private static long Utc(int month, int day, int hour, int minute, int second = 0) =>
+        new DateTime(2026, month, day, hour, minute, second, DateTimeKind.Utc).Ticks;
 
     private static Dictionary<string, double[]> Days() => new()
     {
@@ -52,9 +54,12 @@ public sealed class QualityExportTests : IDisposable
     {
         var last = new DateTime(9999, 12, 31);
         Assert.Equal((0, 0.0), QualityExport.OutagesOn(Outages(), last, Zone));
-        Assert.Equal((1, 60.0), QualityExport.OutagesOn([new(last.AddHours(2).Ticks, last.AddHours(2).AddMinutes(1).Ticks, "internet")], last, Zone));
+        Assert.Equal((1, 60.0),
+            QualityExport.OutagesOn([new(last.AddHours(2).Ticks, last.AddHours(2).AddMinutes(1).Ticks, "internet")], last, Zone));
         var days = new Dictionary<string, double[]> { ["9999-12-31"] = [1, 1, 0, 0, 0, 0, 0, 100, 10, 10] };
-        Assert.EndsWith("9999-12-31,1,1,10,0,0\r\n", QualityExport.DailyCsv(days, Outages(), relayColumns: false, new DateTime(2026, 11, 20, 0, 0, 0, DateTimeKind.Utc), Zone), StringComparison.Ordinal);
+        Assert.EndsWith("9999-12-31,1,1,10,0,0\r\n",
+            QualityExport.DailyCsv(days, Outages(), relayColumns: false, new DateTime(2026, 11, 20, 0, 0, 0, DateTimeKind.Utc), Zone),
+            StringComparison.Ordinal);
     }
 
     [Fact]
@@ -64,7 +69,8 @@ public sealed class QualityExportTests : IDisposable
         Assert.Equal((1, 10 * 60.0), QualityExport.OutagesOn(Outages(), new DateTime(2026, 11, 19), Zone));
         Assert.Equal((0, 0.0), QualityExport.OutagesOn(Outages(), new DateTime(2026, 11, 18), Zone));
         // one that ends as the day starts is not in it; one of no length is in the day it happened, once
-        List<Outage> edge = [new(Utc(11, 17, 14, 0) - 6_000_000_000, Utc(11, 17, 14, 0), "internet"), new(Utc(11, 18, 14, 0), Utc(11, 18, 14, 0), "internet")];
+        List<Outage> edge = [new(Utc(11, 17, 14, 0) - 6_000_000_000, Utc(11, 17, 14, 0), "internet"),
+            new(Utc(11, 18, 14, 0), Utc(11, 18, 14, 0), "internet")];
         Assert.Equal((0, 0.0), QualityExport.OutagesOn(edge, new DateTime(2026, 11, 18), Zone));
         Assert.Equal((1, 0.0), QualityExport.OutagesOn(edge, new DateTime(2026, 11, 19), Zone));
         Assert.Equal((0, 0.0), QualityExport.OutagesOn(edge, new DateTime(2026, 11, 20), Zone));
@@ -75,7 +81,8 @@ public sealed class QualityExportTests : IDisposable
     {
         string csv = QualityExport.DailyCsv(Days(), Outages(), true, NowUtc, Zone);
         Assert.Equal(
-            "date,pc_download_bytes,pc_upload_bytes,tor_in_bytes,tor_out_bytes,most_clients,most_relays,average_latency_ms,loss_percent,outage_minutes\r\n" +
+            "date,pc_download_bytes,pc_upload_bytes,tor_in_bytes,tor_out_bytes,most_clients,most_relays,average_latency_ms,"
+                + "loss_percent,outage_minutes\r\n" +
             "2026-09-01,1,1,0,0,0,0,10,0,\r\n" +
             "2026-11-18,0,0,0,0,0,0,,100,0\r\n" +
             "2026-11-19,1000000000,0,0,0,0,0,,,\r\n" +
@@ -128,7 +135,8 @@ public sealed class QualityExportTests : IDisposable
         var days = new Dictionary<string, double[]>
         {
             ["2026-11-20"] = [1, 2, 0, 0, 0, 0, 0, 100, 10, 10],
-            ["2026-02-30"] = [3, 4, 0, 0, 0, 0, 0, 100, 10, 10],                  // the form of a day, but no such day: written, as Export-HistoryCsv writes it
+            // the form of a day, but no such day: written, as Export-HistoryCsv writes it
+            ["2026-02-30"] = [3, 4, 0, 0, 0, 0, 0, 100, 10, 10],
             ["2026-11-19\n"] = [5, 6, 0, 0, 0, 0],                                // a line end after it
             ["٢٠٢٦-١١-١٨"] = [7, 8, 0, 0, 0, 0],   // other digits
         };
@@ -153,7 +161,8 @@ public sealed class QualityExportTests : IDisposable
             "2026-11-19,5000000000,1000000000,,,\r\n" +
             "2026-11-20,1,2,,,\r\n",
             QualityExport.DailyCsv(days, Outages(), false, NowUtc, Zone));
-        Assert.Equal(QualityExport.ChappaaiDailyHeader + "\r\n", QualityExport.DailyCsv(days, Outages(), true, NowUtc, Zone));   // Chappa'ai's needs the relay's six
+        // Chappa'ai's needs the relay's six
+        Assert.Equal(QualityExport.ChappaaiDailyHeader + "\r\n", QualityExport.DailyCsv(days, Outages(), true, NowUtc, Zone));
     }
 
     [Fact]
@@ -168,14 +177,16 @@ public sealed class QualityExportTests : IDisposable
         };
         List<Outage> outages =
         [
-            new(Utc(10, 21, 8, 0), Utc(10, 21, 8, 10), "internet"),               // 6 pm on 21 Oct local: inside 720 hours, outside the 30 days
+            // 6 pm on 21 Oct local: inside 720 hours, outside the 30 days
+            new(Utc(10, 21, 8, 0), Utc(10, 21, 8, 10), "internet"),
             new(Utc(10, 21, 13, 50), Utc(10, 21, 14, 10), "local network"),        // over the window's start: its 10 minutes inside count
         ];
         Assert.Equal("Connection quality over the last 30 days, measured from this PC: 1 outage, 10 min in all; " +
                      "1 at the router (it did not answer); it lasted 20 min, from 23:50 on Wed 21 Oct. " +
                      "Internet latency averaged 10 ms with 0.0% loss on the 1 day measured.",
             QualityExport.ProviderSummary(days, outages, NowUtc, Zone));
-        Assert.Equal(["Wed 21 Oct 23:50 to Thu 22 Oct 00:10 (20 min): the router did not answer"], QualityExport.OutageLines(outages, NowUtc, Zone));
+        Assert.Equal(["Wed 21 Oct 23:50 to Thu 22 Oct 00:10 (20 min): the router did not answer"],
+            QualityExport.OutageLines(outages, NowUtc, Zone));
     }
 
     [Theory]
@@ -191,7 +202,8 @@ public sealed class QualityExportTests : IDisposable
         Assert.Equal("2 outages, 32 min in all", QualityExport.DayText(Outages(), new DateTime(2026, 11, 20), Zone));
         Assert.Equal("1 outage, 10 min", QualityExport.DayText(Outages(), new DateTime(2026, 11, 19), Zone));
         Assert.Equal("", QualityExport.DayText(Outages(), new DateTime(2026, 11, 18), Zone));
-        Assert.Equal("1 outage, under 1 min", QualityExport.DayText([new(Utc(11, 20, 4, 5), Utc(11, 20, 4, 5, 59), "internet")], new DateTime(2026, 11, 20), Zone));
+        Assert.Equal("1 outage, under 1 min",
+            QualityExport.DayText([new(Utc(11, 20, 4, 5), Utc(11, 20, 4, 5, 59), "internet")], new DateTime(2026, 11, 20), Zone));
     }
 
     [Fact]
@@ -209,14 +221,16 @@ public sealed class QualityExportTests : IDisposable
             "Connection quality over the last 30 days, measured from this PC: 2 outages, 42 min in all; " +
             "1 on the internet side (the router answered, the internet did not), 1 at the router (it did not answer); " +
             "the longest lasted 22 min, from 14:05 on Fri 20 Nov. " +
-            "Internet latency averaged 23 ms with 35.1% loss over the 2 days measured; the worst day was Wed 18 Nov, with no answer and 100.0% loss.",
+            "Internet latency averaged 23 ms with 35.1% loss over the 2 days measured; the worst day was Wed 18 Nov, "
+                + "with no answer and 100.0% loss.",
             QualityExport.ProviderSummary(Days(), Outages(), NowUtc, Zone));
 
     [Fact]
     public void TheParagraphWithOneOutageOrNone()
     {
         var days = new Dictionary<string, double[]> { ["2026-11-20"] = [0, 0, 0, 0, 0, 0, 0, 1000, 100, 100] };
-        Assert.Equal("Connection quality over the last 30 days, measured from this PC: no outages. Internet latency averaged 10 ms with 0.0% loss on the 1 day measured.",
+        Assert.Equal("Connection quality over the last 30 days, measured from this PC: no outages. Internet latency averaged 10 ms with "
+            + "0.0% loss on the 1 day measured.",
             QualityExport.ProviderSummary(days, [], NowUtc, Zone));
         Assert.Equal("Connection quality over the last 30 days, measured from this PC: 1 outage, 22 min in all; " +
                      "1 on the internet side (the router answered, the internet did not); it lasted 22 min, from 14:05 on Fri 20 Nov. " +
@@ -227,16 +241,23 @@ public sealed class QualityExportTests : IDisposable
     [Fact]
     public void TheParagraphWhenNothingAnswered()
     {
-        var days = new Dictionary<string, double[]> { ["2026-11-20"] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 30], ["2026-11-19"] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 30] };
-        Assert.Equal("Connection quality over the last 30 days, measured from this PC: no outages. No internet probe was answered (100% loss) over the 2 days measured.",
+        var days = new Dictionary<string, double[]>
+        {
+            ["2026-11-20"] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 30],
+            ["2026-11-19"] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 30]
+        };
+        Assert.Equal("Connection quality over the last 30 days, measured from this PC: no outages. No internet probe was answered (100% "
+            + "loss) over the 2 days measured.",
             QualityExport.ProviderSummary(days, [], NowUtc, Zone));
     }
 
     [Fact]
     public void TheParagraphWhenQualityWasNotMeasured()
     {
-        Assert.Equal("Connection quality was not measured in the last 30 days.", QualityExport.ProviderSummary(new Dictionary<string, double[]>(), [], NowUtc, Zone));
-        Assert.Equal("Connection quality was not measured in the last 30 days.", QualityExport.ProviderSummary(Days(), [Outages()[2]], new DateTime(2026, 12, 31, 0, 0, 0, DateTimeKind.Utc), Zone));
+        Assert.Equal("Connection quality was not measured in the last 30 days.",
+            QualityExport.ProviderSummary(new Dictionary<string, double[]>(), [], NowUtc, Zone));
+        Assert.Equal("Connection quality was not measured in the last 30 days.",
+            QualityExport.ProviderSummary(Days(), [Outages()[2]], new DateTime(2026, 12, 31, 0, 0, 0, DateTimeKind.Utc), Zone));
     }
 
     [Fact]
@@ -246,7 +267,8 @@ public sealed class QualityExportTests : IDisposable
         var rule = TimeZoneInfo.AdjustmentRule.CreateAdjustmentRule(DateTime.MinValue.Date, DateTime.MaxValue.Date, TimeSpan.FromHours(1),
             TimeZoneInfo.TransitionTime.CreateFixedDateRule(new DateTime(1, 1, 1, 0, 0, 0), 10, 4),
             TimeZoneInfo.TransitionTime.CreateFixedDateRule(new DateTime(1, 1, 1, 3, 0, 0), 4, 5));
-        var zone = TimeZoneInfo.CreateCustomTimeZone("Test midnight", TimeSpan.FromHours(10), "Test midnight", "Test", "Test summer", [rule]);
+        var zone = TimeZoneInfo.CreateCustomTimeZone("Test midnight", TimeSpan.FromHours(10), "Test midnight",
+            "Test", "Test summer", [rule]);
         List<Outage> o = [new(Utc(10, 3, 13, 30), Utc(10, 3, 14, 30), "internet")];
         Assert.Equal((1, 30 * 60.0), QualityExport.OutagesOn(o, new DateTime(2026, 10, 4), zone));
         Assert.Equal((1, 30 * 60.0), QualityExport.OutagesOn(o, new DateTime(2026, 10, 3), zone));

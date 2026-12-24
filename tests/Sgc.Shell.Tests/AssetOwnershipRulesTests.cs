@@ -4,13 +4,15 @@
 namespace Sgc.Shell.Tests;
 
 /// <summary>
-/// The shared library's part: the library holds no app's mark, and the scan the apps' checks (<see cref="AssetOwnershipRules"/>) use finds an
-/// asset path as it is written and stops at a wildcard or a placeholder.
+/// The shared library's part: the library holds no app's mark, and the scan the apps' checks (<see cref="AssetOwnershipRules"/>) use finds
+/// an asset path as it is written and stops at a wildcard or a placeholder.
 /// </summary>
 public sealed class AssetOwnershipRulesTests
 {
     [Fact]
-    public void TheSharedLibraryHoldsNoAppsMark() => AssetOwnershipRules.AssertTheLibraryNamesNoAppsAssets("src/Sgc.Core", "src/Sgc.Shell", "tests/Sgc.Core.Tests", "tests/Sgc.Shell.Tests", "tests/Sgc.TestSupport");
+    public void TheSharedLibraryHoldsNoAppsMark() =>
+        AssetOwnershipRules.AssertTheLibraryNamesNoAppsAssets("src/Sgc.Core", "src/Sgc.Shell", "tests/Sgc.Core.Tests",
+            "tests/Sgc.Shell.Tests", "tests/Sgc.TestSupport");
 
     [Theory]
     [InlineData(@"<Resource Include=""..\..\assets\logo-chappaai\Chappaai.ico"" />", "chappaai", "assets/logo-chappaai/Chappaai.ico")]

@@ -5,46 +5,49 @@ using System.IO;
 namespace Sgc.Shell.Tests;
 
 /// <summary>
-/// The check of every program started (<see cref="ProgramStarts"/>), which each app runs over its own code: that it sees the forms a start is
-/// written in, the code inside an interpolated string's braces, and nothing in a comment or in a string's words; that it fails on a start that
-/// is not listed, on a listed one that has gone and on another name for <c>Process</c>; and the library's own list.
+/// The check of every program started (<see cref="ProgramStarts"/>), which each app runs over its own code: that it sees the forms a start
+/// is written in, the code inside an interpolated string's braces, and nothing in a comment or in a string's words; that it fails on a
+/// start that is not listed, on a listed one that has gone and on another name for <c>Process</c>; and the library's own list.
 /// </summary>
 public sealed class ProgramStartsTests
 {
     /// <summary>The library's own starts, by file and kind, with how many of each.</summary>
     private static readonly Dictionary<string, int> Intended = new(StringComparer.Ordinal)
     {
-        // The family's one start as the signed-in person: an ordinary shell start when this process is not elevated, else the desktop shell's own
-        // ShellExecute (the call, and its declaration on IShellDispatch2).
+        // The family's one start as the signed-in person: an ordinary shell start when this process is not elevated, else the desktop
+        // shell's own ShellExecute (the call, and its declaration on IShellDispatch2).
         ["src/Sgc.Core/UnelevatedShell.cs: Process.Start"] = 1,
         ["src/Sgc.Core/UnelevatedShell.cs: new ProcessStartInfo"] = 1,
         ["src/Sgc.Core/UnelevatedShell.cs: native start"] = 2,
         // The start a window is given: handed to UnelevatedShell.Open, with its arguments joined by UnelevatedShell.CommandLine.
         ["src/Sgc.Core/AsThePerson.cs: UnelevatedShell"] = 2,
-        // An app's elevated helper, by its full path with "runas": the one start that asks Windows for administrator rights (docs/elevated-helper.md).
+        // An app's elevated helper, by its full path with "runas":
+        // the one start that asks Windows for administrator rights (docs/elevated-helper.md).
         ["src/Sgc.Core/ElevatedLauncher.cs: Process.Start"] = 1,
         ["src/Sgc.Core/ElevatedLauncher.cs: new ProcessStartInfo"] = 1,
         // A refusal's button: the app's download page or Windows' firewall settings, as the signed-in person.
         ["src/Sgc.Core/ElevatedFix.cs: UnelevatedShell"] = 1,
-        // The setup of an app's own newer version, as the signed-in person: only a downloaded file that was vouched for, checked and is held open.
+        // The setup of an app's own newer version, as the signed-in person:
+        // only a downloaded file that was vouched for, checked and is held open.
         ["src/Sgc.Core/Updates/AppUpdate.cs: Process.Start"] = 1,
         ["src/Sgc.Core/Updates/AppUpdate.cs: new ProcessStartInfo"] = 1,
-        // sc.exe from System32 with no window, and any program an app's elevated helper gives ScExe.StartWithoutPrivileges: without the backup, restore
-        // and take-ownership privileges.
+        // sc.exe from System32 with no window, and any program an app's elevated helper gives ScExe.StartWithoutPrivileges: without the
+        // backup, restore and take-ownership privileges.
         ["src/Sgc.Core/ScExe.cs: Process.Start"] = 1,
         ["src/Sgc.Core/ScExe.cs: new ProcessStartInfo"] = 1,
         // The setup window's Open buttons and links: the app, a Settings page or a web page, as the signed-in person.
         ["src/Sgc.Setup/SetupApplication.cs: UnelevatedShell"] = 1,
         // The installed app, started unseen as the signed-in person to save a choice the setup may not save itself.
         ["src/Sgc.Setup/SetupChoice.cs: UnelevatedShell"] = 1,
-        // The check for weakened tests (tools/Test-WeakenedTests.ps1), on a developer's PC and GitHub only: git, by its full path, to read files.
+        // The check for weakened tests (tools/Test-WeakenedTests.ps1), on a developer's PC and GitHub only:
+        // git, by its full path, to read files.
         ["tools/SgcTestSource.cs: Process.Start"] = 1,
         ["tools/SgcTestSource.cs: new ProcessStartInfo"] = 1,
     };
 
     /// <summary>
-    /// The C# the library ships to the apps (<c>src</c>) and its tools. The launcher (<c>src/Sgc.Launcher</c>) is Go, which this check does not
-    /// read: it starts the app it sits beside, and nothing else.
+    /// The C# the library ships to the apps (<c>src</c>) and its tools. The launcher (<c>src/Sgc.Launcher</c>) is Go, which this check does
+    /// not read: it starts the app it sits beside, and nothing else.
     /// </summary>
     [Fact]
     public void EveryProgramTheLibraryStartsIsOneItMeansToStart() =>
@@ -97,9 +100,11 @@ public sealed class ProgramStartsTests
         [
             "native start:37", "native start:38",   // imported under another name: read from the text as written, before the rest
             "Process.Start:4", "Process.Start:6",
-            "new Process:7", "new Process:8", "new Process:9", "new Process:10", "new Process:22", "new Process:23", "new Process:27", "new Process:33", "new Process:36",
+            "new Process:7", "new Process:8", "new Process:9", "new Process:10", "new Process:22", "new Process:23", "new Process:27",
+            "new Process:33", "new Process:36",
             "new ProcessStartInfo:5", "new ProcessStartInfo:11", "new ProcessStartInfo:12", "new ProcessStartInfo:13",
-            "new ProcessStartInfo:24", "new ProcessStartInfo:25", "new ProcessStartInfo:26", "new ProcessStartInfo:28", "new ProcessStartInfo:29", "new ProcessStartInfo:30",
+            "new ProcessStartInfo:24", "new ProcessStartInfo:25", "new ProcessStartInfo:26", "new ProcessStartInfo:28",
+            "new ProcessStartInfo:29", "new ProcessStartInfo:30",
             "new ProcessStartInfo:34", "new ProcessStartInfo:35",
             "another name for a start:1", "another name for a start:2", "another name for a start:3",
             "AsThePerson:14", "AsThePerson:15",
@@ -218,7 +223,8 @@ public sealed class ProgramStartsTests
         // each kind of string and comment ends where C# ends it: a start after it on the same line is found
         foreach (string before in new[]
         {
-            "string a = \"x\";", "string a = @\"x\"\"y\";", "string a = @\"\"\"x\";", "string a = \"\"\"x\"\"\";", "char a = '\"';", "char a = '\\'';",
+            "string a = \"x\";", "string a = @\"x\"\"y\";", "string a = @\"\"\"x\";", "string a = \"\"\"x\"\"\";",
+            "char a = '\"';", "char a = '\\'';",
             "/* x */", "string a = \"\\\\\";", "string a = $@\"{b}\"\"\";", "string a = \"\";",
         })
         {
@@ -230,8 +236,10 @@ public sealed class ProgramStartsTests
     [Fact]
     public void ALineForTheCompilerIsNotCodeAndHidesNothingAfterIt()
     {
-        // #region, #error and #pragma lines are words: an apostrophe or a backslash in one does not reach the next line, and a start named in one is none
-        foreach (string before in new[] { "#region Don't", "#error it's under C:\\", "    #pragma warning disable CA1416 // 'x", "#if DEBUG", "#region Process.Start(info)" })
+        // #region, #error and #pragma lines are words: an apostrophe or a backslash in one does not reach the next line,
+        // and a start named in one is none
+        foreach (string before in new[] { "#region Don't", "#error it's under C:\\", "    #pragma warning disable CA1416 // 'x",
+            "#if DEBUG", "#region Process.Start(info)" })
         {
             ProgramStart found = Assert.Single(ProgramStarts.FindIn("Sample.cs", before + "\n_ = Process.Start(info);\n#endregion"));
             Assert.Equal(2, found.Line);
@@ -269,9 +277,11 @@ public sealed class ProgramStartsTests
     {
         // comments are blanked but keep their length: a statement with a few lines of them between its name and its new is one statement
         string comment = string.Concat(Enumerable.Repeat("    // " + new string('x', 145) + "\n", 8));
-        ProgramStart found = Assert.Single(ProgramStarts.FindIn("Sample.cs", "ProcessStartInfo info = online\n" + comment + "    ? new(address) : new(path);"));
+        ProgramStart found = Assert.Single(ProgramStarts.FindIn("Sample.cs",
+            "ProcessStartInfo info = online\n" + comment + "    ? new(address) : new(path);"));
         Assert.Equal("new ProcessStartInfo", found.Kind);
-        Assert.Equal("new Process", Assert.Single(ProgramStarts.FindIn("Sample.cs", "private readonly Process _p =\n" + comment + "    new();")).Kind);
+        Assert.Equal("new Process",
+            Assert.Single(ProgramStarts.FindIn("Sample.cs", "private readonly Process _p =\n" + comment + "    new();")).Kind);
     }
 
     [Fact]
@@ -306,8 +316,10 @@ public sealed class ProgramStartsTests
         {
             Directory.CreateDirectory(Path.Combine(app, "obj"));
             Directory.CreateDirectory(Path.Combine(app, "Windows"));
-            File.WriteAllText(Path.Combine(app, "Windows", "About.xaml.cs"), "_ = AsThePerson.Start(new ProcessStartInfo(Address) { UseShellExecute = true });\n");
-            File.WriteAllText(Path.Combine(app, "obj", "Generated.cs"), "_ = Process.Start(info);\n");   // build output is not the app's own code
+            File.WriteAllText(Path.Combine(app, "Windows", "About.xaml.cs"),
+                "_ = AsThePerson.Start(new ProcessStartInfo(Address) { UseShellExecute = true });\n");
+            // build output is not the app's own code
+            File.WriteAllText(Path.Combine(app, "obj", "Generated.cs"), "_ = Process.Start(info);\n");
             Dictionary<string, int> listed = new(StringComparer.Ordinal)
             {
                 ["src/SampleApp.App/Windows/About.xaml.cs: AsThePerson"] = 1,
@@ -317,29 +329,36 @@ public sealed class ProgramStartsTests
 
             // one more start, in a new file
             File.WriteAllText(Path.Combine(app, "Tool.cs"), "\n\n_ = Process.Start(info);\n");
-            Exception added = Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => ProgramStarts.AssertOnlyTheIntended(root, ["src/SampleApp.App"], listed));
-            Assert.Contains("src/SampleApp.App/Tool.cs: Process.Start: 1 in the code, 0 on the list", added.Message, StringComparison.Ordinal);
+            Exception added = Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => ProgramStarts.AssertOnlyTheIntended(root,
+                ["src/SampleApp.App"], listed));
+            Assert.Contains("src/SampleApp.App/Tool.cs: Process.Start: 1 in the code, 0 on the list",
+                added.Message, StringComparison.Ordinal);
             Assert.Contains("src/SampleApp.App/Tool.cs:3 Process.Start", added.Message, StringComparison.Ordinal);   // and where it is
             File.Delete(Path.Combine(app, "Tool.cs"));
 
             // a second start of a listed kind in a listed file
             File.AppendAllText(Path.Combine(app, "Windows", "About.xaml.cs"), "_ = AsThePerson.Start(other);\n");
-            Exception more = Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => ProgramStarts.AssertOnlyTheIntended(root, ["src/SampleApp.App"], listed));
+            Exception more = Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => ProgramStarts.AssertOnlyTheIntended(root,
+                ["src/SampleApp.App"], listed));
             Assert.Contains("About.xaml.cs: AsThePerson: 2 in the code, 1 on the list", more.Message, StringComparison.Ordinal);
 
             // a listed start that is no longer there: the list says what the code does, so it fails too
             File.WriteAllText(Path.Combine(app, "Windows", "About.xaml.cs"), "// nothing started\n");
-            Exception gone = Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => ProgramStarts.AssertOnlyTheIntended(root, ["src/SampleApp.App"], listed));
+            Exception gone = Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => ProgramStarts.AssertOnlyTheIntended(root,
+                ["src/SampleApp.App"], listed));
             Assert.Contains("About.xaml.cs: AsThePerson: 0 in the code, 1 on the list", gone.Message, StringComparison.Ordinal);
 
             // another name for Process fails even when it is listed: a start under that name would not be found
             File.WriteAllText(Path.Combine(app, "Windows", "About.xaml.cs"), "using P = System.Diagnostics.Process;\n");
-            Dictionary<string, int> named = new(StringComparer.Ordinal) { ["src/SampleApp.App/Windows/About.xaml.cs: " + ProgramStarts.AnotherName] = 1 };
-            Exception alias = Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => ProgramStarts.AssertOnlyTheIntended(root, ["src/SampleApp.App"], named));
+            Dictionary<string, int> named =
+                new(StringComparer.Ordinal) { ["src/SampleApp.App/Windows/About.xaml.cs: " + ProgramStarts.AnotherName] = 1 };
+            Exception alias = Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => ProgramStarts.AssertOnlyTheIntended(root,
+                ["src/SampleApp.App"], named));
             Assert.Contains("About.xaml.cs:1: " + ProgramStarts.AnotherName, alias.Message, StringComparison.Ordinal);
 
             // a folder that is not there is a mistake in the test, never a pass
-            Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => ProgramStarts.AssertOnlyTheIntended(root, ["src/SampleApp.Core"], new Dictionary<string, int>()));
+            Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => ProgramStarts.AssertOnlyTheIntended(root, ["src/SampleApp.Core"],
+                new Dictionary<string, int>()));
         }
         finally
         {

@@ -4,7 +4,8 @@ using PixelRect = Sgc.Shell.Placement.PixelRect;
 
 namespace Sgc.Shell.Tests;
 
-/// <summary>Where a dropped window belongs (<see cref="WindowSnap.Settle"/>): plain numbers, no window. The usable area is 1920 by 1040 and the reach 10, unless a test says otherwise.</summary>
+/// <summary>Where a dropped window belongs (<see cref="WindowSnap.Settle"/>): plain numbers, no window. The usable area is 1920 by 1040 and
+/// the reach 10, unless a test says otherwise.</summary>
 public sealed class WindowSnapTests
 {
     private static readonly PixelRect Area = new(0, 0, 1920, 1040);
@@ -30,7 +31,8 @@ public sealed class WindowSnapTests
     [InlineData(700, 673, 700, 664)]
     [InlineData(6, 660, 0, 664)]       // a corner
     [InlineData(1505, -4, 1500, 0)]
-    public void AWindowNearAnEdgeOfItsScreenGoesFlushAgainstIt(int left, int top, int goesLeft, int goesTop) => Goes(Box(left, top, 420, 376), goesLeft, goesTop);
+    public void AWindowNearAnEdgeOfItsScreenGoesFlushAgainstIt(int left, int top, int goesLeft, int goesTop) =>
+        Goes(Box(left, top, 420, 376), goesLeft, goesTop);
 
     [Theory]
     [InlineData(11, 400)]
@@ -53,7 +55,8 @@ public sealed class WindowSnapTests
     [InlineData(506, 683, 500, 676)]   // below it: the left sides line up
     [InlineData(495, 166, 500, 171)]   // above it
     [InlineData(560, 683, 560, 676)]
-    public void AMeterDroppedBesideTheMainWindowMeetsIt(int left, int top, int goesLeft, int goesTop) => Goes(Box(left, top, 425, 129), goesLeft, goesTop, Main);
+    public void AMeterDroppedBesideTheMainWindowMeetsIt(int left, int top, int goesLeft, int goesTop) =>
+        Goes(Box(left, top, 425, 129), goesLeft, goesTop, Main);
 
     [Theory]
     [InlineData(931, 300)]   // out of reach
@@ -86,7 +89,8 @@ public sealed class WindowSnapTests
     public void AWindowIsNeverMovedFurtherOutOfTheScreen()
     {
         Goes(Box(925, 2, 425, 129), 920, 0, Box(500, -6, 420, 376));   // lining up with a top above the screen would hide its own
-        Goes(Box(1498, 420, 420, 376), 1500, 420, Box(1925, 300, 420, 376));   // so would meeting a window that is itself mostly off the screen
+        // so would meeting a window that is itself mostly off the screen
+        Goes(Box(1498, 420, 420, 376), 1500, 420, Box(1925, 300, 420, 376));
         Goes(Box(1496, 420, 430, 376), 1490, 420);   // one already outside comes in
     }
 

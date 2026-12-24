@@ -7,7 +7,8 @@ using System.Windows.Interop;
 
 namespace Sgc.Shell.Tests;
 
-/// <summary>Sends keys to a window as Windows does, message by message, so that what Windows says of a key held down is part of the test.</summary>
+/// <summary>Sends keys to a window as Windows does, message by message,
+/// so that what Windows says of a key held down is part of the test.</summary>
 internal static class KeyMessages
 {
     /// <summary>A key goes down, or repeats, in whatever in the window has the keyboard.</summary>

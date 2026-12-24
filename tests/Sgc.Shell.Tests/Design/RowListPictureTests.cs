@@ -41,7 +41,13 @@ public sealed class RowListPictureTests
             values.Add(v);
             _ = list.Children.Add(new EdgeRow { Gap = 8, Margin = new Thickness(0, 0, 0, 8), Children = { n, v } });
         }
-        Window window = new() { Content = new Border { Padding = new Thickness(24), Child = list }, SizeToContent = SizeToContent.WidthAndHeight, WindowStyle = WindowStyle.None, ShowInTaskbar = false };
+        Window window = new()
+        {
+            Content = new Border { Padding = new Thickness(24), Child = list },
+            SizeToContent = SizeToContent.WidthAndHeight,
+            WindowStyle = WindowStyle.None,
+            ShowInTaskbar = false
+        };
         BrandTheme.Use(window, mode);
         window.SetResourceReference(Control.BackgroundProperty, "Brand.Window");
         return (window, names, values);
@@ -50,7 +56,8 @@ public sealed class RowListPictureTests
     [Fact]
     public void NarrowValuesSitUnderTheirNamesAndThePicturesAreWritten() => Sta.Run(() =>
     {
-        string? dir = Environment.GetEnvironmentVariable("SGC_LOOKS_DIR") is { Length: > 0 } d ? d : null;   // set it to look at the pictures: nothing is written otherwise
+        // set it to look at the pictures: nothing is written otherwise
+        string? dir = Environment.GetEnvironmentVariable("SGC_LOOKS_DIR") is { Length: > 0 } d ? d : null;
         foreach (BrandMode mode in Modes)
         {
             foreach ((string label, double width) in new[] { ("wide", 420.0), ("narrow", 240.0) })
@@ -70,7 +77,8 @@ public sealed class RowListPictureTests
                         }
                         else
                         {
-                            Assert.Equal(name.Y + (names[i].ActualHeight / 2), value.Y + (values[i].ActualHeight / 2), 1);   // centred on one line
+                            // centred on one line
+                            Assert.Equal(name.Y + (names[i].ActualHeight / 2), value.Y + (values[i].ActualHeight / 2), 1);
                             Assert.Equal(24 + width, value.X + values[i].ActualWidth, 1);   // at the end of its line
                         }
                     }
@@ -83,7 +91,8 @@ public sealed class RowListPictureTests
                         BitmapSource picture = Looks.Picture(window, scale, back);
                         PngBitmapEncoder png = new();
                         png.Frames.Add(BitmapFrame.Create(picture));
-                        using FileStream file = File.Create(Path.Combine(dir, $"row-list-{label}-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}.png"));
+                        using FileStream file = File.Create(Path.Combine(dir,
+                            $"row-list-{label}-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}.png"));
                         png.Save(file);
                     }
                 }
@@ -119,7 +128,8 @@ public sealed class RowListPictureTests
                     if (i == values.Count - 1) { continue; }
                     Point next = names[i + 1].TranslatePoint(new Point(0, 0), window);
                     double between = next.Y - (value.Y + values[i].ActualHeight);   // a value's foot to the next name
-                    Assert.True(between >= within + 8 - 0.5, $"{mode}: the next month is {between} below {Rows[i].Value}, its own value {within} below its name");
+                    Assert.True(between >= within + 8 - 0.5,
+                        $"{mode}: the next month is {between} below {Rows[i].Value}, its own value {within} below its name");
                 }
             }
             finally { window.Close(); }

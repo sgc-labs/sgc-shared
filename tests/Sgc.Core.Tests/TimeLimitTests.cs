@@ -22,7 +22,11 @@ public sealed class TimeLimitTests
     {
         using ManualResetEventSlim neverAnswers = new();
         Stopwatch took = Stopwatch.StartNew();
-        Assert.False(TimeLimit.TryRun(() => { neverAnswers.Wait(TimeSpan.FromSeconds(20)); return 1; }, TimeSpan.FromMilliseconds(200), CancellationToken.None, out int result));
+        Assert.False(TimeLimit.TryRun(() =>
+        {
+            neverAnswers.Wait(TimeSpan.FromSeconds(20));
+            return 1;
+        }, TimeSpan.FromMilliseconds(200), CancellationToken.None, out int result));
         Assert.True(took.Elapsed < TimeSpan.FromSeconds(10), $"waited {took.Elapsed} for a call that was given 200 ms");
         Assert.Equal(0, result);
         neverAnswers.Set();
@@ -32,7 +36,8 @@ public sealed class TimeLimitTests
     public void AnErrorThrownInTimeIsThrownAsItselfNotWrapped()
     {
         InvalidOperationException thrown = Assert.Throws<InvalidOperationException>(() =>
-            TimeLimit.TryRun<int>(() => throw new InvalidOperationException("the service manager said no"), TimeSpan.FromSeconds(30), CancellationToken.None, out _));
+            TimeLimit.TryRun<int>(() => throw new InvalidOperationException("the service manager said no"), TimeSpan.FromSeconds(30),
+                CancellationToken.None, out _));
         Assert.Equal("the service manager said no", thrown.Message);
     }
 
@@ -42,7 +47,11 @@ public sealed class TimeLimitTests
         using ManualResetEventSlim release = new();
         using CancellationTokenSource cancel = new();
         cancel.Cancel();
-        Assert.ThrowsAny<OperationCanceledException>(() => TimeLimit.TryRun(() => { release.Wait(TimeSpan.FromSeconds(20)); return 1; }, TimeSpan.FromSeconds(30), cancel.Token, out _));
+        Assert.ThrowsAny<OperationCanceledException>(() => TimeLimit.TryRun(() =>
+        {
+            release.Wait(TimeSpan.FromSeconds(20));
+            return 1;
+        }, TimeSpan.FromSeconds(30), cancel.Token, out _));
         release.Set();
     }
 
@@ -73,7 +82,8 @@ public sealed class TimeLimitTests
                 GC.WaitForPendingFinalizers();
                 if (control) { after++; }   // a few more rounds, so the late task, which ended first, is surely collected too
             }
-            Assert.True(control, "the unwatched control was never reported, so this run could not tell whether the late error was observed");
+            Assert.True(control,
+                "the unwatched control was never reported, so this run could not tell whether the late error was observed");
             Assert.False(unobserved, "an error thrown after the time ran out was left unobserved");
         }
         finally { TaskScheduler.UnobservedTaskException -= Seen; }

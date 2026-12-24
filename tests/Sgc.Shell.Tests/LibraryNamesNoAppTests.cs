@@ -8,7 +8,8 @@ namespace Sgc.Shell.Tests;
 /// <summary>The shared library names no app: an app's name comes from the app, never from the library.</summary>
 public sealed partial class LibraryNamesNoAppTests
 {
-    // An issue reference (sgc-labs/<repo>#N) and a repository name in a URL (github.com/sgc-labs/<repo>) are not the app's name in a sentence.
+    // An issue reference (sgc-labs/<repo>#N) and a repository name in a URL
+    // (github.com/sgc-labs/<repo>) are not the app's name in a sentence.
     [GeneratedRegex(@"sgc-labs/[A-Za-z\-]+#\d+|github\.com/sgc-labs/[A-Za-z\-]+", RegexOptions.IgnoreCase)]
     private static partial Regex Allowed();
 

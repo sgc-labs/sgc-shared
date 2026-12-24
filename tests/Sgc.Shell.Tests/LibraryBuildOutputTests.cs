@@ -14,16 +14,19 @@ public sealed class LibraryBuildOutputTests
     [Theory]
     [InlineData("Sgc.Core")]
     [InlineData("Sgc.Shell")]
-    public void NothingInTheSharedLibraryReferencesVelopack(string project) => BuiltOutput.AssertReferencesNoVelopack(project);   // only an app that has an installer may, and the shared code is shared with apps that have none
+    // only an app that has an installer may, and the shared code is shared with apps that have none
+    public void NothingInTheSharedLibraryReferencesVelopack(string project) => BuiltOutput.AssertReferencesNoVelopack(project);
 
     /// <summary>
-    /// Each shared library's file says it is SGC Labs' in every app that ships it: the product and the company are set once, in this repository's own
-    /// Directory.Build.props, which is the one the library's projects read wherever they are built, so no app has to set them.
+    /// Each shared library's file says it is SGC Labs' in every app that ships it: the product and the company are set once, in this
+    /// repository's own Directory.Build.props, which is the one the library's projects
+    /// read wherever they are built, so no app has to set them.
     /// </summary>
     [Fact]
     public void EachSharedLibraryNamesSgcLabsAsItsProductAndCompany()
     {
-        foreach (System.Reflection.Assembly library in new[] { typeof(Sgc.Core.WindowPlacesFile).Assembly, typeof(Sgc.Shell.UacShield).Assembly })
+        foreach (System.Reflection.Assembly library in new[] { typeof(Sgc.Core.WindowPlacesFile).Assembly,
+            typeof(Sgc.Shell.UacShield).Assembly })
         {
             System.Diagnostics.FileVersionInfo info = System.Diagnostics.FileVersionInfo.GetVersionInfo(library.Location);
             Assert.Equal("SGC Labs", info.ProductName);

@@ -14,18 +14,25 @@ using Sgc.TestSupport;
 namespace Sgc.Shell.Tests.Design;
 
 /// <summary>
-/// "Learn more" (<c>Brand.Style.Disclosure</c>): a screen reader is told expanded or collapsed, not on or off, and Enter and Space on its header open and
-/// close it and never press the window's default button (in a consent window that would agree to what the person only meant to read).
+/// "Learn more" (<c>Brand.Style.Disclosure</c>): a screen reader is told expanded or collapsed, not on or off, and Enter and Space on its
+/// header open and close it and never press the window's default button (in a consent window
+/// that would agree to what the person only meant to read).
 /// </summary>
 [Trait("Tier", "Window")]
 public sealed class DisclosureTests
 {
-    /// <summary>A window with a "Learn more" and a default button that counts presses. Disposing closes the window, so a failed test leaves none open.</summary>
+    /// <summary>A window with a "Learn more" and a default button that counts presses.
+    /// Disposing closes the window, so a failed test leaves none open.</summary>
     private sealed class Rig : IDisposable
     {
         public Rig()
         {
-            Expander = new Disclosure { Header = "Learn more", Content = new TextBlock { Text = "The rest of it." }, Margin = new Thickness(0, 0, 0, 8) };
+            Expander = new Disclosure
+            {
+                Header = "Learn more",
+                Content = new TextBlock { Text = "The rest of it." },
+                Margin = new Thickness(0, 0, 0, 8)
+            };
             AutomationProperties.SetName(Expander, "Learn more about this");
             Default = new Button { Content = "Start sharing", IsDefault = true };
             Default.Click += (_, _) => Pressed++;
@@ -71,7 +78,8 @@ public sealed class DisclosureTests
         Assert.Equal("Learn more about this", peer.GetName());
         Assert.Equal(AutomationControlType.Button, peer.GetAutomationControlType());
         Assert.Null(peer.GetPattern(PatternInterface.Toggle));                        // one way to say it, not two
-        IExpandCollapseProvider provider = Assert.IsAssignableFrom<IExpandCollapseProvider>(peer.GetPattern(PatternInterface.ExpandCollapse));
+        IExpandCollapseProvider provider =
+            Assert.IsAssignableFrom<IExpandCollapseProvider>(peer.GetPattern(PatternInterface.ExpandCollapse));
         Assert.Equal(ExpandCollapseState.Collapsed, provider.ExpandCollapseState);
         Assert.False(r.Expander.IsExpanded);
         provider.Expand();                                                            // what a screen reader's press does
@@ -99,8 +107,13 @@ public sealed class DisclosureTests
         Assert.Equal("Learn more about this", header.GetName());
         Assert.Null(header.GetChildren());   // its words are its name: the text inside it was a third mention
         List<AutomationPeer> tree = [.. Tree(UIElementAutomationPeer.CreatePeerForElement(r.Window))];
-        Assert.DoesNotContain(tree, p => p.GetAutomationControlType() == AutomationControlType.Text && p.GetName() == "Learn more");   // the header's own text
-        Assert.Single(tree, p => p.IsControlElement() && p.GetAutomationControlType() == AutomationControlType.Button && p.GetName() == "Learn more about this");   // one button of that name
+        // the header's own text
+        Assert.DoesNotContain(tree, p => p.GetAutomationControlType() == AutomationControlType.Text && p.GetName() == "Learn more");
+        // one button of that name
+        Assert.Single(tree,
+            p => p.IsControlElement()
+                && p.GetAutomationControlType() == AutomationControlType.Button
+                && p.GetName() == "Learn more about this");
         Assert.Single(tree, p => p.GetClassName() == nameof(DisclosureHeader));
         // the expander around the header is not a second thing to meet: not a control, not a stop, no name and no open and close of its own
         AutomationPeer group = Assert.Single(tree, p => p.GetClassName() == nameof(Disclosure));
@@ -110,7 +123,8 @@ public sealed class DisclosureTests
         Assert.Equal(string.Empty, group.GetName());
         Assert.Null(group.GetPattern(PatternInterface.ExpandCollapse));
         Assert.False(r.Expander.Focusable);
-        Assert.DoesNotContain(Looks.ControlView(r.Window), p => p.GetAutomationControlType() == AutomationControlType.Group && p.GetName() == "Learn more about this");
+        Assert.DoesNotContain(Looks.ControlView(r.Window),
+            p => p.GetAutomationControlType() == AutomationControlType.Group && p.GetName() == "Learn more about this");
     });
 
     [Fact]
@@ -122,7 +136,8 @@ public sealed class DisclosureTests
         Assert.Equal(nameof(DisclosureHeader), one.GetClassName());
         Assert.True(one.IsKeyboardFocusable());
         _ = Assert.IsAssignableFrom<IExpandCollapseProvider>(one.GetPattern(PatternInterface.ExpandCollapse));
-        Assert.Single(Looks.RawView(r.Window), p => p.GetName() == "Learn more about this" && p.IsKeyboardFocusable());   // not even a hidden second one the keyboard could be on
+        // not even a hidden second one the keyboard could be on
+        Assert.Single(Looks.RawView(r.Window), p => p.GetName() == "Learn more about this" && p.IsKeyboardFocusable());
         List<IInputElement> stops = Looks.TabStops(r.Window);
         _ = Assert.Single(stops, s => ReferenceEquals(s, r.Header) || (s is DependencyObject d && r.Expander.IsAncestorOf(d)));
         Assert.DoesNotContain(r.Expander, stops);
@@ -158,7 +173,8 @@ public sealed class DisclosureTests
     {
         using Rig r = new();
         r.Header.IsEnabled = false;
-        IExpandCollapseProvider provider = (IExpandCollapseProvider)UIElementAutomationPeer.CreatePeerForElement(r.Header).GetPattern(PatternInterface.ExpandCollapse)!;
+        IExpandCollapseProvider provider = (IExpandCollapseProvider)UIElementAutomationPeer.CreatePeerForElement(r.Header)
+            .GetPattern(PatternInterface.ExpandCollapse)!;
         _ = Assert.Throws<ElementNotEnabledException>(provider.Expand);
         Assert.False(r.Expander.IsExpanded);
     });
@@ -172,7 +188,8 @@ public sealed class DisclosureTests
         using IDisposable watch = DisclosureHeader.Watch(told);
         r.Expander.IsExpanded = true;
         r.Expander.IsExpanded = false;
-        Assert.Equal([(ExpandCollapseState.Collapsed, ExpandCollapseState.Expanded), (ExpandCollapseState.Expanded, ExpandCollapseState.Collapsed)], told);
+        Assert.Equal([(ExpandCollapseState.Collapsed, ExpandCollapseState.Expanded),
+            (ExpandCollapseState.Expanded, ExpandCollapseState.Collapsed)], told);
     });
 
     [Theory]
@@ -189,7 +206,8 @@ public sealed class DisclosureTests
         Assert.Equal(0, r.Pressed);
     });
 
-    /// <summary>A key pressed and let go on the header, all four halves, as a keyboard sends them; true when the down half was handled.</summary>
+    /// <summary>A key pressed and let go on the header, all four halves, as a keyboard sends them;
+    /// true when the down half was handled.</summary>
     private static bool PressAndRelease(Rig r, Key key)
     {
         PresentationSource source = PresentationSource.FromVisual(r.Window)!;
@@ -219,8 +237,8 @@ public sealed class DisclosureTests
     });
 
     /// <summary>
-    /// Sends repeated key-downs. <see cref="KeyEventArgs.IsRepeat"/> has no public setter, so it is set the way the keyboard device sets it.
-    /// True when every one was handled.
+    /// Sends repeated key-downs. <see cref="KeyEventArgs.IsRepeat"/> has no public setter, so it is set the way the keyboard device sets
+    /// it. True when every one was handled.
     /// </summary>
     private static bool Repeat(Rig r, Key key, int times)
     {
@@ -228,7 +246,8 @@ public sealed class DisclosureTests
         bool handled = true;
         for (int i = 0; i < times; i++)
         {
-            KeyEventArgs down = new(Keyboard.PrimaryDevice, source, Environment.TickCount, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+            KeyEventArgs down = new(Keyboard.PrimaryDevice, source, Environment.TickCount,
+                key) { RoutedEvent = Keyboard.PreviewKeyDownEvent };
             MethodInfo? setRepeat = typeof(KeyEventArgs).GetMethod("SetRepeat", BindingFlags.Instance | BindingFlags.NonPublic);
             Assert.NotNull(setRepeat);
             _ = setRepeat.Invoke(down, [true]);
@@ -246,7 +265,8 @@ public sealed class DisclosureTests
     [InlineData(Key.Space)]
     public void AHeldKeyOpensItOnceAndItsRepeatsNeitherShutItNorReachTheDefaultButton(Key key) => Sta.Run(() =>
     {
-        // the first down half opens it; the repeats that follow while the key is held are taken (so the default button never sees them) and change nothing
+        // the first down half opens it; the repeats that follow while the key is held are taken
+        // (so the default button never sees them) and change nothing
         using Rig r = new();
         PresentationSource source = PresentationSource.FromVisual(r.Window)!;
         KeyEventArgs first = new(Keyboard.PrimaryDevice, source, Environment.TickCount, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent };
@@ -261,8 +281,8 @@ public sealed class DisclosureTests
     [Fact]
     public void EnterOpensItAndPressesNothingElseEvenWhereAButtonWouldLeaveEnterToTheWindow() => Sta.Run(() =>
     {
-        // A button takes Enter only while KeyboardNavigation.AcceptsReturn is true for it (its default); a stock toggle button told otherwise lets Enter go
-        // on to the window's default button. The header takes Enter itself, before any of that is asked.
+        // A button takes Enter only while KeyboardNavigation.AcceptsReturn is true for it (its default); a stock toggle button told
+        // otherwise lets Enter go on to the window's default button. The header takes Enter itself, before any of that is asked.
         using Rig r = new();
         KeyboardNavigation.SetAcceptsReturn(r.Header, false);
         Assert.True(Looks.Press(r.Window, Key.Enter));
@@ -297,7 +317,8 @@ public sealed class DisclosureTests
     [Fact]
     public void EnterOnACheckBoxPressesTheDefaultButton() => Sta.Run(() =>
     {
-        // the control: a check box in the same place (a stock toggle button handles Enter itself, a check box does not), so the window's default button gets the key. The test above is not vacuous: Press does reach a default button.
+        // the control: a check box in the same place (a stock toggle button handles Enter itself, a check box does not), so the window's
+        // default button gets the key. The test above is not vacuous: Press does reach a default button.
         Window window = new() { Width = 300, Height = 200, ShowInTaskbar = false };
         int pressed = 0;
         Button defaultButton = new() { Content = "Start sharing", IsDefault = true };
@@ -318,8 +339,8 @@ public sealed class DisclosureTests
     });
 
     /// <summary>
-    /// Under a centred statement (the main window, About, the setup window, the helper's progress) the header is centred, and opening it moves it not at
-    /// all: it stays under the pointer that pressed it. By default it sits at the left, as before.
+    /// Under a centred statement (the main window, About, the setup window, the helper's progress) the header is centred, and opening it
+    /// moves it not at all: it stays under the pointer that pressed it. By default it sits at the left, as before.
     /// </summary>
     [Theory]
     [InlineData(HorizontalAlignment.Center)]
@@ -329,7 +350,11 @@ public sealed class DisclosureTests
         Disclosure more = new()
         {
             Header = "Learn more",
-            Content = new TextBlock { Text = "A line of text that is a good deal wider than the header above it, as Learn more's text always is.", TextWrapping = TextWrapping.Wrap },
+            Content = new TextBlock
+            {
+                Text = "A line of text that is a good deal wider than the header above it, as Learn more's text always is.",
+                TextWrapping = TextWrapping.Wrap
+            },
         };
         if (header == HorizontalAlignment.Center) { more.HorizontalContentAlignment = HorizontalAlignment.Center; }
         StackPanel panel = new() { Width = 400 };

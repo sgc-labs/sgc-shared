@@ -23,7 +23,8 @@ public sealed partial class DesignDocumentTokenTests
     {
         List<string[]> rows = CoreRows();
         Assert.True(rows.Count >= 10, $"section 2.1 has {rows.Count} rows: the table was not found");
-        Dictionary<string, string> light = Tokens("BrandLight.xaml"), dark = Tokens("BrandDark.xaml"), high = Tokens("BrandHighContrast.xaml");
+        Dictionary<string, string> light = Tokens("BrandLight.xaml"), dark = Tokens("BrandDark.xaml"),
+            high = Tokens("BrandHighContrast.xaml");
         List<string> wrong = [];
         foreach (string[] row in rows)
         {
@@ -39,7 +40,8 @@ public sealed partial class DesignDocumentTokenTests
     public void TheFourStatesHaveTheColoursTheDocumentGivesAndAreWindowsTextInHighContrast()
     {
         string section = Section("### 2.2", "### 2.3");
-        Dictionary<string, string> light = Tokens("BrandLight.xaml"), dark = Tokens("BrandDark.xaml"), high = Tokens("BrandHighContrast.xaml");
+        Dictionary<string, string> light = Tokens("BrandLight.xaml"), dark = Tokens("BrandDark.xaml"),
+            high = Tokens("BrandHighContrast.xaml");
         foreach (string state in States)
         {
             Match m = Regex.Match(section, "`" + state + "` (#[0-9A-Fa-f]{6}) / (#[0-9A-Fa-f]{6})");
@@ -67,9 +69,12 @@ public sealed partial class DesignDocumentTokenTests
         // A pair that is the same Windows colour on both sides is invisible in every contrast theme.
         Dictionary<string, string> high = Tokens("BrandHighContrast.xaml");
         List<string> unseen = [.. BrandContrast.Pairings
-            .Where(p => high.TryGetValue("Brand." + p.Foreground, out string? fore) && high.TryGetValue("Brand." + p.Background, out string? back) && fore == back)
+            .Where(p => high.TryGetValue("Brand." + p.Foreground, out string? fore)
+                && high.TryGetValue("Brand." + p.Background, out string? back)
+                && fore == back)
             .Select(p => $"Brand.{p.Foreground} on Brand.{p.Background} ({p.Use}): both {high["Brand." + p.Foreground]}")];
-        Assert.True(unseen.Count == 0, "the same colour on both sides in high contrast:" + Environment.NewLine + string.Join(Environment.NewLine, unseen));
+        Assert.True(unseen.Count == 0,
+            "the same colour on both sides in high contrast:" + Environment.NewLine + string.Join(Environment.NewLine, unseen));
     }
 
     private static List<string> Keys(string file) =>
@@ -78,14 +83,21 @@ public sealed partial class DesignDocumentTokenTests
 
     private static void Check(List<string> wrong, string key, string set, string cell, Dictionary<string, string> tokens)
     {
-        if (!tokens.TryGetValue(key, out string? actual)) { wrong.Add($"{key}: not in the {set} file"); return; }
+        if (!tokens.TryGetValue(key, out string? actual))
+        {
+            wrong.Add($"{key}: not in the {set} file");
+            return;
+        }
         string said = cell.Trim() switch
         {
             "clear" => "Transparent",
             string c when c.StartsWith('#') => c.ToUpperInvariant(),
             string c => c,
         };
-        if (!string.Equals(said, actual, StringComparison.Ordinal)) { wrong.Add($"{key} ({set}): the document says {cell.Trim()}, the file {actual}"); }
+        if (!string.Equals(said, actual, StringComparison.Ordinal))
+        {
+            wrong.Add($"{key} ({set}): the document says {cell.Trim()}, the file {actual}");
+        }
     }
 
     /// <summary>The rows of section 2.1's table, each cut into its cells (token, light, dark, high contrast, use).</summary>
@@ -104,7 +116,8 @@ public sealed partial class DesignDocumentTokenTests
         return text[start..end];
     }
 
-    /// <summary>Each brush in a token file: its key, and its colour as the document writes it (#RRGGBB, Transparent, or the Windows colour's name in high contrast).</summary>
+    /// <summary>Each brush in a token file: its key, and its colour as the document writes it (#RRGGBB,
+    /// Transparent, or the Windows colour's name in high contrast).</summary>
     private static Dictionary<string, string> Tokens(string file)
     {
         XDocument doc = XDocument.Load(Path.Combine(Repo.Src("Sgc.Shell"), "Design", file));

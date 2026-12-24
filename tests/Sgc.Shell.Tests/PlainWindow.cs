@@ -4,14 +4,17 @@ using System.Runtime.InteropServices;
 
 namespace Sgc.Shell.Tests;
 
-/// <summary>A bare window that is not one of WPF's, out of sight, to stand for another app's: WPF sees only that its own lost the keyboard.</summary>
+/// <summary>A bare window that is not one of WPF's, out of sight, to stand for another app's:
+/// WPF sees only that its own lost the keyboard.</summary>
 internal sealed class PlainWindow : IDisposable
 {
-    private const uint Popup = 0x80000000, Visible = 0x10000000, ToolWindow = 0x80;   // WS_POPUP, WS_VISIBLE, WS_EX_TOOLWINDOW (no taskbar button)
+    // WS_POPUP, WS_VISIBLE, WS_EX_TOOLWINDOW (no taskbar button)
+    private const uint Popup = 0x80000000, Visible = 0x10000000, ToolWindow = 0x80;
 
     /// <param name="visible">False for one that is never shown, as the window behind a tray icon is.</param>
     public PlainWindow(bool visible = true) =>
-        Handle = NativeMethods.CreateWindowExW(ToolWindow, "STATIC", string.Empty, Popup | (visible ? Visible : 0), -32000, -32000, 10, 10, 0, 0, 0, 0);
+        Handle = NativeMethods.CreateWindowExW(ToolWindow, "STATIC", string.Empty, Popup | (visible ? Visible : 0),
+            -32000, -32000, 10, 10, 0, 0, 0, 0);
 
     public IntPtr Handle { get; }
 
@@ -34,7 +37,8 @@ internal sealed class PlainWindow : IDisposable
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-        internal static extern IntPtr CreateWindowExW(uint extended, string className, string title, uint style, int x, int y, int width, int height, IntPtr parent, IntPtr menu, IntPtr instance, IntPtr parameter);
+        internal static extern IntPtr CreateWindowExW(uint extended, string className, string title, uint style, int x, int y, int width,
+            int height, IntPtr parent, IntPtr menu, IntPtr instance, IntPtr parameter);
 
         [DllImport("user32.dll", ExactSpelling = true, SetLastError = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]

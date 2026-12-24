@@ -124,7 +124,8 @@ public sealed class UsageCorrectionTests : IDisposable
     {
         var c = new UsageCorrection(new DateTime(2026, 11, 1), new DateTime(2026, 11, 5, 14, 20, 7), 12.5e9, 8e9, "", true);
         string json = c.ToJson();
-        Assert.Equal("{\"periodStart\":\"2026-11-01\",\"setAt\":\"2026-11-05T14:20:07\",\"providerBytes\":12500000000,\"countedBytes\":8000000000,\"networkKey\":\"\",\"countService\":true}", json);
+        Assert.Equal("{\"periodStart\":\"2026-11-01\",\"setAt\":\"2026-11-05T14:20:07\",\"providerBytes\":12500000000,"
+            + "\"countedBytes\":8000000000,\"networkKey\":\"\",\"countService\":true}", json);
         Assert.Equal(c, UsageCorrection.FromJson(json));
         CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");      // a comma for the decimal point changes nothing
         Assert.Equal(json, c.ToJson());
@@ -153,7 +154,8 @@ public sealed class UsageCorrectionTests : IDisposable
         Assert.Equal("", s.CorrectionText);
         UsageCorrection one = UsageCorrection.Create(Days(), 12, 1, true, at, "Phone hotspot");
         Assert.True(one.AppliesTo(new DateTime(2026, 11, 1), "PHONE HOTSPOT", true));     // networks match without regard to case
-        Assert.Null(Allowance.Status(Days(), 50, 1, true, new DateTime(2026, 11, 6), one)!.Correction);   // a network's correction is not for all networks
+        // a network's correction is not for all networks
+        Assert.Null(Allowance.Status(Days(), 50, 1, true, new DateTime(2026, 11, 6), one)!.Correction);
     }
 
     [Fact]
@@ -177,13 +179,16 @@ public sealed class UsageCorrectionTests : IDisposable
     [InlineData("2026-12-01T00:00:00")]                                  // its period had ended
     [InlineData("2027-11-05T14:20:07")]                                  // a year on
     public void ACorrectionMadeOutsideItsOwnPeriodReadsAsNone(string setAt) =>
-        Assert.Null(UsageCorrection.FromJson("{\"periodStart\":\"2026-11-01\",\"setAt\":\"" + setAt + "\",\"providerBytes\":5,\"countedBytes\":8,\"networkKey\":\"\",\"countService\":true}"));
+        Assert.Null(UsageCorrection.FromJson("{\"periodStart\":\"2026-11-01\",\"setAt\":\"" + setAt
+            + "\",\"providerBytes\":5,\"countedBytes\":8,\"networkKey\":\"\",\"countService\":true}"));
 
     [Fact]
     public void TheEdgesOfItsPeriodAreInsideIt()
     {
-        Assert.NotNull(UsageCorrection.FromJson("{\"periodStart\":\"2026-11-01\",\"setAt\":\"2026-11-01T00:00:00\",\"providerBytes\":5,\"countedBytes\":8,\"networkKey\":\"\",\"countService\":true}"));
-        Assert.NotNull(UsageCorrection.FromJson("{\"periodStart\":\"2026-11-15\",\"setAt\":\"2026-12-14T23:59:59\",\"providerBytes\":5,\"countedBytes\":8,\"networkKey\":\"\",\"countService\":true}"));
+        Assert.NotNull(UsageCorrection.FromJson("{\"periodStart\":\"2026-11-01\",\"setAt\":\"2026-11-01T00:00:00\",\"providerBytes\":5,"
+            + "\"countedBytes\":8,\"networkKey\":\"\",\"countService\":true}"));
+        Assert.NotNull(UsageCorrection.FromJson("{\"periodStart\":\"2026-11-15\",\"setAt\":\"2026-12-14T23:59:59\",\"providerBytes\":5,"
+            + "\"countedBytes\":8,\"networkKey\":\"\",\"countService\":true}"));
     }
 
     [Theory]
@@ -199,14 +204,25 @@ public sealed class UsageCorrectionTests : IDisposable
     [InlineData("{\"periodStart\":\"2026-11-01\",\"setAt\":\"5 Nov\",\"providerBytes\":5,\"countedBytes\":8}")]
     [InlineData("{\"periodStart\":\"2026-11-01\",\"setAt\":\"2026-11-05T14:20:07\",\"providerBytes\":5}")]
     [InlineData("{\"periodStart\":\"2026-11-01\",\"setAt\":\"2026-11-05T14:20:07\",\"providerBytes\":5,\"countedBytes\":-8}")]
-    [InlineData("{\"periodStart\":\"2026-11-01\",\"setAt\":\"2026-11-05T14:20:07\",\"providerBytes\":5,\"countedBytes\":8}")]                                           // which network and rule unknown
-    [InlineData("{\"periodStart\":\"2026-11-01\",\"setAt\":\"2026-11-05T14:20:07\",\"providerBytes\":5,\"countedBytes\":8,\"countService\":true}")]
-    [InlineData("{\"periodStart\":\"2026-11-01\",\"setAt\":\"2026-11-05T14:20:07\",\"providerBytes\":5,\"countedBytes\":8,\"networkKey\":\"\"}")]
-    [InlineData("{\"periodStart\":\"2026-11-01\",\"setAt\":\"2026-11-05T14:20:07\",\"providerBytes\":5,\"countedBytes\":8,\"networkKey\":null,\"countService\":true}")]
-    [InlineData("{\"periodStart\":\"2026-11-01\",\"setAt\":\"2026-11-05T14:20:07\",\"providerBytes\":5,\"countedBytes\":8,\"networkKey\":\"\",\"countService\":\"true\"}")]
-    [InlineData("{\"periodStart\":\"2026-11-29\",\"setAt\":\"2026-12-05T14:20:07\",\"providerBytes\":5,\"countedBytes\":8,\"networkKey\":\"\",\"countService\":true}")]   // no period starts on the 29th
-    [InlineData("{\"periodStart\":\"9999-12-01\",\"setAt\":\"9999-12-05T14:20:07\",\"providerBytes\":5,\"countedBytes\":8,\"networkKey\":\"\",\"countService\":true}")]   // no month comes after it
-    [InlineData("{\"periodStart\":\"2026-11-01\",\"setAt\":\"2026-11-05T14:20:07\",\"providerBytes\":5,\"countedBytes\":8,\"networkKey\":\"\\ude00\",\"countService\":true}")]   // half a character
+    // which network and rule unknown
+    [InlineData("{\"periodStart\":\"2026-11-01\",\"setAt\":\"2026-11-05T14:20:07\",\"providerBytes\":5,\"countedBytes\":8}")]
+    [InlineData("{\"periodStart\":\"2026-11-01\",\"setAt\":\"2026-11-05T14:20:07\",\"providerBytes\":5,"
+        + "\"countedBytes\":8,\"countService\":true}")]
+    [InlineData("{\"periodStart\":\"2026-11-01\",\"setAt\":\"2026-11-05T14:20:07\",\"providerBytes\":5,"
+        + "\"countedBytes\":8,\"networkKey\":\"\"}")]
+    [InlineData("{\"periodStart\":\"2026-11-01\",\"setAt\":\"2026-11-05T14:20:07\",\"providerBytes\":5,\"countedBytes\":8,"
+        + "\"networkKey\":null,\"countService\":true}")]
+    [InlineData("{\"periodStart\":\"2026-11-01\",\"setAt\":\"2026-11-05T14:20:07\",\"providerBytes\":5,\"countedBytes\":8,"
+        + "\"networkKey\":\"\",\"countService\":\"true\"}")]
+    // no period starts on the 29th
+    [InlineData("{\"periodStart\":\"2026-11-29\",\"setAt\":\"2026-12-05T14:20:07\",\"providerBytes\":5,\"countedBytes\":8,"
+        + "\"networkKey\":\"\",\"countService\":true}")]
+    // no month comes after it
+    [InlineData("{\"periodStart\":\"9999-12-01\",\"setAt\":\"9999-12-05T14:20:07\",\"providerBytes\":5,\"countedBytes\":8,"
+        + "\"networkKey\":\"\",\"countService\":true}")]
+    // half a character
+    [InlineData("{\"periodStart\":\"2026-11-01\",\"setAt\":\"2026-11-05T14:20:07\",\"providerBytes\":5,\"countedBytes\":8,"
+        + "\"networkKey\":\"\\ude00\",\"countService\":true}")]
     public void DamagedCorrectionsReadAsNone(string? text) => Assert.Null(UsageCorrection.FromJson(text));
 
     [Fact]
@@ -230,6 +246,7 @@ public sealed class UsageCorrectionTests : IDisposable
         Assert.Equal(12345678901, c.ProviderBytes);                         // to the whole byte
         Assert.Equal(8e9 + 1, c.CountedBytes);
         Assert.Equal(c, UsageCorrection.FromJson(c.ToJson()));
-        Assert.Null(UsageCorrection.FromJson(c.ToJson().Replace("\"networkKey\":\"", "\"networkKey\":\"\ud83d", StringComparison.Ordinal)));    // half a character
+        // half a character
+        Assert.Null(UsageCorrection.FromJson(c.ToJson().Replace("\"networkKey\":\"", "\"networkKey\":\"\ud83d", StringComparison.Ordinal)));
     }
 }

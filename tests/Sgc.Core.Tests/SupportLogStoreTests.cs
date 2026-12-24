@@ -6,13 +6,15 @@ using System.Text;
 
 namespace Sgc.Core.Tests;
 
-/// <summary>Support log: kept in the helper's admin-only folder, opened by handle, never through a link; no log when the checks fail.</summary>
+/// <summary>Support log: kept in the helper's admin-only folder, opened by handle, never through a link;
+/// no log when the checks fail.</summary>
 public sealed class SupportLogStoreTests
 {
     private static readonly string[] Writers = ["S-1-5-32-544", "S-1-5-18"];   // Administrators and SYSTEM
     private static readonly byte[] Sample = Encoding.ASCII.GetBytes("run 2026-12-02T10:15Z SnowflakeSetup\nend Worked exit=0 5\n");
 
-    /// <summary>The helper's own check, on the folder only: the full chain cannot pass in a scratch folder, whose parents are the user's.</summary>
+    /// <summary>The helper's own check, on the folder only:
+    /// the full chain cannot pass in a scratch folder, whose parents are the user's.</summary>
     private static readonly Func<string, string?> Own = AdminOnly.Check;
 
     private static string AdminParent(TestFolder temp)
@@ -107,11 +109,13 @@ public sealed class SupportLogStoreTests
     [Fact]
     public void AFolderAnotherHelperMakesAtTheSameMomentIsFoundAndUsed()
     {
-        // Two helpers start at once: both look, find no support folder, and make one. The second's make finds it there; it must use that one, not fail.
+        // Two helpers start at once: both look, find no support folder, and make one.
+        // The second's make finds it there; it must use that one, not fail.
         using TestFolder temp = new();
         string helper = temp.MakeDirectory("helper");
         using SafeNode root = SafeFs.OpenRoot(helper, directory: true);
-        using (SafeNode folder = SupportLogStore.OpenOrCreate(root, SupportLogStore.FolderName, directory: true, sddl: null, SafeAccess.None, exclusive: false,
+        using (SafeNode folder = SupportLogStore.OpenOrCreate(root, SupportLogStore.FolderName, directory: true, sddl: null,
+            SafeAccess.None, exclusive: false,
             beforeMake: () => Directory.CreateDirectory(LogFolderIn(helper))))
         {
             Assert.True(folder.IsDirectory);
@@ -128,7 +132,8 @@ public sealed class SupportLogStoreTests
         _ = Directory.CreateDirectory(LogFolderIn(helper));
         using SafeNode root = SafeFs.OpenRoot(helper, directory: true);
         using SafeNode folder = SafeFs.OpenChild(root, SupportLogStore.FolderName, directory: true, SafeAccess.None);
-        using (SafeNode file = SupportLogStore.OpenOrCreate(folder, SupportLogStore.FileName, directory: false, sddl: null, SafeAccess.ReadWrite, exclusive: false,
+        using (SafeNode file = SupportLogStore.OpenOrCreate(folder, SupportLogStore.FileName, directory: false, sddl: null,
+            SafeAccess.ReadWrite, exclusive: false,
             beforeMake: () => File.WriteAllBytes(SupportLogStore.PathFor(helper), Sample)))
         {
             Assert.Equal(Sample, SafeFs.ReadAll(file, 1024));   // the other helper's lines are kept
@@ -138,11 +143,13 @@ public sealed class SupportLogStoreTests
     [Fact]
     public void AnUnsharedFileMadeAtTheSameMomentIsLeftToTheCallerToTryAgain()
     {
-        // The lock and the guard are opened unshared: the other helper holds the one it made, so the caller's own retry decides (busy, or wait).
+        // The lock and the guard are opened unshared: the other helper holds the one it made,
+        // so the caller's own retry decides (busy, or wait).
         using TestFolder temp = new();
         string helper = temp.MakeDirectory("helper");
         using SafeNode root = SafeFs.OpenRoot(helper, directory: true);
-        IOException refused = Assert.ThrowsAny<IOException>(() => SupportLogStore.OpenOrCreate(root, SupportLogStore.GuardName, directory: false, sddl: null, SafeAccess.ReadWrite, exclusive: true,
+        IOException refused = Assert.ThrowsAny<IOException>(() => SupportLogStore.OpenOrCreate(root, SupportLogStore.GuardName,
+            directory: false, sddl: null, SafeAccess.ReadWrite, exclusive: true,
             beforeMake: () => File.WriteAllBytes(Path.Combine(helper, SupportLogStore.GuardName), [])));
         Assert.IsNotType<UnsafePathException>(refused);
         Assert.Equal(183, Assert.IsType<System.ComponentModel.Win32Exception>(refused.InnerException).NativeErrorCode);   // already exists
@@ -157,8 +164,10 @@ public sealed class SupportLogStoreTests
         using (Host.HoldOplock(guard, lookOnly: true))
         {
             System.Diagnostics.Stopwatch took = System.Diagnostics.Stopwatch.StartNew();
-            Assert.Null(await Task.Run(() => SupportLogStore.TakeGuard(folder)).WaitAsync(TimeSpan.FromSeconds(30)));   // null, not an error, which would stop the log for the run
-            Assert.True(took.Elapsed < TimeSpan.FromSeconds(10), $"it took {took.Elapsed}");   // one second and room for a busy PC, never one second for each of its tries
+            // null, not an error, which would stop the log for the run
+            Assert.Null(await Task.Run(() => SupportLogStore.TakeGuard(folder)).WaitAsync(TimeSpan.FromSeconds(30)));
+            // one second and room for a busy PC, never one second for each of its tries
+            Assert.True(took.Elapsed < TimeSpan.FromSeconds(10), $"it took {took.Elapsed}");
         }
         using IDisposable? taken = SupportLogStore.TakeGuard(folder);
         Assert.NotNull(taken);
@@ -171,7 +180,8 @@ public sealed class SupportLogStoreTests
         string helper = temp.MakeDirectory("helper");
         string elsewhere = temp.MakeDirectory("elsewhere");
         using SafeNode root = SafeFs.OpenRoot(helper, directory: true);
-        _ = Assert.Throws<UnsafePathException>(() => SupportLogStore.OpenOrCreate(root, SupportLogStore.FolderName, directory: true, sddl: null, SafeAccess.None, exclusive: false,
+        _ = Assert.Throws<UnsafePathException>(() => SupportLogStore.OpenOrCreate(root, SupportLogStore.FolderName, directory: true,
+            sddl: null, SafeAccess.None, exclusive: false,
             beforeMake: () => Host.MakeJunction(LogFolderIn(helper), elsewhere)));
     }
 
@@ -180,7 +190,8 @@ public sealed class SupportLogStoreTests
     {
         using TestFolder temp = new();
         string helper = temp.MakeDirectory("helper");
-        Assert.Null(SupportLogStore.OpenForWrite(helper, _ => null));   // even with the folder checks passed: the log is written only by the elevated helper
+        // even with the folder checks passed: the log is written only by the elevated helper
+        Assert.Null(SupportLogStore.OpenForWrite(helper, _ => null));
         Assert.False(Directory.Exists(LogFolderIn(helper)));
     }
 
@@ -220,13 +231,15 @@ public sealed class SupportLogStoreTests
         SupportLogStore first = SupportLogStore.OpenForWrite(helper, Own)!;
         SupportLogStore second = SupportLogStore.OpenForWrite(helper, Own)!;
         string guardPath = Path.Combine(LogFolderIn(helper), SupportLogStore.GuardName);
-        using (SupportLogFile running = new(first, () => new DateTime(2026, 12, 2, 11, 0, 0, DateTimeKind.Utc)))   // each log disposes its store
+        // each log disposes its store
+        using (SupportLogFile running = new(first, () => new DateTime(2026, 12, 2, 11, 0, 0, DateTimeKind.Utc)))
         using (SupportLogFile busy = new(second, () => new DateTime(2026, 12, 2, 11, 0, 0, DateTimeKind.Utc)))
         {
             using (IDisposable? held = first.Guard())
             {
                 Assert.NotNull(held);
-                Assert.Null(AdminOnly.Check(guardPath));   // the guard has the lock file's permissions: only administrators and SYSTEM may change it
+                // the guard has the lock file's permissions: only administrators and SYSTEM may change it
+                Assert.Null(AdminOnly.Check(guardPath));
                 DateTime began = DateTime.UtcNow;
                 Assert.Null(second.Guard());   // held all the time it waits: that line would not be written
                 Assert.True(DateTime.UtcNow - began >= TimeSpan.FromMilliseconds(500), "it waited before giving up");
@@ -236,7 +249,8 @@ public sealed class SupportLogStoreTests
             busy.Refused(SupportRefusal.Busy);
             running.RunEnded(SupportOutcome.Worked, 0, TimeSpan.FromMilliseconds(5));
         }
-        Assert.Equal("run 2026-12-02T11:00Z SnowflakeSetup\nrefused 2026-12-02T11:00Z Busy\nend Worked exit=0 5\n", Encoding.ASCII.GetString(File.ReadAllBytes(SupportLogStore.PathFor(helper))));
+        Assert.Equal("run 2026-12-02T11:00Z SnowflakeSetup\nrefused 2026-12-02T11:00Z Busy\nend Worked exit=0 5\n",
+            Encoding.ASCII.GetString(File.ReadAllBytes(SupportLogStore.PathFor(helper))));
     }
 
     private static void AssertEveryoneMayOnlyRead(string path, bool directory)
@@ -244,13 +258,17 @@ public sealed class SupportLogStoreTests
         FileSystemSecurity security = directory ? new DirectoryInfo(path).GetAccessControl() : new FileInfo(path).GetAccessControl();
         Assert.True(security.AreAccessRulesProtected, $"{path} inherits permissions");
         AuthorizationRuleCollection rules = security.GetAccessRules(true, true, typeof(SecurityIdentifier));
-        FileSystemAccessRule users = rules.Cast<FileSystemAccessRule>().Single(r => r.IdentityReference.Value == "S-1-5-32-545");   // BUILTIN\Users
+        // BUILTIN\Users
+        FileSystemAccessRule users = rules.Cast<FileSystemAccessRule>().Single(r => r.IdentityReference.Value == "S-1-5-32-545");
         Assert.Equal(AccessControlType.Allow, users.AccessControlType);
         Assert.True((users.FileSystemRights & FileSystemRights.ReadData) != 0);
-        FileSystemRights write = FileSystemRights.WriteData | FileSystemRights.AppendData | FileSystemRights.WriteExtendedAttributes | FileSystemRights.WriteAttributes
-            | FileSystemRights.Delete | FileSystemRights.DeleteSubdirectoriesAndFiles | FileSystemRights.ChangePermissions | FileSystemRights.TakeOwnership;
+        FileSystemRights write = FileSystemRights.WriteData | FileSystemRights.AppendData | FileSystemRights.WriteExtendedAttributes
+            | FileSystemRights.WriteAttributes
+            | FileSystemRights.Delete | FileSystemRights.DeleteSubdirectoriesAndFiles | FileSystemRights.ChangePermissions
+            | FileSystemRights.TakeOwnership;
         Assert.Equal((FileSystemRights)0, users.FileSystemRights & write);
-        Assert.All(rules.Cast<FileSystemAccessRule>().Where(r => r.AccessControlType == AccessControlType.Allow && (r.FileSystemRights & write) != 0),
+        Assert.All(rules.Cast<FileSystemAccessRule>()
+            .Where(r => r.AccessControlType == AccessControlType.Allow && (r.FileSystemRights & write) != 0),
             r => Assert.Contains(r.IdentityReference.Value, Writers));   // Administrators and SYSTEM are the only accounts that may write
         Assert.Equal("S-1-5-32-544", security.GetOwner(typeof(SecurityIdentifier))!.Value);
     }
@@ -269,13 +287,15 @@ public sealed class SupportLogStoreTests
             store.Write(Sample);
         }
         Assert.Equal(Sample, File.ReadAllBytes(SupportLogStore.PathFor(helper)));
-        using (SupportLogFile log = new(SupportLogStore.OpenForWrite(helper, Own)!, () => new DateTime(2026, 12, 2, 11, 0, 0, DateTimeKind.Utc)))
+        using (SupportLogFile log = new(SupportLogStore.OpenForWrite(helper, Own)!,
+            () => new DateTime(2026, 12, 2, 11, 0, 0, DateTimeKind.Utc)))
         {
             log.Refused(SupportRefusal.NotTheApp);   // the older log is kept and added to
         }
         byte[]? read = SupportLogStore.ReadFrom(helper, Own);   // with the real check, in a real admin-only folder
         Assert.NotNull(read);
-        Assert.Equal("run 2026-12-02T10:15Z SnowflakeSetup\nend Worked exit=0 5\nrefused 2026-12-02T11:00Z NotTheApp\n", Encoding.ASCII.GetString(read));
+        Assert.Equal("run 2026-12-02T10:15Z SnowflakeSetup\nend Worked exit=0 5\nrefused 2026-12-02T11:00Z NotTheApp\n",
+            Encoding.ASCII.GetString(read));
         string? report = SupportReport.Build(read, "Sample App", "0.9.0", DateTime.UtcNow);
         Assert.Contains("Entry 2: the helper did nothing, 2 Dec 2026 11:00 UTC", report, StringComparison.Ordinal);
     }
@@ -315,7 +335,8 @@ public sealed class SupportLogStoreTests
         string logFolder = LogFolderIn(helper);
         _ = Directory.CreateDirectory(logFolder);
         DirectorySecurity open = new DirectoryInfo(logFolder).GetAccessControl();
-        open.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null), FileSystemRights.Modify, InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+        open.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null), FileSystemRights.Modify,
+            InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
         new DirectoryInfo(logFolder).SetAccessControl(open);
         Assert.Null(SupportLogStore.OpenForWrite(helper, Own));
         Assert.Empty(Directory.GetFileSystemEntries(logFolder));   // nothing was put in it

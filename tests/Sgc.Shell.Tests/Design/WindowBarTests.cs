@@ -19,8 +19,9 @@ using Sgc.TestSupport;
 namespace Sgc.Shell.Tests.Design;
 
 /// <summary>
-/// The family's title bar (<see cref="WindowBar"/>): what Windows still does for a window that has it (move, minimise, close, its menu, a maximised size), what a screen reader and the Tab key
-/// find in it, and its looks. Most run on the hidden desktop: they need a window on a real screen.
+/// The family's title bar (<see cref="WindowBar"/>): what Windows still does for a window that has it (move, minimise, close, its menu, a
+/// maximised size), what a screen reader and the Tab key find in it, and its looks.
+/// Most run on the hidden desktop: they need a window on a real screen.
 /// </summary>
 [Collection("TextScale")]
 [Trait("Screen", "Size")]
@@ -36,7 +37,8 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
         return mark;
     }
 
-    private static Window Open(ResizeMode sizes = ResizeMode.CanMinimize, BrandMode mode = BrandMode.Light, Point? at = null, bool fit = false, string title = "Sample", BarOver over = BarOver.Page)
+    private static Window Open(ResizeMode sizes = ResizeMode.CanMinimize, BrandMode mode = BrandMode.Light, Point? at = null,
+        bool fit = false, string title = "Sample", BarOver over = BarOver.Page)
     {
         StackPanel page = new();
         _ = page.Children.Add(new Button { Content = "First", Height = 40 });
@@ -49,7 +51,8 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
         WindowBar.Give(window, Mark(), over: over);
         if (at is { } place)
         {
-            (window.WindowStartupLocation, window.Left, window.Top, window.ShowActivated) = (WindowStartupLocation.Manual, place.X, place.Y, false);
+            (window.WindowStartupLocation, window.Left, window.Top, window.ShowActivated) = (WindowStartupLocation.Manual,
+                place.X, place.Y, false);
             window.Show();
         }
         else { Looks.ShowOutOfSight(window); }
@@ -69,36 +72,66 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
     private static Button Named(Window window, string name) =>
         Looks.ControlView(window).OfType<ButtonAutomationPeer>().Where(p => p.GetName() == name).Select(p => (Button)p.Owner).Single();
 
-    private static void Invoke(Button button) => ((IInvokeProvider)UIElementAutomationPeer.CreatePeerForElement(button).GetPattern(PatternInterface.Invoke)).Invoke();
+    private static void Invoke(Button button) =>
+        ((IInvokeProvider)UIElementAutomationPeer.CreatePeerForElement(button).GetPattern(PatternInterface.Invoke)).Invoke();
 
-    /// <summary>Why the bar is ours: Windows' own shows a greyed Maximise beside Minimise in a window that cannot be sized, also with the frame drawn into the window.</summary>
+    /// <summary>Why the bar is ours: Windows' own shows a greyed Maximise beside Minimise in a window that cannot be sized,
+    /// also with the frame drawn into the window.</summary>
     [HiddenDesktopFact]
     public void WindowsOwnButtonsKeepAGreyMaximise() => Sta.Run(() =>
     {
         foreach (bool glass in (bool[])[false, true])
         {
-            Window window = new() { Width = 420, Height = 376, Left = 200, Top = 100, WindowStartupLocation = WindowStartupLocation.Manual, ResizeMode = ResizeMode.CanMinimize, ShowActivated = false, ShowInTaskbar = false };
-            if (glass) { WindowChrome.SetWindowChrome(window, new WindowChrome { GlassFrameThickness = new Thickness(-1), UseAeroCaptionButtons = true, CaptionHeight = 32 }); }
+            Window window = new()
+            {
+                Width = 420,
+                Height = 376,
+                Left = 200,
+                Top = 100,
+                WindowStartupLocation = WindowStartupLocation.Manual,
+                ResizeMode = ResizeMode.CanMinimize,
+                ShowActivated = false,
+                ShowInTaskbar = false
+            };
+            if (glass)
+            {
+                WindowChrome.SetWindowChrome(window,
+                    new WindowChrome { GlassFrameThickness = new Thickness(-1), UseAeroCaptionButtons = true, CaptionHeight = 32 });
+            }
             window.Show();
             try
             {
                 Looks.Settle(window);
                 TitleBarInfo bar = new() { Size = Marshal.SizeOf<TitleBarInfo>(), State = new int[6], Place = new Box[6] };
                 _ = Native.TitleBar(Handle(window), 0x033F, IntPtr.Zero, ref bar);
-                output.WriteLine($"glass {glass}: minimise {bar.State[2]:X} {bar.Place[2]}, maximise {bar.State[3]:X} {bar.Place[3]}, close {bar.State[5]:X} {bar.Place[5]}");
-                Assert.Equal((0, 1, 0), (bar.State[2] & 0x8001, bar.State[3] & 0x8001, bar.State[5] & 0x8001));   // 1: unavailable; 8000: not shown
+                output.WriteLine($"glass {glass}: minimise {bar.State[2]:X} {bar.Place[2]}, maximise {bar.State[3]:X} {bar.Place[3]}, "
+                    + $"close {bar.State[5]:X} {bar.Place[5]}");
+                // 1: unavailable; 8000: not shown
+                Assert.Equal((0, 1, 0), (bar.State[2] & 0x8001, bar.State[3] & 0x8001, bar.State[5] & 0x8001));
                 Assert.True(bar.Place[3].Right > bar.Place[3].Left);
             }
             finally { window.Close(); }
         }
     });
 
-    /// <summary>A window as high as its content opens in the middle of its owner, though WPF places it while Windows' own caption is still counted.</summary>
+    /// <summary>A window as high as its content opens in the middle of its owner,
+    /// though WPF places it while Windows' own caption is still counted.</summary>
     [HiddenDesktopFact]   // on a real screen: WPF puts a window in the middle of its owner only there
     public void AWindowAsHighAsItsContentOpensInTheMiddle() => Sta.Run(() =>
     {
         Window owner = Open(at: new Point(150, 60));
-        Window window = new() { Title = "Sample", Width = 420, SizeToContent = SizeToContent.Height, Content = new Border { Height = 180 }, ResizeMode = ResizeMode.CanMinimize, ShowInTaskbar = false, ShowActivated = false, Owner = owner, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        Window window = new()
+        {
+            Title = "Sample",
+            Width = 420,
+            SizeToContent = SizeToContent.Height,
+            Content = new Border { Height = 180 },
+            ResizeMode = ResizeMode.CanMinimize,
+            ShowInTaskbar = false,
+            ShowActivated = false,
+            Owner = owner,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner
+        };
         window.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Window");
         BrandTheme.Use(window, BrandMode.Light);
         WindowBar.Give(window, Mark());
@@ -106,11 +139,16 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
         try
         {
             Looks.Settle(window);
-            output.WriteLine($"owner {owner.Left}, {owner.Top}, {owner.ActualWidth} x {owner.ActualHeight}; window {window.Left}, {window.Top}, {window.ActualWidth} x {window.ActualHeight}");
+            output.WriteLine($"owner {owner.Left}, {owner.Top}, {owner.ActualWidth} x {owner.ActualHeight}; window {window.Left}, "
+                + $"{window.Top}, {window.ActualWidth} x {window.ActualHeight}");
             Assert.Equal(owner.Top + (owner.ActualHeight / 2), window.Top + (window.ActualHeight / 2), 1.0);
             Assert.Equal(owner.Left + (owner.ActualWidth / 2), window.Left + (window.ActualWidth / 2), 1.0);
         }
-        finally { window.Close(); owner.Close(); }
+        finally
+        {
+            window.Close();
+            owner.Close();
+        }
     });
 
     /// <summary>One left at the bottom of the screen comes back there.</summary>
@@ -121,7 +159,16 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
         using IDisposable places = Placement.UseFile(System.IO.Path.Combine(folder, "windows.json"));
         Window Again()
         {
-            Window window = new() { Title = "Sample", Width = 420, SizeToContent = SizeToContent.Height, Content = new Border { Height = 180 }, ResizeMode = ResizeMode.CanMinimize, ShowInTaskbar = false, ShowActivated = false };
+            Window window = new()
+            {
+                Title = "Sample",
+                Width = 420,
+                SizeToContent = SizeToContent.Height,
+                Content = new Border { Height = 180 },
+                ResizeMode = ResizeMode.CanMinimize,
+                ShowInTaskbar = false,
+                ShowActivated = false
+            };
             window.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Window");
             BrandTheme.Use(window, BrandMode.Light);
             Placement.SetRemembers(window, "sample");   // before the bar, as in a window's XAML
@@ -154,7 +201,19 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
     {
         Rect area = new(-10000, -10000, 1366, 720);
         using IDisposable screen = ScrollAccess.UseWorkArea(_ => area);
-        Window window = new() { Title = "Sample", Width = 420, SizeToContent = SizeToContent.Height, Content = new ScrollViewer { Content = new Border { Height = 2000 } }, ResizeMode = ResizeMode.CanMinimize, ShowInTaskbar = false, ShowActivated = false, Left = area.Left + 200, Top = area.Top + 300, WindowStartupLocation = WindowStartupLocation.Manual };
+        Window window = new()
+        {
+            Title = "Sample",
+            Width = 420,
+            SizeToContent = SizeToContent.Height,
+            Content = new ScrollViewer { Content = new Border { Height = 2000 } },
+            ResizeMode = ResizeMode.CanMinimize,
+            ShowInTaskbar = false,
+            ShowActivated = false,
+            Left = area.Left + 200,
+            Top = area.Top + 300,
+            WindowStartupLocation = WindowStartupLocation.Manual
+        };
         window.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Window");
         BrandTheme.Use(window, BrandMode.Light);
         WindowBar.Give(window, Mark());
@@ -189,8 +248,13 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
         Window window = Open();
         try
         {
-            Assert.Equal(["First", "Last", "Move window", "Minimise", "Close"], Looks.ControlView(window).Where(p => p.GetAutomationControlType() == AutomationControlType.Button).Select(p => p.GetName()));
-            List<string> stops = [.. Looks.TabStops(window).OfType<UIElement>().Select(e => UIElementAutomationPeer.CreatePeerForElement(e).GetName())];
+            Assert.Equal(["First", "Last", "Move window", "Minimise", "Close"],
+                Looks.ControlView(window)
+                    .Where(p => p.GetAutomationControlType() == AutomationControlType.Button)
+                    .Select(p => p.GetName()));
+            List<string> stops = [.. Looks.TabStops(window)
+                .OfType<UIElement>()
+                .Select(e => UIElementAutomationPeer.CreatePeerForElement(e).GetName())];
             Assert.Equal(["First", "Last", "Move window"], stops);
         }
         finally { window.Close(); }
@@ -215,7 +279,8 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
                 Assert.Equal(new Size(width, height), button.RenderSize);
             });
             Button close = Named(window, "Close");
-            Assert.Equal(Looks.ClientSize(window).Width, close.TransformToAncestor(window).Transform(new Point(close.ActualWidth, 0)).X, 1.0);
+            Assert.Equal(Looks.ClientSize(window).Width,
+                close.TransformToAncestor(window).Transform(new Point(close.ActualWidth, 0)).X, 1.0);
         }
         finally { window.Close(); }
     });
@@ -234,7 +299,10 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
                 Assert.Equal(Caption, Hit(bar, 20, 1));   // also its first row: a window that cannot be sized has no edge to pull
                 Assert.Equal(Caption, Hit(bar, 100, bar.ActualHeight - 2));
                 Assert.Equal(Client, Hit(bar, 100, bar.ActualHeight + 4));
-                foreach (string name in (string[])["Move window", "Minimise", "Close"]) { Assert.Equal(Client, Hit(Named(window, name), 4, 1)); }
+                foreach (string name in (string[])["Move window", "Minimise", "Close"])
+                {
+                    Assert.Equal(Client, Hit(Named(window, name), 4, 1));
+                }
             }
             finally { window.Close(); }
         }
@@ -256,7 +324,8 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
                 Assert.Equal(name == "Maximise" ? maximise : Client, Hit(Named(window, name), 20, 16));
             }
             Button close = Named(window, "Close");
-            Assert.Equal((top, topRight, right, Client), (Hit(close, 20, 1), Hit(close, close.ActualWidth - 1, 1), Hit(close, close.ActualWidth - 1, 16), Hit(close, 20, 16)));
+            Assert.Equal((top, topRight, right, Client),
+                (Hit(close, 20, 1), Hit(close, close.ActualWidth - 1, 1), Hit(close, close.ActualWidth - 1, 16), Hit(close, 20, 16)));
             Assert.Equal((topLeft, left, top, Caption), (Hit(bar, 1, 1), Hit(bar, 1, 16), Hit(bar, 100, 1), Hit(bar, 100, 16)));
             window.WindowState = WindowState.Maximized;
             Looks.Settle(window);
@@ -269,7 +338,8 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
     [HiddenDesktopFact]
     public void TheKeyboardsRingIsSeenOnTheCornerButton() => Sta.Run(() =>
     {
-        PropertyInfo always = typeof(KeyboardNavigation).GetProperty("AlwaysShowFocusVisual", BindingFlags.NonPublic | BindingFlags.Static) ?? throw new InvalidOperationException("AlwaysShowFocusVisual is not in this version of WPF");
+        PropertyInfo always = typeof(KeyboardNavigation).GetProperty("AlwaysShowFocusVisual", BindingFlags.NonPublic | BindingFlags.Static)
+            ?? throw new InvalidOperationException("AlwaysShowFocusVisual is not in this version of WPF");
         object? was = always.GetValue(null);
         always.SetValue(null, true);
         try
@@ -283,12 +353,19 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
                     _ = window.Activate();
                     _ = Keyboard.Focus(button);
                     Looks.Settle(window);
-                    System.Windows.Shapes.Rectangle ring = Assert.Single(Tree.Descendants<System.Windows.Shapes.Rectangle>(window), static each => each.Name == "ARing");
-                    Assert.Equal(((SolidColorBrush)window.FindResource("Brand.FocusOnTitleBar")).Color, ((SolidColorBrush)ring.Stroke).Color);
+                    System.Windows.Shapes.Rectangle ring = Assert.Single(Tree.Descendants<System.Windows.Shapes.Rectangle>(window),
+                        static each => each.Name == "ARing");
+                    Assert.Equal(((SolidColorBrush)window.FindResource("Brand.FocusOnTitleBar")).Color,
+                        ((SolidColorBrush)ring.Stroke).Color);
                     Rect on = new(button.PointToScreen(default), button.PointToScreen(new Point(button.ActualWidth, button.ActualHeight)));
-                    Assert.True(on.Contains(new Rect(ring.PointToScreen(default), ring.PointToScreen(new Point(ring.ActualWidth, ring.ActualHeight)))), "the ring is not on the button");
+                    Assert.True(on.Contains(new Rect(ring.PointToScreen(default),
+                        ring.PointToScreen(new Point(ring.ActualWidth, ring.ActualHeight)))), "the ring is not on the button");
                     if (Environment.GetEnvironmentVariable("SGC_LOOKS_DIR") is not { Length: > 0 } dir) { continue; }
-                    foreach (double scale in (double[])[1, 1.5]) { Save(Looks.Picture(window, scale, ((SolidColorBrush)window.FindResource("Brand.TitleBar")).Color), dir, $"window-bar-ring-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}.png"); }
+                    foreach (double scale in (double[])[1, 1.5])
+                    {
+                        Save(Looks.Picture(window, scale, ((SolidColorBrush)window.FindResource("Brand.TitleBar")).Color), dir,
+                            $"window-bar-ring-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}.png");
+                    }
                 }
                 finally { window.Close(); }
             }
@@ -296,19 +373,31 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
         finally { always.SetValue(null, was); }
     });
 
-    /// <summary>Settings, About and Connections have no button in the taskbar: by themselves they would become a stub over it, with the main window switched off behind.</summary>
+    /// <summary>Settings, About and Connections have no button in the taskbar:
+    /// by themselves they would become a stub over it, with the main window switched off behind.</summary>
     [HiddenDesktopFact]
-    public void AWindowWithNoButtonInTheTaskbarIsMinimisedWithItsOwner() => MinimisedWithItsOwner(second => Invoke(Named(second, "Minimise")));
+    public void AWindowWithNoButtonInTheTaskbarIsMinimisedWithItsOwner() =>
+        MinimisedWithItsOwner(second => Invoke(Named(second, "Minimise")));
 
     /// <summary>The same from Windows' own menu (Alt+Space).</summary>
     [HiddenDesktopFact]
-    public void WindowsOwnMenuMinimisesItWithItsOwnerToo() => MinimisedWithItsOwner(second => _ = Native.SendMessage(Handle(second), 0x0112, 0xF020, IntPtr.Zero));
+    public void WindowsOwnMenuMinimisesItWithItsOwnerToo() =>
+        MinimisedWithItsOwner(second => _ = Native.SendMessage(Handle(second), 0x0112, 0xF020, IntPtr.Zero));
 
     private static void MinimisedWithItsOwner(Action<Window> minimise) => Sta.Run(() =>
     {
         Window main = Open(at: new Point(200, 100));
         main.ShowInTaskbar = true;
-        Window second = new() { Title = "Second", Width = 420, Height = 300, Owner = main, ResizeMode = ResizeMode.CanMinimize, ShowInTaskbar = false, ShowActivated = false };
+        Window second = new()
+        {
+            Title = "Second",
+            Width = 420,
+            Height = 300,
+            Owner = main,
+            ResizeMode = ResizeMode.CanMinimize,
+            ShowInTaskbar = false,
+            ShowActivated = false
+        };
         second.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Window");
         BrandTheme.Use(second, BrandMode.Light);
         WindowBar.Give(second, Mark());
@@ -335,11 +424,25 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
     [HiddenDesktopFact]
     public void AMarkThatCanBeMadeAgainFollowsWindowsAndStopsWithTheWindow() => Sta.Run(() =>
     {
-        Window window = new() { Title = "Sample", Width = 420, Height = 376, Left = 200, Top = 100, WindowStartupLocation = WindowStartupLocation.Manual, ShowActivated = false, ShowInTaskbar = false };
+        Window window = new()
+        {
+            Title = "Sample",
+            Width = 420,
+            Height = 376,
+            Left = 200,
+            Top = 100,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            ShowActivated = false,
+            ShowInTaskbar = false
+        };
         window.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Window");
         BrandTheme.Use(window, BrandMode.Light);
         List<ImageSource> made = [];
-        WindowBar.Give(window, () => { made.Add(Mark()); return made[^1]; });
+        WindowBar.Give(window, () =>
+        {
+            made.Add(Mark());
+            return made[^1];
+        });
         Assert.Single(made);
         window.Show();
         Looks.Settle(window);
@@ -356,7 +459,17 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
     [HiddenDesktopFact]
     public void ItCanBeGivenToAWindowThatHasAHandleButNotTwice() => Sta.Run(() =>
     {
-        Window window = new() { Title = "Sample", Width = 420, Height = 376, Left = 200, Top = 100, WindowStartupLocation = WindowStartupLocation.Manual, ShowActivated = false, ShowInTaskbar = false };
+        Window window = new()
+        {
+            Title = "Sample",
+            Width = 420,
+            Height = 376,
+            Left = 200,
+            Top = 100,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            ShowActivated = false,
+            ShowInTaskbar = false
+        };
         window.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Window");
         BrandTheme.Use(window, BrandMode.Light);
         _ = new WindowInteropHelper(window).EnsureHandle();
@@ -366,7 +479,8 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
         try
         {
             Looks.Settle(window);
-            Assert.Equal(9, Native.SendMessage(Handle(window), 0x84, IntPtr.Zero, At(Named(window, "Maximise"), 20, 16)));   // the bar is asked
+            // the bar is asked
+            Assert.Equal(9, Native.SendMessage(Handle(window), 0x84, IntPtr.Zero, At(Named(window, "Maximise"), 20, 16)));
         }
         finally { window.Close(); }
     });
@@ -410,7 +524,8 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.True(closed);
     });
 
-    /// <summary>Windows 11 shows its layouts over the button when the window answers "Maximise button" there, and then the mouse's messages come from Windows.</summary>
+    /// <summary>Windows 11 shows its layouts over the button when the window answers "Maximise button" there,
+    /// and then the mouse's messages come from Windows.</summary>
     [HiddenDesktopFact]
     public void WindowsKnowsWhereMaximiseIsAndTheButtonStillLightsAndWorks() => Sta.Run(() =>
     {
@@ -462,7 +577,17 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
             return (click, opened - click);
         }
 
-        Window plain = new() { Width = 420, Height = 376, Left = 200, Top = 100, WindowStartupLocation = WindowStartupLocation.Manual, ResizeMode = ResizeMode.CanMinimize, ShowActivated = false, ShowInTaskbar = false };
+        Window plain = new()
+        {
+            Width = 420,
+            Height = 376,
+            Left = 200,
+            Top = 100,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            ResizeMode = ResizeMode.CanMinimize,
+            ShowActivated = false,
+            ShowInTaskbar = false
+        };
         plain.Show();
         Window window = Open(at: new Point(200, 100));
         try
@@ -471,7 +596,10 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
             output.WriteLine($"a plain window {windows}, ours {ours}");
             Assert.Equal(1, ours.Click);
             Assert.Equal(windows.Keys, ours.Keys);
-            if (windows.Keys == 0) { output.WriteLine("Alt+Space was NOT tested: Windows opened no menu for a plain window either on this desktop."); }
+            if (windows.Keys == 0)
+            {
+                output.WriteLine("Alt+Space was NOT tested: Windows opened no menu for a plain window either on this desktop.");
+            }
         }
         finally
         {
@@ -488,7 +616,8 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
             Window window = Open(sizes, at: new Point(200, 100));
             try
             {
-                foreach (WindowState state in (WindowState[])[WindowState.Normal, WindowState.Maximized, WindowState.Normal])   // the last is a window made its own size again
+                // the last is a window made its own size again
+                foreach (WindowState state in (WindowState[])[WindowState.Normal, WindowState.Maximized, WindowState.Normal])
                 {
                     if (sizes == ResizeMode.CanMinimize && state == WindowState.Maximized) { continue; }
                     window.WindowState = state;
@@ -496,12 +625,17 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
                     FrameworkElement bar = WindowBar.GetBar(window)!, frame = (FrameworkElement)window.Template.FindName("AFrame", window);
                     _ = Native.GetWindowRect(Handle(window), out Box outer);
                     _ = Native.GetClientRect(Handle(window), out Box inner);
-                    Point start = bar.PointToScreen(new Point(0, 0)), end = frame.PointToScreen(new Point(frame.ActualWidth, frame.ActualHeight));
+                    Point start = bar.PointToScreen(new Point(0, 0)),
+                        end = frame.PointToScreen(new Point(frame.ActualWidth, frame.ActualHeight));
                     double dpi = VisualTreeHelper.GetDpi(window).DpiScaleX;
                     Rect area = SystemParameters.WorkArea;
                     area.Scale(dpi, dpi);
-                    output.WriteLine($"{sizes} {state}: window {outer}, client {inner}, bar from {start}, frame to {end}, root {Looks.ClientSize(window)}, actual {window.ActualWidth} x {window.ActualHeight}, area {area}, beyond {WindowBar.GetBeyond(window)}");
-                    Rect full = state == WindowState.Maximized ? area : new Rect(outer.Left, outer.Top, outer.Right - outer.Left, outer.Bottom - outer.Top);
+                    output.WriteLine($"{sizes} {state}: window {outer}, client {inner}, bar from {start}, frame to {end}, root "
+                        + $"{Looks.ClientSize(window)}, actual {window.ActualWidth} x {window.ActualHeight}, area {area}, beyond "
+                        + $"{WindowBar.GetBeyond(window)}");
+                    Rect full = state == WindowState.Maximized
+                        ? area
+                        : new Rect(outer.Left, outer.Top, outer.Right - outer.Left, outer.Bottom - outer.Top);
                     Assert.Equal((full.Left, full.Top), (start.X, start.Y));
                     Assert.Equal(full.Right, end.X, 1.01);
                     Assert.Equal(full.Bottom, end.Y, 1.01);
@@ -511,13 +645,17 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
         }
     });
 
-    /// <summary>A window whose inside covers the whole screen counts as a full screen one, and a taskbar that hides itself would not come back.</summary>
+    /// <summary>A window whose inside covers the whole screen counts as a full screen one,
+    /// and a taskbar that hides itself would not come back.</summary>
     [HiddenDesktopFact(RealScreen = true)]
     public void MaximisedItLeavesTwoPixelsWhereATaskbarHides() => Sta.Run(() =>
     {
         try
         {
-            foreach ((int edge, FlowDirection reads) in new[] { (0, FlowDirection.LeftToRight), (1, FlowDirection.LeftToRight), (2, FlowDirection.LeftToRight), (3, FlowDirection.LeftToRight), (0, FlowDirection.RightToLeft), (2, FlowDirection.RightToLeft) })
+            foreach ((int edge,
+                FlowDirection reads) in new[] { (0, FlowDirection.LeftToRight), (1, FlowDirection.LeftToRight),
+                    (2, FlowDirection.LeftToRight), (3, FlowDirection.LeftToRight), (0, FlowDirection.RightToLeft),
+                    (2, FlowDirection.RightToLeft) })
             {
                 HiddenTaskbar.HidesAt = asked => asked == edge;
                 Window window = Open(ResizeMode.CanResize, at: new Point(200, 100));
@@ -529,25 +667,30 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
                     Looks.Settle(window);
                     // the usable part of the screen stands for all of it (HiddenTaskbar.HidesAt)
                     double dpi = VisualTreeHelper.GetDpi(window).DpiScaleX;
-                    int across = (int)Math.Round(SystemParameters.WorkArea.Width * dpi), down = (int)Math.Round(SystemParameters.WorkArea.Height * dpi);
+                    int across = (int)Math.Round(SystemParameters.WorkArea.Width * dpi),
+                        down = (int)Math.Round(SystemParameters.WorkArea.Height * dpi);
                     _ = Native.GetWindowRect(handle, out Box outer);
                     int frame = -outer.Left;
                     Assert.True(frame > 0, $"no frame beyond the screen: {outer}");
                     FrameworkElement bar = WindowBar.GetBar(window)!, whole = (FrameworkElement)window.Template.FindName("AFrame", window);
-                    Rect filled = new(whole.PointToScreen(default), whole.PointToScreen(new Point(whole.ActualWidth, whole.ActualHeight)));   // the points change sides where the window is mirrored
+                    // the points change sides where the window is mirrored
+                    Rect filled = new(whole.PointToScreen(default), whole.PointToScreen(new Point(whole.ActualWidth, whole.ActualHeight)));
                     (Point start, Point end) = (filled.TopLeft, filled.BottomRight);
                     _ = Native.GetWindowRect(handle, out outer);
                     _ = Native.GetClientRect(handle, out Box inner);
-                    output.WriteLine($"edge {edge} {reads}: bar from {start}, frame to {end}, screen {across} x {down}, window {outer}, inside {inner}, most {window.MaxWidth} x {window.MaxHeight}, beyond {WindowBar.GetBeyond(window)}");
+                    output.WriteLine($"edge {edge} {reads}: bar from {start}, frame to {end}, screen {across} x {down}, window {outer}, "
+                        + $"inside {inner}, most {window.MaxWidth} x {window.MaxHeight}, beyond {WindowBar.GetBeyond(window)}");
                     Assert.Equal((edge == 0 ? 2 : 0, edge == 1 ? 2 : 0), (start.X, start.Y));
                     Assert.Equal(across - (edge == 2 ? 2 : 0), end.X, 1.01);
                     Assert.Equal(down - (edge == 3 ? 2 : 0), end.Y, 1.01);
-                    Assert.True(edge switch { 0 or 2 => inner.Right == across + frame - 2, _ => inner.Bottom == down + frame - 2 }, $"edge {edge}: the inside is {inner}");
+                    Assert.True(edge switch { 0 or 2 => inner.Right == across + frame - 2, _ => inner.Bottom == down + frame - 2 },
+                        $"edge {edge}: the inside is {inner}");
                     Assert.Equal(Caption, Native.SendMessage(handle, 0x84, IntPtr.Zero, At(bar, 100, bar.ActualHeight - 2)));
                     Assert.Equal(Client, Native.SendMessage(handle, 0x84, IntPtr.Zero, At(bar, 100, bar.ActualHeight + 4)));
 
                     HiddenTaskbar.HidesAt = static _ => false;   // the taskbar stops hiding while the window stays maximised
-                    Assert.True(Native.SetWindowPos(handle, IntPtr.Zero, 0, 0, 0, 0, 0x37));   // SWP_FRAMECHANGED, and no move, size, order or activation
+                    // SWP_FRAMECHANGED, and no move, size, order or activation
+                    Assert.True(Native.SetWindowPos(handle, IntPtr.Zero, 0, 0, 0, 0, 0x37));
                     Looks.Settle(window);
                     filled = new(whole.PointToScreen(default), whole.PointToScreen(new Point(whole.ActualWidth, whole.ActualHeight)));
                     Assert.Equal(new Point(0, 0), filled.TopLeft);
@@ -575,13 +718,18 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
         try
         {
             IntPtr handle = Handle(window);
-            Assert.Contains(set, s => s.Window == handle && s.Attribute == BrandTitleBar.AttributeUseImmersiveDarkMode && s.Value == (high ? 0 : 1));
-            Assert.Contains(set, s => s.Window == handle && s.Attribute == BrandTitleBar.AttributeBorderColor && s.Value == (high ? BrandTitleBar.Default : BrandTitleBar.Edge));
+            Assert.Contains(set,
+                s => s.Window == handle && s.Attribute == BrandTitleBar.AttributeUseImmersiveDarkMode && s.Value == (high ? 0 : 1));
+            Assert.Contains(set,
+                s => s.Window == handle
+                    && s.Attribute == BrandTitleBar.AttributeBorderColor
+                    && s.Value == (high ? BrandTitleBar.Default : BrandTitleBar.Edge));
         }
         finally { window.Close(); }
     }
 
-    /// <summary>High contrast switched while the window is open: Windows' edge gets its colour, and the part that moves the window grows with the wider border.</summary>
+    /// <summary>High contrast switched while the window is open:
+    /// Windows' edge gets its colour, and the part that moves the window grows with the wider border.</summary>
     [HiddenDesktopFact]
     public void AnOpenWindowFollowsHighContrast() => Sta.Run(() =>
     {
@@ -626,7 +774,18 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
     public void AMaximisedWindowOfWindowsOwnIsFilledToo() => Sta.Run(() =>
     {
         Border page = new();
-        Window window = new() { Title = "Sample", Content = page, Width = 420, Height = 376, Left = 200, Top = 100, WindowStartupLocation = WindowStartupLocation.Manual, ShowActivated = false, ShowInTaskbar = false };
+        Window window = new()
+        {
+            Title = "Sample",
+            Content = page,
+            Width = 420,
+            Height = 376,
+            Left = 200,
+            Top = 100,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            ShowActivated = false,
+            ShowInTaskbar = false
+        };
         window.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Window");
         BrandTheme.Use(window, BrandMode.Light);
         window.Show();
@@ -637,7 +796,8 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
                 Looks.Settle(window);
                 _ = Native.GetClientRect(Handle(window), out Box inner);
                 double dpi = VisualTreeHelper.GetDpi(window).DpiScaleX;
-                output.WriteLine($"{window.WindowState}: client {inner}, page {page.ActualWidth * dpi} x {page.ActualHeight * dpi}, most {window.MaxWidth} x {window.MaxHeight}");
+                output.WriteLine($"{window.WindowState}: client {inner}, page {page.ActualWidth * dpi} x {page.ActualHeight * dpi}, most "
+                    + $"{window.MaxWidth} x {window.MaxHeight}");
                 return new Size(Math.Abs(inner.Right - (page.ActualWidth * dpi)), Math.Abs(inner.Bottom - (page.ActualHeight * dpi)));
             }
             _ = Short();
@@ -659,7 +819,8 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
         try
         {
             Size inside = Looks.ClientSize(window);
-            output.WriteLine($"inside {inside}, window {window.ActualWidth} x {window.ActualHeight}, hidden border {HiddenBorder.Of(Handle(window))}");
+            output.WriteLine($"inside {inside}, window {window.ActualWidth} x {window.ActualHeight}, hidden border "
+                + $"{HiddenBorder.Of(Handle(window))}");
             Assert.Equal(300, inside.Width, 1.0);
             Assert.Equal(32 + 80, inside.Height, 1.0);
         }
@@ -683,15 +844,19 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
 
     private static Color Token(Window window, string token) => ((SolidColorBrush)window.FindResource("Brand." + token)).Color;
 
-    private static readonly FieldInfo Active = typeof(Window).GetField("IsActivePropertyKey", BindingFlags.NonPublic | BindingFlags.Static)!, Pointed = typeof(UIElement).GetField("IsMouseOverPropertyKey", BindingFlags.NonPublic | BindingFlags.Static)!;
+    private static readonly FieldInfo Active = typeof(Window).GetField("IsActivePropertyKey",
+        BindingFlags.NonPublic | BindingFlags.Static)!,
+            Pointed = typeof(UIElement).GetField("IsMouseOverPropertyKey", BindingFlags.NonPublic | BindingFlags.Static)!;
 
     private static void Activate(Window window, bool on)
     {
         window.SetValue((DependencyPropertyKey)Active.GetValue(null)!, on);
-        typeof(Window).GetMethod(on ? "OnActivated" : "OnDeactivated", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(window, [EventArgs.Empty]);
+        typeof(Window).GetMethod(on ? "OnActivated" : "OnDeactivated",
+            BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(window, [EventArgs.Empty]);
     }
 
-    /// <summary>The bar takes the colour of what is under it, and its name and signs are the ones for that colour. About's band has the picture's colour.</summary>
+    /// <summary>The bar takes the colour of what is under it, and its name and signs are the ones for that colour.
+    /// About's band has the picture's colour.</summary>
     [Theory]
     [InlineData(BarOver.Page, "TitleBar")]
     [InlineData(BarOver.Picture, "TitleBarSky")]
@@ -713,27 +878,37 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
                     Activate(window, active);
                     Looks.Settle(window);
                     Assert.Equal(Token(window, active ? "TitleBarText" : "TitleBarMuted"), ((SolidColorBrush)name.Foreground).Color);
-                    Assert.All((Button[])[corner, close], b => Assert.Equal(Token(window, active ? "TitleBarText" : "TitleBarInactive"), Ink(b)));
+                    Assert.All((Button[])[corner, close],
+                        b => Assert.Equal(Token(window, active ? "TitleBarText" : "TitleBarInactive"), Ink(b)));
                 }
                 foreach (Button button in (Button[])[corner, close])
                 {
                     button.SetValue((DependencyPropertyKey)Pointed.GetValue(null)!, true);
                     Looks.Settle(window);
                 }
-                Assert.Equal((Token(window, "OnTitleBarButton"), Token(window, "OnTitleBarClose")), (Ink(corner), Ink(close)));   // white on Windows' red
+                // white on Windows' red
+                Assert.Equal((Token(window, "OnTitleBarButton"), Token(window, "OnTitleBarClose")), (Ink(corner), Ink(close)));
                 Assert.Equal(Token(window, "TitleBarButtonHover"), ((SolidColorBrush)BrandMotion.GetHoverFill(corner)!).Color);
                 Assert.Equal(Token(window, "HeaderCloseHover"), ((SolidColorBrush)BrandMotion.GetHoverFill(close)!).Color);
                 Border tile = Assert.Single(bar.Children.OfType<Border>());
                 bool tiled = mode == BrandMode.Light;   // a mark is made for a dark bar
                 Assert.Equal(tiled ? 14 : 16, ((FrameworkElement)tile.Child).ActualWidth, 0.7);
-                if (tiled) { Assert.True(BrandContrast.Ratio(((SolidColorBrush)tile.Background).Color, ((SolidColorBrush)bar.Background).Color) >= BrandContrast.Shape); }
-                if (mode == BrandMode.Light) { Assert.True(BrandContrast.Ratio(Colors.White, ((SolidColorBrush)bar.Background).Color) < 1.5); }
+                if (tiled)
+                {
+                    Assert.True(BrandContrast.Ratio(((SolidColorBrush)tile.Background).Color,
+                        ((SolidColorBrush)bar.Background).Color) >= BrandContrast.Shape);
+                }
+                if (mode == BrandMode.Light)
+                {
+                    Assert.True(BrandContrast.Ratio(Colors.White, ((SolidColorBrush)bar.Background).Color) < 1.5);
+                }
             }
             finally { window.Close(); }
         }
     });
 
-    /// <summary>Windows switched between light and dark while the window is open: the bar and what Windows draws of the window follow. On Windows 10 only the second line is there to set.</summary>
+    /// <summary>Windows switched between light and dark while the window is open: the bar and what Windows draws of the window follow. On
+    /// Windows 10 only the second line is there to set.</summary>
     [Theory]
     [InlineData(BarOver.Page, BrandTitleBar.LightPage)]
     [InlineData(BarOver.Picture, BrandTitleBar.LightSky)]
@@ -743,7 +918,8 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
         foreach (bool older in (bool[])[false, true])
         {
             List<(IntPtr Window, int Attribute, int Value, int Result)> set = [];
-            using IDisposable watch = older ? BrandTitleBar.PretendOlderWindows(set) : BrandTitleBar.Watch(set), usual = Contrast.Force(false);
+            using IDisposable watch = older ? BrandTitleBar.PretendOlderWindows(set) : BrandTitleBar.Watch(set),
+                usual = Contrast.Force(false);
             IDisposable now = BrandTheme.Force(BrandMode.Light);
             Window window = Open(over: over);
             try
@@ -758,11 +934,16 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
                     Looks.Settle(window);
                     Assert.Equal(dark ? 1 : 0, Last(BrandTitleBar.AttributeUseImmersiveDarkMode));
                     Color bar = ((SolidColorBrush)WindowBar.GetBar(window)!.Background).Color;
-                    if (older) { Assert.DoesNotContain(set, s => s.Attribute is BrandTitleBar.AttributeCaptionColor or BrandTitleBar.AttributeBorderColor); }
+                    if (older)
+                    {
+                        Assert.DoesNotContain(set,
+                            s => s.Attribute is BrandTitleBar.AttributeCaptionColor or BrandTitleBar.AttributeBorderColor);
+                    }
                     else
                     {
                         int asked = Last(BrandTitleBar.AttributeCaptionColor);
-                        Assert.Equal((dark ? BrandTitleBar.Surface : light, dark ? BrandTitleBar.Text : BrandTitleBar.LightText, dark ? BrandTitleBar.Edge : BrandTitleBar.Default),
+                        Assert.Equal((dark ? BrandTitleBar.Surface : light, dark ? BrandTitleBar.Text : BrandTitleBar.LightText,
+                            dark ? BrandTitleBar.Edge : BrandTitleBar.Default),
                             (asked, Last(BrandTitleBar.AttributeTextColor), Last(BrandTitleBar.AttributeBorderColor)));
                         Assert.Equal(bar, Color.FromRgb((byte)asked, (byte)(asked >> 8), (byte)(asked >> 16)));   // the two never differ
                     }
@@ -777,11 +958,13 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
         }
     });
 
-    /// <summary>The bar and the page are one colour, so a line comes between them while something of the page is out of sight under the bar. Nothing moves for it, and a list further down brings none.</summary>
+    /// <summary>The bar and the page are one colour, so a line comes between them while something of the page is out of sight under the
+    /// bar. Nothing moves for it, and a list further down brings none.</summary>
     [Fact]
     public void ALineMarksTheBarOffWhileThePageUnderItIsScrolled() => Sta.Run(() =>
     {
-        ScrollViewer page = new() { Content = new Border { Height = 900 }, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, list = new() { Content = new Border { Height = 900 }, Height = 100, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        ScrollViewer page = new() { Content = new Border { Height = 900 }, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
+            list = new() { Content = new Border { Height = 900 }, Height = 100, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         Window window = Open();
         try
         {
@@ -793,7 +976,8 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
             Looks.Settle(window);
             WindowBar bar = WindowBar.GetBar(window)!;
             (double tall, Point at) = (bar.ActualHeight, page.TranslatePoint(default, window));
-            System.Windows.Shapes.Rectangle line = Assert.Single(Tree.Descendants<System.Windows.Shapes.Rectangle>(window), static r => r.Name == "AScrolled");
+            System.Windows.Shapes.Rectangle line = Assert.Single(Tree.Descendants<System.Windows.Shapes.Rectangle>(window),
+                static r => r.Name == "AScrolled");
             bool Marked(ScrollViewer area, double to)
             {
                 area.ScrollToVerticalOffset(to);
@@ -823,7 +1007,10 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
             using IDisposable text = TextScale.Force(percent);
             foreach (BrandMode mode in (BrandMode[])[BrandMode.Light, BrandMode.Dark, BrandMode.HighContrast])
             {
-                foreach ((ResizeMode sizes, BarOver over) in ((ResizeMode, BarOver)[])[(ResizeMode.CanMinimize, BarOver.Page), (ResizeMode.CanMinimize, BarOver.Picture), (ResizeMode.CanMinimize, BarOver.Band), (ResizeMode.CanResize, BarOver.Page)])
+                foreach ((ResizeMode sizes,
+                    BarOver over) in ((ResizeMode, BarOver)[])[(ResizeMode.CanMinimize, BarOver.Page),
+                        (ResizeMode.CanMinimize, BarOver.Picture), (ResizeMode.CanMinimize, BarOver.Band),
+                        (ResizeMode.CanResize, BarOver.Page)])
                 {
                     Window window = Open(sizes, mode, title: "Puddle Jumper settings", over: over);
                     try
@@ -831,10 +1018,16 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
                         void Look(string name)
                         {
                             Looks.Settle(window);
-                            foreach (Border fill in Looks.Walk(window).OfType<Border>()) { fill.BeginAnimation(UIElement.OpacityProperty, null); }
+                            foreach (Border fill in Looks.Walk(window).OfType<Border>())
+                            {
+                                fill.BeginAnimation(UIElement.OpacityProperty, null);
+                            }
                             foreach (double scale in (double[])[1, 1.5])
                             {
-                                Save(Looks.Picture(window, scale, Colors.White), dir, $"bar-{sizes.ToString().ToLowerInvariant()}-{over.ToString().ToLowerInvariant()}-{name}-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}{(percent > 100 ? "-text" + percent : "")}.png");
+                                Save(Looks.Picture(window, scale, Colors.White), dir,
+                                    $"bar-{sizes.ToString().ToLowerInvariant()}-{over.ToString().ToLowerInvariant()}-{name}-"
+                                        + $"{mode.ToString().ToLowerInvariant()}-{scale * 100:0}"
+                                        + $"{(percent > 100 ? "-text" + percent : "")}.png");
                             }
                         }
                         Look("inactive");

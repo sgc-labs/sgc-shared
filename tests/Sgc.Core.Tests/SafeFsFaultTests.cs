@@ -7,21 +7,24 @@ using static Sgc.Core.SafeFs;
 namespace Sgc.Core.Tests;
 
 /// <summary>
-/// Each Windows call of the handle walk made to fail in turn (<see cref="Faults"/>). A healthy disk never shows these paths: the call before has just worked on the same file.
+/// Each Windows call of the handle walk made to fail in turn (<see cref="Faults"/>). A healthy disk never shows these paths: the call
+/// before has just worked on the same file.
 /// </summary>
 public sealed class SafeFsFaultTests
 {
     private const int DeviceError = 1117;   // ERROR_IO_DEVICE: what no other cause in these tests gives
 
     /// <summary>What one name on the way costs, and what the drive and the last name cost.</summary>
-    private static readonly NativeCall[] Drive = [NativeCall.OpenDrive, NativeCall.ReadKind, NativeCall.ReadPath], Name = [NativeCall.OpenName, NativeCall.ReadKind], End = [NativeCall.ReadPath];
+    private static readonly NativeCall[] Drive = [NativeCall.OpenDrive, NativeCall.ReadKind, NativeCall.ReadPath],
+        Name = [NativeCall.OpenName, NativeCall.ReadKind], End = [NativeCall.ReadPath];
 
     private static int NamesIn(string path) => path.Split('\\', StringSplitOptions.RemoveEmptyEntries).Length - 1;
 
     private static NativeCall[] Walk(string path) => [.. Drive, .. Enumerable.Repeat(Name, NamesIn(path)).SelectMany(n => n), .. End];
 
     /// <summary>
-    /// Runs it once whole, then once for each Windows call it makes, that call failing. Each time it must fail as it says it does and leave no handle open.
+    /// Runs it once whole, then once for each Windows call it makes, that call failing.
+    /// Each time it must fail as it says it does and leave no handle open.
     /// </summary>
     /// <param name="calls">The Windows calls it makes, in order.</param>
     /// <param name="run">The work; what it gives back is closed here.</param>
@@ -49,8 +52,14 @@ public sealed class SafeFsFaultTests
                     Exception? look = Assert.IsType<RenameNotConfirmedException>(e).InnerException;   // renamed, and says so
                     Assert.Equal(DeviceError, Assert.IsType<Win32Exception>(look?.InnerException).NativeErrorCode);
                 }
-                else if (calls[i] == NativeCall.ReadPath) { Assert.Contains("somewhere else", Assert.IsType<UnsafePathException>(e).Message, StringComparison.Ordinal); }
-                else { Assert.Equal(DeviceError, Assert.IsType<Win32Exception>(Assert.IsType<IOException>(e).InnerException).NativeErrorCode); }
+                else if (calls[i] == NativeCall.ReadPath)
+                {
+                    Assert.Contains("somewhere else", Assert.IsType<UnsafePathException>(e).Message, StringComparison.Ordinal);
+                }
+                else
+                {
+                    Assert.Equal(DeviceError, Assert.IsType<Win32Exception>(Assert.IsType<IOException>(e).InnerException).NativeErrorCode);
+                }
                 Assert.False(IsNotThere(e));
             }
             after?.Invoke(i);
@@ -106,8 +115,16 @@ public sealed class SafeFsFaultTests
         string from = folder.Combine("from"), to = folder.Combine("to");
         using SafeNode parent = OpenRoot(folder.Path, directory: true);
         NativeCall[] calls = [.. Name, NativeCall.OpenThread, NativeCall.Rename, .. Name];
-        FailsAtEachCall(calls, () => { RenameChild(parent, "from", "to", replace: true); return null; },
-            before: () => { File.WriteAllText(from, "new"); File.WriteAllText(to, "old"); },
+        FailsAtEachCall(calls, () =>
+        {
+            RenameChild(parent, "from", "to", replace: true);
+            return null;
+        },
+            before: () =>
+            {
+                File.WriteAllText(from, "new");
+                File.WriteAllText(to, "old");
+            },
             after: at =>
             {
                 bool moved = at > Array.IndexOf(calls, NativeCall.Rename);   // only the look at it afterwards failed
@@ -123,7 +140,11 @@ public sealed class SafeFsFaultTests
         using TestFolder folder = new();
         _ = folder.MakeFile("one");
         using SafeNode parent = OpenRoot(folder.Path, directory: true);
-        FailsAtEachCall([NativeCall.List, NativeCall.List], () => { Assert.Equal("one", Assert.Single(ListChildren(parent)).Name); return null; });
+        FailsAtEachCall([NativeCall.List, NativeCall.List], () =>
+        {
+            Assert.Equal("one", Assert.Single(ListChildren(parent)).Name);
+            return null;
+        });
     }
 
     [Fact]
@@ -132,7 +153,11 @@ public sealed class SafeFsFaultTests
         using TestFolder folder = new();
         string child = folder.Combine("child");
         using SafeNode parent = OpenRoot(folder.Path, directory: true);
-        FailsAtEachCall([NativeCall.OpenName, NativeCall.OpenThread, NativeCall.Delete], () => { DeleteChild(parent, "child"); return null; },
+        FailsAtEachCall([NativeCall.OpenName, NativeCall.OpenThread, NativeCall.Delete], () =>
+        {
+            DeleteChild(parent, "child");
+            return null;
+        },
             before: () => File.WriteAllText(child, "x"),
             after: _ => Assert.True(File.Exists(child)));
     }
@@ -148,7 +173,8 @@ public sealed class SafeFsFaultTests
         string child = folder.MakeFile("child");
         File.SetAttributes(child, FileAttributes.ReadOnly);
         using SafeNode parent = OpenRoot(folder.Path, directory: true);
-        NativeCall[] calls = [NativeCall.OpenName, NativeCall.OpenThread, NativeCall.Delete, NativeCall.OpenThread, NativeCall.DeleteClassic];
+        NativeCall[] calls = [NativeCall.OpenName, NativeCall.OpenThread, NativeCall.Delete,
+            NativeCall.OpenThread, NativeCall.DeleteClassic];
         using (Faults first = new(2, error))
         {
             DeleteChild(parent, "child");
@@ -168,11 +194,16 @@ public sealed class SafeFsFaultTests
         using SafeNode node = OpenRoot(path, directory, SafeAccess.SetSecurity);
         string me = Host.CurrentUserSid;
         byte[] was = GetSecurity(node), other = FromSddl($"O:{me}G:{me}D:P(A;;FA;;;{me})(A;;FR;;;SY)");
-        FailsAtEachCall([NativeCall.OpenThread, NativeCall.SetSecurity], () => { SetSecurity(node, other); return null; },
+        FailsAtEachCall([NativeCall.OpenThread, NativeCall.SetSecurity], () =>
+        {
+            SetSecurity(node, other);
+            return null;
+        },
             before: () => SetSecurity(node, was),   // the whole run changed them
             after: _ => Assert.Equal(was, GetSecurity(node)));
         SetSecurity(node, other);
-        Assert.Equal(ToSddl(other), ToSddl(GetSecurity(node)));   // the change asked for is one that shows, or "as they were" would prove nothing
+        // the change asked for is one that shows, or "as they were" would prove nothing
+        Assert.Equal(ToSddl(other), ToSddl(GetSecurity(node)));
         Assert.NotEqual(ToSddl(was), ToSddl(other));
     }
 
@@ -186,7 +217,11 @@ public sealed class SafeFsFaultTests
         SafeNode? file = null;
         try
         {
-            FailsAtEachCall(calls, () => { RenameChild(parent, file!, "from", "to", replace: true); return null; },
+            FailsAtEachCall(calls, () =>
+            {
+                RenameChild(parent, file!, "from", "to", replace: true);
+                return null;
+            },
                 before: () =>
                 {
                     file?.Dispose();
@@ -210,7 +245,8 @@ public sealed class SafeFsFaultTests
         }
     }
 
-    // The look at the name and the rename are two calls. Who swaps the file between them gains nothing: the handle names the file, and the folder's handle the folder.
+    // The look at the name and the rename are two calls. Who swaps the file between them gains nothing:
+    // the handle names the file, and the folder's handle the folder.
     [Fact]
     public void AFileSwappedInAfterTheLookIsNotTheOnePutInPlace()
     {
@@ -269,7 +305,10 @@ public sealed class SafeFsFaultTests
         string path = Environment.SystemDirectory;
         NativeCall[] security = [NativeCall.ReadSecurity, NativeCall.ReadSecurity];   // its length, then itself
         List<NativeCall> calls = [.. Drive, .. security];
-        for (int left = NamesIn(path); left > 0; left--) { calls.AddRange(left > 1 ? [.. Name, .. security] : [.. Name, .. End, .. security]); }
+        for (int left = NamesIn(path); left > 0; left--)
+        {
+            calls.AddRange(left > 1 ? [.. Name, .. security] : [.. Name, .. End, .. security]);
+        }
 
         using (Faults whole = new())
         {
@@ -329,10 +368,16 @@ public sealed class SafeFsFaultTests
     public void NothingThatShipsMakesOne()
     {
         string src = Path.Combine(RepoRoot.Library, "src");
-        Regex made = new(@"\bFaults\b(?!\.(Fails|Status|Seen)\()", RegexOptions.CultureInvariant);   // any use of the name but the three that do nothing without one
-        foreach (string use in new[] { "using SafeFs.Faults faults = new(1);", "_ = new Faults(1);", "Faults? f = new(1);", "static SafeFs.Faults Make() => new(1);", "using F = Sgc.Core.SafeFs.Faults;" }) { Assert.Matches(made, use); }
+        // any use of the name but the three that do nothing without one
+        Regex made = new(@"\bFaults\b(?!\.(Fails|Status|Seen)\()", RegexOptions.CultureInvariant);
+        foreach (string use in new[] { "using SafeFs.Faults faults = new(1);", "_ = new Faults(1);", "Faults? f = new(1);",
+            "static SafeFs.Faults Make() => new(1);", "using F = Sgc.Core.SafeFs.Faults;" })
+        {
+            Assert.Matches(made, use);
+        }
         Assert.DoesNotMatch(made, "if (Faults.Fails(call)) { status = Faults.Status(); } Faults.Seen(handle);");
-        string[] files = [.. Directory.EnumerateFiles(src, "*.cs", SearchOption.AllDirectories).Where(f => Path.GetFileName(f) != "SafeFsFaults.cs" && !f.Contains(@"\obj\", StringComparison.Ordinal))];
+        string[] files = [.. Directory.EnumerateFiles(src, "*.cs", SearchOption.AllDirectories)
+            .Where(f => Path.GetFileName(f) != "SafeFsFaults.cs" && !f.Contains(@"\obj\", StringComparison.Ordinal))];
         Assert.Contains(files, f => Path.GetFileName(f) == "SafeFs.cs");
         Assert.DoesNotContain(files, f => made.IsMatch(File.ReadAllText(f)));
     }

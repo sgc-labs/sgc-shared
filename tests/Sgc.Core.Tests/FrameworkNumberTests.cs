@@ -16,5 +16,8 @@ public sealed class FrameworkNumberTests
     [InlineData(1e-30, "0")]
     [InlineData(-1e-30, "0")]
     public void FifteenSignificantDigits(double value, string text)
-        => Assert.Equal(text, FrameworkNumber.ToDecimal(value).ToString("0.##########################", System.Globalization.CultureInfo.InvariantCulture));
+        =>
+            Assert.Equal(text,
+                FrameworkNumber.ToDecimal(value)
+                    .ToString("0.##########################", System.Globalization.CultureInfo.InvariantCulture));
 }

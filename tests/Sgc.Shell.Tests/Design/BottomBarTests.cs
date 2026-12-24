@@ -62,12 +62,18 @@ public sealed class BottomBarTests
                 _ = sheet.Draw("bar-text225", scale);
                 Assert.Empty(sheet.WeakWords("Brand.Card"));
                 Rect[] places = [.. s_links.Select(n => sheet.Place(Link(bar, n)))];
-                foreach (FrameworkElement e in s_links.SelectMany(n => PartSheet.Every(Link(bar, n)).OfType<FrameworkElement>().Prepend(Link(bar, n))))
+                foreach (FrameworkElement e in s_links.SelectMany(n => PartSheet.Every(Link(bar, n))
+                    .OfType<FrameworkElement>()
+                    .Prepend(Link(bar, n))))
                 {
                     Assert.True(LayoutInformation.GetLayoutClip(e) is null, $"{mode}, {scale}: {e} is cut");
                 }
-                foreach (Rect at in places) { Assert.True(at.Left >= 0 && at.Right <= 420.5 && at.Bottom <= bar.ActualHeight + 0.5, $"{mode}, {scale}: {at}"); }
-                Assert.True(places[0].Bottom <= places[1].Top + 0.5, $"{mode}, {scale}: the links are not under the figure ({places[0]}, {places[1]})");
+                foreach (Rect at in places)
+                {
+                    Assert.True(at.Left >= 0 && at.Right <= 420.5 && at.Bottom <= bar.ActualHeight + 0.5, $"{mode}, {scale}: {at}");
+                }
+                Assert.True(places[0].Bottom <= places[1].Top + 0.5,
+                    $"{mode}, {scale}: the links are not under the figure ({places[0]}, {places[1]})");
             }
         }
     });
@@ -107,7 +113,8 @@ public sealed class BottomBarTests
         Looks.Settle(sheet.Window);
         Assert.Equal(UacShield.Picture is not null, shield.IsVisible);
         Assert.Equal(high, bar.ActualHeight, 0.5);
-        Assert.Equal("Settings", AutomationProperties.GetName((Button)bar.Template.FindName("ASettings", bar)));   // the shield is drawn, not said
+        // the shield is drawn, not said
+        Assert.Equal("Settings", AutomationProperties.GetName((Button)bar.Template.FindName("ASettings", bar)));
     });
 
     [Fact]
@@ -124,7 +131,8 @@ public sealed class BottomBarTests
         AutomationPeer[] heard = [.. links.Select(UIElementAutomationPeer.CreatePeerForElement)];
         Assert.Equal(["1,284 connections today", "Settings", "About"], heard.Select(p => p.GetName()));
         Assert.Equal("Opens the numbers", heard[0].GetHelpText());
-        Assert.Equal(3, Looks.ControlView(sheet.Window).Count(p => p.GetName().Length > 0));   // the words inside a link are not met a second time
+        // the words inside a link are not met a second time
+        Assert.Equal(3, Looks.ControlView(sheet.Window).Count(p => p.GetName().Length > 0));
         foreach (Button link in links) { link.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); }
         Assert.Equal(["figure", "settings", "about"], pressed);
     });
