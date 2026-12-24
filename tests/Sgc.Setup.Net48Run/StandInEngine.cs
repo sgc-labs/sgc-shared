@@ -151,6 +151,12 @@ internal sealed class StandInEngine(bool installed, string? otherVersion = null)
             _ = ApplyHold?.Wait(TimeSpan.FromSeconds(30));
             bool cancel = false;
             _ = s.OnApplyBegin(1, ref cancel);
+            // as ElevationElevate does: the end is reported after a no too, and after a cancel that kept the prompt away
+            if (!cancel)
+            {
+                _ = s.OnElevateBegin(ref cancel);
+                _ = s.OnElevateComplete(cancel || RefuseElevation ? unchecked((int)0x80070642) : 0);
+            }
             if (!cancel && !RefuseElevation) { _ = s.OnProgress(50, 50, ref cancel); }
             if (!cancel && !RefuseElevation && PackageWorks) { PlayPackage(s, ref cancel); }
             if (!cancel && !RefuseElevation && JobEnds is not null)

@@ -109,6 +109,7 @@ internal static class Program
     /// and takes no keyboard: nothing shows on the PC the tests run on.
     /// <c>--by-app</c> has the app start the setup (<c>/startedbyapp</c> among what Burn passes on): the setup opens the app itself, so nobody presses a button on
     /// the page it opens it from; <c>--open</c> is then what becomes of that start, and a page that stays is read and closed. The line ends <c>last</c> as above.
+    /// <c>--front</c> ends the line <c>forward &lt;n&gt;</c>, how often the window was brought to the front after Windows' permission prompt.
     /// <c>--resume</c> has Burn say that something is left of an earlier run (a <c>ResumeType</c>).
     /// <c>--restart</c> has Windows need a restart to finish the job.
     /// <c>--words new|stays|bad|no-earlier|throws</c> gives the app words that change while setup is open: the last page's end in "now" (with stays it is one a person has to have seen), or they break the rules, or the look fails; the line then
@@ -136,6 +137,7 @@ internal static class Program
         string removalSaid = "hidden", removalAsked = string.Empty;
         bool keep = false, left = false, restartWaits = false, filesLost = false;
         int looked = 0;
+        bool front = false;
         int wordsAsked = 0;
         ResumeType resume = ResumeType.None;
         int choiceReads = 0, told = 0;
@@ -159,6 +161,7 @@ internal static class Program
             else if (args[i] == "--cancel-then-go") { cancelThenGo = true; }
             else if (args[i] == "--cancel-on-checking") { cancelOnChecking = true; }
             else if (args[i] == "--refuse-elevation") { refuseElevation = true; }
+            else if (args[i] == "--front") { front = reads = true; }
             else if (args[i] == "--job-ends" && i + 1 < args.Length) { jobEnds = args[++i]; }
             else if (args[i] == "--cancel-before-rollback") { cancelBeforeRollback = true; }
             else if (args[i] == "--program-there") { programThere = true; }
@@ -493,7 +496,8 @@ internal static class Program
         }
         if (works is "done" or "unsaid") { engine.AsPackageEnds = () => setup.Press(SetupButton.Cancel); }   // in the last moments, while the window still shows progress
         // the app's open copies are ended before its package runs: never this PC's own processes, only which program, and how often
-        int endCalls = 0;
+        int endCalls = 0, forward = 0;
+        setup.ComeForward = _ => ++forward > 0;   // counted only: a test never takes the keyboard
         bool endedTheProgram = true;
         setup.EndApp = path =>
         {
@@ -515,7 +519,7 @@ internal static class Program
             engine.QuitWith?.ToString(CultureInfo.InvariantCulture) ?? "none", engine.Planned?.ToString() ?? "none", apply, notices, engine.QuitUnderJob ? " under-job" : string.Empty,
             release is null ? string.Empty : begun ? " window" : " no-window",
             opened is null ? string.Empty : " opened " + opened,
-            !refuseElevation ? string.Empty : page ? " page" : " no-page",
+            (!refuseElevation ? string.Empty : page ? " page" : " no-page") + (front ? " forward " + forward.ToString(CultureInfo.InvariantCulture) : string.Empty),
             !reads ? string.Empty : " last " + (last ?? "none"),
             !cancelBeforeRollback ? string.Empty : " rollback-cancel " + (engine.RollbackCancelled?.ToString() ?? "none"),
             works is null ? string.Empty : " cancelled-at " + (engine.CancelledAt ?? "none") + " button " + working + " " + closing + (saysLines ? lines : string.Empty),

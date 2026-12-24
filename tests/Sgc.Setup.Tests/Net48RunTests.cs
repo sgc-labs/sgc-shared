@@ -334,6 +334,19 @@ public sealed class Net48RunTests
         Assert.Equal(burnSaw, output.Trim());
     }
 
+    /// <summary>Windows' permission prompt can leave the window without the keyboard, and then a screen reader hears nothing of how the job ends.</summary>
+    [Theory]
+    [InlineData("Uninstall Full installed --press --front", "quit 0 plan Uninstall apply handle notices 0 forward 1 last Done Close \"Sample App is removed\"")]
+    [InlineData("Install Passive new --front", "quit 0 plan Install apply handle notices 0 forward 1 last none")]
+    [InlineData("Repair Full installed --press --refuse-elevation --front", "quit 1602 plan Repair apply handle notices 0 page forward 1 last Cancelled TryAgain \"Nothing was changed\"")]
+    [InlineData("Uninstall None installed --front", "quit 0 plan Uninstall apply handle notices 0 forward 0 last none")]
+    public async Task TheWindowComesBackToTheFrontAfterWindowsPrompt(string how, string burnSaw)
+    {
+        (int code, string output, string errors) = await Run(TimeSpan.FromMinutes(2), ["--setup", .. how.Split(' ')]);
+        Assert.True(code == 0, $"the setup did not quit ({code}): {output}{errors}");
+        Assert.Equal(burnSaw, output.Trim());
+    }
+
     /// <summary>
     /// The setup ends the app's open copies, at the app's program, once and just before the package runs: an update from a release
     /// whose installer has no closing step removes that release's program before any step of the new MSI. Never at a rollback, nor when nothing is to change:

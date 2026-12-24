@@ -137,6 +137,9 @@ public sealed class SetupApplication : BootstrapperApplication
     /// <summary>Given the window before it is shown, so that a test run can keep it off every screen.</summary>
     internal Action<SetupWindow>? BeforeShow { get; set; }
 
+    /// <summary>Brings the window to the front, where Windows allows it.</summary>
+    internal Func<SetupWindow, bool> ComeForward { get; set; } = window => window.Activate();
+
     /// <summary>For the tests.</summary>
     internal void RunHere() => Run();
 
@@ -776,6 +779,20 @@ public sealed class SetupApplication : BootstrapperApplication
         ArgumentNullException.ThrowIfNull(args);
         base.OnElevateBegin(args);
         args.Cancel |= CancelsNow();
+    }
+
+    /// <summary>
+    /// Burn reports it after either answer, once Windows' prompt is gone (src/burn/engine/elevation.cpp, ElevationElevate). The prompt can leave the window without the keyboard,
+    /// and a screen reader hears only the window in front.
+    /// </summary>
+    protected override void OnElevateComplete(ElevateCompleteEventArgs args)
+    {
+        base.OnElevateComplete(args);
+        OnWindow(window =>
+        {
+            if (!window.IsVisible) { return; }   // IsActive does not tell: a focused button makes it true with another program in front
+            TryLog("after Windows' prompt the window " + (ComeForward(window) ? "came to the front" : "stayed behind"));
+        });
     }
 
     /// <inheritdoc />
