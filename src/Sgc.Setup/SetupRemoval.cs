@@ -13,8 +13,8 @@
 namespace Sgc.Setup;
 
 /// <summary>
-/// Something the app made on this PC that its removal may take too: a ticked box on the Remove page (DESIGN_SYSTEM.md section 10). The
-/// bundle's variable gets "1" or "0", and stays empty when nobody was asked.
+/// Something the app made on this PC that its removal may take too: a box on the Remove page (DESIGN_SYSTEM.md section 10). The answer goes to the bundle's
+/// variable, "1" or "0", which stays empty when nobody was asked, and in an update or a repair, and to <see cref="SetupFacts.AfterRemoval"/>.
 /// </summary>
 public sealed record SetupRemoval
 {
@@ -30,19 +30,22 @@ public sealed record SetupRemoval
     /// </summary>
     public required Func<string?> KeptLine { get; init; }
 
+    /// <summary>How the box stands when the page is first shown. Unticked for what a person made and would miss, such as their history.</summary>
+    public bool Ticked { get; init; } = true;
+
     /// <summary>One more sentence at the end of Learn more while the box is ticked; empty for none.</summary>
     public string More { get; init; } = string.Empty;
 
     /// <summary>The step while the job runs with the box ticked, in the place of the app's own line; empty for that one.</summary>
     public string Working { get; init; } = string.Empty;
 
-    /// <summary>The bundle's variable, declared in the app's bundle with an empty value.</summary>
-    public required string Variable { get; init; }
+    /// <summary>The bundle's variable, declared in the app's bundle with an empty value; empty when the answer is not for the MSI.</summary>
+    public string Variable { get; init; } = string.Empty;
 
     internal void Check()
     {
         if (string.IsNullOrWhiteSpace(Label) || string.IsNullOrWhiteSpace(Line) || KeptLine is null || More is null || Working is null
-            || string.IsNullOrWhiteSpace(Variable))
+            || Variable is null || Variable.Length > 0 && string.IsNullOrWhiteSpace(Variable))
         {
             throw new InvalidOperationException("SetupRemoval has a blank part.");
         }

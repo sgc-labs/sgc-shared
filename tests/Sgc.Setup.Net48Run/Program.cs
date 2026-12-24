@@ -49,6 +49,7 @@ internal static class Program
         {
             if (args.Length > 0 && args[0] == "--setup") { return RunSetup(args); }
             if (args.Length == 1 && args[0] == "--unlisted") { return SaysToAnUnlistedReader(); }
+            if (args.Length == 1 && args[0] == "--sign-in") { return TakesASignInEntryAway(); }
             for (int i = 0; i < args.Length; i++)
             {
                 if (args[i] == "--out" && i + 1 < args.Length) { folder = args[++i]; }
@@ -130,12 +131,14 @@ internal static class Program
     /// gives the app words that change while setup is open: the last page's end in "now" (with stays it is one a person has to
     /// have seen), or they break the rules, or the look fails;
     /// the line then ends <c>words-asked &lt;n&gt;</c>, how often they were asked for. <c>--removal there|gone|fails</c> gives the app
-    /// something its removal may take too (<see cref="SetupFacts.Removal"/>): it is on the PC, it is not, or the look fails. <c>--keep</c>
-    /// turns the box over on the Ready screen, and <c>--left</c> has something still run after a removal; the line then ends <c>removal
-    /// hidden|goes|stays</c>, what the page said when yes was pressed, and <c>set &lt;value&gt;|unset</c>, what the bundle was given, and
-    /// <c>looked &lt;n&gt;</c>, how often it was looked for what was left, and with <c>--try-again</c> <c>asked</c> and how the box stood
-    /// each time it was shown. Questions count among the notices. The program ends only once the setup's window thread has ended too, so a
-    /// run that leaves it going never ends: the test waits on that.
+    /// something its removal may take too (<see cref="SetupFacts.Removal"/>): it is on the PC, it is not, or the look fails.
+    /// <c>--unticked</c> has its box start unticked with no variable, and <c>--after works|fails</c> gives the app work of its own after a
+    /// removal; the line then ends <c>after goes|stays|none</c>. <c>--keep</c> turns the box over on the Ready screen, and <c>--left</c>
+    /// has something still run after a removal; the line then ends <c>removal hidden|goes|stays</c>, what the page said when yes was
+    /// pressed, and <c>set &lt;value&gt;|unset</c>, what the bundle was given, and <c>looked &lt;n&gt;</c>, how often it was looked for
+    /// what was left, and with <c>--try-again</c> <c>asked</c> and how the box stood each time it was shown. Questions count among the
+    /// notices. The program ends only once the setup's window thread has ended too,
+    /// so a run that leaves it going never ends: the test waits on that.
     /// </summary>
 
     private static int RunSetup(string[] args)
@@ -159,7 +162,8 @@ internal static class Program
             choice = null, whileSaving = null, during = null, privacy = null, works = null, shutdown = null;
         bool choiceShown = false, saveFails = false, places = false, upgrade = false, shownAsked = false, everShown = false, byApp = false,
             restart = false, saysLines = false;
-        string? toldText = null, wordsNow = null, removal = null;
+        string? toldText = null, wordsNow = null, removal = null, after = null, afterSaid = null;
+        bool unticked = false;
         string removalSaid = "hidden", removalAsked = string.Empty;
         bool keep = false, left = false, restartWaits = false, filesLost = false;
         int looked = 0;
@@ -229,6 +233,8 @@ internal static class Program
             }
             else if (args[i] == "--words" && i + 1 < args.Length) { wordsNow = args[++i]; }
             else if (args[i] == "--removal" && i + 1 < args.Length) { removal = args[++i]; }
+            else if (args[i] == "--after" && i + 1 < args.Length) { after = args[++i]; }
+            else if (args[i] == "--unticked") { unticked = true; }
             else if (args[i] == "--keep") { keep = true; }
             else if (args[i] == "--left") { left = true; }
             else if (args[i] == "--by-app")
@@ -278,6 +284,18 @@ internal static class Program
                 {
                     looked++;
                     return left ? new SetupLeft(1061, "the sample thing still runs") : null;
+                },
+            };
+        }
+        if (unticked) { facts = facts with { Removal = facts.Removal! with { Ticked = false, Variable = string.Empty } }; }
+        if (after is not null)
+        {
+            facts = facts with
+            {
+                AfterRemoval = (goes, _) =>
+                {
+                    afterSaid += goes ? "goes" : "stays";
+                    if (after == "fails") { throw new InvalidOperationException("the app's own work was made to fail"); }
                 },
             };
         }
@@ -475,7 +493,7 @@ internal static class Program
             {
                 told = ((TextBlock)finished.FindName("ANotSavedLine")).Text.Split('\n').Length;
             }
-            if ((refuseElevation || reads || places || choice is not null || removal is not null) && point == "done")
+            if ((refuseElevation || reads || places || choice is not null || removal is not null || after is not null) && point == "done")
             {
                 if (tryAgain && !retried && Application.Current.Windows.OfType<SetupWindow>().FirstOrDefault() is { } stopped)
                 {
@@ -635,7 +653,7 @@ internal static class Program
         bool quit = engine.WaitForQuit(TimeSpan.FromMinutes(1));
         string apply = engine.Refused ? "refused" : engine.AppliedWith is null ? "none" : "handle";
         Console.WriteLine(string.Format(CultureInfo.InvariantCulture,
-            "quit {0} plan {1} apply {2} notices {3}{4}{5}{6}{7}{8}{9}{10}{11}{12}{13}{14}{15}{16}{17}{18}{19}",
+            "quit {0} plan {1} apply {2} notices {3}{4}{5}{6}{7}{8}{9}{10}{11}{12}{13}{14}{15}{16}{17}{18}{19}{20}",
             engine.QuitWith?.ToString(CultureInfo.InvariantCulture) ?? "none", engine.Planned?.ToString() ?? "none", apply, notices,
             engine.QuitUnderJob ? " under-job" : string.Empty,
             release is null ? string.Empty : begun ? " window" : " no-window",
@@ -675,11 +693,32 @@ internal static class Program
                 ? string.Empty
                 : " removal " + removalSaid
                     + (engine.Variables.TryGetValue(SampleSetup.Removal.Variable, out string? given) ? " set " + given : " unset")
-                    + " looked " + looked.ToString(CultureInfo.InvariantCulture) + (tryAgain ? " asked " + removalAsked : string.Empty)));
+                    + " looked " + looked.ToString(CultureInfo.InvariantCulture) + (tryAgain ? " asked " + removalAsked : string.Empty),
+            after is null ? string.Empty : " after " + (afterSaid ?? "none")));
         lock (engine.Log) { foreach (string line in engine.Log) { Console.Error.WriteLine(line); } }
         return quit ? 0 : 3;
     }
 
+
+    /// <summary><c>--sign-in</c>: an entry like the one that opens an app at sign-in is taken away through the whole of HKEY_USERS, as
+    /// setup does, from a key of the test's own. Writes what the log says and what is left.</summary>
+    private static int TakesASignInEntryAway()
+    {
+        const string App = "Sample", Program = @"C:\Program Files\Sample\Sample.exe";
+        string key = @"Software\SGC Labs Tests\" + Guid.NewGuid().ToString("N");
+        using System.Security.Principal.WindowsIdentity me = System.Security.Principal.WindowsIdentity.GetCurrent();
+        try
+        {
+            using Microsoft.Win32.RegistryKey run = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(key);
+            run.SetValue(App, Sgc.Core.StartWithWindows.CommandFor(Program));
+            run.SetValue("Other", Sgc.Core.StartWithWindows.CommandFor(Program));
+            Sgc.Core.StartWithWindows.RemoveFromAccount(App, Program, Console.WriteLine,
+                Microsoft.Win32.Registry.Users, me.User!.Value, key);
+            Console.WriteLine("left " + string.Join(",", run.GetValueNames()));
+        }
+        finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(key, throwOnMissingSubKey: false); }
+        return 0;
+    }
 
     // whether the window says that it is cancelling, once it has done what the setup has already asked of its thread
     private static bool SaysCancelling(Dispatcher ui) => ui.Invoke(

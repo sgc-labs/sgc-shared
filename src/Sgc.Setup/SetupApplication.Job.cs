@@ -47,7 +47,7 @@ public sealed partial class SetupApplication
             Fault?.Invoke("working");
         });
         SetAdditions(wanted);
-        if (_job == SetupJob.Remove && _facts.Removal is { } removal && removeToo is { } goes)
+        if (_job == SetupJob.Remove && _facts.Removal is { Variable.Length: > 0 } removal && removeToo is { } goes)
         {
             engine.SetVariableString(removal.Variable, goes ? "1" : "0", false);
             TryLog($"to be removed too: {removal.Variable} {(goes ? "yes" : "no")}");

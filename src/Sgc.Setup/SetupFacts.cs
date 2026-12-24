@@ -285,6 +285,12 @@ public sealed record SetupFacts(string AppName, Func<ImageSource> Mark, SetupWor
     /// <summary>What the Remove page asks about beside the app itself.</summary>
     public SetupRemoval? Removal { get; init; }
 
+    /// <summary>
+    /// What setup does itself once a removal has ended well, before the last page: given whether <see cref="Removal"/>'s box was ticked (false too when nobody was asked) and setup's log.
+    /// Not called when a newer version's setup takes this one off, or another version is the one installed. It runs with setup's rights, which may be an administrator's, on Burn's thread; what it throws is logged.
+    /// </summary>
+    public Action<bool, Action<string>>? AfterRemoval { get; init; }
+
     /// <summary>For a removal nobody was asked about that has ended well: what it should have stopped and left running, or null.</summary>
     public Func<SetupLeft?>? LeftByRemoval { get; init; }
 }

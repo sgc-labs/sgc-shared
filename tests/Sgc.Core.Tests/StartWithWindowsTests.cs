@@ -176,6 +176,41 @@ public sealed class StartWithWindowsTests : IDisposable
     }
 
     [Fact]
+    public void ARemovalWithAPersonsOwnRightsClearsTheirAccountOnly()
+    {
+        Account("S-1-5-21-1-2-3-1001", "PjTest", approvedFlag: 0x03);
+        Account("S-1-5-21-1-2-3-1002", "PjTest");
+        Account("S-1-5-21-1-2-3-1003", "PjTest", "\"D:\\tools\\PuddleJumper.App.exe\" --tray");
+        List<string> log = [];
+        using RegistryKey users = Registry.CurrentUser.OpenSubKey(Users, writable: true)!;
+        foreach (string sid in new[] { "S-1-5-21-1-2-3-1001", "S-1-5-21-1-2-3-1003", "S-1-5-21-1-2-3-1004" })
+        {
+            StartWithWindows.RemoveFromAccount("PjTest", Removed, log.Add, users, sid);
+        }
+        Assert.Null(Read("S-1-5-21-1-2-3-1001", StartWithWindows.RunKeyPath, "PjTest"));
+        Assert.Null(Read("S-1-5-21-1-2-3-1001", StartWithWindows.ApprovedKeyPath, "PjTest"));
+        Assert.NotNull(Read("S-1-5-21-1-2-3-1001", StartWithWindows.RunKeyPath, "SomethingElse"));
+        Assert.NotNull(Read("S-1-5-21-1-2-3-1002", StartWithWindows.RunKeyPath, "PjTest"));
+        Assert.NotNull(Read("S-1-5-21-1-2-3-1003", StartWithWindows.RunKeyPath, "PjTest"));
+        Assert.Equal(["start at sign-in: removed PjTest", "start at sign-in: no PjTest that starts " + Removed,
+            "start at sign-in: no PjTest that starts " + Removed], log);
+    }
+
+    /// <summary>A value Windows will not let go is said in the log, and nothing is thrown.</summary>
+    [Fact]
+    public void AnEntryThatCannotBeRemovedIsSaidInTheLog()
+    {
+        Account("S-1-5-21-1-2-3-1001", "PjTest");
+        List<string> log = [];
+        RegistryKey users = Registry.CurrentUser.OpenSubKey(Users, writable: true)!;
+        users.Dispose();
+        StartWithWindows.RemoveFromAccount("PjTest", Removed, log.Add, users, "S-1-5-21-1-2-3-1001");
+        Assert.StartsWith("start at sign-in: PjTest not wholly removed (ObjectDisposedException",
+            Assert.Single(log), StringComparison.Ordinal);
+        Assert.NotNull(Read("S-1-5-21-1-2-3-1001", StartWithWindows.RunKeyPath, "PjTest"));
+    }
+
+    [Fact]
     public void AValueIsComparedFromItsTextAndNothingItNamesIsLookedAt()
     {
         // The value names the app by a short name. A look on disk would spell it in full, and find it is the app's; the text alone does

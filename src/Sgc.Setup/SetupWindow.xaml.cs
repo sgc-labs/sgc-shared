@@ -168,13 +168,13 @@ public sealed partial class SetupWindow : Window
     /// Asks on the Remove page about what the app made (<see cref="SetupFacts.Removal"/>), or does not. Call it before the page is shown.
     /// </summary>
     /// <param name="kept">What the page says while the box is not ticked; null when the thing is not on this PC.</param>
-    /// <param name="ticked">How the box stands: ticked, unless the person decided otherwise in an earlier try.</param>
-    public void OfferRemoval(string? kept, bool ticked = true)
+    /// <param name="ticked">What the person decided in an earlier try; null for how the app has the box stand.</param>
+    public void OfferRemoval(string? kept, bool? ticked = null)
     {
         _removalOffered = !string.IsNullOrWhiteSpace(kept) && _removal is not null;
         if (_removal is not { } box) { return; }
         _removalKept!.Text = kept ?? string.Empty;
-        box.IsChecked = ticked;
+        box.IsChecked = ticked ?? _facts.Removal!.Ticked;
         _ = box.ApplyTemplate();   // not seen ticking itself, as above
         SayRemoval();
         ShowOptions();

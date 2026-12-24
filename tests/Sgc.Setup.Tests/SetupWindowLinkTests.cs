@@ -201,12 +201,20 @@ public sealed class SetupWindowLinkTests
             w.MayClose = true;
             w.Close();
         }
+        // what a person made and would miss
+        SetupWindow made = new(SampleSetup.Facts with { Removal = asked with { Ticked = false, Variable = "" } });
+        made.OfferRemoval(SampleSetup.Kept);
+        Assert.Equal((false, SampleSetup.Kept),
+            (made.RemovalPicked, AutomationProperties.GetHelpText((CheckBox)made.ARemoval.Children[0])));
+        made.OfferRemoval(SampleSetup.Kept, ticked: true);
+        Assert.True(made.RemovalPicked);
+        made.Close();
         SetupWindow none = new(SampleSetup.Facts);
         none.OfferRemoval(SampleSetup.Kept);   // an app with nothing of the kind
         Assert.Null(none.RemovalPicked);
         none.Close();
         foreach (SetupRemoval bad in new[] { asked with { Label = " " }, asked with { Line = "" }, asked with { KeptLine = null! },
-            asked with { Variable = "" } })
+            asked with { Variable = " " } })
         {
             Assert.Throws<InvalidOperationException>(bad.Check);
         }

@@ -10,6 +10,7 @@
 // permission to convey the resulting work. Corresponding Source for a non-source form of
 // such a combination shall include the source code for the parts of those libraries used
 // as well as that of the covered work.
+using System.IO;
 using Microsoft.Win32;
 
 namespace Sgc.Core;
@@ -114,33 +115,69 @@ public sealed class StartWithWindows
             if (account.EndsWith("_Classes", StringComparison.OrdinalIgnoreCase)) { continue; }
             try
             {
-                using RegistryKey? run = UnlinkedKeys.Open(users, account + @"\" + keyPath);
-                if (run is null || run.GetValueKind(valueName) is not (RegistryValueKind.String or RegistryValueKind.ExpandString))
-                {
-                    continue;
-                }
-                if (!StartsProgram(run.GetValue(valueName, null, RegistryValueOptions.DoNotExpandEnvironmentNames) as string, target))
-                {
-                    continue;
-                }
-                run.DeleteValue(valueName, throwOnMissingValue: false);
-                removed++;
-                using RegistryKey? approved = UnlinkedKeys.Open(users, account + @"\" + approvedKeyPath);
-                if (IsWindowsSwitch(approved, valueName)) { approved!.DeleteValue(valueName, throwOnMissingValue: false); }
+                if (RemoveFrom(users, account, valueName, target, keyPath, approvedKeyPath)) { removed++; }
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException
                 or System.Security.SecurityException or ArgumentException)
             {
-                // GetValueKind throws IOException for a value that is not there; a hive being unloaded or a key the system may not write:
-                // passed over
+                // a hive being unloaded or a key the system may not write: passed over
             }
         }
         return removed;
     }
 
     /// <summary>
-    /// The length of the value Windows' Startup apps switch writes: a flag byte, three bytes, then the time it was switched (eight bytes).
+    /// As <see cref="RemoveFromLoadedAccounts"/>, for the one account this process runs as: for a removal that runs with the person's own rights. What it did or could not do goes to
+    /// <paramref name="log"/>. Never throws.
     /// </summary>
+    public static void RemoveFromThisAccount(string valueName, string exePath, Action<string> log)
+    {
+        ArgumentNullException.ThrowIfNull(log);
+        try
+        {
+            using System.Security.Principal.WindowsIdentity me = System.Security.Principal.WindowsIdentity.GetCurrent();
+            RemoveFromAccount(valueName, exePath, log, Registry.Users, me.User!.Value);
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            log($"start at sign-in: not removed ({e.GetType().Name}: {e.Message})");
+        }
+    }
+
+    /// <summary>The same for one account under <paramref name="users"/>, so that the tests can give their own.</summary>
+    internal static void RemoveFromAccount(string valueName, string exePath, Action<string> log, RegistryKey users,
+        string account, string keyPath = RunKeyPath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(valueName);
+        try
+        {
+            log(RemoveFrom(users, account, valueName, Path.GetFullPath(exePath), keyPath, ApprovedKeyPath)
+                ? $"start at sign-in: removed {valueName}" : $"start at sign-in: no {valueName} that starts {exePath}");
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            log($"start at sign-in: {valueName} not wholly removed ({e.GetType().Name}: {e.Message})");
+        }
+    }
+
+    /// <summary>Removes the value from one account's keys, and Windows' switch for it. False when it is not there or starts another program.</summary>
+    private static bool RemoveFrom(RegistryKey users, string account, string valueName, string target,
+        string keyPath, string approvedKeyPath)
+    {
+        using RegistryKey? run = UnlinkedKeys.Open(users, account + @"\" + keyPath);
+        if (run?.GetValue(valueName, null, RegistryValueOptions.DoNotExpandEnvironmentNames) is not string command) { return false; }
+        if (run.GetValueKind(valueName) is not (RegistryValueKind.String or RegistryValueKind.ExpandString)
+            || !StartsProgram(command, target))
+        {
+            return false;
+        }
+        run.DeleteValue(valueName, throwOnMissingValue: false);
+        using RegistryKey? approved = UnlinkedKeys.Open(users, account + @"\" + approvedKeyPath);
+        if (IsWindowsSwitch(approved, valueName)) { approved!.DeleteValue(valueName, throwOnMissingValue: false); }
+        return true;
+    }
+
+    /// <summary>The length of the value Windows' Startup apps switch writes: a flag byte, three bytes, then the time it was switched (eight bytes).</summary>
     private const int SwitchLength = 12;
 
     /// <summary>
@@ -167,7 +204,7 @@ public sealed class StartWithWindows
         if (command is null || command.Length < 2 || command[0] != '"') { return false; }
         int end = command.IndexOf('"', 1);
         if (end < 0 || (end + 1 < command.Length && command[end + 1] != ' ')) { return false; }
-        return PathText.IsSame(command[1..end], target);   // the account wrote it, so nothing it names is looked at
+        return PathText.IsSame(command.Substring(1, end - 1), target);   // the account wrote it, so nothing it names is looked at
     }
 
     /// <summary>

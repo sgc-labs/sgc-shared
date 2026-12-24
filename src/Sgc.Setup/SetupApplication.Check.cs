@@ -181,7 +181,7 @@ public sealed partial class SetupApplication
             {
                 w.Offer(_shown);
                 // asked again after a failure: what they chose may be what failed
-                w.OfferRemoval(WhatMayStay(), again ? _removeToo != false : true);
+                w.OfferRemoval(WhatMayStay(), again ? _removeToo : null);
                 w.Present(SetupScreens.For(SetupStep.Ready, _job, SetupRefusal.None, _facts.Words));
                 Fault?.Invoke("ready");
             });
