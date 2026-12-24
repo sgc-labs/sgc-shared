@@ -36,7 +36,7 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
         return mark;
     }
 
-    private static Window Open(ResizeMode sizes = ResizeMode.CanMinimize, BrandMode mode = BrandMode.Light, Point? at = null, bool fit = false, string title = "Sample")
+    private static Window Open(ResizeMode sizes = ResizeMode.CanMinimize, BrandMode mode = BrandMode.Light, Point? at = null, bool fit = false, string title = "Sample", BarOver over = BarOver.Page)
     {
         StackPanel page = new();
         _ = page.Children.Add(new Button { Content = "First", Height = 40 });
@@ -46,7 +46,7 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
         if (fit) { (window.SizeToContent, page.Width) = (SizeToContent.WidthAndHeight, 300); }
         else { (window.Width, window.Height) = (420, 376); }
         BrandTheme.Use(window, mode);
-        WindowBar.Give(window, Mark());
+        WindowBar.Give(window, Mark(), over: over);
         if (at is { } place)
         {
             (window.WindowStartupLocation, window.Left, window.Top, window.ShowActivated) = (WindowStartupLocation.Manual, place.X, place.Y, false);
@@ -249,11 +249,11 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
                     _ = Keyboard.Focus(button);
                     Looks.Settle(window);
                     System.Windows.Shapes.Rectangle ring = Assert.Single(Tree.Descendants<System.Windows.Shapes.Rectangle>(window), static each => each.Name == "ARing");
-                    Assert.Equal(((SolidColorBrush)window.FindResource("Brand.FocusOnHeader")).Color, ((SolidColorBrush)ring.Stroke).Color);
+                    Assert.Equal(((SolidColorBrush)window.FindResource("Brand.FocusOnTitleBar")).Color, ((SolidColorBrush)ring.Stroke).Color);
                     Rect on = new(button.PointToScreen(default), button.PointToScreen(new Point(button.ActualWidth, button.ActualHeight)));
                     Assert.True(on.Contains(new Rect(ring.PointToScreen(default), ring.PointToScreen(new Point(ring.ActualWidth, ring.ActualHeight)))), "the ring is not on the button");
                     if (Environment.GetEnvironmentVariable("SGC_LOOKS_DIR") is not { Length: > 0 } dir) { continue; }
-                    foreach (double scale in (double[])[1, 1.5]) { Save(Looks.Picture(window, scale, ((SolidColorBrush)window.FindResource("Brand.Header")).Color), dir, $"window-bar-ring-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}.png"); }
+                    foreach (double scale in (double[])[1, 1.5]) { Save(Looks.Picture(window, scale, ((SolidColorBrush)window.FindResource("Brand.TitleBar")).Color), dir, $"window-bar-ring-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}.png"); }
                 }
                 finally { window.Close(); }
             }
@@ -535,7 +535,7 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
     private static void ItColours(bool high)
     {
         List<(IntPtr Window, int Attribute, int Value, int Result)> set = [];
-        using IDisposable watch = BrandTitleBar.Watch(set), contrast = Contrast.Force(high);
+        using IDisposable watch = BrandTitleBar.Watch(set), contrast = Contrast.Force(high), dark = BrandTheme.Force(BrandMode.Dark);
         Window window = Open(mode: high ? BrandMode.HighContrast : BrandMode.Dark, at: new Point(200, 100));
         try
         {
@@ -552,7 +552,7 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
     {
         int followers = BrandTheme.FollowerCount;
         List<(IntPtr Window, int Attribute, int Value, int Result)> set = [];
-        using IDisposable watch = BrandTitleBar.Watch(set);
+        using IDisposable watch = BrandTitleBar.Watch(set), dark = BrandTheme.Force(BrandMode.Dark);
         IDisposable contrast = Contrast.Force(false);
         Window window = Open(mode: BrandMode.Dark, at: new Point(200, 100));
         try
@@ -646,20 +646,148 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
         }
     });
 
+    private static Color Token(Window window, string token) => ((SolidColorBrush)window.FindResource("Brand." + token)).Color;
+
+    private static readonly FieldInfo Active = typeof(Window).GetField("IsActivePropertyKey", BindingFlags.NonPublic | BindingFlags.Static)!, Pointed = typeof(UIElement).GetField("IsMouseOverPropertyKey", BindingFlags.NonPublic | BindingFlags.Static)!;
+
+    private static void Activate(Window window, bool on)
+    {
+        window.SetValue((DependencyPropertyKey)Active.GetValue(null)!, on);
+        typeof(Window).GetMethod(on ? "OnActivated" : "OnDeactivated", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(window, [EventArgs.Empty]);
+    }
+
+    /// <summary>The bar takes the colour of what is under it, and its name and signs are the ones for that colour. About's band is dark in the light set too, and so is the bar on it.</summary>
+    [Theory]
+    [InlineData(BarOver.Page, "TitleBar", "TitleBar", "OnTitleBarButton")]
+    [InlineData(BarOver.Picture, "TitleBarSky", "TitleBar", "OnTitleBarButton")]
+    [InlineData(BarOver.Band, "Header", "Header", "OnHeaderButton")]
+    public void TheBarTakesTheColourOfWhatIsUnderIt(BarOver over, string surface, string set, string lit) => Sta.Run(() =>
+    {
+        foreach (BrandMode mode in (BrandMode[])[BrandMode.Light, BrandMode.Dark, BrandMode.HighContrast])
+        {
+            Window window = Open(mode: mode, over: over);
+            try
+            {
+                WindowBar bar = WindowBar.GetBar(window)!;
+                TextBlock name = Assert.Single(bar.Children.OfType<TextBlock>());
+                Button corner = Named(window, "Move window"), close = Named(window, "Close");
+                static Color Ink(Control button) => ((SolidColorBrush)button.Foreground).Color;
+                Assert.Equal(Token(window, surface), ((SolidColorBrush)bar.Background).Color);
+                foreach (bool active in (bool[])[true, false])
+                {
+                    Activate(window, active);
+                    Looks.Settle(window);
+                    Assert.Equal(Token(window, set + (active ? "Text" : "Muted")), ((SolidColorBrush)name.Foreground).Color);
+                    Assert.All((Button[])[corner, close], b => Assert.Equal(Token(window, set + (active ? "Text" : "Inactive")), Ink(b)));
+                }
+                foreach (Button button in (Button[])[corner, close])
+                {
+                    button.SetValue((DependencyPropertyKey)Pointed.GetValue(null)!, true);
+                    Looks.Settle(window);
+                }
+                Assert.Equal((Token(window, lit), Token(window, "OnTitleBarClose")), (Ink(corner), Ink(close)));   // white on Windows' red
+                Assert.Equal(Token(window, set + "ButtonHover"), ((SolidColorBrush)BrandMotion.GetHoverFill(corner)!).Color);
+                Assert.Equal(Token(window, "HeaderCloseHover"), ((SolidColorBrush)BrandMotion.GetHoverFill(close)!).Color);
+                if (mode == BrandMode.Light) { Assert.Equal(over == BarOver.Band, BrandContrast.Ratio(Colors.White, ((SolidColorBrush)bar.Background).Color) > 4.5); }
+            }
+            finally { window.Close(); }
+        }
+    });
+
+    /// <summary>Windows switched between light and dark while the window is open: the bar and what Windows draws of the window follow. On Windows 10 only the second line is there to set.</summary>
+    [Theory]
+    [InlineData(BarOver.Page, BrandTitleBar.LightPage)]
+    [InlineData(BarOver.Picture, BrandTitleBar.LightSky)]
+    [InlineData(BarOver.Band, BrandTitleBar.Surface)]
+    public void AnOpenWindowFollowsLightAndDark(BarOver over, int light) => Sta.Run(() =>
+    {
+        foreach (bool older in (bool[])[false, true])
+        {
+            List<(IntPtr Window, int Attribute, int Value, int Result)> set = [];
+            using IDisposable watch = older ? BrandTitleBar.PretendOlderWindows(set) : BrandTitleBar.Watch(set), usual = Contrast.Force(false);
+            IDisposable now = BrandTheme.Force(BrandMode.Light);
+            Window window = Open(over: over);
+            try
+            {
+                int Last(int attribute) => set.Last(s => s.Window == Handle(window) && s.Attribute == attribute).Value;
+                foreach (bool dark in (bool[])[false, true, false])
+                {
+                    now.Dispose();
+                    now = BrandTheme.Force(dark ? BrandMode.Dark : BrandMode.Light);
+                    BrandTheme.Use(window, BrandTheme.Current);
+                    BrandTheme.WindowsChanged();
+                    Looks.Settle(window);
+                    bool darkBar = dark || over == BarOver.Band;
+                    Assert.Equal(darkBar ? 1 : 0, Last(BrandTitleBar.AttributeUseImmersiveDarkMode));
+                    Color bar = ((SolidColorBrush)WindowBar.GetBar(window)!.Background).Color;
+                    if (older) { Assert.DoesNotContain(set, s => s.Attribute is BrandTitleBar.AttributeCaptionColor or BrandTitleBar.AttributeBorderColor); }
+                    else
+                    {
+                        int asked = Last(BrandTitleBar.AttributeCaptionColor);
+                        Assert.Equal((dark ? BrandTitleBar.Surface : light, darkBar ? BrandTitleBar.Text : BrandTitleBar.LightText, darkBar ? BrandTitleBar.Edge : BrandTitleBar.Default),
+                            (asked, Last(BrandTitleBar.AttributeTextColor), Last(BrandTitleBar.AttributeBorderColor)));
+                        Assert.Equal(bar, Color.FromRgb((byte)asked, (byte)(asked >> 8), (byte)(asked >> 16)));   // the two never differ
+                    }
+                    Assert.Equal(darkBar, BrandContrast.Ratio(Colors.White, bar) > 4.5);
+                }
+            }
+            finally
+            {
+                window.Close();
+                now.Dispose();
+            }
+        }
+    });
+
+    /// <summary>The bar and the page are one colour, so a line comes between them while something of the page is out of sight under the bar. Nothing moves for it, and a list further down brings none.</summary>
+    [Fact]
+    public void ALineMarksTheBarOffWhileThePageUnderItIsScrolled() => Sta.Run(() =>
+    {
+        ScrollViewer page = new() { Content = new Border { Height = 900 }, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, list = new() { Content = new Border { Height = 900 }, Height = 100, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        Window window = Open();
+        try
+        {
+            DockPanel both = new();
+            DockPanel.SetDock(list, Dock.Bottom);
+            _ = both.Children.Add(list);
+            _ = both.Children.Add(page);
+            window.Content = both;
+            Looks.Settle(window);
+            WindowBar bar = WindowBar.GetBar(window)!;
+            (double tall, Point at) = (bar.ActualHeight, page.TranslatePoint(default, window));
+            System.Windows.Shapes.Rectangle line = Assert.Single(Tree.Descendants<System.Windows.Shapes.Rectangle>(window), static r => r.Name == "AScrolled");
+            bool Marked(ScrollViewer area, double to)
+            {
+                area.ScrollToVerticalOffset(to);
+                Looks.Settle(window);
+                Assert.Equal(line.IsVisible, WindowBar.GetScrolled(window));
+                Assert.Equal((tall, at), (bar.ActualHeight, page.TranslatePoint(default, window)));
+                return line.IsVisible;
+            }
+            Assert.False(line.IsVisible);
+            Assert.False(Marked(list, 50));
+            Assert.True(Marked(page, 50));
+            Assert.True(Marked(list, 0));
+            Assert.Equal(Token(window, "Border"), ((SolidColorBrush)line.Fill).Color);
+            Assert.InRange(line.ActualHeight, 1, 1.5);   // whole pixels of the screen it is on
+            Assert.Equal(bar.ActualHeight, line.TranslatePoint(new Point(0, line.ActualHeight), bar).Y, 0.5);
+            Assert.False(Marked(page, 0));
+        }
+        finally { window.Close(); }
+    });
+
     [Fact]
     public void ItsPictures() => Sta.Run(() =>
     {
         if (Environment.GetEnvironmentVariable("SGC_LOOKS_DIR") is not { Length: > 0 } dir) { return; }
-        FieldInfo active = typeof(Window).GetField("IsActivePropertyKey", BindingFlags.NonPublic | BindingFlags.Static)!;
-        FieldInfo over = typeof(UIElement).GetField("IsMouseOverPropertyKey", BindingFlags.NonPublic | BindingFlags.Static)!;
         foreach (int percent in (int[])[100, 225])
         {
             using IDisposable text = TextScale.Force(percent);
             foreach (BrandMode mode in (BrandMode[])[BrandMode.Light, BrandMode.Dark, BrandMode.HighContrast])
             {
-                foreach (ResizeMode sizes in (ResizeMode[])[ResizeMode.CanMinimize, ResizeMode.CanResize])
+                foreach ((ResizeMode sizes, BarOver over) in ((ResizeMode, BarOver)[])[(ResizeMode.CanMinimize, BarOver.Page), (ResizeMode.CanMinimize, BarOver.Picture), (ResizeMode.CanMinimize, BarOver.Band), (ResizeMode.CanResize, BarOver.Page)])
                 {
-                    Window window = Open(sizes, mode, title: "Puddle Jumper settings");
+                    Window window = Open(sizes, mode, title: "Puddle Jumper settings", over: over);
                     try
                     {
                         void Look(string name)
@@ -668,16 +796,18 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
                             foreach (Border fill in Looks.Walk(window).OfType<Border>()) { fill.BeginAnimation(UIElement.OpacityProperty, null); }
                             foreach (double scale in (double[])[1, 1.5])
                             {
-                                Save(Looks.Picture(window, scale, Colors.White), dir, $"bar-{sizes.ToString().ToLowerInvariant()}-{name}-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}{(percent > 100 ? "-text" + percent : "")}.png");
+                                Save(Looks.Picture(window, scale, Colors.White), dir, $"bar-{sizes.ToString().ToLowerInvariant()}-{over.ToString().ToLowerInvariant()}-{name}-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}{(percent > 100 ? "-text" + percent : "")}.png");
                             }
                         }
                         Look("inactive");
-                        window.SetValue((DependencyPropertyKey)active.GetValue(null)!, true);
-                        typeof(Window).GetMethod("OnActivated", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(window, [EventArgs.Empty]);
+                        Activate(window, on: true);
                         Look("active");
-                        Button close = Named(window, "Close");
-                        close.SetValue((DependencyPropertyKey)over.GetValue(null)!, true);
+                        Button close = Named(window, "Close"), corner = Named(window, "Move window");
+                        close.SetValue((DependencyPropertyKey)Pointed.GetValue(null)!, true);
                         Look("close");
+                        close.SetValue((DependencyPropertyKey)Pointed.GetValue(null)!, false);
+                        corner.SetValue((DependencyPropertyKey)Pointed.GetValue(null)!, true);
+                        Look("corner");
                     }
                     finally { window.Close(); }
                 }

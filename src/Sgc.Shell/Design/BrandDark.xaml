@@ -32,6 +32,19 @@
     <Thickness x:Key="Brand.HeaderLine">0</Thickness>   <!-- the line under the title bar: only high contrast needs one -->
     <sys:Double x:Key="Brand.HeaderMarkInactive">0.6</sys:Double>   <!-- the mark in the title bar while another window is in use -->
 
+    <!-- the title bar: the colour of what is under it, so the page or the picture runs up to the window's edge; over About's band it takes the Header set -->
+    <SolidColorBrush x:Key="Brand.TitleBar" Color="#1E2227" />
+    <SolidColorBrush x:Key="Brand.TitleBarSky" Color="#1E2227" />   <!-- over the picture -->
+    <SolidColorBrush x:Key="Brand.TitleBarText" Color="#F2F4F6" />
+    <SolidColorBrush x:Key="Brand.TitleBarMuted" Color="#A3A9AF" />   <!-- the name while another window is in use -->
+    <SolidColorBrush x:Key="Brand.TitleBarInactive" Color="#8B9299" />   <!-- the buttons' signs then -->
+    <SolidColorBrush x:Key="Brand.TitleBarButtonHover" Color="#2B3037" />
+    <SolidColorBrush x:Key="Brand.TitleBarButtonPressed" Color="#383E47" />
+    <SolidColorBrush x:Key="Brand.OnTitleBarButton" Color="#F2F4F6" />
+    <SolidColorBrush x:Key="Brand.OnTitleBarClose" Color="#F2F4F6" />   <!-- Close's sign on Windows' red -->
+    <SolidColorBrush x:Key="Brand.FocusOnTitleBar" Color="#79B6FF" />
+    <SolidColorBrush x:Key="Brand.TitleBarLine" Color="Transparent" />   <!-- under the bar while the page is scrolled -->
+
     <!-- text -->
     <SolidColorBrush x:Key="Brand.Text" Color="#F2F4F6" />
     <SolidColorBrush x:Key="Brand.TextSecondary" Color="#B8C0CA" />

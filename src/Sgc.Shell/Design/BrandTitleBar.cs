@@ -17,7 +17,7 @@ using System.Windows.Interop;
 namespace Sgc.Shell.Design;
 
 /// <summary>
-/// Colours a window's title bar the brand's dark surface so it and the <see cref="BrandHeader"/> below read as one band (Windows 11, build 22000 and later).
+/// Colours a window's title bar as what is under it, so the two read as one (Windows 11, build 22000 and later): dark over a <see cref="BrandHeader"/> and in the dark set, light otherwise.
 /// Windows 10 version 2004 (build 19041) and later gets Windows' own dark title bar instead, in light and dark mode, as the band is dark in both.
 /// Older Windows is left alone, and high contrast keeps Windows' own title bar. Only colours change: buttons, keyboard and screen reader behaviour stay.
 /// When the band shows the mark and name, the title bar's icon and title are not drawn, on every Windows and in every set.
@@ -43,6 +43,15 @@ public static class BrandTitleBar
 
     /// <summary>The window's edge, <c>#2B3037</c>.</summary>
     internal const int Edge = 0x37302B;
+
+    /// <summary>The page in the light set, <c>#F3F5F8</c>.</summary>
+    internal const int LightPage = 0xF8F5F3;
+
+    /// <summary>The picture's sky in the light set, <c>#E1E9F3</c>.</summary>
+    internal const int LightSky = 0xF3E9E1;
+
+    /// <summary>The title text's colour on both, <c>#14181D</c>.</summary>
+    internal const int LightText = 0x1D1814;
 
     /// <summary>Whether this Windows can colour a title bar.</summary>
     public static bool IsSupported => Build >= FirstBuildWithCaptionColours;
@@ -107,7 +116,10 @@ public static class BrandTitleBar
     /// </summary>
     /// <param name="mode">Gives the window's set; high contrast gets Windows' own title bar.</param>
     /// <param name="hideTitle">As in the other overload.</param>
-    public static void Apply(Window window, Func<BrandMode> mode, bool hideTitle = false)
+    public static void Apply(Window window, Func<BrandMode> mode, bool hideTitle = false) => Apply(window, mode, hideTitle, hideTitle ? BarOver.Band : BarOver.Page);
+
+    /// <summary>The same for a title bar over <paramref name="over"/>. The light set leaves the window's edge to Windows.</summary>
+    internal static void Apply(Window window, Func<BrandMode> mode, bool hideTitle, BarOver over)
     {
         ArgumentNullException.ThrowIfNull(window);
         ArgumentNullException.ThrowIfNull(mode);
@@ -118,13 +130,15 @@ public static class BrandTitleBar
         {
             IntPtr handle = new WindowInteropHelper(window).Handle;
             if (handle == IntPtr.Zero) { return; }
-            bool brand = mode() != BrandMode.HighContrast;
-            if (darken) { _ = Dwm(handle, UseImmersiveDarkMode, brand ? 1 : 0); }
+            BrandMode now = mode();
+            bool brand = now != BrandMode.HighContrast, dark = brand && (now == BrandMode.Dark || over == BarOver.Band);
+            int surface = dark ? Surface : over == BarOver.Picture ? LightSky : LightPage;
+            if (darken) { _ = Dwm(handle, UseImmersiveDarkMode, dark ? 1 : 0); }
             if (colours)
             {
-                _ = Dwm(handle, CaptionColor, brand ? Surface : ColorDefault);
-                _ = Dwm(handle, TextColor, brand ? (hideTitle ? Surface : Text) : ColorDefault);
-                _ = Dwm(handle, BorderColor, brand ? Edge : ColorDefault);
+                _ = Dwm(handle, CaptionColor, brand ? surface : ColorDefault);
+                _ = Dwm(handle, TextColor, !brand ? ColorDefault : hideTitle ? surface : dark ? Text : LightText);
+                _ = Dwm(handle, BorderColor, dark ? Edge : ColorDefault);
             }
 
             // The band shows the name and mark, so the title bar shows neither, on Windows 10 and in high contrast too.

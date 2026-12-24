@@ -36,6 +36,7 @@ public sealed partial class BrandTokenTests
         foreach (BrandPairing p in BrandContrast.Pairings)
         {
             Color fore = Of(tokens, p.Foreground), back = Of(tokens, p.Background);
+            if (p.Under is { } under) { back = BrandContrast.Over(back, Of(tokens, under)); }
             Assert.Equal(255, fore.A);   // a pairing is only worked out between colours with no see-through
             Assert.Equal(255, back.A);
             double ratio = BrandContrast.Ratio(fore, back);
@@ -122,7 +123,6 @@ public sealed partial class BrandTokenTests
         ["FocusOnHeader"] = ["Header"],
         ["HeaderMuted"] = ["Header", "HeaderHover", "HeaderPressed"],   // the edged button on the dark band (About, under the version)
         ["OnAccent"] = ["Accent"],                       // the tick in a ticked box
-        ["OnHeaderButton"] = ["HeaderButtonHover", "HeaderButtonPressed"],   // the keyboard ring on a lit title bar button
         ["Paused"] = ["Window", "Card"],                 // the hero's shapes, and its ring while checking (on the card's edge, over the window)
         ["Warning"] = ["Window", "Card"],
         ["Problem"] = ["Window", "Card"],

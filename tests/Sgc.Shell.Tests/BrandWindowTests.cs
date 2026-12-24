@@ -225,7 +225,7 @@ public sealed class BrandWindowTests
             {
                 w = new Window();
                 BrandWindow.Prepare(w);
-                BrandWindow.ColourTitleBar(w, hideTitle: true);
+                BrandWindow.ColourTitleBar(w, hideTitle: true);   // over a band: dark in the light set too
             }
             try
             {

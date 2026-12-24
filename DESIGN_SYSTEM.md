@@ -28,7 +28,7 @@ Calm, capable, kind. Well-made infrastructure: not a toy, not a security product
 | Is | Is not |
 |---|---|
 | One clear thing to look at per window | Every state shouting |
-| A dark title bar, a quiet page, one lit ring | Neon, gradients everywhere, glass, a glow on anything but the ring |
+| A title bar in the colour of what is under it, a quiet page, one lit ring | Neon, gradients everywhere, glass, a glow on anything but the ring |
 | Plain words a beginner knows | Jargon (broker, NAT, relay internals, "the service", "the proxy") |
 | Honest: the full story one click away | Hiding a consequence to look friendly |
 | Quiet motion: short Windows-like transitions, one signature moment | Spinners, pulsing, bouncing, loops |
@@ -55,11 +55,22 @@ All colour comes from tokens (`Brand.<Name>`), referenced as `DynamicResource`. 
 | `Window` | #F3F5F8 | #14171B | Window | the page |
 | `Card` | #FFFFFF | #1D2127 | Window | raised cards, tiles, footer |
 | `Well` | #E9EDF2 | #0F1215 | Window | sunken areas, disabled boxes |
-| `Header` | #1E2227 | #1E2227 | Window | the title bar and About's band (same in light and dark) |
-| `HeaderButtonHover` | #2B3037 | #2B3037 | Highlight | a title bar button with the pointer on it |
-| `HeaderButtonPressed` | #383E47 | #383E47 | Highlight | a title bar button pressed, and while its menu is open |
+| `Header` | #1E2227 | #1E2227 | Window | About's band and the title bar over it (same in light and dark) |
+| `HeaderButtonHover` | #2B3037 | #2B3037 | Highlight | a title bar button over the band with the pointer on it |
+| `HeaderButtonPressed` | #383E47 | #383E47 | Highlight | the same, pressed, and while its menu is open |
 | `OnHeaderButton` | #F2F4F6 | #F2F4F6 | HighlightText | the icon on both of them |
-| `HeaderInactive` | #8B9299 | #8B9299 | WindowText | a title bar button's icon while another window is in use |
+| `HeaderInactive` | #8B9299 | #8B9299 | WindowText | the icon over the band while another window is in use |
+| `TitleBar` | #F3F5F8 | #1E2227 | Window | the title bar over a page |
+| `TitleBarSky` | #E1E9F3 | #1E2227 | Window | the title bar over the picture |
+| `TitleBarText` | #14181D | #F2F4F6 | WindowText | the window's name and the buttons' icons in it |
+| `TitleBarMuted` | #5B6675 | #A3A9AF | WindowText | the name while another window is in use |
+| `TitleBarInactive` | #5B6675 | #8B9299 | WindowText | the icons then |
+| `TitleBarButtonHover` | #1414181D | #2B3037 | Highlight | a title bar button with the pointer on it (see-through in light: one colour for both surfaces) |
+| `TitleBarButtonPressed` | #2414181D | #383E47 | Highlight | the same, pressed, and while its menu is open |
+| `OnTitleBarButton` | #14181D | #F2F4F6 | HighlightText | the icon on both of them |
+| `OnTitleBarClose` | #FFFFFF | #F2F4F6 | HighlightText | Close's icon on its red |
+| `FocusOnTitleBar` | #1B66C9 | #79B6FF | Highlight | the keyboard ring in the title bar |
+| `TitleBarLine` | #D9DFE6 | clear | clear | the line under the title bar while the page under it is scrolled |
 | `HeaderCloseHover` | #C42B1C | #C42B1C | Highlight | Close in the title bar with the pointer on it: Windows' own red |
 | `HeaderClosePressed` | #B42A1D | #B42A1D | Highlight | Close in the title bar, pressed |
 | `Text` | #14181D | #F2F4F6 | WindowText | what a person reads |
@@ -169,8 +180,8 @@ Every top-level window of every app is one of six kinds. Nothing else.
 
 - **Links side by side** on a band, in a row of links or in the bottom bar have at least 8 px (`Brand.Space.2`) between their outlines, so in high contrast, where each is boxed, two never touch. A link button's outline stands 4 px outside its words, so the words of two are 16 px apart. Links that wrap keep 8 px down as well. `HeaderButtonPictureTests` and `LinkButtonTests` pin it and draw them.
 - **Window edge in pictures:** a picture of a window's client area gets the edge Windows draws round it, on the left, right and bottom, in `Brand.HeaderRim` (one pixel at 100%, two at 150%; `WindowEdge`), so a high contrast window's black page does not run into the black behind the picture.
-- **The family's title bar:** `WindowBar.Give(window, mark)`, one call for each window, the same on Windows 10 and 11: 32 high, `Header`, the app's mark (16) and the window's name in `Caption`, then Move window (§6), Minimise and Close, each 46 × 32. The family draws the buttons, in Windows' signs, sizes and red Close, because Windows cannot show Minimise and Close without a grey Maximise. Maximise is there only where the window can be resized. No line under it; in high contrast a 1 px line in window text, or the bar and the page would run together. The bar grows with the text; its mark and buttons stop at one and a half times. While another window is in use the name and icons are quieter and the mark is at 60%. Moving the window, a right click, Alt+Space, Alt+F4 and Windows with the arrows stay Windows' own work. The buttons for Minimise, Maximise and Close are not Tab stops and have those names for a screen reader; Move window is the window's last Tab stop. A question, a progress window and setup have no Move window. A window with no button in the taskbar (Settings, About, Connections) is minimised with its owner, and comes back with it. A window without the call keeps Windows' own bar (below), which is the way back should a PC show a fault. Puddle Jumper's windows and every setup have it from 0.9.3 (sgc-shared#290).
-- **Windows' own title bar:** `BrandTitleBar.Apply` colours it with `Header` so it reads as part of the band (Windows 11). Windows draws its buttons. Above a band it draws no title and no icon, on every Windows and in high contrast, so the band says the name once. On Windows 10 it is Windows' own dark title bar (see gaps, §13).
+- **The family's title bar:** `WindowBar.Give(window, mark)`, one call for each window, the same on Windows 10 and 11: 32 high, in the colour of what is under it (`BarOver`: a page, the picture, or About's band, which keeps it dark in light mode too), the app's mark (16) and the window's name in `Caption`, then Move window (§6), Minimise and Close, each 46 × 32. The family draws the buttons, in Windows' signs, sizes and red Close, because Windows cannot show Minimise and Close without a grey Maximise. Maximise is there only where the window can be resized. No line under it, but while the page that touches it is scrolled a 1 px `TitleBarLine` in light; in high contrast a 1 px line in window text, or the bar and the page would run together. The bar grows with the text; its mark and buttons stop at one and a half times. While another window is in use the name and icons are quieter and the mark is at 60%. Moving the window, a right click, Alt+Space, Alt+F4 and Windows with the arrows stay Windows' own work. The buttons for Minimise, Maximise and Close are not Tab stops and have those names for a screen reader; Move window is the window's last Tab stop. A question, a progress window and setup have no Move window. A window with no button in the taskbar (Settings, About, Connections) is minimised with its owner, and comes back with it. A window without the call keeps Windows' own bar (below), which is the way back should a PC show a fault. Puddle Jumper's windows and every setup have it from 0.9.3 (sgc-shared#290).
+- **Windows' own title bar:** `BrandTitleBar.Apply` colours it as what is under it (Windows 11): `Header` over a band and in dark, the page's colour in light. Windows draws its buttons. Above a band it draws no title and no icon, on every Windows and in high contrast, so the band says the name once. On Windows 10 it is Windows' own, dark in the same places and light in the others (see gaps, §13).
 - **Desk widget:** small, moved by dragging it, and not in the taskbar. Its menu opens on a right-click, the menu key and Shift+F10, so everything in it can be reached from the keyboard. It reopens where it was left (`Placement`). MALP's live graph is drawn in MALP, from the shared tokens: no other app draws one.
 - **Footer bar:** every window that has buttons keeps them in a footer bar that is always in view; content scrolls above it. Buttons right-aligned, the safe or primary one rightmost, in a wrapping row (`ButtonRow`), 8 px apart across and down, so wrapped buttons never touch.
 - **A main window has no footer bar.** Its action is one button straight under the statement. A second button stands to the left of it, as wide as its words, and under it where the two no longer fit side by side, as with large text (`ButtonPair`). Start is blue, Stop is outlined. Nothing scrolls, so both are always in view. An app with nothing to start or stop has no button there.
@@ -327,7 +338,7 @@ Checked on 8 Dec 2026 against the code and real screenshots, and each row again 
 |---|---|---|---|
 | 1 | Chappa'ai (`src/Chappaai.App`) and MALP (`src/MALP.App`) | The C# apps are empty Visual Studio templates (`Title="MainWindow"`, 800×450, no style). Neither uses the family's tokens, theme, title bar or controls. | blocker for their 0.9.0 |
 | 2 | Chappa'ai today (`Chappaai.ps1`) | The shipped UI is eight inline-XAML windows in PowerShell with hard-coded colours, several off the palette (`#E6E9EC`, `#C9CED3`, `#E6E9ED`, `#FFE2B0`, `#000000`), a WinForms tray icon and `MessageBox` dialogs. | major (replaced by the C# app) |
-| 6 | Title bar on Windows 10 | `BrandTitleBar` needs Windows 11 (build 22000+) to colour the title bar. On Windows 10 it is Windows' own dark one, without title or icon (sgc-shared#48), a shade apart from the band. | minor |
+| 6 | Title bar on Windows 10 | `BrandTitleBar` needs Windows 11 (build 22000+) to colour the title bar. On Windows 10 it is Windows' own, light or dark, a shade apart from the page or the band; over a band without title or icon (sgc-shared#48). The family's own title bar has its colours there too. | minor |
 | 9 | Contrast of `Border` | 1.23–1.41:1: decoration only by design; it must never become the edge of anything a person uses. | watch |
 | 11 | Chappa'ai and MALP word budgets, galleries, design documents | None exist yet. | major for their 0.9.0 |
 | 12 | Chappa'ai's and MALP's windows | They do not use `Placement` yet (§5, "Where windows reopen"): each opens centred on the screen or on its owner every time. Chappa'ai's desk widget is the one exception. | minor, for their 0.9.0 |

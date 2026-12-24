@@ -47,7 +47,7 @@ public sealed partial class SetupWindow : Window
         BrandWindow.Prepare(this);
         InitializeComponent();
         Title = facts.AppName + " setup";   // in the title bar, in the taskbar and to a screen reader: the app's own window may be beside it
-        WindowBar.Give(this, facts.Mark, moves: false);   // the function, not the picture: the bar makes the mark again when Windows' theme or high contrast changes
+        WindowBar.Give(this, facts.Mark, moves: false, BarOver.Picture);   // the function, not the picture: the bar makes the mark again when Windows' theme or high contrast changes
         APicture.Craft = Safe(facts.Craft);
         ALineSaid.SaidBy = ASaid.SaidBy = ANotSaved.SaidBy = AHero;
         ShowLinkWords();

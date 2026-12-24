@@ -36,7 +36,7 @@ public sealed class MoveWindowButtonTests
         button.HorizontalAlignment = HorizontalAlignment.Right;
         DockPanel page = new() { LastChildFill = false };
         Border band = new() { Child = button };
-        band.SetResourceReference(Border.BackgroundProperty, "Brand.Header");
+        band.SetResourceReference(Border.BackgroundProperty, "Brand.TitleBar");
         DockPanel.SetDock(band, Dock.Top);
         _ = page.Children.Add(band);
         page.SetResourceReference(Panel.BackgroundProperty, "Brand.Window");
@@ -253,7 +253,7 @@ public sealed class MoveWindowButtonTests
                     _ = window.Activate();
                     _ = Keyboard.Focus(button);
                     Border hover = (Border)button.Template.FindName("AHover", button), press = (Border)button.Template.FindName("APress", button);
-                    foreach ((string state, string token) in new[] { ("rest", "FocusOnHeader"), ("pointer", "OnHeaderButton"), ("pressed", "OnHeaderButton") })
+                    foreach ((string state, string token) in new[] { ("rest", "FocusOnTitleBar"), ("pointer", "OnTitleBarButton"), ("pressed", "OnTitleBarButton") })
                     {
                         SetReadOnly(button, typeof(UIElement), "IsMouseOverPropertyKey", state != "rest");
                         SetReadOnly(button, typeof(ButtonBase), "IsPressedPropertyKey", state == "pressed");
@@ -266,7 +266,7 @@ public sealed class MoveWindowButtonTests
                         Border fill = state == "pressed" ? press : hover;
                         if (state != "rest") { Assert.NotEqual(((SolidColorBrush)fill.Background).Color, ink); }
                         if (dir is null) { continue; }
-                        foreach (double scale in Scales) { Save(Looks.Picture(window, scale, ((SolidColorBrush)window.FindResource("Brand.Header")).Color), dir, $"move-window-ring-{state}-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}.png"); }
+                        foreach (double scale in Scales) { Save(Looks.Picture(window, scale, ((SolidColorBrush)window.FindResource("Brand.TitleBar")).Color), dir, $"move-window-ring-{state}-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}.png"); }
                     }
                 }
                 finally { window.Close(); }
@@ -438,7 +438,7 @@ public sealed class MoveWindowButtonTests
             SetReadOnly(window, typeof(Window), "IsActivePropertyKey", true);
             Looks.Settle(window);
             Looks.LayOutAt(window, scale);
-            Color back = ((SolidColorBrush)window.FindResource("Brand.Header")).Color, ink = ((SolidColorBrush)window.FindResource("Brand.HeaderText")).Color;
+            Color back = ((SolidColorBrush)window.FindResource("Brand.TitleBar")).Color, ink = ((SolidColorBrush)window.FindResource("Brand.TitleBarText")).Color;
             Looks.Pixels pixels = new(Looks.Picture(window, scale, back));
             int right = pixels.Width, bar = (int)(32 * scale), from = right - (int)(46 * scale);
             List<(int X, int Y)> drawn = [.. from y in Enumerable.Range(0, bar) from x in Enumerable.Range(@from, right - @from) where pixels.At(x, y) != back select (x, y)];
@@ -508,19 +508,19 @@ public sealed class MoveWindowButtonTests
                     Assert.Equal((lit, pressed), (BrandMotion.GetLit(hover), BrandMotion.GetLit(press)));
                     Assert.Equal(Of(icon), ((SolidColorBrush)button.Foreground).Color);
                     if (dir is null) { return; }
-                    foreach (double scale in Scales) { Save(Looks.Picture(window, scale, Of("Header")), dir, $"move-window-{name}-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}{(percent > 100 ? "-text" + percent : "")}.png"); }
+                    foreach (double scale in Scales) { Save(Looks.Picture(window, scale, Of("TitleBar")), dir, $"move-window-{name}-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}{(percent > 100 ? "-text" + percent : "")}.png"); }
                 }
                 try
                 {
                     SetReadOnly(window, typeof(Window), "IsActivePropertyKey", false);
-                    Look("inactive", "HeaderInactive", false, false);
+                    Look("inactive", "TitleBarInactive", false, false);
                     SetReadOnly(window, typeof(Window), "IsActivePropertyKey", true);
-                    Look("rest", "HeaderText", false, false);
+                    Look("rest", "TitleBarText", false, false);
                     SetReadOnly(button, typeof(UIElement), "IsMouseOverPropertyKey", true);
-                    Look("pointer", "OnHeaderButton", true, false);
+                    Look("pointer", "OnTitleBarButton", true, false);
                     SetReadOnly(button, typeof(UIElement), "IsMouseOverPropertyKey", false);
                     MenuOf(button).IsOpen = true;
-                    Look("open", "OnHeaderButton", false, true);
+                    Look("open", "OnTitleBarButton", false, true);
                     MenuOf(button).IsOpen = false;
                     button.IsEnabled = false;
                     Look("off", "TextDisabled", false, false);

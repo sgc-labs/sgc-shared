@@ -325,16 +325,16 @@
             <Setter.Value>
                 <ControlTemplate>
                     <!-- inside the button: there is no room for a ring round it. On a lit button it is the icon's colour: in high contrast its own is the fill's -->
-                    <Rectangle x:Name="ARing" Margin="2" RadiusX="6" RadiusY="6" Stroke="{DynamicResource Brand.FocusOnHeader}" StrokeThickness="2" SnapsToDevicePixels="True" IsHitTestVisible="False" />
+                    <Rectangle x:Name="ARing" Margin="2" RadiusX="6" RadiusY="6" Stroke="{Binding Path=AdornedElement.(d:WindowBar.RingInk), RelativeSource={RelativeSource AncestorType=Adorner}}" StrokeThickness="2" SnapsToDevicePixels="True" IsHitTestVisible="False" />
                     <ControlTemplate.Triggers>
                         <DataTrigger Binding="{Binding AdornedElement.IsMouseOver, RelativeSource={RelativeSource AncestorType=Adorner}}" Value="True">
-                            <Setter TargetName="ARing" Property="Stroke" Value="{DynamicResource Brand.OnHeaderButton}" />
+                            <Setter TargetName="ARing" Property="Stroke" Value="{Binding Path=AdornedElement.(d:WindowBar.LitInk), RelativeSource={RelativeSource AncestorType=Adorner}}" />
                         </DataTrigger>
                         <DataTrigger Binding="{Binding AdornedElement.IsPressed, RelativeSource={RelativeSource AncestorType=Adorner}}" Value="True">
-                            <Setter TargetName="ARing" Property="Stroke" Value="{DynamicResource Brand.OnHeaderButton}" />
+                            <Setter TargetName="ARing" Property="Stroke" Value="{Binding Path=AdornedElement.(d:WindowBar.LitInk), RelativeSource={RelativeSource AncestorType=Adorner}}" />
                         </DataTrigger>
                         <DataTrigger Binding="{Binding AdornedElement.ContextMenu.IsOpen, RelativeSource={RelativeSource AncestorType=Adorner}}" Value="True">
-                            <Setter TargetName="ARing" Property="Stroke" Value="{DynamicResource Brand.OnHeaderButton}" />
+                            <Setter TargetName="ARing" Property="Stroke" Value="{Binding Path=AdornedElement.(d:WindowBar.LitInk), RelativeSource={RelativeSource AncestorType=Adorner}}" />
                         </DataTrigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -348,11 +348,16 @@
         <Setter Property="Padding" Value="0" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="Background" Value="Transparent" />
-        <Setter Property="Foreground" Value="{DynamicResource Brand.HeaderText}" />
+        <!-- its sign's colours: the bar gives a button others over About's band, and Close its own on the red -->
+        <Setter Property="d:WindowBar.Ink" Value="{DynamicResource Brand.TitleBarText}" />
+        <Setter Property="d:WindowBar.QuietInk" Value="{DynamicResource Brand.TitleBarInactive}" />
+        <Setter Property="d:WindowBar.LitInk" Value="{DynamicResource Brand.OnTitleBarButton}" />
+        <Setter Property="d:WindowBar.RingInk" Value="{DynamicResource Brand.FocusOnTitleBar}" />
+        <Setter Property="Foreground" Value="{Binding Path=(d:WindowBar.Ink), RelativeSource={RelativeSource Self}}" />
         <Setter Property="UseLayoutRounding" Value="True" />
         <Setter Property="FocusVisualStyle" Value="{StaticResource Brand.Style.FocusVisual.TitleBar}" />
-        <Setter Property="d:BrandMotion.HoverFill" Value="{DynamicResource Brand.HeaderButtonHover}" />
-        <Setter Property="d:BrandMotion.PressFill" Value="{DynamicResource Brand.HeaderButtonPressed}" />
+        <Setter Property="d:BrandMotion.HoverFill" Value="{DynamicResource Brand.TitleBarButtonHover}" />
+        <Setter Property="d:BrandMotion.PressFill" Value="{DynamicResource Brand.TitleBarButtonPressed}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
@@ -380,19 +385,19 @@
         </Setter>
         <Style.Triggers>
             <DataTrigger Binding="{Binding IsActive, RelativeSource={RelativeSource AncestorType=Window}}" Value="False">
-                <Setter Property="Foreground" Value="{DynamicResource Brand.HeaderInactive}" />
+                <Setter Property="Foreground" Value="{Binding Path=(d:WindowBar.QuietInk), RelativeSource={RelativeSource Self}}" />
             </DataTrigger>
             <Trigger Property="IsMouseOver" Value="True">
-                <Setter Property="Foreground" Value="{DynamicResource Brand.OnHeaderButton}" />
+                <Setter Property="Foreground" Value="{Binding Path=(d:WindowBar.LitInk), RelativeSource={RelativeSource Self}}" />
             </Trigger>
             <Trigger Property="d:WindowBar.PointedAt" Value="True">
-                <Setter Property="Foreground" Value="{DynamicResource Brand.OnHeaderButton}" />
+                <Setter Property="Foreground" Value="{Binding Path=(d:WindowBar.LitInk), RelativeSource={RelativeSource Self}}" />
             </Trigger>
             <Trigger Property="IsPressed" Value="True">
-                <Setter Property="Foreground" Value="{DynamicResource Brand.OnHeaderButton}" />
+                <Setter Property="Foreground" Value="{Binding Path=(d:WindowBar.LitInk), RelativeSource={RelativeSource Self}}" />
             </Trigger>
             <DataTrigger Binding="{Binding ContextMenu.IsOpen, RelativeSource={RelativeSource Self}}" Value="True">
-                <Setter Property="Foreground" Value="{DynamicResource Brand.OnHeaderButton}" />
+                <Setter Property="Foreground" Value="{Binding Path=(d:WindowBar.LitInk), RelativeSource={RelativeSource Self}}" />
             </DataTrigger>
             <Trigger Property="IsEnabled" Value="False">
                 <Setter Property="Foreground" Value="{DynamicResource Brand.TextDisabled}" />
@@ -415,10 +420,17 @@
                         <Border Grid.Row="0" BorderBrush="{DynamicResource Brand.Border}" BorderThickness="{DynamicResource Brand.HeaderLine}">
                             <ContentPresenter Content="{TemplateBinding d:WindowBar.Bar}" />
                         </Border>
+                        <!-- in the bar, so nothing moves when it comes and goes -->
+                        <Rectangle x:Name="AScrolled" Grid.Row="0" Height="1" VerticalAlignment="Bottom" Fill="{DynamicResource Brand.TitleBarLine}" SnapsToDevicePixels="True" IsHitTestVisible="False" Visibility="Collapsed" />
                     </Grid>
                 </AdornerDecorator>
             </Border>
         </Border>
+        <ControlTemplate.Triggers>
+            <Trigger Property="d:WindowBar.Scrolled" Value="True">
+                <Setter TargetName="AScrolled" Property="Visibility" Value="Visible" />
+            </Trigger>
+        </ControlTemplate.Triggers>
     </ControlTemplate>
 
     <!-- ===== card: the surface things sit on, with a one pixel edge and a soft shadow (none in high contrast) ===== -->

@@ -17,8 +17,9 @@ namespace Sgc.Shell.Design;
 /// <summary>
 /// A foreground token drawn on a background token, and the least contrast ratio it needs (WCAG 2.2): 4.5 to 1 for text,
 /// 3 to 1 for shapes a person must see. Token names omit the <c>Brand.</c> prefix; <c>Use</c> says what the pairing is for.
+/// <c>Under</c> is the surface seen through a background that is not opaque.
 /// </summary>
-public sealed record BrandPairing(string Foreground, string Background, double Minimum, string Use);
+public sealed record BrandPairing(string Foreground, string Background, double Minimum, string Use, string? Under = null);
 
 /// <summary>
 /// The design's colour pairings and their contrast check, in one place so the tests and the design document's generated table agree.
@@ -57,11 +58,21 @@ public static class BrandContrast
         new("HeaderText", "HeaderPressed", Text, "a header link, pressed"),
         new("HeaderMuted", "HeaderHover", Shape, "the edged header button, hovered"),
         new("HeaderMuted", "HeaderPressed", Shape, "the edged header button, pressed"),
-        new("OnHeaderButton", "HeaderButtonHover", Text, "a title bar button of the family's and its keyboard ring, hovered"),
-        new("OnHeaderButton", "HeaderButtonPressed", Text, "a title bar button of the family's and its keyboard ring, pressed or with its menu open"),
-        new("OnHeaderButton", "HeaderCloseHover", Text, "Close in the family's title bar, hovered"),
-        new("OnHeaderButton", "HeaderClosePressed", Text, "Close in the family's title bar, pressed"),
-        new("HeaderInactive", "Header", Text, "a title bar button of the family's while another window is in use"),
+        new("OnHeaderButton", "HeaderButtonHover", Text, "a title bar button and its keyboard ring over the band, hovered"),
+        new("OnHeaderButton", "HeaderButtonPressed", Text, "a title bar button and its keyboard ring over the band, pressed or with its menu open"),
+        new("HeaderInactive", "Header", Text, "a title bar button over the band while another window is in use"),
+        new("TitleBarText", "TitleBar", Text, "the window's name and the buttons' signs in the title bar"),
+        new("TitleBarText", "TitleBarSky", Text, "the same over the picture"),
+        new("TitleBarMuted", "TitleBar", Text, "the window's name while another window is in use"),
+        new("TitleBarMuted", "TitleBarSky", Text, "the same over the picture"),
+        new("TitleBarInactive", "TitleBar", Text, "a title bar button while another window is in use"),
+        new("TitleBarInactive", "TitleBarSky", Text, "the same over the picture"),
+        new("OnTitleBarButton", "TitleBarButtonHover", Text, "a title bar button and its keyboard ring, hovered", "TitleBar"),
+        new("OnTitleBarButton", "TitleBarButtonHover", Text, "the same over the picture, hovered", "TitleBarSky"),
+        new("OnTitleBarButton", "TitleBarButtonPressed", Text, "a title bar button and its keyboard ring, pressed or with its menu open", "TitleBar"),
+        new("OnTitleBarButton", "TitleBarButtonPressed", Text, "the same over the picture, pressed or with its menu open", "TitleBarSky"),
+        new("OnTitleBarClose", "HeaderCloseHover", Text, "Close in the title bar, hovered"),
+        new("OnTitleBarClose", "HeaderClosePressed", Text, "Close in the title bar, pressed"),
         new("AccentText", "Well", Text, "quiet buttons, Learn more and the info glyph, hovered"),
         new("DangerText", "Well", Text, "removal buttons, hovered"),
         new("Text", "Pressed", Text, "secondary button label, pressed"),
@@ -79,6 +90,8 @@ public static class BrandContrast
         new("Focus", "Window", Shape, "keyboard focus ring on the window"),
         new("Focus", "Card", Shape, "keyboard focus ring on a card"),
         new("FocusOnHeader", "Header", Shape, "keyboard focus ring on the dark band (Settings and About)"),
+        new("FocusOnTitleBar", "TitleBar", Shape, "keyboard focus ring in the title bar"),
+        new("FocusOnTitleBar", "TitleBarSky", Shape, "the same over the picture"),
         new("Good", "Window", Shape, "working shape on the window"),
         new("Good", "Card", Shape, "working shape on a card"),
         new("Paused", "Window", Shape, "not helping shape on the window"),
@@ -119,12 +132,22 @@ public static class BrandContrast
             + "surface and shadow, and what they hold is told by its words). A stat tile whose figure is "
             + "cut takes the keyboard, but only to show the whole figure in a tooltip; pressing it does nothing, and while it has the keyboard the focus ring "
             + "(Focus, checked on the window and on a card) marks it",
+        ["TitleBarLine"] = "the line under the title bar while the page under it is scrolled, which is decoration: the scroll bar tells it",
         ["BorderDisabled"] = "the edge of a button or number box that is off, which WCAG exempts (Windows' disabled colour in high contrast, as its text)",
         ["Hairline"] = "a gradient: its two ends are checked as Blue and Orange",
         ["Ring"] = "clear in the light and dark sets; Windows' text colour in high contrast, whose pairs are Windows' own",
         ["RingDisabled"] = "the edge of a quiet button that is off, which WCAG exempts: clear in the light and dark sets, Windows' disabled colour in high contrast",
         ["TextDisabled"] = "the edge of a disabled switch and of a disabled edged button on the dark band, which WCAG exempts",
     };
+
+    /// <summary>The colour seen where one that may be see-through lies on an opaque one.</summary>
+    /// <param name="top">The upper colour.</param>
+    /// <param name="under">The opaque colour under it.</param>
+    public static Color Over(Color top, Color under)
+    {
+        byte Mix(byte a, byte b) => (byte)Math.Round(((a * top.A) + (b * (255 - top.A))) / 255.0);
+        return Color.FromRgb(Mix(top.R, under.R), Mix(top.G, under.G), Mix(top.B, under.B));
+    }
 
     /// <summary>The WCAG contrast ratio of two opaque colours, 1 to 21.</summary>
     /// <param name="a">One colour.</param>

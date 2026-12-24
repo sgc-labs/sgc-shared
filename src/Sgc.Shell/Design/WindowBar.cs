@@ -24,6 +24,19 @@ using System.Windows.Shell;
 
 namespace Sgc.Shell.Design;
 
+/// <summary>What a window's title bar stands over: the bar takes its colour.</summary>
+public enum BarOver
+{
+    /// <summary>The page.</summary>
+    Page,
+
+    /// <summary>The picture (<see cref="RingPicture"/>), in a main window and in setup.</summary>
+    Picture,
+
+    /// <summary>About's band, which is dark in the light set too.</summary>
+    Band,
+}
+
 /// <summary>
 /// The family's own title bar (DESIGN_SYSTEM.md section 5): the app's mark, the window's title, the <see cref="MoveWindowButton"/>, Minimise and Close, in the place of Windows' own. Windows
 /// still moves, snaps, minimises and closes the window, opens its menu and draws its shadow and its round corners: only what is seen in the bar is ours
@@ -48,6 +61,24 @@ public sealed class WindowBar : Grid
     public static readonly DependencyProperty PointedAtProperty =
         DependencyProperty.RegisterAttached("PointedAt", typeof(bool), typeof(WindowBar), new PropertyMetadata(false));
 
+    /// <summary>Whether the page that touches the bar is scrolled, so that something of it is out of sight under the bar.</summary>
+    public static readonly DependencyProperty ScrolledProperty =
+        DependencyProperty.RegisterAttached("Scrolled", typeof(bool), typeof(WindowBar), new PropertyMetadata(false));
+
+    /// <summary>The colour of a title bar button's sign.</summary>
+    public static readonly DependencyProperty InkProperty = Colour("Ink");
+
+    /// <summary>The same while another window is in use.</summary>
+    public static readonly DependencyProperty QuietInkProperty = Colour("QuietInk");
+
+    /// <summary>The same with the pointer on the button, pressed, or with its menu open.</summary>
+    public static readonly DependencyProperty LitInkProperty = Colour("LitInk");
+
+    /// <summary>The colour of the keyboard's ring in it.</summary>
+    public static readonly DependencyProperty RingInkProperty = Colour("RingInk");
+
+    private static DependencyProperty Colour(string name) => DependencyProperty.RegisterAttached(name, typeof(Brush), typeof(WindowBar), new PropertyMetadata(null));
+
     private static readonly DependencyProperty GrowthProperty =
         DependencyProperty.Register("Growth", typeof(double), typeof(WindowBar), new PropertyMetadata(0.0, static (d, _) => ((WindowBar)d).Grow()));
 
@@ -63,9 +94,11 @@ public sealed class WindowBar : Grid
 
     private readonly Func<ImageSource> _draw;
 
-    private WindowBar(Window window, Func<ImageSource> mark, bool moves)
+    private readonly BarOver _over;
+
+    private WindowBar(Window window, Func<ImageSource> mark, bool moves, BarOver over)
     {
-        (_window, _draw) = (window, mark);
+        (_window, _draw, _over) = (window, mark, over);
         bool sizes = window.ResizeMode is ResizeMode.CanResize or ResizeMode.CanResizeWithGrip;
         _chrome = new WindowChrome
         {
@@ -77,7 +110,7 @@ public sealed class WindowBar : Grid
             ResizeBorderThickness = sizes ? SystemParameters.WindowResizeBorderThickness : default,
         };
 
-        SetResourceReference(BackgroundProperty, "Brand.Header");
+        SetResourceReference(BackgroundProperty, over switch { BarOver.Band => "Brand.Header", BarOver.Picture => "Brand.TitleBarSky", _ => "Brand.TitleBar" });
         foreach (GridLength width in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto }) { ColumnDefinitions.Add(new ColumnDefinition { Width = width }); }
 
         _mark = new Unread { Source = mark(), Margin = new Thickness(12, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
@@ -93,13 +126,14 @@ public sealed class WindowBar : Grid
         SetColumn(right, 2);
         _ = Children.Add(right);
 #if NET
-        if (moves) { _ = right.Children.Add(new MoveWindowButton()); }   // setup, the one net48 program, has no such button
+        if (moves) { _ = right.Children.Add(Dressed(new MoveWindowButton())); }   // setup, the one net48 program, has no such button
 #endif
         if (window.ResizeMode != ResizeMode.NoResize) { Put(right, CaptionPart.Minimise); }
         if (sizes) { Put(right, CaptionPart.Maximise); }
         Put(right, CaptionPart.Close);
 
         TextScale.Follow(this, GrowthProperty);
+        window.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, e) => Scroll(e.OriginalSource as ScrollViewer)));
         window.Activated += (_, _) => Lit();
         window.Deactivated += (_, _) => Lit();
         window.StateChanged += (_, _) => Fit();
@@ -112,22 +146,24 @@ public sealed class WindowBar : Grid
     /// <param name="window">The window. Its <see cref="Window.Title"/> is the name in the bar.</param>
     /// <param name="mark">The app's mark, for a dark surface.</param>
     /// <param name="moves">Whether the bar has the button that sends the window to a corner: not in a question, the progress window or setup.</param>
-    public static void Give(Window window, ImageSource mark, bool moves = true)
+    /// <param name="over">What the bar stands over.</param>
+    public static void Give(Window window, ImageSource mark, bool moves = true, BarOver over = BarOver.Page)
     {
         ArgumentNullException.ThrowIfNull(mark);
-        Give(window, () => mark, moves);
+        Give(window, () => mark, moves, over);
     }
 
     /// <summary>The same with a mark that is made again when Windows' theme or high contrast changes while the window is open.</summary>
     /// <param name="window">The window. Its <see cref="Window.Title"/> is the name in the bar.</param>
     /// <param name="mark">Makes the app's mark for the colours now, on the window's thread.</param>
     /// <param name="moves">Whether the bar has the button that sends the window to a corner: not in a question, the progress window or setup.</param>
-    public static void Give(Window window, Func<ImageSource> mark, bool moves = true)
+    /// <param name="over">What the bar stands over.</param>
+    public static void Give(Window window, Func<ImageSource> mark, bool moves = true, BarOver over = BarOver.Page)
     {
         ArgumentNullException.ThrowIfNull(window);
         ArgumentNullException.ThrowIfNull(mark);
         if (GetBar(window) is not null) { throw new InvalidOperationException("The window has the family's title bar already."); }
-        WindowBar bar = new(window, mark, moves);
+        WindowBar bar = new(window, mark, moves, over);
         window.SetValue(BarProperty, bar);
         window.SetResourceReference(Control.TemplateProperty, "Brand.Template.Window.OwnBar");
         if (new WindowInteropHelper(window).Handle != IntPtr.Zero)
@@ -146,7 +182,7 @@ public sealed class WindowBar : Grid
     /// <param name="before">The window's size before the chrome, or null for one that was on screen already.</param>
     private void Begin(Size? before)
     {
-        void Colour() => BrandTitleBar.Apply(_window, () => BrandWindow.Mode);
+        void Colour() => BrandTitleBar.Apply(_window, () => BrandWindow.Mode, hideTitle: false, _over);
         Colour();
         IDisposable following = BrandTheme.FollowWhile(null, _ => { Colour(); _mark.Source = _draw(); });   // Windows' own colour in high contrast, also when it is switched while the window is open
         _window.Closed += (_, _) => following.Dispose();
@@ -170,6 +206,37 @@ public sealed class WindowBar : Grid
         ScreenFollower.Of(_window).Refit(force: true);
     }
 
+    /// <summary>Whether the page under the window's bar is scrolled.</summary>
+    public static bool GetScrolled(DependencyObject window) => (bool)(window ?? throw new ArgumentNullException(nameof(window))).GetValue(ScrolledProperty);
+
+    /// <summary>The colour of a title bar button's sign.</summary>
+    public static Brush? GetInk(DependencyObject button) => Of(button, InkProperty);
+
+    /// <summary>The colour of a title bar button's sign.</summary>
+    public static void SetInk(DependencyObject button, Brush? value) => Put(button, InkProperty, value);
+
+    /// <summary>The same while another window is in use.</summary>
+    public static Brush? GetQuietInk(DependencyObject button) => Of(button, QuietInkProperty);
+
+    /// <summary>The same while another window is in use.</summary>
+    public static void SetQuietInk(DependencyObject button, Brush? value) => Put(button, QuietInkProperty, value);
+
+    /// <summary>The same on a lit button.</summary>
+    public static Brush? GetLitInk(DependencyObject button) => Of(button, LitInkProperty);
+
+    /// <summary>The same on a lit button.</summary>
+    public static void SetLitInk(DependencyObject button, Brush? value) => Put(button, LitInkProperty, value);
+
+    /// <summary>The colour of the keyboard's ring in it.</summary>
+    public static Brush? GetRingInk(DependencyObject button) => Of(button, RingInkProperty);
+
+    /// <summary>The colour of the keyboard's ring in it.</summary>
+    public static void SetRingInk(DependencyObject button, Brush? value) => Put(button, RingInkProperty, value);
+
+    private static Brush? Of(DependencyObject button, DependencyProperty colour) => (Brush?)(button ?? throw new ArgumentNullException(nameof(button))).GetValue(colour);
+
+    private static void Put(DependencyObject button, DependencyProperty colour, Brush? value) => (button ?? throw new ArgumentNullException(nameof(button))).SetValue(colour, value);
+
     /// <summary>Whether the pointer is on a button that Windows itself watches.</summary>
     public static bool GetPointedAt(DependencyObject button) => (bool)(button ?? throw new ArgumentNullException(nameof(button))).GetValue(PointedAtProperty);
 
@@ -186,9 +253,30 @@ public sealed class WindowBar : Grid
 
     private void Put(StackPanel into, CaptionPart part)
     {
-        CaptionButton button = new(_window, part);
+        CaptionButton button = Dressed(new CaptionButton(_window, part));
         _buttons.Add(button);
         _ = into.Children.Add(button);
+    }
+
+    /// <summary>Over the band a button takes the band's colours. Close keeps its own on the red (<see cref="CaptionButton"/>).</summary>
+    private T Dressed<T>(T button) where T : Button
+    {
+        if (_over != BarOver.Band) { return button; }
+        button.SetResourceReference(InkProperty, "Brand.HeaderText");
+        button.SetResourceReference(QuietInkProperty, "Brand.HeaderInactive");
+        button.SetResourceReference(RingInkProperty, "Brand.FocusOnHeader");
+        if (button is CaptionButton { Part: CaptionPart.Close }) { return button; }
+        button.SetResourceReference(LitInkProperty, "Brand.OnHeaderButton");
+        button.SetResourceReference(BrandMotion.HoverFillProperty, "Brand.HeaderButtonHover");
+        button.SetResourceReference(BrandMotion.PressFillProperty, "Brand.HeaderButtonPressed");
+        return button;
+    }
+
+    /// <summary>A line marks the bar off while the page that touches it is scrolled: they are one colour in the light set. A list further down, or a menu's, is no such page.</summary>
+    private void Scroll(ScrollViewer? area)
+    {
+        if (area is null || !_window.IsAncestorOf(area) || Math.Abs(area.TranslatePoint(default, this).Y - ActualHeight) > 1.5) { return; }
+        _window.SetValue(ScrolledProperty, area.VerticalOffset > 0);
     }
 
     private void Grow()
@@ -333,7 +421,13 @@ public sealed class WindowBar : Grid
     private void Lit()
     {
         bool active = _window.IsActive;
-        _name.SetResourceReference(TextBlock.ForegroundProperty, active ? "Brand.HeaderText" : "Brand.HeaderMuted");
+        _name.SetResourceReference(TextBlock.ForegroundProperty, (_over == BarOver.Band, active) switch
+        {
+            (true, true) => "Brand.HeaderText",
+            (true, false) => "Brand.HeaderMuted",
+            (false, true) => "Brand.TitleBarText",
+            _ => "Brand.TitleBarMuted",
+        });
         if (active) { _mark.Opacity = 1; }
         else { _mark.SetResourceReference(OpacityProperty, "Brand.HeaderMarkInactive"); }
     }
@@ -425,6 +519,7 @@ internal sealed class CaptionButton : Button
         {
             SetResourceReference(BrandMotion.HoverFillProperty, "Brand.HeaderCloseHover");
             SetResourceReference(BrandMotion.PressFillProperty, "Brand.HeaderClosePressed");
+            SetResourceReference(WindowBar.LitInkProperty, "Brand.OnTitleBarClose");
         }
         (Focusable, IsTabStop) = (false, false);
         Content = _sign = new CaptionSign(part);

@@ -72,12 +72,14 @@ public sealed partial class ContrastTableTests(ITestOutputHelper output)
             Dictionary<string, string> map = HighContrastMap();
             rows.AddRange(BrandContrast.Pairings.Select(p => new Row(
                 p,
-                BrandContrast.Ratio(Of(BrandMode.Light, p.Foreground), Of(BrandMode.Light, p.Background)),
-                BrandContrast.Ratio(Of(BrandMode.Dark, p.Foreground), Of(BrandMode.Dark, p.Background)),
+                BrandContrast.Ratio(Of(BrandMode.Light, p.Foreground), Back(BrandMode.Light, p)),
+                BrandContrast.Ratio(Of(BrandMode.Dark, p.Foreground), Back(BrandMode.Dark, p)),
                 [.. Themes.Select(t => BrandContrast.Ratio(t.Colours[map[p.Foreground]], t.Colours[map[p.Background]]))])));
         });
         return rows;
     }
+
+    private static Color Back(BrandMode mode, BrandPairing p) => p.Under is { } under ? BrandContrast.Over(Of(mode, p.Background), Of(mode, under)) : Of(mode, p.Background);
 
     private string Print(List<Row> rows)
     {

@@ -462,10 +462,11 @@ public sealed class ProgressWindowTests
             int Last(int attribute) => set.Last(s => s.Window == handle && s.Attribute == attribute).Value;
             void Branded(string when)
             {
-                Assert.True(Sta.Until(() => Last(BrandTitleBar.AttributeCaptionColor) == BrandTitleBar.Surface, TimeSpan.FromSeconds(5)), $"{when}: the title bar is not the brand's surface");
-                Assert.Equal(BrandTitleBar.Text, Last(BrandTitleBar.AttributeTextColor));          // no band of its own: the title bar says whose window it is
-                Assert.Equal(BrandTitleBar.Edge, Last(BrandTitleBar.AttributeBorderColor));
-                Assert.Equal(1, Last(BrandTitleBar.AttributeUseImmersiveDarkMode));               // Windows' dark buttons on the dark surface
+                bool dark = BrandTheme.Current == BrandMode.Dark;
+                Assert.True(Sta.Until(() => Last(BrandTitleBar.AttributeCaptionColor) == (dark ? BrandTitleBar.Surface : BrandTitleBar.LightPage), TimeSpan.FromSeconds(5)), $"{when}: the title bar is not the brand's surface");
+                Assert.Equal(dark ? BrandTitleBar.Text : BrandTitleBar.LightText, Last(BrandTitleBar.AttributeTextColor));          // no band of its own: the title bar says whose window it is
+                Assert.Equal(dark ? BrandTitleBar.Edge : BrandTitleBar.Default, Last(BrandTitleBar.AttributeBorderColor));
+                Assert.Equal(dark ? 1 : 0, Last(BrandTitleBar.AttributeUseImmersiveDarkMode));               // Windows' buttons for that surface
             }
             Branded("opened");
             following = BrandTheme.FollowerCount;
