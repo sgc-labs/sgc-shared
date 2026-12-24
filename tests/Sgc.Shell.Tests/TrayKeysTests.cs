@@ -93,6 +93,40 @@ public sealed class TrayKeysTests
         Assert.Equal(2, _acts);
     }
 
+    /// <summary>The messages of Windows 10 while a notification shows, as recorded there: its click comes first, the icon's own 60 ms later.</summary>
+    [Fact]
+    public void ARightClickWhileANotificationShowsOpensTheMenuOnly()
+    {
+        TrayKeys keys = KeysWithTheNotice(pointerOn: true);
+        RightClick(keys);
+        keys.Menu();
+        Assert.Equal((0, 1), (_acts, _shown.Count));
+    }
+
+    [Fact]
+    public void ALeftClickWhileANotificationShowsActsOnce()
+    {
+        TrayKeys keys = KeysWithTheNotice(pointerOn: true);
+        keys.Click();
+        Assert.Equal((1, 0), (_acts, _shown.Count));
+    }
+
+    [Fact]
+    public void AClickOnTheNotificationItselfActs()
+    {
+        _ = KeysWithTheNotice(pointerOn: false);
+        Assert.Equal((1, 0), (_acts, _shown.Count));
+    }
+
+    private TrayKeys KeysWithTheNotice(bool pointerOn)
+    {
+        TrayKeys keys = new(() => _acts++, () => Guid.NewGuid(), _shown.Add, () => null, _clock, _ => !pointerOn, () => Usual,
+            _ => pointerOn);
+        keys.Notice();
+        _clock.Advance(TimeSpan.FromMilliseconds(60));
+        return keys;
+    }
+
     [Fact]
     public void TwoQuickClicksAreTwo()
     {

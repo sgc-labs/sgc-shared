@@ -25,9 +25,9 @@ namespace Sgc.Shell;
 /// each press: Windows 10 sends Enter twice, and the menu's message can follow a right click.
 /// </summary>
 /// <remarks>
-/// The app hands on four events of its <c>TaskbarIcon</c>: <c>TrayLeftMouseUp</c> to <see cref="Click"/>, <c>TrayKeyboardKeySelect</c> to
-/// <see cref="Select"/>, <c>TrayKeyboardContextMenu</c> to <see cref="Menu"/>, and <c>PreviewTrayContextMenuOpen</c>, whose event it marks
-/// handled when <see cref="MenuOpens"/> says no.
+/// The app hands on five events of its <c>TaskbarIcon</c>: <c>TrayLeftMouseUp</c> to <see cref="Click"/>, <c>TrayKeyboardKeySelect</c> to
+/// <see cref="Select"/>, <c>TrayKeyboardContextMenu</c> to <see cref="Menu"/>, <c>TrayBalloonTipClicked</c> to <see cref="Notice"/>, and
+/// <c>PreviewTrayContextMenuOpen</c>, whose event it marks handled when <see cref="MenuOpens"/> says no.
 /// </remarks>
 public sealed class TrayKeys
 {
@@ -49,6 +49,7 @@ public sealed class TrayKeys
     private readonly Action<System.Drawing.Point> _showMenu;
     private readonly Func<ContextMenu?> _menu;
     private readonly Func<Guid, bool> _pointerAway;
+    private readonly Func<Guid, bool> _pointerOn;
     private readonly Press _select;
     private readonly Press _open;
     private bool _byKey;
@@ -62,7 +63,7 @@ public sealed class TrayKeys
             () => Held(SystemParameters.KeyboardDelay, SystemParameters.KeyboardSpeed)) { }
 
     internal TrayKeys(Action act, Func<Guid> icon, Action<System.Drawing.Point> showMenu, Func<ContextMenu?> menu, TimeProvider clock,
-        Func<Guid, bool> pointerAway, Func<TimeSpan> held)
+        Func<Guid, bool> pointerAway, Func<TimeSpan> held, Func<Guid, bool>? pointerOn = null)
     {
         ArgumentNullException.ThrowIfNull(act);
         ArgumentNullException.ThrowIfNull(icon);
@@ -70,6 +71,7 @@ public sealed class TrayKeys
         ArgumentNullException.ThrowIfNull(menu);
         (_act, _icon, _showMenu, _menu, _pointerAway, _select, _open) = (act, icon, showMenu, menu, pointerAway,
             new Press(clock, held), new Press(clock, held));
+        _pointerOn = pointerOn ?? (id => IconPointedAt(id) is not null);
     }
 
     /// <summary>The left mouse button was let go on the icon, or Windows 11 says so for a key.</summary>
@@ -85,6 +87,15 @@ public sealed class TrayKeys
     }
 
     private void Act() => _select.Run(_act);
+
+    /// <summary>
+    /// Windows says that the app's notification was clicked. Windows 10 says it for a click on the icon too while one shows, and the
+    /// icon's own message follows.
+    /// </summary>
+    public void Notice()
+    {
+        if (!_pointerOn(_icon())) { _act(); }
+    }
 
     /// <summary>
     /// Windows asks for the icon's menu: Shift+F10 or the menu key, or the end of a right click, whose menu is open by then.
