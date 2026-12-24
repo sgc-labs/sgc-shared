@@ -82,9 +82,9 @@ public static class AdminOnly
 
     /// <summary>
     /// For a folder something will be made in: every folder above it, then the folder itself, by the looser parent rule. Others may add
-    /// items (as every user may in ProgramData, which fails the strict rule of <see cref="CheckChain"/>), but not delete or rename it or
-    /// its contents, change permissions or take ownership, and the owner must be Administrators, SYSTEM or TrustedInstaller. Returns the
-    /// first reason, or null.
+    /// items (as every user may in ProgramData, which fails the strict rule of <see cref="CheckChain"/>), but not delete or rename it (a
+    /// drive's root nobody can) or its contents, change permissions or take ownership, and the owner must be Administrators, SYSTEM or
+    /// TrustedInstaller. Returns the first reason, or null.
     /// </summary>
     public static string? CheckParentChain(string folder) => CheckPath(folder, parent: true, CheckAbove);
 

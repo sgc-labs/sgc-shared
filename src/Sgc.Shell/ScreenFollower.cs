@@ -33,8 +33,8 @@ namespace Sgc.Shell;
 /// itself.</description></item>
 /// <item><description><b>Place.</b> A window partly outside the area is moved up or left, just far enough that all a person sees of it is
 /// in; its invisible borders (<see cref="HiddenBorder"/>) may reach past the edge, and one kept in front ends before a taskbar that hides
-/// (<see cref="HiddenTaskbar"/>). One that is not on the area at its top left is out of sight on purpose and is left alone, and so is a
-/// maximised one.</description></item>
+/// at the right or the bottom (<see cref="HiddenTaskbar"/>). One that is not on the area at its top left is out of sight on purpose and is
+/// left alone, and so is a maximised one.</description></item>
 /// </list>
 /// <para>Where Size and Limit disagree, Limit wins; Place never changes a size.</para>
 /// <para>While the person drags or sizes the window, and while it is minimised, nothing is resized or moved; what changed meanwhile is

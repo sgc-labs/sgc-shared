@@ -460,9 +460,9 @@ public static partial class SafeFs
     }
 
     /// <summary>
-    /// Renames a file in its folder in one step on disk. The file must not be a link or have other names. A link at the new name is
-    /// replaced, never followed. The file is the one at that name now: for one just written, use
-    /// <see cref="RenameChild(SafeNode, SafeNode, string, string, bool)"/>.
+    /// Renames a file in its folder in one step on disk. The file must not be a link or have other names. With
+    /// <paramref name="replace"/> a link at the new name is replaced, never followed. The file is the one at that name now: for one just
+    /// written, use <see cref="RenameChild(SafeNode, SafeNode, string, string, bool)"/>.
     /// </summary>
     /// <exception cref="IOException">Nothing was renamed: the file is missing, held by another program, or the new name is taken by a
     /// running program or while <paramref name="replace"/> is false.</exception>
