@@ -1325,7 +1325,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Separator">
-                    <Border Height="1" Background="{DynamicResource Brand.Border}" />
+                    <Border Height="1" Background="{DynamicResource Brand.Border}" SnapsToDevicePixels="True" />
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
