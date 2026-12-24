@@ -36,7 +36,7 @@ public sealed class TrayIconPainterTests
     {
         double[] alpha = Alpha(TrayIconPainter.Render(marks, SummaryLevel.Good,
             new TrayLook(false, false, Colors.White, Colors.Black, size)));
-        int rows = (int)Math.Floor(InkRows * size / (double)MapSize) + 1;   // every row the ink reaches, and none the badge does
+        int rows = (int)Math.Floor((double)InkRows * size / MapSize) + 1;   // every row the ink reaches, and none the badge does
         return Enumerable.Range(0, rows * size).Sum(i => alpha[i]);
     }
 
@@ -62,7 +62,7 @@ public sealed class TrayIconPainterTests
     {
         double[] alpha = Alpha(TrayIconPainter.Render(OneMap((_, y) => y < InkRows), SummaryLevel.Good,
             new TrayLook(false, false, Colors.White, Colors.Black, size)));
-        int full = (int)Math.Floor(InkRows * size / (double)MapSize);   // rows wholly inside the ink
+        int full = (int)Math.Floor((double)InkRows * size / MapSize);   // rows wholly inside the ink
         for (int i = 0; i < full * size; i++)
         {
             Assert.True(alpha[i] > 0.99, $"{size} px, pixel {i % size},{i / size}: {alpha[i]:0.000} covered");
@@ -83,20 +83,22 @@ public sealed class TrayIconPainterTests
         });
         double[] alpha = Alpha(TrayIconPainter.Render(ring, SummaryLevel.Good,
             new TrayLook(false, false, Colors.White, Colors.Black, size)));
-        int rows = (int)Math.Floor(InkRows * size / (double)MapSize) + 1;
+        int rows = (int)Math.Floor((double)InkRows * size / MapSize) + 1;
         double sum = 0, sx = 0, sy = 0;
         for (int i = 0; i < rows * size; i++)
         {
+            int row = i / size;
             sum += alpha[i];
             sx += alpha[i] * ((i % size) + 0.5);
-            sy += alpha[i] * ((i / size) + 0.5);
+            sy += alpha[i] * (row + 0.5);
         }
         double mx = sx / sum, my = sy / sum, want = cx * size / MapSize;
         double vx = 0, vy = 0;
         for (int i = 0; i < rows * size; i++)
         {
+            int row = i / size;
             vx += alpha[i] * Math.Pow((i % size) + 0.5 - mx, 2);
-            vy += alpha[i] * Math.Pow((i / size) + 0.5 - my, 2);
+            vy += alpha[i] * Math.Pow(row + 0.5 - my, 2);
         }
         Assert.True(Math.Abs(mx - want) < 0.05 && Math.Abs(my - want) < 0.05,
             $"{size} px: the ring's centre is at {mx:0.00},{my:0.00}, wanted {want:0.00}");

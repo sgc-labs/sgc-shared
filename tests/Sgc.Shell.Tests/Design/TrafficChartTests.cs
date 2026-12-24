@@ -49,7 +49,7 @@ public sealed class TrafficChartTests
     {
         TrafficTime Five(int i)
         {
-            DateTime at = s_night.AddMinutes(5 * i);
+            DateTime at = s_night.AddMinutes(5.0 * i);
             bool off = i is >= 160 and < 220, silent = i is >= 100 and < 103;
             return new TrafficTime(at, $"{at:HH:mm}, {(off ? "nothing" : "some")}")
             {
@@ -154,7 +154,7 @@ public sealed class TrafficChartTests
             Rect at = sheet.Place(PartSheet.Inside<TrafficBars>(chart));
             double line = at.Top + 84;
             Color down = sheet.Colour("Brand.ChartUse"), up = sheet.Colour("Brand.ChartSecond");
-            Color Dot(int day, double fromLine) => pixels.At((int)(at.Left + (day * 20) + 10), (int)(line + fromLine));
+            Color Dot(int day, double fromLine) => pixels.At((int)(at.Left + (day * 20.0) + 10), (int)(line + fromLine));
             Assert.Equal((down, up), (Dot(0, -20), Dot(0, 12)));
             Assert.NotEqual(down, Dot(1, -1));   // nobody counted
             Assert.NotEqual(up, Dot(1, 1));

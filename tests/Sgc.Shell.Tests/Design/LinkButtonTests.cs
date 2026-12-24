@@ -162,7 +162,7 @@ public sealed class LinkButtonTests
             Button first = Link("Open firewall settings"), second = Link("Learn more");
             _ = row.Children.Add(first);
             _ = row.Children.Add(second);
-            row.Width = 150 * text / 100.0;   // room for one of them
+            row.Width = 150.0 * text / 100;   // room for one of them
             using PartSheet sheet = Sheet(BrandMode.HighContrast, row);
             Rect a = sheet.Place(Named<Border>(first, "ARing")), b = sheet.Place(Named<Border>(second, "ARing"));
             Assert.Equal(8, b.Top - a.Bottom, 0.5);

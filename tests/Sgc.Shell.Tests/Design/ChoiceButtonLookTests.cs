@@ -212,7 +212,7 @@ public sealed class ChoiceButtonLookTests
             {
                 // the buttons themselves fill their column
                 Assert.Equal(((DockPanel)small.Content).ActualWidth, ((DockPanel)large.Content).ActualWidth);
-                Assert.Equal((148 * percent / 100.0) + 40,
+                Assert.Equal((148.0 * percent / 100) + 40,
                     ((DockPanel)small.Content).ActualWidth + small.Padding.Left + small.Padding.Right, 1.0);
                 Shape chevron = ((DockPanel)large.Content).Children.OfType<Shape>().Single();
                 TextBlock words = ((DockPanel)large.Content).Children.OfType<TextBlock>().Single();

@@ -342,7 +342,7 @@ public sealed class DayChartTests
             Looks.Pixels pixels = sheet.Draw("days-kinds", 1);
             Rect at = sheet.Place(PartSheet.Inside<DayBars>(chart, "AConnections"));
             Color bar = sheet.Colour("Brand.ChartUse");
-            Color Dot(int day, double fromFoot) => pixels.At((int)(at.Left + (day * 20) + 10), (int)(at.Bottom - fromFoot));
+            Color Dot(int day, double fromFoot) => pixels.At((int)(at.Left + (day * 20.0) + 10), (int)(at.Bottom - fromFoot));
             Assert.Equal(bar, Dot(0, 20));
             Assert.NotEqual(bar, Dot(1, 20));
             Assert.NotEqual(bar, Dot(1, 2.5));   // nobody counted: a gap
