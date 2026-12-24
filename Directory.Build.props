@@ -48,4 +48,11 @@
     <DebugType>none</DebugType>
     <DebugSymbols>false</DebugSymbols>
   </PropertyGroup>
+  <!-- In an installer the library's files carry the app's own number: Windows Installer tells two files of one name apart by their
+       file version (Microsoft Learn, File Versioning Rules), and the library's own number stays the same over releases of an app. -->
+  <PropertyGroup Condition="'$(ReleasePublish)' == 'true' and Exists('$(MSBuildThisFileDirectory)..\..\Directory.Build.props')">
+    <AppProps>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\..\Directory.Build.props'))</AppProps>
+    <AppNumber>$([System.Text.RegularExpressions.Regex]::Match($(AppProps), '(?&lt;=&lt;Version(Prefix)?&gt;)[0-9.]+(?=&lt;)'))</AppNumber>
+    <FileVersion Condition="'$(AppNumber)' != ''">$(AppNumber).0</FileVersion>
+  </PropertyGroup>
 </Project>
