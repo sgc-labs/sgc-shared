@@ -592,9 +592,10 @@ public sealed class SetupChoiceTests : IDisposable
             Assert.All(links, link => Assert.True(link.IsVisible && link.ActualWidth + 0.5 >= link.DesiredSize.Width, $"at {size}%: {link.Content} is cut off"));
             Assert.All(at, r => Assert.True(r.Left >= 28 - 0.5 && r.Right <= Looks.ClientSize(w).Width - 28 + 0.5, $"at {size}%: a link at {r} is outside the page"));
             if (size == 100) { Assert.All(at, r => Assert.Equal(at[0].Top, r.Top, 0.5)); }   // one row
+            double pixel = 1 / VisualTreeHelper.GetDpi(w).DpiScaleX;   // each link is rounded to whole pixels by itself
             foreach ((Rect first, Rect second) in at.Zip(at.Skip(1)))
             {
-                Assert.True(second.Left - first.Right >= 24 - 0.5 || second.Top >= first.Bottom - 0.5, $"at {size}%: {first} and {second} are not apart, or not in order");
+                Assert.True(second.Left - first.Right >= 24 - pixel - 0.01 || second.Top >= first.Bottom - 0.5, $"at {size}%: {first} and {second} are not apart, or not in order");
             }
         }
         finally { Close(w); }
