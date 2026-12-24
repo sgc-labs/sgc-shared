@@ -890,7 +890,7 @@ internal static class Program
                 {
                     Save(picture,
                         Path.Combine(folder,
-                            name + (scale == 1 ? "" : "-" + (scale * 100).ToString(CultureInfo.InvariantCulture)) + ".png"));
+                            name + (scale is 1 ? "" : "-" + (scale * 100).ToString(CultureInfo.InvariantCulture)) + ".png"));
                 }
             }
         }

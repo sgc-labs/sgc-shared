@@ -92,7 +92,7 @@ public sealed class NoticeStripTests
         try
         {
             shown.Notice.Say(Offer);
-            Assert.True(Sta.Until(() => (double)shown.Strip.GetValue(NoticeStrip.OutProperty) == 1), "it comes out");
+            Assert.True(Sta.Until(() => shown.Strip.GetValue(NoticeStrip.OutProperty) is 1.0), "it comes out");
             Looks.Settle(shown.Sheet.Window);
             double whole = shown.Strip.ActualHeight, line = shown.Strip.Line.ActualHeight;
             shown.Notice.Say(null);
@@ -135,10 +135,10 @@ public sealed class NoticeStripTests
     {
         using Shown shown = new(still: false);
         shown.Notice.Say(Offer);
-        Assert.True(Sta.Until(() => (double)shown.Strip.GetValue(NoticeStrip.OutProperty) == 1));
+        Assert.True(Sta.Until(() => shown.Strip.GetValue(NoticeStrip.OutProperty) is 1.0));
         shown.Notice.Say(null);
         shown.Notice.Say(new("Something else."));
-        Assert.True(Sta.Until(() => (double)shown.Strip.GetValue(NoticeStrip.OutProperty) == 1));
+        Assert.True(Sta.Until(() => shown.Strip.GetValue(NoticeStrip.OutProperty) is 1.0));
         Assert.Equal(Visibility.Visible, shown.Strip.Visibility);
         Assert.Equal(Visibility.Collapsed, shown.Strip.Last.Visibility);
         Assert.Equal("Something\u00A0else.", shown.Strip.Line.Text.Text);   // the last two words stay together

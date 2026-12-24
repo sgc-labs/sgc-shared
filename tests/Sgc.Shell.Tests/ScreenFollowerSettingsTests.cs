@@ -124,7 +124,7 @@ public sealed class ScreenFollowerSettingsTests
         Assert.True(SubscribedToDisplaySettings() >= 1, "the window listens for the display settings");
         area = new Rect(-10000, -10000, 900, 600);   // the resolution was lowered
         RaiseDisplaySettingsChanged();
-        Assert.True(Sta.Until(() => w.MaxHeight == 600 && w.MaxWidth == 900, TimeSpan.FromSeconds(5)), $"{w.MaxWidth} x {w.MaxHeight}");
+        Assert.True(Sta.Until(() => w.MaxHeight is 600 && w.MaxWidth is 900, TimeSpan.FromSeconds(5)), $"{w.MaxWidth} x {w.MaxHeight}");
         w.UpdateLayout();
         AssertInside(w, area, "resolution lowered");
         w.Close();
@@ -162,13 +162,13 @@ public sealed class ScreenFollowerSettingsTests
         area = new Rect(-10000, -10000, 1000, 640);   // the taskbar grew: 60 units less
         Delegate mine = Assert.Single(Subscribers(), d => ReferenceEquals(d.Target, ScreenFollower.Of(w)));
         _ = mine.DynamicInvoke(null, new PropertyChangedEventArgs(nameof(SystemParameters.WorkArea)));
-        Assert.True(Sta.Until(() => w.MaxHeight == 640, TimeSpan.FromSeconds(5)), $"MaxHeight is {w.MaxHeight}");
+        Assert.True(Sta.Until(() => w.MaxHeight is 640, TimeSpan.FromSeconds(5)), $"MaxHeight is {w.MaxHeight}");
         w.UpdateLayout();
         AssertInside(w, area, "taskbar grew");
         area = new Rect(-10000, -10000, 1000, 500);
         // anything else about the system is not its business
         _ = mine.DynamicInvoke(null, new PropertyChangedEventArgs(nameof(SystemParameters.HighContrast)));
-        _ = Sta.Until(() => w.MaxHeight != 640, TimeSpan.FromMilliseconds(300));   // gives it the time it would take
+        _ = Sta.Until(() => w.MaxHeight is not 640, TimeSpan.FromMilliseconds(300));   // gives it the time it would take
         Assert.Equal(640, w.MaxHeight);
         w.Close();
     });

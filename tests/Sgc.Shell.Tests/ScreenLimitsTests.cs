@@ -101,7 +101,7 @@ public sealed class ScreenLimitsTests
             Looks.ShowOutOfSight(w);
             double scale = System.Windows.Media.VisualTreeHelper.GetDpi(w).DpiScaleX;
             w.Close();
-            Assert.True(scale == 1,
+            Assert.True(scale is 1,
                 $"windows are drawn at {scale:P0}: start this run with the environment variable __COMPAT_LAYER set to "
                     + "DPIUNAWARE, as tests\\check.ps1 does");
         });

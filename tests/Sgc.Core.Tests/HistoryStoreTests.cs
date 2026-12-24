@@ -657,7 +657,7 @@ public sealed class HistoryStoreTests : IDisposable
         HistoryStore h = NewStore();
         h.Add(1, 1, 1, 1, -1, -1, _t0);
         Peers24Hours p = h.GetPeers24Hours(_t0);
-        int last = Array.FindLastIndex(p.ClientsMax, v => v != -1);
+        int last = Array.FindLastIndex(p.ClientsMax, v => v is not -1);
         Assert.Equal(-1, last);                              // nothing was read, so no bucket claims 0
         Assert.All(p.ClientsAverage, v => Assert.Equal(-1, v));
     }

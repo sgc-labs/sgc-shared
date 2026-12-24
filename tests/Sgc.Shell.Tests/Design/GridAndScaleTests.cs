@@ -85,7 +85,7 @@ public sealed partial class GridAndScaleTests
 
     private static bool OnGrid(string value) =>
         value.Split(',')
-            .All(part => double.TryParse(part.Trim(), System.Globalization.CultureInfo.InvariantCulture, out double v) && v % 4 == 0);
+            .All(part => double.TryParse(part.Trim(), System.Globalization.CultureInfo.InvariantCulture, out double v) && v % 4 is 0);
 
     [Fact]
     public void EverySpaceInTheSharedLookIsOnTheFourPixelGridOrIsAControlsOwnGeometryWithAReason()

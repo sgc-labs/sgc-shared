@@ -194,11 +194,11 @@ public sealed partial class BrandTransitionTests
             DoubleAnimationUsingKeyFrames fade = Assert.Single(started);
             Assert.Equal(new Duration(BrandMotion.Fast), fade.Duration);
             Assert.Same(BrandMotion.EaseEnter, ((SplineDoubleKeyFrame)fade.KeyFrames[^1]).KeySpline);
-            Assert.True(Sta.Until(() => hover.Opacity == 1), "and arrives");
+            Assert.True(Sta.Until(() => hover.Opacity is 1), "and arrives");
             BrandMotion.SetLit(hover, false);
             // back to rest: the same curve
             Assert.Same(BrandMotion.EaseEnter, ((SplineDoubleKeyFrame)started[^1].KeyFrames[^1]).KeySpline);
-            Assert.True(Sta.Until(() => hover.Opacity == 0), "and fades out again");
+            Assert.True(Sta.Until(() => hover.Opacity is 0), "and fades out again");
         }
         finally
         {
@@ -241,13 +241,13 @@ public sealed partial class BrandTransitionTests
             toggle.IsChecked = true;
             TranslateTransform slide = Assert.IsType<TranslateTransform>(knob.RenderTransform);
             Assert.True(slide.HasAnimatedProperties && on.HasAnimatedProperties, "the knob slides and the track turns together");
-            Assert.True(Sta.Until(() => slide.X == 19 && on.Opacity == 1));
+            Assert.True(Sta.Until(() => slide.X is 19 && on.Opacity is 1));
             // where the knob ends up: in the track's right end, 5 px from its edge, as before there was motion
             Grid track = (Grid)VisualTreeHelper.GetParent(knob);
             Rect at = knob.TransformToAncestor(track).TransformBounds(new Rect(knob.RenderSize));
             Assert.Equal(track.ActualWidth - 5, at.Right, 3);
             toggle.IsChecked = false;
-            Assert.True(Sta.Until(() => slide.X == 0 && on.Opacity == 0));
+            Assert.True(Sta.Until(() => slide.X is 0 && on.Opacity is 0));
         }
         finally
         {
@@ -318,7 +318,7 @@ public sealed partial class BrandTransitionTests
             Assert.Equal(Visibility.Visible, ghost.Visibility);
             Assert.NotNull(ghost.Source);
             Assert.True(ghost.HasAnimatedProperties && marks.HasAnimatedProperties);
-            Assert.True(Sta.Until(() => ghost.Visibility == Visibility.Collapsed && ghost.Source is null && marks.Opacity == 1),
+            Assert.True(Sta.Until(() => ghost.Visibility == Visibility.Collapsed && ghost.Source is null && marks.Opacity is 1),
                 "the picture goes once it has faded");
         }
         finally
@@ -344,7 +344,7 @@ public sealed partial class BrandTransitionTests
             Assert.Same(picture, ghost.Source);   // the picture is still the checking ring the person saw, not the marks caught at nothing
             window.UpdateLayout();
             Assert.True(Part<FrameworkElement>(hero, "AShapeProblem").IsVisible);
-            Assert.True(Sta.Until(() => ghost.Visibility == Visibility.Collapsed && Part<FrameworkElement>(hero, "AMarks").Opacity == 1),
+            Assert.True(Sta.Until(() => ghost.Visibility == Visibility.Collapsed && Part<FrameworkElement>(hero, "AMarks").Opacity is 1),
                 "and it fades as one change");
         }
         finally
@@ -426,14 +426,14 @@ public sealed partial class BrandTransitionTests
             Assert.True(text.IsVisible);
             Assert.True(text.ActualHeight > 0);
             Assert.IsType<LinearGradientBrush>(text.OpacityMask);
-            Assert.True(Sta.Until(() => text.OpacityMask is null && text.Opacity == 1), "unfolded, it is drawn as it always is");
+            Assert.True(Sta.Until(() => text.OpacityMask is null && text.Opacity is 1), "unfolded, it is drawn as it always is");
             DisclosureHeader header = Part<DisclosureHeader>(learn, "AHeader");
             Shape chevron = Part<Shape>(header, "AChevron");
-            Assert.True(Sta.Until(() => ((RotateTransform)chevron.RenderTransform).Angle == 180), "its chevron turned over");
+            Assert.True(Sta.Until(() => ((RotateTransform)chevron.RenderTransform).Angle is 180), "its chevron turned over");
             learn.IsExpanded = false;
             Assert.True(text.IsVisible, "it folds away first");
             Assert.True(Sta.Until(() => !text.IsVisible), "then is collapsed");
-            Assert.True(Sta.Until(() => ((RotateTransform)chevron.RenderTransform).Angle == 0));
+            Assert.True(Sta.Until(() => ((RotateTransform)chevron.RenderTransform).Angle is 0));
         }
         finally
         {
@@ -531,7 +531,7 @@ public sealed partial class BrandTransitionTests
             {
                 Assert.True(page.HasAnimatedProperties, "it fades in");
                 TranslateTransform rise = Assert.IsType<TranslateTransform>(page.RenderTransform);
-                Assert.True(Sta.Until(() => page.Opacity == 1 && rise.Y == 0), "and comes to rest in its place");
+                Assert.True(Sta.Until(() => page.Opacity is 1 && rise.Y is 0), "and comes to rest in its place");
             }
         }
         finally { confirm.Close(); }

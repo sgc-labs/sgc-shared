@@ -195,7 +195,7 @@ public sealed class LinkButtonTests
                     _ = Keyboard.Focus(keyboard);
                     Looks.Settle(sheet.Window);
                     System.Windows.Shapes.Rectangle ring = Assert.Single(PartSheet.Every(sheet.Window)
-                        .OfType<System.Windows.Shapes.Rectangle>(), r => r.IsVisible && r.StrokeThickness == 2 && r.RadiusX == 8);
+                        .OfType<System.Windows.Shapes.Rectangle>(), r => r.IsVisible && r.StrokeThickness is 2 && r.RadiusX is 8);
                     Rect at = sheet.Place(ring), edge = sheet.Place(Named<Border>(keyboard, "ARing"));
                     // 2 of the ring, 2 free
                     Assert.Equal((4, 4, 4, 4),
