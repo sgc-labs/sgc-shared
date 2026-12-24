@@ -44,7 +44,7 @@ public static class TrayCardPlace
         card.Placement = PlacementMode.Custom;
     }
 
-    /// <summary>Above the bar where there is room, else below it, or beside one that stands at the left or right. In device pixels.</summary>
+    /// <summary>In device pixels: above the bar, else below it, or beside one that stands at the left or right.</summary>
     internal static PixelRect Beside(Size card, PixelRect icon, PixelRect bar, PixelRect area, int gap)
     {
         PixelRect over = new PixelRect(0, 0, (int)Math.Ceiling(card.Width), (int)Math.Ceiling(card.Height)).CentredIn(icon);

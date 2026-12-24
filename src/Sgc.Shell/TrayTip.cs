@@ -15,8 +15,8 @@ using System.Windows.Threading;
 namespace Sgc.Shell;
 
 /// <summary>
-/// Whose tip a tray icon has. Windows 11 names the icon by the words it was added with, and by the tip's words only while the tip is Windows' own.
-/// So there it is Windows' own until the pointer comes, and the app's card takes its place while the pointer is on the icon. Windows 10 always names the icon by the tip.
+/// Whose tip a tray icon has. Windows 11 names the icon by the words it was added with, and by the tip's words too only while the tip is
+/// Windows' own. So there the app's card takes the tip's place only while the pointer is on the icon.
 /// </summary>
 public sealed class TrayTip : IDisposable
 {
@@ -50,7 +50,7 @@ public sealed class TrayTip : IDisposable
     /// <summary>Whether Windows may show the tip itself.</summary>
     public bool IsWindowsOwn { get; private set; }
 
-    /// <summary>The words to give Windows for a tip that begins with the app's name. Windows 11 says that name itself, from the add.</summary>
+    /// <summary>The words for a tip that begins with the app's name, which Windows 11 says itself, from the add.</summary>
     public string WordsOf(string tip, string app)
     {
         ArgumentNullException.ThrowIfNull(tip);
