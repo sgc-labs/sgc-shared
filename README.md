@@ -58,5 +58,6 @@ It leaves out the tests that need administrator rights (`tests\Run-ElevatedTests
 
 ## Licence
 
-Free software under [GPL-3.0-or-later](LICENSE), with no warranty. It carries part of the WiX Toolset and Go's runtime: see
+Free software under [GPL-3.0-or-later](LICENSE), with no warranty. An [extra permission](LICENSE-EXCEPTION.md) allows shipping it with Microsoft's .NET files.
+It carries part of the WiX Toolset and Go's runtime: see
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
