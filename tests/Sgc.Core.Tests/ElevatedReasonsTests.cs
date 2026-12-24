@@ -124,7 +124,7 @@ public sealed class ElevatedReasonsTests
             Assert.DoesNotContain("Stop sharing", text.Replace("Stop sharing if it is on", string.Empty, StringComparison.Ordinal), StringComparison.OrdinalIgnoreCase);
         }
         // the other program's sharing may be stopped or switched off: what is seen is that it is set up
-        Assert.Equal("Another program on this PC is set up to share its internet connection this way, so nothing was changed. Ask whoever looks after this PC to check it.", ElevatedReasons.Say(ElevatedWhy.OtherProxy));
+        Assert.Equal("Another program on this PC is set up to share its internet connection this way, so nothing was changed. Ask whoever looks after this PC to check\u00A0it.", ElevatedReasons.Say(ElevatedWhy.OtherProxy));
         Assert.Equal("another program on this PC was set up to share in the same way (other-proxy).", SupportReport.Say(ElevatedWhy.OtherProxy));
         // pressing the same button again cannot work on this account
         Assert.Equal("Another Windows account has Sample App's settings, so nothing was changed. Sign in to that account to open them.", ElevatedReasons.Say(ElevatedWhy.AnotherAccountHasSettings));
@@ -230,7 +230,7 @@ public sealed class ElevatedReasonsTests
     public void AFolderInTheWayIsNotSentToUninstallWhichLeavesFilesItDoesNotRecogniseAndAsksForHelp()
     {
         // An app clears its own leftovers itself, so this reason is left for files it cannot show are its own; uninstalling leaves those as they are
-        Assert.Equal("Sample App's folder holds files it did not recognise, so nothing was changed. Ask whoever looks after this PC to check it.",
+        Assert.Equal("Sample App's folder holds files it did not recognise, so nothing was changed. Ask whoever looks after this PC to check\u00A0it.",
             ElevatedReasons.Say(ElevatedWhy.FolderInTheWay));
         Assert.Equal("Nothing was changed. Ask whoever looks after this PC to check the SGC Labs folder.", ElevatedReasons.OnShow(ElevatedWhy.FolderInTheWay));
         Assert.Equal(ElevatedReasons.MostWordsAskingForTheFolder, ElevatedProgressModel.Words(ElevatedReasons.OnShow(ElevatedWhy.FolderInTheWay)));   // two past the window's budget, for the folder lines only

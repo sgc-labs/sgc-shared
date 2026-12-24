@@ -97,11 +97,11 @@ public sealed class ElevatedNewReasonsTests
     {
         { ElevatedWhy.RelayNotFound, "No Tor relay was found on this PC, so nothing was changed.",
             "No Tor relay was found on this PC. Nothing was changed.", "no Tor relay was found on this PC (relay-not-found)." },
-        { ElevatedWhy.RelayNotRecognised, "The Tor relay on this PC is set up in a way Sample App does not recognise, so nothing was changed. Ask whoever set it up to check it.",
+        { ElevatedWhy.RelayNotRecognised, "The Tor relay on this PC is set up in a way Sample App does not recognise, so nothing was changed. Ask whoever set it up to check\u00A0it.",
             "Nothing was changed. Sample App did not recognise the relay on this PC.", "the Tor relay on this PC was set up in a way Sample App does not recognise (relay-not-recognised)." },
         { ElevatedWhy.RelayNotProtected, "The relay's files can be changed without administrator approval, so nothing was changed. Press Restore folder protection, then try\u00A0again.",
             "Nothing was changed. Press Restore folder protection, then try\u00A0again.", "the relay's files could be changed without administrator approval (relay-not-protected)." },
-        { ElevatedWhy.RelaySettingsNotRead, "Sample App could not read the relay's settings file, so nothing was changed. Ask whoever set up the relay to check it.",
+        { ElevatedWhy.RelaySettingsNotRead, "Sample App could not read the relay's settings file, so nothing was changed. Ask whoever set up the relay to check\u00A0it.",
             "Nothing was changed. The relay's settings file could not be read.", "the relay's settings file could not be read (relay-settings-not-read)." },
         { ElevatedWhy.RelayBusy, "The relay is starting or stopping, so nothing was changed. Wait a minute, then try\u00A0again.",
             "Nothing was changed. Wait a minute, then try\u00A0again.", "the relay was starting or stopping (relay-busy)." },
@@ -127,7 +127,7 @@ public sealed class ElevatedNewReasonsTests
             "Nothing was changed. Your organisation controls Windows Firewall.", "an organisation controls Windows Firewall (relay-firewall-managed)." },
         { ElevatedWhy.RelayFirewallBlocksAll, "Windows Firewall blocks all incoming connections, so nothing was changed. Open firewall settings, turn that off, then try\u00A0again.",
             "Nothing was changed. Windows Firewall blocks all incoming connections.", "Windows Firewall blocked all incoming connections (relay-firewall-blocks-all)." },
-        { ElevatedWhy.RelayFirewallRuleInTheWay, "Another rule in Windows Firewall is in the way, so nothing was changed. Ask whoever looks after this PC to check it.",
+        { ElevatedWhy.RelayFirewallRuleInTheWay, "Another rule in Windows Firewall is in the way, so nothing was changed. Ask whoever looks after this PC to check\u00A0it.",
             "Nothing was changed. Another Windows Firewall rule is in the way.", "another rule in Windows Firewall was in the way (relay-firewall-rule-in-the-way)." },
         { ElevatedWhy.RelayNoFiguresYet, "The relay has no figures yet, so nothing was changed. It has them once it has run for a day. Try\u00A0again later.",
             "Nothing was changed. The relay has no figures yet.", "the relay had no figures yet (relay-no-figures-yet)." },
@@ -141,7 +141,7 @@ public sealed class ElevatedNewReasonsTests
             "This PC has a bridge already. Nothing was changed.", "a bridge was there already (relay-bridge-already)." },
         { ElevatedWhy.RelayOldBridgeLeft, "An old bridge is left on this PC, so nothing was changed. Press Remove the bridge, then try\u00A0again.",
             "Nothing was changed. Press Remove the bridge, then try\u00A0again.", "part of an older bridge was left (relay-old-bridge-left)." },
-        { ElevatedWhy.RelayFolderTaken, "Something else is in the bridge's folder, so nothing was changed. Ask whoever looks after this PC to check it.",
+        { ElevatedWhy.RelayFolderTaken, "Something else is in the bridge's folder, so nothing was changed. Ask whoever looks after this PC to check\u00A0it.",
             "Nothing was changed. Something else is in the bridge's folder.", "something else was in the bridge's folder (relay-folder-taken)." },
     };
 

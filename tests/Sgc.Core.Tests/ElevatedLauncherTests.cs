@@ -619,7 +619,11 @@ public sealed class ElevatedLauncherTests
             ElevatedLauncher.NeedsAdministrator, ElevatedLauncher.AdministratorProtection, ElevatedLauncher.NotProtected, ElevatedLauncher.NotProtectedButInstalled, ElevatedLauncher.UnsupportedAccount,
             ElevatedLauncher.RefusedAfterApproval, ElevatedLauncher.ApprovedByAnother, ElevatedLauncher.DidNotStart, ElevatedLauncher.CouldNotStart, ElevatedLauncher.NotTheHelper, ElevatedLauncher.LostTouch, ElevatedProgressModel.NotTheHelperLine,
             .. Enum.GetValues<ElevatedWhy>().Where(w => w != ElevatedWhy.None).SelectMany(w => new[] { ElevatedReasons.Say(w), ElevatedReasons.OnShow(w) })];
-        foreach (string s in shown) { Assert.False(s.EndsWith(" try again.", StringComparison.Ordinal), s); }
+        foreach (string s in shown)
+        {
+            Assert.False(s.EndsWith(" try again.", StringComparison.Ordinal), s);
+            Assert.False(s.EndsWith(" check it.", StringComparison.Ordinal), s);
+        }
         Assert.DoesNotContain("again", ElevatedLauncher.RefusedAfterApproval, StringComparison.OrdinalIgnoreCase);   // the same account would be refused the same way
         Assert.Contains("Sign in to a local or Microsoft account", ElevatedLauncher.UnsupportedAccount, StringComparison.Ordinal);
         Assert.DoesNotContain("yet", ElevatedLauncher.UnsupportedAccount, StringComparison.OrdinalIgnoreCase);   // no promise of support not decided
