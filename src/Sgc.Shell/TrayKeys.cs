@@ -92,9 +92,10 @@ public sealed class TrayKeys
     /// Windows says that the app's notification was clicked. Windows 10 says it for a click on the icon too while one shows, and the
     /// icon's own message follows.
     /// </summary>
-    public void Notice()
+    /// <param name="act">What a click on the notification does; as a click on the icon when left out.</param>
+    public void Notice(Action? act = null)
     {
-        if (!_pointerOn(_icon())) { _act(); }
+        if (!_pointerOn(_icon())) { (act ?? _act)(); }
     }
 
     /// <summary>

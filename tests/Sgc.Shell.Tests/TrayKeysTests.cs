@@ -118,6 +118,18 @@ public sealed class TrayKeysTests
         Assert.Equal((1, 0), (_acts, _shown.Count));
     }
 
+    [Theory]
+    [InlineData(true, 0)]
+    [InlineData(false, 1)]
+    public void TheNotificationCanHaveAnActionOfItsOwn(bool pointerOn, int own)
+    {
+        int opened = 0;
+        TrayKeys keys = new(() => _acts++, () => Guid.NewGuid(), _shown.Add, () => null, _clock, _ => !pointerOn, () => Usual,
+            _ => pointerOn);
+        keys.Notice(() => opened++);
+        Assert.Equal((0, own), (_acts, opened));
+    }
+
     private TrayKeys KeysWithTheNotice(bool pointerOn)
     {
         TrayKeys keys = new(() => _acts++, () => Guid.NewGuid(), _shown.Add, () => null, _clock, _ => !pointerOn, () => Usual,
