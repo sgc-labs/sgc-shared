@@ -66,13 +66,13 @@ public sealed class ErrorLog
             throw new ArgumentException("The folder name must be one plain folder name, not a path.", nameof(folderName));
         }
         string? folder = string.IsNullOrEmpty(appData) ? roaming : appData;
-        return !string.IsNullOrEmpty(folder) && Path.IsPathFullyQualified(folder) ? Path.Combine(folder, folderName) : "";
+        return !string.IsNullOrEmpty(folder) && Path.IsPathFullyQualified(folder) ? Path.Join(folder, folderName) : "";
     }
 
     /// <summary>The folder errors.log goes in; nothing is written unless it is a full path.</summary>
     public string AppDir { get; }
 
-    public string FilePath => Path.Combine(AppDir, "errors.log");
+    public string FilePath => Path.Join(AppDir, "errors.log");
 
     /// <summary>
     /// The latest failure as "HH:mm:ss place: message", kept even when it was not written to the log; empty until the first.

@@ -296,14 +296,14 @@ public sealed class SettingsStore
             .Select(i => System.IO.Path.GetFileNameWithoutExtension(Path) + "-unreadable"
                 + (i == 1 ? "" : "-" + i.ToString(CultureInfo.InvariantCulture)) + System.IO.Path.GetExtension(Path))];
         string dir = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(Path))!;
-        string? free = names.FirstOrDefault(n => !System.IO.Path.Exists(System.IO.Path.Combine(dir, n)));
+        string? free = names.FirstOrDefault(n => !System.IO.Path.Exists(System.IO.Path.Join(dir, n)));
         // a kept file's time is when it was put aside; a folder with one of the names is not ours to replace, so when all three are folders
         // the move fails
         string name = free
-            ?? names.Where(n => File.Exists(System.IO.Path.Combine(dir, n)))
-                .MinBy(n => File.GetLastWriteTimeUtc(System.IO.Path.Combine(dir, n)))
+            ?? names.Where(n => File.Exists(System.IO.Path.Join(dir, n)))
+                .MinBy(n => File.GetLastWriteTimeUtc(System.IO.Path.Join(dir, n)))
             ?? names[0];
-        string aside = System.IO.Path.Combine(dir, name);
+        string aside = System.IO.Path.Join(dir, name);
         string oldest = aside + ".tmp";   // the oldest waits here until the new file is in
         // left by a stop in the middle, and maybe read-only
         if (File.Exists(oldest)) { File.SetAttributes(oldest, FileAttributes.Normal); }

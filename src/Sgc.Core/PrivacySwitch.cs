@@ -34,7 +34,7 @@ public static class PrivacySwitch
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     /// <summary>The settings file in an app folder.</summary>
-    public static string SettingsPath(string appDir) => Path.Combine(appDir, "settings.json");
+    public static string SettingsPath(string appDir) => Path.Join(appDir, "settings.json");
 
     /// <summary>
     /// True when history and logs are kept: the setting is on or not there, or there is no file. False when the file says so, and when it

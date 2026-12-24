@@ -52,7 +52,7 @@ public sealed class UpdateFolder
     }
 
     /// <summary>The folder's path.</summary>
-    internal string Path => System.IO.Path.Combine(_local, Family, _source.Folder, Updates);
+    internal string Path => System.IO.Path.Join(_local, Family, _source.Folder, Updates);
 
     /// <summary>
     /// Removes what earlier downloads left, and the folder itself when nothing else is in it: only files and folders an update names
@@ -94,7 +94,7 @@ public sealed class UpdateFolder
             SafeFs.CreateChild(updates, folder, directory: true, securityDescriptor: null).Dispose();
             room = SafeFs.HoldChild(updates, folder, directory: true);
             SafeNode file = SafeFs.CreateChild(room, name, directory: false, securityDescriptor: null, exclusive: true);
-            return new UpdateFile(setup, System.IO.Path.Combine(Path, folder, name), updates, busy, room, file);
+            return new UpdateFile(setup, System.IO.Path.Join(Path, folder, name), updates, busy, room, file);
         }
         catch
         {
