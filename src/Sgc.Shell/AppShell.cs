@@ -44,6 +44,12 @@ public interface IShellWindow
 /// <summary>An app's tray icon as <see cref="AppShell{TWindow}"/> uses it.</summary>
 public interface IShellTray : IDisposable
 {
+    /// <summary>Raised when the icon has been missing for some time (<see cref="TrayIconKeeper.Missing"/>).</summary>
+    event Action? Missing;
+
+    /// <summary>Whether the icon is in the tray, so a hidden window can be brought back (<see cref="TrayIconKeeper.IsThere"/>).</summary>
+    bool IsThere { get; }
+
     /// <summary>Says something in a notification next to the tray icon.</summary>
     void Say(string text);
 
@@ -130,7 +136,13 @@ public sealed class AppShell<TWindow> : IDisposable
         _window.Closing += OnClosing;
         try { _parts.RefreshStartup(); }   // if they chose it, keep it pointing at this program
         catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException) { /* not now: the choice still works as it was */ }
-        _tray = _parts.CreateTray(this);
+        try { _tray = _parts.CreateTray(this); }
+        catch
+        {
+            _window.Show();   // with no tray, the window is the only way in
+            throw;
+        }
+        _tray.Missing += OnTrayMissing;
         _watch = _parts.WatchLook(() => _tray?.RefreshLook());
         if (!AppShell.StartsInTray(args)) { _window.Show(); }   // started at sign-in: only the tray icon
         return true;
@@ -208,19 +220,31 @@ public sealed class AppShell<TWindow> : IDisposable
     public void Dispose()
     {
         _watch?.Dispose();
+        if (_tray is not null) { _tray.Missing -= OnTrayMissing; }
         _tray?.Dispose();
         _single?.Dispose();
         if (_window is not null) { _window.Closing -= OnClosing; }
         (_watch, _tray, _single, _window) = (null, null, null, null);
     }
 
+    private void OnTrayMissing()
+    {
+        if (!_exiting && _window is { IsVisible: false } window) { window.Show(); }
+    }
+
     private void OnClosing(CancelEventArgs closing)
     {
         if (_exiting || _window is null) { return; }
+        if (_tray is not { IsThere: true })
+        {
+            CloseApp();   // hidden with no icon, it could not be brought back
+            return;
+        }
         closing.Cancel = true;
         _window.Hide();
         if (_toldAboutTray) { return; }
         _toldAboutTray = true;
-        _tray?.Say(_parts.ClosedToTrayNote);
+        try { _tray.Say(_parts.ClosedToTrayNote); }
+        catch (InvalidOperationException) { /* thrown out of here, it would close the window for good */ }
     }
 }

@@ -46,7 +46,19 @@ public sealed class AppShellTests
         public int Refreshed;
         public bool Disposed;
 
-        public void Say(string text) => Said.Add(text);
+        public event Action? Missing;
+
+        public bool IsThere { get; set; } = true;
+
+        public void StayAway() => Missing?.Invoke();
+
+        public bool Mute;
+
+        public void Say(string text)
+        {
+            if (Mute) { throw new InvalidOperationException(); }
+            Said.Add(text);
+        }
 
         public void RefreshLook() => Refreshed++;
 
@@ -75,6 +87,7 @@ public sealed class AppShellTests
         public int ShutdownCalls;
         public int StartupRefreshes;
         public Exception? StartupThrows;
+        public Exception? TrayThrows;
         public int WindowsMade;
         public int TraysMade;
         public readonly AppShell<FakeWindow> Shell;
@@ -86,7 +99,7 @@ public sealed class AppShellTests
             Shell = new AppShell<FakeWindow>(new ShellParts<FakeWindow>(
                 (show, close) => { (ShowRequested, CloseRequested) = (show, close); OnAcquire?.Invoke(); return AnotherCopyRuns ? null : Single; },
                 () => { WindowsMade++; return Window; },
-                shell => { TraysMade++; TrayGot = shell; return Tray; },
+                shell => { TraysMade++; TrayGot = shell; return TrayThrows is null ? Tray : throw TrayThrows; },
                 changed => { Changed = changed; return Watch; },
                 () => { StartupRefreshes++; if (StartupThrows is not null) { throw StartupThrows; } },
                 () => ShutdownCalls++,
@@ -115,6 +128,63 @@ public sealed class AppShellTests
         Assert.Empty(rig.Window.Calls);   // no window
         Assert.False(rig.Window.IsVisible);
         Assert.Equal(1, rig.TraysMade);   // but the icon is there
+    }
+
+    [Theory]
+    [InlineData()]
+    [InlineData("--tray")]
+    public void ATrayThatCannotBeMadeLeavesTheWindowAndTheErrorReachesTheApp(params string[] args)
+    {
+        InvalidOperationException refused = new("refused");
+        using Rig rig = new() { TrayThrows = refused };
+        Assert.Same(refused, Assert.Throws<InvalidOperationException>(() => rig.Shell.Start(args)));
+        Assert.Equal(["show"], rig.Window.Calls);
+        Assert.True(rig.Window.Close());        // hidden, nothing could bring it back: closing it ends the app
+        Assert.Equal(1, rig.ShutdownCalls);
+    }
+
+    [Fact]
+    public void StartedAtSignInTheWindowStaysHiddenUntilTheIconHasBeenMissingForLong()
+    {
+        using Rig rig = new() { Tray = { IsThere = false } };
+        Assert.True(rig.Shell.Start(["--tray"]));
+        Assert.Empty(rig.Window.Calls);
+        rig.Tray.StayAway();
+        Assert.Equal(["show"], rig.Window.Calls);
+    }
+
+    [Fact]
+    public void AMissingIconLeavesAnOpenWindowAloneAndAnAppThatIsEndingClosed()
+    {
+        using Rig rig = new() { Tray = { IsThere = false } };
+        Assert.True(rig.Shell.Start([]));
+        rig.Tray.StayAway();
+        Assert.Equal(["show"], rig.Window.Calls);
+        rig.Window.Hide();
+        rig.Shell.OnSessionEnding();
+        rig.Tray.StayAway();
+        Assert.Equal(["show", "hide"], rig.Window.Calls);
+    }
+
+    [Fact]
+    public void ANoteThatCannotBeShownDoesNotStopTheWindowFromHiding()
+    {
+        using Rig rig = new() { Tray = { Mute = true } };
+        Assert.True(rig.Shell.Start([]));
+        Assert.False(rig.Window.Close());
+        Assert.False(rig.Window.IsVisible);
+        Assert.Equal(0, rig.ShutdownCalls);
+    }
+
+    [Fact]
+    public void ClosingTheWindowWithNoIconInTheTrayEndsTheApp()
+    {
+        using Rig rig = new() { Tray = { IsThere = false } };
+        Assert.True(rig.Shell.Start([]));
+        Assert.True(rig.Window.Close());
+        Assert.Equal(1, rig.ShutdownCalls);
+        Assert.DoesNotContain("hide", rig.Window.Calls);
+        Assert.Empty(rig.Tray.Said);
     }
 
     [Fact]
@@ -339,5 +409,8 @@ public sealed class AppShellTests
         Assert.Equal(0, rig.Tray.Refreshed);
         rig.ShowRequested!();                          // nor does a late request from a second copy
         Assert.DoesNotContain("activate", rig.Window.Calls);
+        rig.Window.Hide();
+        rig.Tray.StayAway();                           // nor does the icon
+        Assert.False(rig.Window.IsVisible);
     }
 }
