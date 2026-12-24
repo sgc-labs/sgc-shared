@@ -23,7 +23,7 @@ using WixToolset.BootstrapperApplicationApi;
 
 namespace Sgc.Setup;
 
-/// <summary>The setup program inside the WiX setup .exe: it answers Burn, WiX's engine, which detects, installs and removes, and drives <see cref="SetupWindow"/>.
+/// <summary>The setup program inside the WiX setup .exe: it answers Burn, WiX's engine, and drives <see cref="SetupWindow"/>.
 /// Only the app's MSI changes the PC, except <see cref="CloseTheApp"/>, which runs in every run, so a quiet run (<c>/quiet</c>, as winget uses) does the same as one with the window.
 /// <para>The window runs on its own thread: <c>Main</c> must not be <c>[STAThread]</c> (WPF on Burn's thread fails with RPC_E_CHANGED_MODE). Burn (WiX 7.0.1, <c>ExternalEngineApply</c>)
 /// refuses to apply without a valid window handle, so the window is made even in a quiet run, never shown; failing that, <see cref="HiddenOwner"/> stands in.</para>
@@ -35,7 +35,7 @@ public sealed class SetupApplication : BootstrapperApplication
     private const int Undecided = int.MinValue;   // no code a run ends with: Burn's are HRESULTs and Windows' error numbers, never this one
     private volatile SetupFacts _facts;   // its words are put in again by LookAgain
     private readonly TaskCompletionSource<bool> _uiReady = new(TaskCreationOptions.RunContinuationsAsynchronously);   // not an event: nothing to dispose; <bool>, the one form .NET Framework 4.8 has too
-    private readonly TaskCompletionSource<bool> _over = new(TaskCreationOptions.RunContinuationsAsynchronously);   // the run is over: CloseWindow was called
+    private readonly TaskCompletionSource<bool> _over = new(TaskCreationOptions.RunContinuationsAsynchronously);   // CloseWindow was called
     private readonly object _gate = new();   // orders the window's end (WindowGone) against what Burn's thread decides (Decide, Finish)
     private IBootstrapperCommand? _command;
     private volatile Dispatcher? _ui;
@@ -45,7 +45,7 @@ public sealed class SetupApplication : BootstrapperApplication
     private bool _decisionMade;   // Decide has read the window's state, so the window's end is WindowGone's to act on (under _gate)
     private volatile bool _noScreens;   // a layout or cache run: the window's screens are about installing, so none is shown
     private bool _decidedWithoutWindow;   // Decide read that the window had already failed, and acts on that itself (under _gate)
-    private volatile bool _decided;   // Decide has finished: anything it started is started
+    private volatile bool _decided;   // anything Decide started is started
     private volatile bool _started;   // a job was asked of Burn: from now on the run ends through Finish
     private volatile bool _windowFailed;   // the window could not be made, or its thread has ended (under _gate)
     private volatile bool _cancel;
@@ -61,7 +61,7 @@ public sealed class SetupApplication : BootstrapperApplication
     private volatile bool _withoutWindow;   // .NET Framework 4.8 is missing and the run is a removal: the window is never begun
     private string _ourVersion = string.Empty;
     private volatile SetupJob _job;
-    private IReadOnlyList<bool>? _shown;   // the choices as the Options showed them; null when none were offered
+    private IReadOnlyList<bool>? _shown;   // the choices as the Options showed them
     private bool? _removeToo;   // SetupFacts.Removal: what the person decided on the Remove page; null when nobody was asked
     private SetupPicks? _wanted;   // SetupFacts.Choice: as the page showed it, and as it stood when the person said go
     private SetupJob _decidedJob;   // the job detection decided on, before any button changed it
@@ -82,75 +82,62 @@ public sealed class SetupApplication : BootstrapperApplication
         EndApp = path => EnderFor(facts, new Sgc.Core.WindowsProcessTable()).EndRunning(path, TimeSpan.FromSeconds(10));
     }
 
-    /// <summary>For the tests (tests/Sgc.Setup.Net48Run): the setup with a stand-in for Burn's engine and command line, run in this process.</summary>
+    /// <summary>With a stand-in for Burn's engine and command line, run in this process (tests/Sgc.Setup.Net48Run).</summary>
     internal SetupApplication(SetupFacts facts, IEngine engine, IBootstrapperCommand command) : this(facts) => OnCreate(new CreateEventArgs(engine, command));   // as Burn starts it
 
-    /// <summary>
-    /// For the tests: called at named points (application, window, run, detect on their threads; ready, refused, working and done on the window's thread, as those screens are
-    /// shown) where a test makes something happen; null in a real run.
-    /// </summary>
+    /// <summary>Called at named points, where a test makes something happen; null in a real run.</summary>
     internal Action<string>? Fault { get; set; }
 
-    /// <summary>How a person is told the window could not open: Windows' own message box, which needs nothing of WPF, since WPF may be what failed. For the tests, a stand-in.</summary>
+    /// <summary>Windows' own message box, which needs nothing of WPF, since WPF may be what failed. A test's stand-in.</summary>
     internal Action<string, string> Notice { get; set; } = (text, title) => _ = NativeMethods.MessageBoxW(IntPtr.Zero, text, title, NativeMethods.MessageBoxOkError);
 
-    /// <summary>How a person is told something that is no fault (the options <c>/?</c> asks for): Windows' own message box, with the information mark. For the tests, a stand-in.</summary>
+    /// <summary>The same for something that is no fault: the options <c>/?</c> asks for. A test's stand-in.</summary>
     internal Action<string, string> Tell { get; set; } = (text, title) => _ = NativeMethods.MessageBoxW(IntPtr.Zero, text, title, NativeMethods.MessageBoxOkInformation);
 
-    /// <summary>
-    /// The PC's .NET Framework <c>Release</c> value, or null when there is none (<see cref="FrameworkCheck.ReadRelease"/>). For the tests, a stand-in, so a PC without
-    /// .NET Framework 4.8 can be played on one that has it.
-    /// </summary>
+    /// <summary>The PC's .NET Framework <c>Release</c> value, or null when there is none. A test's stand-in, so a PC without 4.8 can be played on one that has it.</summary>
     internal Func<int?> FrameworkRelease { get; set; } = FrameworkCheck.ReadRelease;
 
-    /// <summary>
-    /// Asks a yes-or-no question before the window exists, using Windows' own Yes/No message box,
-    /// which needs nothing of WPF. Returns true for Yes. Tests swap in a stand-in.
-    /// </summary>
+    /// <summary>A yes-or-no question before the window exists, in Windows' own message box. True for Yes. A test's stand-in.</summary>
     internal Func<string, string, bool> Ask { get; set; } = (text, title) => NativeMethods.MessageBoxW(IntPtr.Zero, text, title, NativeMethods.MessageBoxYesNoWarningNoFirst) == NativeMethods.IdYes;
 
     /// <summary>
-    /// Starts a program, or opens a web page or a Settings page, as the person signed in, never with the setup's own rights, and says what became of it
-    /// (<see cref="Sgc.Core.UnelevatedShell.Open"/>, which waits at most <see cref="Sgc.Core.UnelevatedShell.Wait"/>). For the tests, a stand-in.
+    /// Starts a program, or opens a web page or a Settings page, as the person signed in, never with the setup's own rights. It waits at most
+    /// <see cref="Sgc.Core.UnelevatedShell.Wait"/>. A test's stand-in.
     /// </summary>
     internal Func<string, Sgc.Core.ShellStartResult> OpenAsThePerson { get; set; } = target => Sgc.Core.UnelevatedShell.Open(target);
 
-    /// <summary>Whether a file is there: whether the app's program is there to open once a job ends (<see cref="System.IO.File.Exists"/>). For the tests, a stand-in.</summary>
+    /// <summary>Whether the app's program is there to open once a job ends. A test's stand-in.</summary>
     internal Func<string, bool> ProgramThere { get; set; } = System.IO.File.Exists;
 
-    /// <summary>Deletes the person's file of window places, by the app's name; the tests give their own, so that none touches the profile of whoever runs them.</summary>
+    /// <summary>Deletes the person's file of window places, by the app's name. The tests give their own, so that none touches the profile of whoever runs them.</summary>
     internal Action<string, Action<string>> RemovePlaces { get; set; } = Sgc.Core.WindowPlacesFile.RemoveForThisPerson;
 
     /// <summary>
-    /// Ends every running copy of the program at the given path that this process may end, and says how many it ended (<see cref="Sgc.Core.InstalledAppEnder"/>,
-    /// at most 10 seconds in all). The copy in this session is asked to close first when the app names its one-copy lock (<see cref="SetupFacts.OneCopyName"/>).
-    /// For the tests, a stand-in.
+    /// Ends every running copy of the program at the given path that this process may end, in at most 10 seconds, and says how many it ended
+    /// (<see cref="Sgc.Core.InstalledAppEnder"/>). A test's stand-in.
     /// </summary>
     internal Func<string, int> EndApp { get; set; }
 
-    /// <summary>The family's ender for <paramref name="facts"/>' app: it asks the app's copy in this session to close first when the app names its one-copy lock.</summary>
+    /// <summary>It asks the app's copy in this session to close first when the app names its one-copy lock (<see cref="SetupFacts.OneCopyName"/>).</summary>
     internal static Sgc.Core.InstalledAppEnder EnderFor(SetupFacts facts, Sgc.Core.IProcessTable processes) =>
         new(processes, closeSignal: facts.OneCopyName is { Length: > 0 } name ? new Sgc.Core.AppCloseSignal(name) : null);
 
-    /// <summary>The person's <see cref="SetupChoice"/> as it stands, or null when Windows will not say (<see cref="PersonChoice.Read(SetupChoice)"/>). For the tests, a stand-in.</summary>
+    /// <summary>The person's choice as it stands, or null when Windows will not say. A test's stand-in.</summary>
     internal Func<SetupChoice, bool?> ReadChoice { get; set; } = PersonChoice.Read;
 
-    /// <summary>
-    /// Saves the person's <see cref="SetupChoice"/>: the choice, what they chose, the installed program and whether a restart is needed; answers whether it was
-    /// saved, with words for the log (<see cref="PersonChoice.Save"/>). For the tests, a stand-in.
-    /// </summary>
+    /// <summary>The choice, what the person chose, the installed program and whether a restart is needed. A test's stand-in.</summary>
     internal Func<SetupChoice, bool, string, bool, ChoiceSave> SaveChoice { get; set; } = PersonChoice.Save;
 
-    /// <summary>For the tests: given the window once it is made and before it is shown, so that a test run can keep it off every screen.</summary>
+    /// <summary>Given the window before it is shown, so that a test run can keep it off every screen.</summary>
     internal Action<SetupWindow>? BeforeShow { get; set; }
 
-    /// <summary>For the tests: runs the setup, as Burn's <c>Run</c> does.</summary>
+    /// <summary>For the tests.</summary>
     internal void RunHere() => Run();
 
-    /// <summary>For the tests: a button pressed, on the window's thread.</summary>
+    /// <summary>For the tests, on the window's thread.</summary>
     internal void Press(SetupButton button) => OnPressed(button);
 
-    /// <summary>Runs the setup for an app: the whole of its setup program's <c>Main</c>, which must not be <c>[STAThread]</c>.</summary>
+    /// <summary>The whole of an app's setup program's <c>Main</c>, which must not be <c>[STAThread]</c>.</summary>
     /// <param name="facts">The app's name, mark and words.</param>
     public static void Run(SetupFacts facts)
     {
@@ -175,16 +162,15 @@ public sealed class SetupApplication : BootstrapperApplication
             _quiet = display is not (Display.Full or Display.Passive);
             _passive = display == Display.Passive;
             _ourVersion = engine.GetVariableVersion("WixBundleVersion");
-            // Burn passes on what it does not know itself. A quiet or passive run shows no page to skip and opens no app, so it goes on as if the switch were not there.
-            // Nor does it count while an earlier run is unfinished: Burn takes that up by itself at the next sign-in, with the same command line, and nobody has just pressed
-            // Update. A person who has pressed it then sees the page, one press more
+            // Burn passes on what it does not know itself. A quiet or passive run shows no page to skip and opens no app. An unfinished run does not count as the app's:
+            // Burn takes it up by itself at the next sign-in, with the same command line, and nobody has just pressed Update.
             bool appStarted = _command?.Resume is ResumeType.None or ResumeType.Arp && Sgc.Core.SetupStart.IsByTheApp(_command?.CommandLine);
             _byTheApp = display == Display.Full && appStarted;
             _seenPassive = _passive && appStarted;
             Log($"display {display}, action {_command?.Action}, version {_ourVersion}{(_byTheApp ? ", started by the app" : "")}");
             if (_command?.Action == LaunchAction.Help)
             {
-                // /?, /h or /help: the options, in Windows' own message box, and nothing else; no window is begun and nothing is looked at or changed
+                // /?, /h or /help: nothing is looked at or changed
                 _exit = 0;
                 if (!_quiet) { Tell(_facts.Words.Switches, _facts.AppName); }
                 return;   // the run quits with 0 (finally)
@@ -192,9 +178,8 @@ public sealed class SetupApplication : BootstrapperApplication
             // copying the setup's files (layout; cache, which only another program asks for): the window's screens are about installing, so it is never shown.
             // It is still made, since Burn applies only with a window (WindowThread)
             _noScreens = _command?.Action is LaunchAction.Layout or LaunchAction.Cache;
-            // before the window's thread is begun: the window is built for .NET Framework 4.8, so without it the window is not begun. A removal
-            // goes on without it, as it does when its window fails (SetupFlow.GoesOnWithoutTheWindow), so the app can always be taken off. Anything else stops,
-            // changing nothing: a quiet or passive run asks nothing, so nothing can hold it open, and only a run with the window says what is missing
+            // the window is built for .NET Framework 4.8, so without it the window is not begun. A removal goes on, as it does when its window fails, so the app can always be taken off.
+            // Anything else stops, changing nothing: only a run with the window says what is missing, so nothing can hold a quiet or passive run open
             int? release = FrameworkRelease();
             if (FrameworkCheck.IsMissing(release))
             {
@@ -222,7 +207,7 @@ public sealed class SetupApplication : BootstrapperApplication
                 CloseWindow();   // the window's thread ends, so this program can end after it quits
                 throw;
             }
-            // until the run is over: every way it can end calls CloseWindow, the window's own end included (WindowGone). As a last guard, a run whose window is gone
+            // every way a run can end calls CloseWindow, the window's own end included (WindowGone). As a last guard, a run whose window is gone
             // and whose result is known, or that has nothing started, is over too: nobody is left to end it
             while (!_over.Task.Wait(250))
             {
@@ -236,7 +221,7 @@ public sealed class SetupApplication : BootstrapperApplication
         }
         finally
         {
-            // a run nothing decided failed: never success
+            // a run nothing decided failed
             int exit = _exit != Undecided ? _exit : _windowFailed ? SetupFlow.WindowFailed : SetupFlow.InstallFailure;
             TryLog($"ends with {exit}");
             TaskCompletionSource<bool> quit = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -359,7 +344,7 @@ public sealed class SetupApplication : BootstrapperApplication
         bool goOn = false, stop = false, close = false;
         lock (_gate)
         {
-            if (_over.Task.IsCompleted) { return; }   // the run is over, and the window closed with it: that is no failure
+            if (_over.Task.IsCompleted) { return; }   // the run is over: that is no failure
             _windowFailed = true;
             if (!_decisionMade || _decidedWithoutWindow || _quiet || _passive || _noScreens) { return; }   // Decide still to come, or it knew and acts itself; or the window was never asked for
             if (_started) { close = _exit != Undecided && !_finishing; }   // a job that finished ends now with its code; one still running, or finishing, ends through Finish
@@ -422,8 +407,7 @@ public sealed class SetupApplication : BootstrapperApplication
         });
     }
 
-    // a failure in what Burn calls ends the run as a failure: nobody waits on a window, shown or not, that will never be told to close. Out of memory too, which
-    // is then passed on
+    // nobody waits on a window, shown or not, that will never be told to close. Out of memory ends the run too, and is then passed on
     private void Guarded(Action act)
     {
 #pragma warning disable CA1031   // every exception ends the run; out of memory is thrown on after
@@ -441,7 +425,7 @@ public sealed class SetupApplication : BootstrapperApplication
     private void Decide(int status)
     {
         Fault?.Invoke("detect");
-        if (Ended()) { TryLog("the run was ended while checking: nothing more is done"); return; }   // cancelled on Checking, before Burn finished
+        if (Ended()) { TryLog("the run was ended while checking: nothing more is done"); return; }   // cancelled before Burn finished
         LaunchAction requested = _command?.Action ?? LaunchAction.Install;
         if (status < 0)
         {
@@ -479,7 +463,7 @@ public sealed class SetupApplication : BootstrapperApplication
         bool unseen = _quiet || _passive, failed;
         lock (_gate)
         {
-            if (_over.Task.IsCompleted || _exit != Undecided) { return; }   // cancelled while this was being worked out: the cancel stands
+            if (_over.Task.IsCompleted || _exit != Undecided) { return; }   // the cancel stands
             failed = _windowFailed;   // from here on WindowGone sees this decision, and acts on the window's end itself
             _decidedWithoutWindow = failed;
             _decidedJob = _job;
@@ -543,7 +527,7 @@ public sealed class SetupApplication : BootstrapperApplication
     // setup: then nothing is offered at all
     private List<bool>? StandingChoices()
     {
-        if (_facts.Options is not { } options || _job != SetupJob.Install) { return null; }   // asked once: an update or a repair leaves it all alone
+        if (_facts.Options is not { } options || _job != SetupJob.Install) { return null; }   // an update or a repair leaves the choices alone
         List<bool> standing = [];
         try
         {
@@ -563,7 +547,7 @@ public sealed class SetupApplication : BootstrapperApplication
 
     private sealed record ChoiceToSave(SetupChoice Choice, bool On);
 
-    // what to save: what the person changed, and what the program has to do itself and stands ticked. Every quiet or passive run offers nothing, so saves nothing
+    // what the person changed, and what the program has to do itself and stands ticked. A quiet or passive run offers nothing, so saves nothing
     private List<ChoiceToSave> ToSave()
     {
         List<ChoiceToSave> saves = [];
@@ -577,7 +561,7 @@ public sealed class SetupApplication : BootstrapperApplication
         return saves;
     }
 
-    // the lines of the choices that could not be saved: where to set each instead
+    // a line for each choice that could not be saved: where to set it instead
     private List<string> Save(List<ChoiceToSave> saves, bool restartRequired)
     {
         List<string> notSaved = [];
@@ -600,7 +584,7 @@ public sealed class SetupApplication : BootstrapperApplication
         return notSaved;
     }
 
-    // the licence or the privacy policy, in the person's own browser; the window stays, and shows the address when Windows would not open it
+    // the window stays, and shows the address when Windows would not open it
     private void OpenPage(SetupLink link)
     {
         if (_facts.PageOf(link) is not { Length: > 0 } page || _window is not { } window || _ui is not { } ui) { return; }
@@ -617,13 +601,12 @@ public sealed class SetupApplication : BootstrapperApplication
         });
     }
 
-    // whether the run was ended (cancelled, or over) before a job started
     private bool Ended()
     {
         lock (_gate) { return _over.Task.IsCompleted || !_started && _exit != Undecided; }
     }
 
-    // no .NET Framework 4.8: tell the person in Windows' own message box; yes opens Microsoft's page for it. The run ends with FrameworkMissing either way
+    // The run ends with FrameworkMissing either way
     private void AskForFramework()
     {
         try
@@ -637,7 +620,7 @@ public sealed class SetupApplication : BootstrapperApplication
         }
     }
 
-    // a job the person was to see, without the window to see it in: nothing is changed, and they are told so in Windows' own message
+    // nothing is changed, and the person is told so in Windows' own message
     private void StopWithoutTheWindow()
     {
         _exit = SetupFlow.WindowFailed;
@@ -695,7 +678,7 @@ public sealed class SetupApplication : BootstrapperApplication
     {
         lock (_gate)
         {
-            if (_started) { return; }   // started already
+            if (_started) { return; }
             if (_over.Task.IsCompleted || _exit != Undecided) { TryLog("the run was ended first: nothing is started"); return; }
             _started = true;
             _wanted = wanted;
@@ -715,7 +698,7 @@ public sealed class SetupApplication : BootstrapperApplication
         engine.Plan(SetupFlow.ActionFor(_job), BundleScope.Default);
     }
 
-    // what the person ticked to add, for the bundle to pass to the app's installer. Only what is ticked is set: the bundle declares each variable empty
+    // only what is ticked is set: the bundle declares each variable empty
     private void SetAdditions(SetupPicks? wanted)
     {
         if (_job != SetupJob.Install || _facts.Options is not { } options || wanted is null) { return; }
@@ -751,7 +734,7 @@ public sealed class SetupApplication : BootstrapperApplication
         return owner;
     }
 
-    // whether to cancel at the question being answered; a yes is always given to Burn
+    // a yes is always given to Burn
     private bool CancelsNow(bool askedByPackage = false)
     {
         bool cancels = SetupFlow.CancelsNow(_cancel, _changeBegan, _tooLate, askedByPackage);
@@ -759,7 +742,7 @@ public sealed class SetupApplication : BootstrapperApplication
         return cancels;
     }
 
-    // from here the job can only be finished, so Cancel does nothing and shows as unavailable (the close box and Alt+F4 ask for the same Cancel)
+    // from here the job can only be finished (the close box and Alt+F4 ask for the same Cancel)
     private void TooLateToCancel(string why)
     {
         bool dropped;
@@ -781,7 +764,7 @@ public sealed class SetupApplication : BootstrapperApplication
         args.Cancel |= CancelsNow();
     }
 
-    /// <summary>Before Windows' administrator prompt: a cancel already asked for is passed on, so the prompt is not shown for a job the person stopped.</summary>
+    /// <summary>A cancel already asked for is passed on, so Windows' administrator prompt is not shown for a job the person stopped.</summary>
     protected override void OnElevateBegin(ElevateBeginEventArgs args)
     {
         ArgumentNullException.ThrowIfNull(args);
@@ -1024,10 +1007,9 @@ public sealed class SetupApplication : BootstrapperApplication
 #pragma warning restore CA1031
     }
 
-    /// <summary>For the tests: a link pressed, on the window's thread.</summary>
+    /// <summary>For the tests, on the window's thread.</summary>
     internal void PressLink(SetupLink link) => OpenPage(link);
 
-    // the person's answer, on the window's thread
     private void OnPressed(SetupButton button)
     {
         switch (button)
@@ -1045,7 +1027,7 @@ public sealed class SetupApplication : BootstrapperApplication
                 _window?.Present(SetupScreens.For(SetupStep.Ready, _job, SetupRefusal.None, _facts.Words));
                 break;
             case SetupButton.Cancel: CancelOrClose(); break;
-            // started as the signed-in person (UnelevatedShell): the window's process is elevated when the setup .exe ran as administrator
+            // as the signed-in person: the window's process is elevated when the setup .exe ran as administrator
             case SetupButton.Open: OpenThenClose(ProgramFile, _facts.AppName); break;
             case SetupButton.OpenAppsList: OpenThenClose(AppsListPage, _facts.Words.SettingsName); break;
             case SetupButton.OpenWindowsUpdate: OpenThenClose(WindowsUpdates.SettingsPage, _facts.Words.SettingsName); break;
@@ -1053,12 +1035,11 @@ public sealed class SetupApplication : BootstrapperApplication
         }
     }
 
-    // Windows' Apps & features page (Microsoft Learn, "Launch the Windows Settings app": ms-settings:appsfeatures), where the earlier install is removed
+    // Microsoft Learn, "Launch the Windows Settings app": the earlier install is removed there
     private const string AppsListPage = "ms-settings:appsfeatures";
 
-    // Opens it off the window's thread, which keeps answering while the buttons wait, and closes the window only once it has started. When it could not be
-    // opened, or Windows had not answered in time, the window stays and says so, with Close: a window that closed would leave the person waiting for nothing.
-    // stays: the page is one to read (why the update failed), so it stays as it is whatever became of the start; it offers to open the app itself
+    // The window closes only once the page or program has started: one that closed when nothing opened would leave the person waiting for nothing.
+    // stays: the page is one to read (why the update failed), and offers to open the app itself
     private void OpenThenClose(string target, string name, bool stays = false)
     {
         if (_window is not { } window || _ui is not { } ui) { CloseWindow(); return; }
@@ -1083,7 +1064,7 @@ public sealed class SetupApplication : BootstrapperApplication
         });
     }
 
-    // starts it as the person signed in, and writes what became of it in the log; never throws
+    // what became of it goes in the log; never throws
     private Sgc.Core.ShellStartResult Opened(string target)
     {
         Sgc.Core.ShellStartResult result;
@@ -1095,13 +1076,13 @@ public sealed class SetupApplication : BootstrapperApplication
         return result;
     }
 
-    // the app's words, asked for again as a page of them is about to open (SetupFacts.WordsNow). They are only words: whatever becomes of the look, the page opens
+    // asked for again as a page of them is about to open (SetupFacts.WordsNow). Whatever becomes of the look, the page opens
     private void LookAgain()
     {
         if (Looked(words => _window?.Use(words)) is { } next) { _facts = next; }
     }
 
-    // the facts with the app's words as they are now; null when it gives none, when they break the rules or when the look failed
+    // null when the app gives no words, when they break the rules or when the look failed
     private SetupFacts? Looked(Action<SetupWords> use)
     {
         if (_facts.WordsNow is not { } look) { return null; }
@@ -1122,7 +1103,7 @@ public sealed class SetupApplication : BootstrapperApplication
 #pragma warning restore CA1031
     }
 
-    // the words of a run's last page, on one line of the log; never throws
+    // never throws
     private void LogPage(Func<SetupScreen> screen)
     {
 #pragma warning disable CA1031   // the job is over: a log line that cannot be made changes nothing
@@ -1135,7 +1116,6 @@ public sealed class SetupApplication : BootstrapperApplication
 #pragma warning restore CA1031
     }
 
-    // where the app's program is installed
     private string ProgramFile => System.IO.Path.Combine(engine.FormatString("[ProgramFiles64Folder]"), _facts.ProgramPath);
 
     private void OnWindow(Action<SetupWindow> act)
@@ -1174,8 +1154,7 @@ public sealed class SetupApplication : BootstrapperApplication
 
     /// <summary>
     /// A hidden window of Windows' own (its built-in STATIC class: nothing of WPF, nothing to register), for Burn to apply under when the setup window is not
-    /// there. It is made once, on a background thread that answers its messages for as long as the program runs (Microsoft Learn, "CreateWindowExW function",
-    /// "Using Messages and Message Queues").
+    /// there. A background thread answers its messages for as long as the program runs (Microsoft Learn, "CreateWindowExW function", "Using Messages and Message Queues").
     /// </summary>
     private static class HiddenOwner
     {

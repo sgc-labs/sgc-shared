@@ -24,8 +24,8 @@ using Sgc.Shell.Design;
 namespace Sgc.Setup;
 
 /// <summary>
-/// The family's setup window (DESIGN_SYSTEM.md section 10). It draws the screen it is given (<see cref="Present"/>) and says which button was pressed
-/// (<see cref="Pressed"/>); what a run does is <see cref="SetupApplication"/>'s, and which screen comes when is <see cref="SetupScreens"/>'.
+/// The family's setup window (DESIGN_SYSTEM.md section 10). It only draws: what a run does is <see cref="SetupApplication"/>'s, and which screen comes when is
+/// <see cref="SetupScreens"/>'.
 /// </summary>
 public sealed partial class SetupWindow : Window
 {
@@ -37,7 +37,6 @@ public sealed partial class SetupWindow : Window
     private IReadOnlyList<string> _notSaved = [];
     private bool _offered, _pageOpening;
 
-    /// <summary>Makes the window for an app, on the checking screen.</summary>
     /// <param name="facts">The app's name, mark, craft and words.</param>
     public SetupWindow(SetupFacts facts)
     {
@@ -46,7 +45,7 @@ public sealed partial class SetupWindow : Window
         _words = facts.Words;
         BrandWindow.Prepare(this);
         InitializeComponent();
-        Title = facts.AppName + " setup";   // in the title bar, in the taskbar and to a screen reader: the app's own window may be beside it
+        Title = facts.AppName + " setup";   // the app's own window may be beside it
         WindowBar.Give(this, facts.Mark, moves: false, BarOver.Picture);   // the function, not the picture: the bar makes the mark again when Windows' theme or high contrast changes
         APicture.Craft = Safe(facts.Craft);
         ALineSaid.SaidBy = ASaid.SaidBy = ANotSaved.SaidBy = AHero;
@@ -84,27 +83,24 @@ public sealed partial class SetupWindow : Window
         ADanger.Click += (_, _) => Press(_screen?.Danger ?? SetupButton.None);
         Closing += OnClosing;
         AScroll.SizeChanged += (_, e) => AFill.MinHeight = Math.Floor(e.NewSize.Height);   // whole units: the exact height can round past the view, and a bar with nothing to scroll would stay
-        ScrollAccess.FitToScreen(this);   // never taller than the screen it is on (DESIGN_SYSTEM.md section 5): at large text the page scrolls and the footer stays in view
-        ScrollAccess.KeyboardReachable(AScroll, facts.AppName + " setup, scrolling text");   // and the keyboard can scroll it when there is something to scroll to
+        ScrollAccess.FitToScreen(this);   // at large text the page scrolls and the footer stays in view (DESIGN_SYSTEM.md section 5)
+        ScrollAccess.KeyboardReachable(AScroll, facts.AppName + " setup, scrolling text");
         Present(SetupScreens.For(SetupStep.Checking, SetupJob.Install, SetupRefusal.None, facts.Words));
     }
 
-    /// <summary>How long Enter and Space press nothing after the buttons change what they do: a second press meant for the button before must not press the one that took its place.</summary>
+    /// <summary>Enter and Space press nothing for this long after the buttons change: a second press meant for the button before must not press the one that took its place.</summary>
     internal static readonly TimeSpan Settle = TimeSpan.FromMilliseconds(500);
 
-    /// <summary>The time since some moment, which only goes on; a test sets its own.</summary>
     internal Func<TimeSpan> Clock { get; set; } = () => TimeSpan.FromSeconds(Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency);
 
     private TimeSpan? _changed;
 
-    /// <summary>A button was pressed, or the window's close box (as Cancel while a job runs, as Close otherwise).</summary>
+    /// <summary>The window's close box counts as Cancel while a job runs, and as Close otherwise.</summary>
     public event Action<SetupButton>? Pressed;
 
-    /// <summary>A link that opens a page was pressed.</summary>
     public event Action<SetupLink>? LinkPressed;
 
-    /// <summary>Takes the app's words anew, for the pages shown from now on.</summary>
-    /// <param name="words">The words.</param>
+    /// <summary>For the pages shown from now on.</summary>
     public void Use(SetupWords words)
     {
         ArgumentNullException.ThrowIfNull(words);
@@ -119,31 +115,27 @@ public sealed partial class SetupWindow : Window
         APrivacy.Content = _words.PrivacyLink;
     }
 
-    /// <summary>The screen on show.</summary>
     public SetupScreen Screen => _screen ?? throw new InvalidOperationException("No screen yet.");
 
-    /// <summary>The window may close: set once the run is over, so the close box closes instead of cancelling.</summary>
+    /// <summary>Set once the run is over, so the close box closes instead of cancelling.</summary>
     public bool MayClose { get; set; } = true;
 
     /// <summary>Where the tick boxes under Options stand; null when the window does not offer them.</summary>
     public SetupPicks? Picks => _offered ? new([.. _choices.Select(box => box.IsChecked == true)], [.. _additions.Select(box => box.IsChecked == true)]) : null;
 
-    /// <summary>
-    /// Offers Options on the page before a first install, with each of <see cref="SetupOptions.Choices"/> standing as the person last chose and nothing added.
-    /// Null offers nothing, as does an app with no <see cref="SetupFacts.Options"/>.
-    /// </summary>
-    /// <param name="choices">The person's choices so far, one for each of the app's, in its order.</param>
+    /// <summary>Offers Options on the page before a first install, with nothing added. Null offers nothing, as does an app with no <see cref="SetupFacts.Options"/>.</summary>
+    /// <param name="choices">How the person last chose, one for each of <see cref="SetupOptions.Choices"/>, in its order.</param>
     public void Offer(IReadOnlyList<bool>? choices)
     {
         _offered = choices is not null && _facts.Options is not null && choices.Count == _choices.Count;
         for (int i = 0; i < _choices.Count; i++) { _choices[i].IsChecked = _offered && choices![i]; }
         foreach (CheckBox box in _additions) { box.IsChecked = false; }
-        // drawn as they stand while they are still out of sight, or a box that is ticked would be seen ticking itself as Options opens (DESIGN_SYSTEM.md section 9.2)
+        // drawn while they are out of sight, or a ticked box would be seen ticking itself as Options opens (DESIGN_SYSTEM.md section 9.2)
         foreach (CheckBox box in _choices) { _ = box.ApplyTemplate(); }
         ShowOptions();
     }
 
-    /// <summary>Whether what the Remove page asks about is to go too; null when it was not asked.</summary>
+    /// <summary>Null when the Remove page did not ask.</summary>
     public bool? RemovalPicked => _removalOffered ? _removal!.IsChecked == true : null;
 
     /// <summary>Asks on the Remove page about what the app made (<see cref="SetupFacts.Removal"/>), or does not. Call it before the page is shown.</summary>
@@ -155,7 +147,7 @@ public sealed partial class SetupWindow : Window
         if (_removal is not { } box) { return; }
         _removalKept!.Text = kept ?? string.Empty;
         box.IsChecked = ticked;
-        _ = box.ApplyTemplate();   // drawn as it stands, not seen ticking itself (DESIGN_SYSTEM.md section 9.2)
+        _ = box.ApplyTemplate();   // not seen ticking itself, as above
         SayRemoval();
         ShowOptions();
     }
@@ -176,8 +168,7 @@ public sealed partial class SetupWindow : Window
         static Visibility Kept(bool on) => on ? Visibility.Visible : Visibility.Hidden;
     }
 
-    /// <summary>Says on the last page what could not be saved, and where to set it instead: one line for each.</summary>
-    /// <param name="lines">The <see cref="SetupChoice.NotSaved"/> of each choice that was not saved.</param>
+    /// <summary>For the last page: one line for each choice that was not saved (<see cref="SetupChoice.NotSaved"/>), with where to set it instead.</summary>
     public void SayNotSaved(IReadOnlyList<string> lines)
     {
         ArgumentNullException.ThrowIfNull(lines);
@@ -186,18 +177,15 @@ public sealed partial class SetupWindow : Window
     }
 
     /// <summary>
-    /// The links that open a page ask for nothing more while one is being opened. They stay on, since a control that is turned off loses the keyboard
-    /// and leaves a screen reader nowhere.
+    /// While one page is being opened the links ask for nothing more. They stay on, since a control that is turned off loses the keyboard and leaves a screen reader nowhere.
     /// </summary>
-    /// <param name="waiting">True while it is being opened.</param>
     public void PageOpening(bool waiting) => _pageOpening = waiting;
 
-    /// <summary>Shows a page's address under the links and announces it, each time Windows would not open the page. The keyboard stays on the link.</summary>
-    /// <param name="link">The link that was pressed.</param>
+    /// <summary>For when Windows would not open the page: its address goes under the links and is announced. The keyboard stays on the link.</summary>
     public void ShowAddress(SetupLink link)
     {
         if (_screen is not { HasLinks: true } || _facts.PageOf(link) is not { Length: > 0 } address) { return; }   // another page is on show by now
-        AAddress.Visibility = Visibility.Visible;   // first: a screen reader is told of what is there
+        AAddress.Visibility = Visibility.Visible;   // shown before it is said
         LiveRegion.Say(AAddress, address, always: true);
         Reveal(AAddress);
     }
@@ -207,11 +195,11 @@ public sealed partial class SetupWindow : Window
         if (!_pageOpening) { LinkPressed?.Invoke(link); }
     }
 
-    // what a link opens is on show under the row while it is open. One at a time; Options stands in the place of the facts
+    // One at a time; Options stands in the place of the facts
     private void Fold(FoldLink link, FoldLink other, FrameworkElement opens)
     {
         if (link.IsOpen) { other.IsOpen = false; }
-        BrandMotion.SetUnfolded(opens, link.IsOpen);   // as every Learn more of the family unfolds
+        BrandMotion.SetUnfolded(opens, link.IsOpen);
         opens.Visibility = Shown(link.IsOpen);         // folded away at once: what it stood in the place of is back
         ShowFacts();
         if (link.IsOpen) { Reveal(opens); }
@@ -219,7 +207,7 @@ public sealed partial class SetupWindow : Window
 
     private void ShowFacts() => ASaid.Visibility = Shown(_screen is { Page.Facts.Count: > 0 } && !AOptions.IsOpen);
 
-    // scrolls down to the end of what was just opened, but never so far that the row it was opened from is out of view: the keyboard is there
+    // to the end of what was just opened, but never so far that the row it was opened from is out of view: the keyboard is there
     private void Reveal(FrameworkElement opened) => _ = Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () =>
     {
         if (!opened.IsVisible) { return; }
@@ -232,7 +220,6 @@ public sealed partial class SetupWindow : Window
 
     private static Visibility Shown(bool on) => on ? Visibility.Visible : Visibility.Collapsed;
 
-    // a tick box: its words, and one short line under them when there is more to say
     private static CheckBox Tick(Panel into, string label, string line, out TextBlock? under)
     {
         StackPanel words = new();
@@ -258,7 +245,6 @@ public sealed partial class SetupWindow : Window
         return box;
     }
 
-    // the links of the page on show, and on the last page what could not be saved
     private void ShowOptions()
     {
         bool pages = _screen is { HasLinks: true };
@@ -276,8 +262,6 @@ public sealed partial class SetupWindow : Window
         if (say) { AHero.More = [.. _screen!.Page.Facts, _words.NotSavedHeading, .. _notSaved]; }   // heard with the statement, the heading first
     }
 
-    /// <summary>Shows a screen.</summary>
-    /// <param name="screen">The screen.</param>
     public void Present(SetupScreen screen)
     {
         ArgumentNullException.ThrowIfNull(screen);
@@ -336,7 +320,7 @@ public sealed partial class SetupWindow : Window
         // the shield (DESIGN_SYSTEM.md section 6)
         ActionButton.Shield(APrimary, screen.Primary == SetupButton.Go);
         ActionButton.Shield(ASecondary, screen.Secondary == SetupButton.Go);
-        // on the removal question Remove sits where a plain button would, so there it wears the quiet danger look, as the confirmation window's removal does
+        // on the removal question Remove sits where a plain button would, so it wears the quiet danger look, as the confirmation window's removal does
         ASecondary.SetResourceReference(StyleProperty, screen is { Job: SetupJob.Remove, Secondary: SetupButton.Go } ? "Brand.Style.Button.QuietDanger" : "Brand.Style.Button.Secondary");
         Dress(ADanger, screen.Danger, screen, words);
         MayClose = screen.Step != SetupStep.Working;
@@ -344,8 +328,8 @@ public sealed partial class SetupWindow : Window
     }
 
     /// <summary>
-    /// Turns the buttons off while something a button asked for opens, so a second press asks for nothing twice; the window still moves, redraws
-    /// and closes. Afterwards the keyboard goes to the primary button, since the pressed one may have been taken away.
+    /// While something a button asked for opens, so a second press asks for nothing twice; the window still moves, redraws and closes. Afterwards the keyboard goes to the primary
+    /// button, since the pressed one may have been taken away.
     /// </summary>
     public void Waiting(bool waiting)
     {
@@ -355,8 +339,7 @@ public sealed partial class SetupWindow : Window
     }
 
     /// <summary>
-    /// Turns Cancel off while the job runs on: it can no longer be stopped, only finished. The keyboard, if it was on Cancel, goes to the statement. The next screen
-    /// has its buttons on again (<see cref="Waiting"/>).
+    /// The job can no longer be stopped, only finished. The keyboard, if it was on Cancel, goes to the statement. The next screen has its buttons on again (<see cref="Waiting"/>).
     /// </summary>
     /// <param name="dropped">Whether a cancel was asked for but not passed on: the job's step shows again in the place of <see cref="Cancelling"/>.</param>
     public void TooLateToCancel(bool dropped)
@@ -371,12 +354,10 @@ public sealed partial class SetupWindow : Window
         }
     }
 
-    /// <summary>Moves the progress bar.</summary>
     /// <param name="percent">0 to 100.</param>
     public void Progress(int percent) => ABar.Value = Math.Clamp(percent, 0, 100);
 
-    /// <summary>Says which step of the job is running, above the progress bar, ending in an ellipsis as every progress line does, and announces a new one.</summary>
-    /// <param name="step">The step's words.</param>
+    /// <summary>Shown above the progress bar with an ellipsis, as every progress line is, and announced when it is new.</summary>
     public void Step(string step)
     {
         _step = step;
@@ -384,7 +365,8 @@ public sealed partial class SetupWindow : Window
     }
 
     /// <summary>
-    /// Says that Cancel was heard, in the step's place, until the run's end is shown or <see cref="TooLateToCancel"/> takes it back: Windows stops a job only between its steps, and may take a while to put things back.
+    /// In the step's place, until the run's end is shown or <see cref="TooLateToCancel"/> takes it back: Windows stops a job only between its steps, and may take a while to put
+    /// things back.
     /// </summary>
     public void Cancelling()
     {
@@ -394,9 +376,9 @@ public sealed partial class SetupWindow : Window
     }
 
     private bool _cancelling;
-    private string _step = string.Empty;   // the job's last step, also while the line says that it is cancelling
+    private string _step = string.Empty;   // kept while the line says that it is cancelling
 
-    // the app's drawing is made as the window is drawn: one that fails leaves the ring alone, and never costs a person the window
+    // an app's drawing that fails leaves the ring alone, and never costs a person the window
     private static Func<CraftLook, Drawing>? Safe(Func<CraftLook, Drawing>? craft) => craft is null ? null : look =>
     {
 #pragma warning disable CA1031   // whatever the drawing does wrong
@@ -410,14 +392,13 @@ public sealed partial class SetupWindow : Window
         button.Visibility = Shown(what != SetupButton.None);
         string label = screen.Label(what, words);
         button.Content = label;
-        AutomationProperties.SetName(button, what == SetupButton.AskRemove ? words.RemoveButtonSpoken : label);   // the button is short, and there is more than one thing to remove on a PC
+        AutomationProperties.SetName(button, what == SetupButton.AskRemove ? words.RemoveButtonSpoken : label);   // there is more than one thing to remove on a PC
         AutomationProperties.SetHelpText(button, what == SetupButton.Go ? words.GoHelp : string.Empty);
         button.IsCancel = what is SetupButton.Cancel or SetupButton.Close;   // Esc is always the safe way out, whichever button carries it
     }
 
-    // the keyboard starts on the blue button, which on a removal's question is Cancel, the safe answer, and while a job runs on Cancel. Two exceptions, so that an Enter meant
-    // for Cancel never starts a job as the page changes under it: while the PC is looked at it is on the statement, where Enter does nothing, and on a page that follows a
-    // job and offers Try again it is on Close
+    // The blue button, which on a removal's question is Cancel, the safe answer; while a job runs, Cancel. Two exceptions, so that an Enter meant for Cancel never starts a job as
+    // the page changes under it: while the PC is looked at it is the statement, where Enter does nothing, and on a page that follows a job and offers Try again it is Close
     private void FocusStart(SetupScreen screen, bool afterJob)
     {
         UIElement target = screen.Step switch
@@ -435,7 +416,7 @@ public sealed partial class SetupWindow : Window
         if (button != SetupButton.None) { Pressed?.Invoke(button); }
     }
 
-    // the close box: while a job runs it asks the job to stop and the window stays until the job says it has; at any other time it closes, as Close does
+    // while a job runs the close box asks it to stop, and the window stays until the job says it has
     private void OnClosing(object? sender, CancelEventArgs e)
     {
         if (MayClose) { return; }

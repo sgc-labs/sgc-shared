@@ -15,25 +15,20 @@ using Sgc.Shell.Design;
 
 namespace Sgc.Setup;
 
-/// <summary>
-/// One page of the setup window (DESIGN_SYSTEM.md sections 10 and 11): a headline, an optional short line (aim for eight words), facts always on show
-/// (such as an install's consent facts), the paragraphs behind "Learn more", and the primary button's words. An empty list or string means none.
-/// </summary>
+/// <summary>One page of the setup window (DESIGN_SYSTEM.md sections 10 and 11). An empty list or string means none.</summary>
+/// <param name="Line">Aim for eight words.</param>
+/// <param name="Facts">Always on show, such as an install's consent facts.</param>
+/// <param name="LearnMore">The paragraphs behind "Learn more".</param>
+/// <param name="Primary">The primary button's words.</param>
 public sealed record SetupPage(string Headline, string Line, IReadOnlyList<string> Facts, IReadOnlyList<string> LearnMore, string Primary)
 {
-    /// <summary>A page of a statement and a line only.</summary>
-    /// <param name="headline">The page's headline.</param>
-    /// <param name="line">The sentence under it, or empty.</param>
     public static SetupPage Plain(string headline, string line = "") => new(headline, line, [], [], string.Empty);
 
-    /// <summary>A last page that a person has to have seen: a passive run closes by itself after a job done as asked, but one the app started stays open on it.</summary>
+    /// <summary>A person has to have seen this last page: a passive run the app started stays open on it.</summary>
     public bool Stays { get; init; }
 }
 
-/// <summary>
-/// Every word the setup window shows: pages for each job's steps, progress step names and shared buttons. The library holds none of an app's words;
-/// each app's tests hold its pages to its word budget.
-/// </summary>
+/// <summary>Every word the setup window shows. The library holds none of an app's words; each app's tests hold its pages to its word budget.</summary>
 public sealed record SetupWords
 {
     /// <summary>While Burn looks at the PC: a statement alone, with an empty bar under it.</summary>
@@ -42,25 +37,22 @@ public sealed record SetupWords
     /// <summary>Before an install: the consent facts are on show.</summary>
     public required SetupPage Install { get; init; }
 
-    /// <summary>Before an update over an older version.</summary>
     public required SetupPage Update { get; init; }
 
-    /// <summary>Before a repair, when this version is run again. Its page also offers Remove (<see cref="RemoveButton"/>).</summary>
+    /// <summary>For when this version is run again. The page also offers Remove (<see cref="RemoveButton"/>).</summary>
     public required SetupPage Repair { get; init; }
 
-    /// <summary>Before a removal.</summary>
     public required SetupPage Remove { get; init; }
 
-    /// <summary>While each job runs: the statement, and the step under it is <see cref="Preparing"/> then <see cref="SetupPage.Line"/>.</summary>
+    /// <summary>While each job runs. The step under the statement is <see cref="Preparing"/>, then <see cref="SetupPage.Line"/>.</summary>
     public required IReadOnlyDictionary<SetupJob, SetupPage> Working { get; init; }
 
-    /// <summary>When each job is done.</summary>
     public required IReadOnlyDictionary<SetupJob, SetupPage> Done { get; init; }
 
     /// <summary>
-    /// When a job ended well but Windows must restart the PC to finish it (Burn's <c>ApplyRestart.RestartRequired</c>, exit code 3010), keyed by every
-    /// <see cref="SetupJob"/>. Some of the app's files are replaced or removed only by the restart, so the page never says the job is done and never offers to
-    /// open the app: it has only Close. The setup never restarts the PC itself (exit code 1641 is never given), so the words ask the person to restart it.
+    /// When a job ended well but Windows must restart the PC to finish it (exit code 3010), keyed by every <see cref="SetupJob"/>. Some of the app's files are replaced or removed
+    /// only by the restart, so the page never says the job is done and has only Close. The setup never restarts the PC itself (exit code 1641 is never given), so the words ask the
+    /// person to.
     /// </summary>
     public required IReadOnlyDictionary<SetupJob, SetupPage> RestartNeeded { get; init; }
 
@@ -69,7 +61,7 @@ public sealed record SetupWords
     /// "{code}" in a "Learn more" paragraph becomes the error's number.</summary>
     public required IReadOnlyDictionary<SetupJob, SetupPage> Failed { get; init; }
 
-    /// <summary>When the person stopped an install, or an update, a repair or a removal before Windows began changing the PC (no to Windows' permission prompt, or Cancel while it got ready); nothing was changed.</summary>
+    /// <summary>The person stopped a job before Windows began changing the PC (no to Windows' permission prompt, or Cancel while it got ready), or an install at any time; nothing was changed.</summary>
     public required SetupPage Cancelled { get; init; }
 
     /// <summary>
@@ -138,8 +130,8 @@ public sealed record SetupWords
     public SetupPage? RemoveEarlier { get; init; }
 
     /// <summary>
-    /// What Windows' own plain message says when the setup window could not be made and the run stops without changing anything (<see cref="SetupFlow.WindowFailed"/>):
-    /// the headline and the line, nothing else.
+    /// Windows' own plain message when the setup window could not be made and the run stops without changing anything (<see cref="SetupFlow.WindowFailed"/>): the headline and the line,
+    /// nothing else.
     /// </summary>
     public required SetupPage WindowFailed { get; init; }
 
@@ -147,19 +139,17 @@ public sealed record SetupWords
     /// The line is a yes-or-no question; yes opens Microsoft's page for it. Only runs with the window ask; quiet or passive runs do not.</summary>
     public required SetupPage FrameworkNeeded { get; init; }
 
-    /// <summary>The step shown while the files are made ready, before Windows starts changing the PC.</summary>
+    /// <summary>The step while the files are made ready, before Windows starts changing the PC.</summary>
     public required string Preparing { get; init; }
 
-    /// <summary>The step shown there once Cancel was pressed, until the run has ended.</summary>
+    /// <summary>The step once Cancel was pressed, until the run has ended.</summary>
     public string Cancelling { get; init; } = "Cancelling";
 
-    /// <summary>The button that stops: before a job and while it runs.</summary>
     public required string CancelButton { get; init; }
 
-    /// <summary>The button that closes the window once nothing more can be done.</summary>
     public required string CloseButton { get; init; }
 
-    /// <summary>The button on a page that says a job failed or was stopped, which runs the job again.</summary>
+    /// <summary>On a page that says a job failed or was stopped.</summary>
     public string TryAgainButton { get; init; } = "Try again";
 
     /// <summary>
@@ -180,22 +170,19 @@ public sealed record SetupWords
         + "/layout folder: copies the setup's files into that folder\n\n"
         + "With none, the setup installs or updates the app, or repairs it if this version is installed.";
 
-    /// <summary>The removal button on the Repair page, short and with its ellipsis: it asks first (the Remove page).</summary>
+    /// <summary>On the Repair page. It has its ellipsis because the Remove page asks first.</summary>
     public string RemoveButton { get; init; } = "Remove…";
 
-    /// <summary>What a screen reader hears for that button: the same words with the app's name, such as "Remove &lt;App&gt;…".</summary>
+    /// <summary>For a screen reader: the same words with the app's name, such as "Remove &lt;App&gt;…".</summary>
     public required string RemoveButtonSpoken { get; init; }
 
-    /// <summary>The words of the link to the app's licence.</summary>
     public string LicenceLink { get; init; } = "Licence";
 
-    /// <summary>The words of the link to the app's privacy policy.</summary>
     public string PrivacyLink { get; init; } = "Privacy";
 
-    /// <summary>The words of the "Learn more" button.</summary>
     public required string LearnMoreButton { get; init; }
 
-    /// <summary>What a screen reader hears after a job's start button name (Install, Update, Repair, Remove), such as that Windows asks for permission next; empty for nothing more.</summary>
+    /// <summary>What a screen reader hears after the name of the button that starts a job, such as that Windows asks for permission next; empty for nothing more.</summary>
     public string GoHelp { get; init; } = string.Empty;
 
     /// <summary>What a screen reader hears as the window's state while it checks.</summary>
@@ -211,10 +198,7 @@ public sealed record SetupWords
     /// either way, such as "{name} has not opened yet.".</summary>
     public required string NotOpenedYet { get; init; }
 
-    /// <summary>
-    /// The sentence above the lines of <see cref="SetupChoice.NotSaved"/> on the last page, so the page does not read as a complete success when a choice could
-    /// not be saved. An app may give its own; aim for eight words.
-    /// </summary>
+    /// <summary>Above the lines of <see cref="SetupChoice.NotSaved"/>, so the last page does not read as a complete success. Aim for eight words.</summary>
     public string NotSavedHeading { get; init; } = "Some choices were not saved.";
 
     /// <summary>The name of Windows' Settings, in <see cref="NotOpened"/> and <see cref="NotOpenedYet"/> for the buttons that open a page of it.</summary>
@@ -227,25 +211,23 @@ public sealed record SetupWords
 /// <param name="ProgramPath">The app's program relative to the 64-bit Program Files folder, such as <c>App\current\App.exe</c>; "Open" starts it.</param>
 public sealed record SetupFacts(string AppName, Func<ImageSource> Mark, SetupWords Words, string ProgramPath)
 {
-    /// <summary>The app's craft, which stands beside the ring in the picture (<see cref="RingPicture.Craft"/>); null draws the ring alone.</summary>
+    /// <summary>Stands beside the ring in the picture (<see cref="RingPicture.Craft"/>); null draws the ring alone.</summary>
     public Func<CraftLook, Drawing>? Craft { get; init; }
 
-    /// <summary>The address of the app's licence, an https page opened as the person signed in; empty for no link.</summary>
+    /// <summary>An https page opened as the person signed in; empty for no link.</summary>
     public string LicencePage { get; init; } = string.Empty;
 
-    /// <summary>The address of the app's privacy policy, an https page opened as the person signed in; empty for no link.</summary>
+    /// <summary>As <see cref="LicencePage"/>.</summary>
     public string PrivacyPage { get; init; } = string.Empty;
 
     /// <summary>
-    /// The words as they are true now, or null when they never change while setup is open. Some depend on what the app is doing on this PC, and that can change under an open
-    /// window, so setup asks again when the Remove page is opened from Repair, when Try again is pressed and as a run ends, also one with no page to show: the log has the last page's words. Called on the window's
-    /// thread, or on Burn's when there is no page, so it answers at once; it only looks.
-    /// Words that break the rules, or a look that fails, leave the ones on show.
+    /// The words as they are true now, or null when they never change while setup is open. What the app is doing on this PC can change under an open window, so setup asks again when
+    /// the Remove page is opened from Repair, when Try again is pressed and as a run ends, also one with no page to show: the log has the last page's words. Called on the window's
+    /// thread, or on Burn's when there is no page, so it must answer at once. Words that break the rules, or a look that fails, leave the ones on show.
     /// </summary>
     public Func<SetupWords>? WordsNow { get; init; }
 
-    /// <summary>The address a link opens; empty when the app gives none.</summary>
-    /// <param name="link">The link.</param>
+    /// <summary>Empty when the app gives none.</summary>
     public string PageOf(SetupLink link) => link == SetupLink.Licence ? LicencePage : PrivacyPage;
 
     // an app's mistake is found as its setup starts. No newer helpers: this runs before the check for .NET Framework 4.8
@@ -276,14 +258,12 @@ public sealed record SetupFacts(string AppName, Func<ImageSource> Mark, SetupWor
     /// With null, open copies are ended at once.</summary>
     public string? OneCopyName { get; init; }
 
-    /// <summary>What the person may turn off or add before a first install, under one "Options" link; null for an app with nothing of the kind.</summary>
+    /// <summary>What the person may turn off or add before a first install, under one "Options" link.</summary>
     public SetupOptions? Options { get; init; }
 
-    /// <summary>What the Remove page asks about beside the app itself; null for an app with nothing of the kind.</summary>
+    /// <summary>What the Remove page asks about beside the app itself.</summary>
     public SetupRemoval? Removal { get; init; }
 
-    /// <summary>
-    /// Looks whether a removal nobody was asked about left something running that it should have stopped; null when it did not. Asked once it has ended well.
-    /// </summary>
+    /// <summary>For a removal nobody was asked about that has ended well: what it should have stopped and left running, or null.</summary>
     public Func<SetupLeft?>? LeftByRemoval { get; init; }
 }
