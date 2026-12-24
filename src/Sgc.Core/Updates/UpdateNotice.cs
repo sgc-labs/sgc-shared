@@ -24,7 +24,7 @@ public sealed class UpdateNotice : INotice, IDisposable
     /// For this long after the links change, a press is not taken: the second half of a double-click on Update would otherwise land on Cancel, which takes its place.
     /// Windows' own double-click time is 500 ms (Microsoft Learn, SetDoubleClickTime).
     /// </summary>
-    internal static readonly TimeSpan SettleTime = TimeSpan.FromMilliseconds(500);
+    public static readonly TimeSpan SettleTime = TimeSpan.FromMilliseconds(500);
 
     private const string OpensPage = "Opens the download page in your browser.";
     private readonly AppUpdate _update;

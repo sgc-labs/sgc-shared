@@ -186,6 +186,30 @@ public sealed class AppUpdateTests : IDisposable
         }
     }
 
+    /// <summary>A pre-release, by its label, is offered only to a copy that has a label too.</summary>
+    [Theory]
+    [InlineData("0.9.3", "0.9.4-beta", "0.9.3", UpdateAnswer.UpToDate, null)]
+    [InlineData("0.9.3", "0.9.5-beta", "0.9.4 0.9.3", UpdateAnswer.Newer, "0.9.4")]   // and hides no release under it
+    [InlineData("0.9.3-beta", "0.9.5-beta", "0.9.4", UpdateAnswer.Newer, "0.9.5-beta")]
+    [InlineData("0.9.3-beta", "0.9.3", "", UpdateAnswer.Newer, "0.9.3")]
+    public async Task APreReleaseIsOfferedOnlyToAPreRelease(string running, string newest, string below, UpdateAnswer answer, string? version)
+    {
+        (_installed, _newest, _below) = (running, newest, below.Split(' '));
+        _vouched.Add("0.9.5-beta");
+        using AppUpdate update = Make(running: running);
+        Assert.Equal(answer, await update.CheckAsync(default));
+        Assert.Equal((version, version is not null), (update.Version?.Text, update.Wanted));
+        Assert.DoesNotContain(_asked, asked => asked.Contains('-') && !running.Contains('-'));   // GitHub is not even asked about it
+    }
+
+    [Fact]
+    public async Task AnOlderCopyIsToldOfAnInstalledPreRelease()
+    {
+        (_installed, _newest) = ("0.9.4-beta", "0.9.4-beta");
+        using AppUpdate update = Make();
+        Assert.Equal(UpdateAnswer.OpenAgain, await update.CheckAsync(default));
+    }
+
     [Fact]
     public async Task ATagThatMayHaveNoReleaseIsNotOfferedAndHidesNothing()
     {

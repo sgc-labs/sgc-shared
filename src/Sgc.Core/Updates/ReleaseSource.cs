@@ -32,7 +32,7 @@ public sealed class ReleaseSource
     /// <summary>What the hosts that hold GitHub's files end with (today release-assets.githubusercontent.com; GitHub has changed the first part before).</summary>
     internal const string FilesHostEnd = ".githubusercontent.com";
 
-    private readonly Regex _name = new("^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\\z", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+    private readonly Regex _name = new("^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\\z", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
 
     /// <summary>An app's releases.</summary>
     /// <param name="owner">The repository's owner on GitHub.</param>

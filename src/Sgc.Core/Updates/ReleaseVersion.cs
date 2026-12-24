@@ -25,7 +25,7 @@ public sealed class ReleaseVersion : IComparable<ReleaseVersion>, IEquatable<Rel
     // every shape here ends at \z, not $, which would also let a final line break through
     private static readonly Regex Shape = new(
         "^(0|[1-9][0-9]{0,3})[.](0|[1-9][0-9]{0,3})[.](0|[1-9][0-9]{0,3})(?:-([0-9A-Za-z-]+(?:[.][0-9A-Za-z-]+)*))?\\z",
-        RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+        RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);   // needs no time limit, which a PC that stalls would run into
 
     /// <summary>The longest label (the part after the dash) that is accepted.</summary>
     internal const int MaxLabel = 32;
@@ -61,9 +61,7 @@ public sealed class ReleaseVersion : IComparable<ReleaseVersion>, IEquatable<Rel
     {
         version = null;
         if (string.IsNullOrEmpty(text) || text.Length > 14 + 1 + MaxLabel) { return false; }
-        Match m;
-        try { m = Shape.Match(text); }
-        catch (RegexMatchTimeoutException) { return false; }
+        Match m = Shape.Match(text);
         if (!m.Success) { return false; }
         string[] label = m.Groups[4].Success ? m.Groups[4].Value.Split('.') : [];
         if (m.Groups[4].Success && m.Groups[4].Value.Length > MaxLabel) { return false; }

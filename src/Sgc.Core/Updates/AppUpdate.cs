@@ -279,6 +279,7 @@ public sealed class AppUpdate : IDisposable
                 if (version > running) { return new(UpdateAnswer.OpenAgain, Heard: true); }
                 break;
             }
+            if (version.IsPreRelease && !running.IsPreRelease) { continue; }   // only a pre-release is offered one
             if (asked++ == MostAsked) { return new(UpdateAnswer.Unknown, Heard: false); }
             ReleaseProof said = await _parts.Proofs.ForAsync(version, cancel);
             if (said.Published != true) { sure &= said.Published == false; continue; }   // a tag with no release: the one below it may be what is out

@@ -50,7 +50,7 @@ internal sealed class ReleaseFeed(ReleaseSource source)
 
     private readonly Regex _idShape = Shape($"^tag:github[.]com,2008:Repository/[0-9]{{1,15}}/{Regex.Escape(source.TagPrefix)}(?<v>[^/?#]+)\\z");
 
-    private static Regex Shape(string pattern) => new(pattern, RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture, TimeSpan.FromMilliseconds(100));
+    private static Regex Shape(string pattern) => new(pattern, RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture | RegexOptions.NonBacktracking);
 
     /// <summary>The versions the feed lists, or null if it cannot be read or lists none (offline, an error, an odd answer).</summary>
     /// <remarks>Runs on its own thread: the first request looks up this PC's proxy settings, which can take seconds and would freeze the calling window.</remarks>
@@ -144,9 +144,7 @@ internal sealed class ReleaseFeed(ReleaseSource source)
     private static ReleaseVersion? Version(Regex shape, string? text)
     {
         if (text is null || text.Length > 200) { return null; }
-        Match m;
-        try { m = shape.Match(text); }
-        catch (RegexMatchTimeoutException) { return null; }
+        Match m = shape.Match(text);
         return m.Success && ReleaseVersion.TryParse(m.Groups["v"].Value, out ReleaseVersion? v) ? v : null;
     }
 }
