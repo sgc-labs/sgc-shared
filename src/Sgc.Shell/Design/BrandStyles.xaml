@@ -120,7 +120,7 @@
         </Setter>
     </Style>
 
-    <!-- the ring for the info glyph: round, and close around the drawn circle (32 of the glyph's 44, 2 outside it) at every text size, not around its whole touch target -->
+    <!-- the info glyph's ring: round, and close to the drawn circle (32 of the glyph's 44), not to its whole touch target -->
     <Style x:Key="Brand.Style.FocusVisual.Round">
         <Setter Property="Control.Template">
             <Setter.Value>
@@ -144,19 +144,20 @@
         </Setter>
     </Style>
 
-    <!-- ===== buttons: primary (the one thing to do), secondary, quiet; a header link and a quiet danger for removals ===== -->
+    <!-- ===== buttons ===== -->
     <ControlTemplate x:Key="Brand.Style.ButtonTemplate" TargetType="Button">
         <Grid>
             <Border x:Name="APlate" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
                     BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource Brand.Radius.Control}" />
-            <!-- hover and press: plates of their own over the resting one, faded in and out (DESIGN_SYSTEM section 9.2); each fill sits inside the resting edge, and an edge of its own is drawn only where the style gives one -->
+            <!-- hover and press: plates of their own over the resting one, faded in and out (DESIGN_SYSTEM section 9.2) -->
             <Border x:Name="AHover" Background="{TemplateBinding d:BrandMotion.HoverFill}" BorderBrush="{TemplateBinding d:BrandMotion.HoverEdge}"
                     BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource Brand.Radius.Control}" Opacity="0" IsHitTestVisible="False" />
             <Border x:Name="APress" Background="{TemplateBinding d:BrandMotion.PressFill}" BorderBrush="{TemplateBinding d:BrandMotion.PressEdge}"
                     BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource Brand.Radius.Control}" Opacity="0" IsHitTestVisible="False" />
-            <!-- in high contrast the ring is Windows' text colour, so hovering or pressing a button is seen without a brand colour; elsewhere it is clear -->
+            <!-- in high contrast the ring is Windows' text colour, so hovering or pressing is seen without a brand colour; elsewhere it is
+                 clear -->
             <Border x:Name="ARing" BorderBrush="{DynamicResource Brand.Ring}" BorderThickness="0" CornerRadius="{StaticResource Brand.Radius.Control}" />
-            <!-- a removal button's second line, inside its edge, in the colour of its label; drawn in high contrast only (Brand.DangerInset is 0 elsewhere) -->
+            <!-- a removal button's second line, inside its edge; drawn in high contrast only (Brand.DangerInset is 0 elsewhere) -->
             <Border x:Name="AInset" Visibility="Collapsed" Margin="4" BorderBrush="{TemplateBinding Foreground}" BorderThickness="{DynamicResource Brand.DangerInset}"
                     CornerRadius="{StaticResource Brand.Radius.Small}" IsHitTestVisible="False" />
             <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True">
@@ -198,7 +199,8 @@
         <Setter Property="Template" Value="{StaticResource Brand.Style.ButtonTemplate}" />
         <Setter Property="shell:UacShield.Edged" Value="{DynamicResource Brand.ShieldEdged}" />   <!-- a UAC shield's keyline: in high contrast only, but for the primary button -->
         <Style.Triggers>
-            <!-- WPF gives a screen reader Esc's control character, which is read as noise. With a name here it gives nothing (UIElementAutomationPeer.GetAccessKeyCore) -->
+            <!-- WPF gives a screen reader Esc's control character, read as noise. With a name here it gives nothing
+                 (UIElementAutomationPeer.GetAccessKeyCore) -->
             <Trigger Property="IsCancel" Value="True">
                 <Setter Property="AutomationProperties.AccessKey" Value="Esc" />
             </Trigger>
@@ -241,7 +243,8 @@
     <Style x:Key="Brand.Style.Button.Quiet" TargetType="Button" BasedOn="{StaticResource Brand.Style.Button.Base}">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Foreground" Value="{DynamicResource Brand.AccentText}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource Brand.QuietEdge}" />   <!-- a one pixel outline in the label's colour (Windows' text colour in high contrast), so a button with no fill still reads as a button -->
+        <!-- an outline, so a button with no fill still reads as a button -->
+        <Setter Property="BorderBrush" Value="{DynamicResource Brand.QuietEdge}" />
         <Setter Property="Padding" Value="16,8" />
         <Setter Property="MinWidth" Value="0" />
         <Setter Property="d:BrandMotion.HoverFill" Value="{DynamicResource Brand.Well}" />
@@ -256,9 +259,8 @@
 
     <Style x:Key="Brand.Style.Button.QuietDanger" TargetType="Button" BasedOn="{StaticResource Brand.Style.Button.Quiet}">
         <Setter Property="Foreground" Value="{DynamicResource Brand.DangerText}" />
-        <!-- an outline in the danger colour (Windows' text colour in high contrast), so what sets Remove apart is a shape as well as a colour -->
+        <!-- an outline and, in high contrast, a second line inside the edge, so what sets Remove apart is a shape as well as a colour -->
         <Setter Property="BorderBrush" Value="{DynamicResource Brand.DangerText}" />
-        <!-- and, in high contrast, a second line inside the edge: the cue is a shape, never a colour (the template draws it; light and dark draw none) -->
         <Setter Property="d:RemovalCue.IsOn" Value="True" />
         <Style.Triggers>
             <Trigger Property="IsEnabled" Value="False">
@@ -268,7 +270,8 @@
         </Style.Triggers>
     </Style>
 
-    <!-- a link in the band: full-strength words, and when it is reached (pointer over it, the keyboard on it, pressed) a fill and its words underlined -->
+    <!-- a link in the band; when it is reached (pointer over it, the keyboard on it, pressed) it has a fill and its words are
+         underlined -->
     <Style x:Key="Brand.Style.Button.Header" TargetType="Button" BasedOn="{StaticResource Brand.Style.Button.Base}">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Foreground" Value="{DynamicResource Brand.HeaderText}" />
@@ -298,7 +301,7 @@
         </Style.Triggers>
     </Style>
 
-    <!-- a small button on the band, for something to press there and then (About, under the version): the header link with an edge and full-strength words, so it reads as a button -->
+    <!-- a small button on the band, for something to press there and then (About, under the version) -->
     <Style x:Key="Brand.Style.Button.Header.Edged" TargetType="Button" BasedOn="{StaticResource Brand.Style.Button.Header}">
         <Setter Property="Foreground" Value="{DynamicResource Brand.HeaderText}" />
         <Setter Property="BorderBrush" Value="{DynamicResource Brand.HeaderMuted}" />
@@ -324,13 +327,14 @@
         </Style.Triggers>
     </Style>
 
-    <!-- a button in the title bar, beside Windows' own Minimise and Close: as wide and as high as they are, square, edge to edge, no gap between them. In high contrast it lights
-         up in Windows' highlight, as they do. Its icon is greyed while another window is in use. The pressed look stays while the button's own menu is open -->
+    <!-- a button in the title bar: as wide and as high as Windows' own, edge to edge. The pressed look stays while the button's own menu is
+         open -->
     <Style x:Key="Brand.Style.FocusVisual.TitleBar">
         <Setter Property="Control.Template">
             <Setter.Value>
                 <ControlTemplate>
-                    <!-- inside the button: there is no room for a ring round it. On a lit button it is the icon's colour: in high contrast its own is the fill's -->
+                    <!-- inside the button: there is no room for a ring round it. On a lit button it is the icon's colour, since in high
+                         contrast its own is the fill's -->
                     <Rectangle x:Name="ARing" Margin="2" RadiusX="6" RadiusY="6" Stroke="{Binding Path=AdornedElement.(d:WindowBar.RingInk), RelativeSource={RelativeSource AncestorType=Adorner}}" StrokeThickness="2" SnapsToDevicePixels="True" IsHitTestVisible="False" />
                     <ControlTemplate.Triggers>
                         <DataTrigger Binding="{Binding AdornedElement.IsMouseOver, RelativeSource={RelativeSource AncestorType=Adorner}}" Value="True">
@@ -439,7 +443,7 @@
         </ControlTemplate.Triggers>
     </ControlTemplate>
 
-    <!-- ===== card: the surface things sit on, with a one pixel edge and a soft shadow (none in high contrast) ===== -->
+    <!-- ===== card ===== -->
     <Style x:Key="Brand.Style.Card" TargetType="ContentControl">
         <Setter Property="Padding" Value="20" />
         <Setter Property="IsTabStop" Value="False" />
@@ -462,8 +466,7 @@
         </Setter>
     </Style>
 
-    <!-- ===== notice: one line and at most one button, in a quiet box, shown only while something waits for the person =====
-         Flat, unlike a card: it is a word in passing, not a group of choices. The content is the app's (an EdgeRow of the line and its button, as a rule). -->
+    <!-- ===== notice: one line and at most one button. Flat, unlike a card: it is a word in passing, not a group of choices ===== -->
     <Style x:Key="Brand.Style.Notice" TargetType="ContentControl">
         <Setter Property="Padding" Value="16,12" />
         <Setter Property="IsTabStop" Value="False" />
@@ -480,8 +483,8 @@
         </Setter>
     </Style>
 
-    <!-- ===== state mark: the state's shape at the size of a line of text, beside the words that say it =====
-         The tray's and the emblem's four shapes: a diamond for a problem, a ring for a note (the default), a disc for good, a triangle for a warning. It grows with the text. -->
+    <!-- ===== state mark: the state's shape at the size of a line of text: diamond a problem, ring a note, disc good, triangle a warning
+         ===== -->
     <Style x:Key="Brand.Style.StateMark" TargetType="d:StateMark">
         <Setter Property="IsTabStop" Value="False" />
         <Setter Property="Focusable" Value="False" />
@@ -554,7 +557,7 @@
         </Setter>
     </Style>
 
-    <!-- ===== brand header: the mark and name on the band's colour, the app's links at the end, and the gate's hairline under it ===== -->
+    <!-- ===== brand header ===== -->
     <Style x:Key="Brand.Style.Header" TargetType="d:BrandHeader">
         <Setter Property="IsTabStop" Value="False" />
         <Setter Property="Focusable" Value="False" />
@@ -567,8 +570,7 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
-                        <!-- the mark and name at the start, the app's links at the end on the same line while they fit; when bigger text or longer words leave
-                             no room the links go on the line below, still at the end, and wrap: nothing runs off the window -->
+                        <!-- the links stand on the same line while they fit, else on the line below, still at the end, and wrap -->
                         <shell:EdgeRow Margin="28,16,16,16" Gap="8">
                             <DockPanel LastChildFill="True">
                                 <ContentPresenter x:Name="AMark" DockPanel.Dock="Left" Content="{TemplateBinding Mark}" Width="{TemplateBinding MarkSize}" Height="{TemplateBinding MarkSize}" Margin="0,0,12,0" VerticalAlignment="Center"
@@ -592,12 +594,12 @@
         </Setter>
     </Style>
 
-    <!-- the same band for the setup window, the first thing a person sees of the app: the mark larger than in any app window's band (DESIGN_SYSTEM section 1.1) -->
+    <!-- the same band for the setup window, with a larger mark (DESIGN_SYSTEM section 1.1) -->
     <Style x:Key="Brand.Style.Header.Setup" TargetType="d:BrandHeader" BasedOn="{StaticResource Brand.Style.Header}">
         <Setter Property="MarkSize" Value="{StaticResource Brand.Size.Mark.Setup}" />
     </Style>
 
-    <!-- the same band, large and centred, for About: the mark, the name, and what the app puts under it (the version) -->
+    <!-- the same band, large and centred, for About -->
     <Style x:Key="Brand.Style.Banner" TargetType="d:BrandHeader">
         <Setter Property="IsTabStop" Value="False" />
         <Setter Property="Focusable" Value="False" />
@@ -626,7 +628,7 @@
         </Setter>
     </Style>
 
-    <!-- ===== status hero: one calm statement, with the state as a shape as well as a colour ===== -->
+    <!-- ===== status hero ===== -->
     <Style x:Key="Brand.Style.Hero" TargetType="d:StatusHero">
         <Setter Property="IsTabStop" Value="False" />
         <Setter Property="Focusable" Value="False" />
@@ -634,9 +636,11 @@
             <Setter.Value>
                 <ControlTemplate TargetType="d:StatusHero">
                     <StackPanel HorizontalAlignment="Center">
-                        <!-- it grows with the text, but never past one and a half times: at the biggest text size it would fill the window and push the words off it -->
+                        <!-- it grows with the text, but no more than one and a half times: at the biggest text size it would push the words
+                             off the window -->
                         <Grid x:Name="AEmblem" Width="104" Height="104" HorizontalAlignment="Center" shell:TextScale.ZoomLimit="1.5" shell:TextScale.Zoom="True">
-                            <!-- the emblem's face: as the state changes, a picture of it as it was fades out in AGhost while the new shape fades in (DESIGN_SYSTEM section 9.2) -->
+                            <!-- as the state changes, a picture of the face as it was fades out in AGhost while the new shape fades in
+                                 (DESIGN_SYSTEM section 9.2) -->
                             <Grid x:Name="AFace">
                                 <Ellipse x:Name="AHalo" Fill="{DynamicResource Brand.PausedTint}" d:BrandMotion.Breathe="{TemplateBinding Breathes}">
                                     <Ellipse.OpacityMask>
@@ -689,7 +693,8 @@
                             <Setter TargetName="AShapeProblem" Property="Visibility" Value="Visible" />
                             <Setter TargetName="AShapePaused" Property="Visibility" Value="Collapsed" />
                         </Trigger>
-                        <!-- checking: the shape-less ring, in the quiet grey, whatever the level (DESIGN_SYSTEM section 12); last, so it wins over the level -->
+                        <!-- checking: the shape-less ring, whatever the level (DESIGN_SYSTEM section 12); last, so it wins over the
+                             level -->
                         <Trigger Property="Checking" Value="True">
                             <Setter TargetName="AHalo" Property="Fill" Value="{DynamicResource Brand.PausedTint}" />
                             <Setter TargetName="AEmblemRing" Property="Stroke" Value="{DynamicResource Brand.Paused}" />
@@ -714,7 +719,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="d:StatTile">
                     <Grid>
-                    <!-- the card's soft shadow (section 4, level 1), on a plate of its own so that the figures are drawn sharp -->
+                    <!-- the card's soft shadow, on a plate of its own so that the figures are drawn sharp -->
                     <Border x:Name="AShadow" Background="{DynamicResource Brand.Card}" CornerRadius="{StaticResource Brand.Radius.Card}">
                         <Border.Effect>
                             <DropShadowEffect BlurRadius="18" ShadowDepth="3" Direction="270" Color="Black" Opacity="{DynamicResource Brand.ShadowOpacity}" />
@@ -722,7 +727,8 @@
                     </Border>
                     <Border Background="{DynamicResource Brand.Card}" BorderBrush="{DynamicResource Brand.Border}" BorderThickness="1"
                             CornerRadius="{StaticResource Brand.Radius.Card}" Padding="20,16,20,16">
-                        <!-- tiles side by side in a panel that sets Grid.IsSharedSizeScope share these rows' heights, so the figures and details stand level when one tile's name takes two lines -->
+                        <!-- in a panel that sets Grid.IsSharedSizeScope, so that figures and details stand level when one tile's name takes
+                             two lines -->
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" SharedSizeGroup="BrandStatName" />
@@ -730,8 +736,9 @@
                                 <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
                             <TextBlock Text="{TemplateBinding Header}" Style="{StaticResource Brand.Style.Text.Section}" TextWrapping="Wrap" />
-                            <!-- a figure too big for the tile (four digits at 225 percent text in a narrow window) is drawn smaller, down to half its size; beyond that it is cut short with an ellipsis,
-                                 never wrapped (two lines read as two numbers); the whole figure is in the tile's accessible name, and in a tooltip the tile shows (and takes the keyboard for) while the figure is cut -->
+                            <!-- a figure too big for the tile is drawn smaller, down to half its size, then cut with an ellipsis, never
+                                 wrapped (two lines read as two numbers); the whole figure is in the tile's accessible name and its
+                                 tooltip -->
                             <d:FigureFit x:Name="AFit" Grid.Row="1" MinScale="0.5" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,4,0,0">
                                 <TextBlock Text="{TemplateBinding Content}" Style="{StaticResource Brand.Style.Text.Numeric}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                             </d:FigureFit>
@@ -749,7 +756,7 @@
         </Setter>
     </Style>
 
-    <!-- ===== switch: a check box that reads as an on/off switch (the knob's place is the state, as well as the fill) ===== -->
+    <!-- ===== switch: a check box that reads as an on/off switch ===== -->
     <Style x:Key="Brand.Style.Switch" TargetType="CheckBox">
         <Setter Property="shell:TextScale.FontSize" Value="{StaticResource Brand.Size.Body}" />
         <Setter Property="Foreground" Value="{DynamicResource Brand.Text}" />
@@ -769,7 +776,7 @@
                             <!-- on: the accent track, faded in and out as the knob slides (DESIGN_SYSTEM section 9.2) -->
                             <Border x:Name="ATrackOn" CornerRadius="12" Background="{DynamicResource Brand.Accent}" BorderBrush="{DynamicResource Brand.Accent}" BorderThickness="1.5" Opacity="0" />
                             <Border x:Name="ARing" CornerRadius="12" BorderBrush="{DynamicResource Brand.Ring}" BorderThickness="0" />
-                            <!-- the knob stands at the track's left end and slides across when on: 19 px puts the 14 px knob in the right end, 5 px from the edge (44 - 5 - 14 - 6) -->
+                            <!-- 19 px puts the 14 px knob in the right end, 5 px from the edge (44 - 5 - 14 - 6) -->
                             <Ellipse x:Name="AKnob" Width="12" Height="12" Fill="{DynamicResource Brand.KnobOff}" HorizontalAlignment="Left" Margin="6,0,0,0" />
                         </Grid>
                         <ContentPresenter Grid.Column="1" VerticalAlignment="Top" Margin="0,2,0,0" RecognizesAccessKey="True">
@@ -798,7 +805,8 @@
                             <Setter TargetName="ATrackOn" Property="BorderBrush" Value="{DynamicResource Brand.TextDisabled}" />
                             <Setter TargetName="AKnob" Property="Fill" Value="{DynamicResource Brand.TextDisabled}" />
                         </Trigger>
-                        <!-- on and greyed out: the track is filled grey, so it does not read as something to press, and the knob keeps the on colour to stand out on it -->
+                        <!-- on and greyed out: the track is grey, so it does not read as something to press, and the knob keeps the on
+                             colour to stand out on it -->
                         <MultiTrigger>
                             <MultiTrigger.Conditions>
                                 <Condition Property="IsChecked" Value="True" />
@@ -812,7 +820,7 @@
         </Setter>
     </Style>
 
-    <!-- ===== tick box: a small choice that takes effect when a button is pressed, such as setup's Options. A setting that takes effect at once is a switch ===== -->
+    <!-- ===== tick box: a choice that takes effect when a button is pressed. A setting that takes effect at once is a switch ===== -->
     <Style x:Key="Brand.Style.CheckBox" TargetType="CheckBox">
         <Setter Property="shell:TextScale.FontSize" Value="{StaticResource Brand.Size.Body}" />
         <Setter Property="Foreground" Value="{DynamicResource Brand.Text}" />
@@ -871,7 +879,7 @@
         <Setter Property="SelectionTextBrush" Value="{DynamicResource Brand.OnAccent}" />
         <Setter Property="SelectionOpacity" Value="1" />
         <Setter Property="Padding" Value="12,4" />
-        <!-- the control height at 100%, and in proportion to the text above it (as its width is, where a window sets one with TextScale.Width) -->
+        <!-- the control height at 100%, and in proportion to the text above it -->
         <Setter Property="shell:TextScale.MinHeight" Value="{StaticResource Brand.Size.Control}" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
@@ -881,7 +889,7 @@
                     <Grid>
                         <Border x:Name="ABox" Background="{DynamicResource Brand.Card}" BorderBrush="{DynamicResource Brand.BorderControl}" BorderThickness="1"
                                 CornerRadius="{StaticResource Brand.Radius.Control}" />
-                        <!-- a box that holds what cannot be used: a heavier edge in the danger colour (d:InputError.HasError); the focus ring is drawn over it -->
+                        <!-- a box that holds what cannot be used (d:InputError.HasError); the focus ring is drawn over it -->
                         <Border x:Name="AError" BorderBrush="{DynamicResource Brand.DangerText}" BorderThickness="2" CornerRadius="{StaticResource Brand.Radius.Control}" Visibility="Collapsed" />
                         <Border x:Name="AFocus" BorderBrush="{DynamicResource Brand.Focus}" BorderThickness="2" CornerRadius="{StaticResource Brand.Radius.Control}" Visibility="Collapsed" />
                         <!-- No margin here: WPF hands the box's Padding to this ScrollViewer, whose template puts it round the text -->
@@ -909,8 +917,8 @@
         </Setter>
     </Style>
 
-    <!-- ===== progress bar: one colour, filling as the work goes =====
-         How far it has gone is information, so both of its edges have 3 to 1 (WCAG 2.2, 1.4.11): the fill on a card-coloured track, and the track's end on the window in a control's edge colour (Border, the cards' edge, is too faint). -->
+    <!-- ===== progress bar. How far it has gone is information, so both of its edges have 3 to 1 (WCAG 2.2, 1.4.11): the track's end is in
+         a control's edge colour, as Border is too faint ===== -->
     <Style x:Key="Brand.Style.ProgressBar" TargetType="ProgressBar">
         <Setter Property="Height" Value="8" />
         <Setter Property="Minimum" Value="0" />
@@ -920,7 +928,8 @@
                 <ControlTemplate TargetType="ProgressBar">
                     <Grid>
                         <Border x:Name="PART_Track" Background="{DynamicResource Brand.Card}" BorderBrush="{DynamicResource Brand.BorderControl}" BorderThickness="1" CornerRadius="{StaticResource Brand.Radius.Small}" />
-                        <!-- WPF sizes the indicator to the value at once, so it draws nothing; AReach is the same shape, eased to the value over 250 ms (DESIGN_SYSTEM section 9.2) -->
+                        <!-- WPF sizes the indicator to the value at once, so it draws nothing; AReach is the same shape, eased to the
+                             value -->
                         <Border x:Name="PART_Indicator" HorizontalAlignment="Left" Background="Transparent" CornerRadius="{StaticResource Brand.Radius.Small}" />
                         <Border x:Name="AReach" HorizontalAlignment="Left" Width="0" Background="{DynamicResource Brand.Accent}" CornerRadius="{StaticResource Brand.Radius.Small}" d:BrandMotion.Reach="{TemplateBinding Value}" />
                     </Grid>
@@ -929,7 +938,7 @@
         </Setter>
     </Style>
 
-    <!-- ===== link: words to press inside a line of words, or in a row of them (DESIGN_SYSTEM.md section 6 names the places) ===== -->
+    <!-- ===== link (DESIGN_SYSTEM.md section 6 names the places) ===== -->
     <!-- the keyboard's ring round a link: 2 px outside its outline, so the two are never one line -->
     <Style x:Key="Brand.Style.FocusVisual.Link">
         <Setter Property="Control.Template">
@@ -951,7 +960,8 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <!-- the outline stands 4 px outside the words: two links 16 px apart then keep 8 px between their outlines. 2 px inside the height, so links under one another do not touch -->
+                    <!-- 4 px outside the words: two links 16 px apart then keep 8 px between their outlines. 2 px inside the height, so
+                         links under one another do not touch -->
                     <Grid Background="Transparent" SnapsToDevicePixels="True">
                         <Border x:Name="AHover" CornerRadius="{StaticResource Brand.Radius.Small}" Background="{DynamicResource Brand.Well}" Opacity="0" Margin="-4,2" />
                         <Border x:Name="APress" CornerRadius="{StaticResource Brand.Radius.Small}" Background="{DynamicResource Brand.Pressed}" Opacity="0" Margin="-4,2" />
@@ -960,7 +970,7 @@
                         <!-- the height follows the words from here on, once they are higher than the 32 above -->
                         <ContentPresenter VerticalAlignment="Center" Margin="0,2" RecognizesAccessKey="True">
                             <ContentPresenter.Resources>
-                                <!-- a link inside the text is underlined, a shape, so it is told from the words round it in high contrast too, where colour is not enough -->
+                                <!-- underlined, a shape, so it is told from the words round it in high contrast too -->
                                 <Style TargetType="TextBlock">
                                     <Setter Property="TextDecorations" Value="Underline" />
                                 </Style>
@@ -986,7 +996,7 @@
         </Setter>
     </Style>
 
-    <!-- ===== disclosure: "Learn more", closed until the person opens it. Everything that explains sits in one ===== -->
+    <!-- ===== disclosure: "Learn more", closed until the person opens it ===== -->
     <Style x:Key="Brand.Style.DisclosureHeader" TargetType="ToggleButton">
         <Setter Property="FocusVisualStyle" Value="{StaticResource Brand.Style.FocusVisual}" />
         <Setter Property="Foreground" Value="{DynamicResource Brand.AccentText}" />
@@ -1001,11 +1011,12 @@
                     <Grid Background="Transparent">
                         <Border x:Name="AHover" CornerRadius="{StaticResource Brand.Radius.Small}" Background="{DynamicResource Brand.Well}" Opacity="0" Margin="-8,0" />
                         <Border x:Name="APress" CornerRadius="{StaticResource Brand.Radius.Small}" Background="{DynamicResource Brand.Pressed}" Opacity="0" Margin="-8,0" />
-                        <!-- 1 px at rest, as a quiet button: clear in light and dark, Windows' text colour in high contrast, so Learn more has an edge there too -->
+                        <!-- 1 px at rest: clear in light and dark, Windows' text colour in high contrast -->
                         <Border x:Name="ARing" CornerRadius="{StaticResource Brand.Radius.Small}" BorderBrush="{DynamicResource Brand.Ring}" BorderThickness="1" Margin="-8,0" />
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="True" />
-                            <!-- the chevron follows the text size with its gap (a layout zoom on the grid around it); the turn is the path's own render transform, so the two compose -->
+                            <!-- the chevron follows the text size by the layout zoom on the grid around it; the turn is the path's own
+                                 render transform, so the two compose -->
                             <Grid x:Name="AChevronZoom" VerticalAlignment="Center" shell:TextScale.Zoom="True">
                                 <Path x:Name="AChevron" Data="M0,0 L4.5,4.5 L9,0" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.6" StrokeStartLineCap="Round"
                                       StrokeEndLineCap="Round" StrokeLineJoin="Round" Margin="8,2,0,0" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5" />
@@ -1024,7 +1035,7 @@
                             <Setter TargetName="APress" Property="d:BrandMotion.Lit" Value="True" />
                             <Setter TargetName="ARing" Property="BorderThickness" Value="3" />
                         </Trigger>
-                        <!-- off: Windows' disabled colour for the words, the chevron and the edge (nothing to light on the way over) -->
+                        <!-- off -->
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Foreground" Value="{DynamicResource Brand.TextDisabled}" />
                             <Setter TargetName="ARing" Property="BorderBrush" Value="{DynamicResource Brand.RingDisabled}" />
@@ -1043,9 +1054,8 @@
         <!-- the header is the one stop and the one element a reader finds (see Disclosure): the expander around it takes the keyboard in no way -->
         <Setter Property="IsTabStop" Value="False" />
         <Setter Property="Focusable" Value="False" />
-        <!-- where the header sits across the Learn more: at its left, or in its middle under a centred statement. A centred one is stretched to the width
-             of what is above it and centres only its header (HorizontalContentAlignment="Center"), so opening it widens nothing and the header stays
-             where the pointer is -->
+        <!-- where the header sits across the Learn more. A centred one is stretched to the width of what is above it and centres only its
+             header, so opening it widens nothing and the header stays where the pointer is -->
         <Setter Property="HorizontalContentAlignment" Value="Left" />
         <Setter Property="Template">
             <Setter.Value>
@@ -1067,12 +1077,12 @@
         </Setter>
     </Style>
 
-    <!-- ===== info glyph: a small round "i" (drawn solid while its note is open) that shows or hides the note beside it. An InfoGlyphButton, so the keyboard and a screen reader can use it ===== -->
+    <!-- ===== info glyph: a small round "i" that shows or hides the note beside it ===== -->
     <Style x:Key="Brand.Style.InfoGlyph" TargetType="ToggleButton">
         <Setter Property="FocusVisualStyle" Value="{StaticResource Brand.Style.FocusVisual.Round}" />
         <Setter Property="Foreground" Value="{DynamicResource Brand.TextSecondary}" />
-        <!-- the touch target is 44 at 100 percent text size and in proportion to the text above it (its inside is zoomed by the same factor, so it is never cut off
-             by its own edge); the circle drawn in it is 32 of that, the rest being a clear margin that still takes a press -->
+        <!-- the touch target is 44 at 100% text and grows with it; the circle drawn in it is 32, the rest a clear margin that still takes a
+             press -->
         <Setter Property="shell:TextScale.Width" Value="44" />
         <Setter Property="Height" Value="{Binding Width, RelativeSource={RelativeSource Self}}" />
         <Setter Property="VerticalAlignment" Value="Center" />
@@ -1082,7 +1092,7 @@
                     <Grid Background="Transparent" shell:TextScale.Zoom="True">
                         <Ellipse x:Name="APlate" Fill="{DynamicResource Brand.Well}" Opacity="0" Margin="6" />
                         <Ellipse x:Name="ARing" Stroke="{DynamicResource Brand.Ring}" StrokeThickness="0" Margin="6" />
-                        <!-- the "i" in a 16 px circle, drawn in the family's 1.6 px stroke: outlined at rest, and the same "i" cut out of a solid disc while its note is open -->
+                        <!-- outlined at rest, and the same "i" cut out of a solid disc while its note is open -->
                         <Grid x:Name="AIcon" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center">
                             <Path x:Name="AOutline" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.6">
                                 <Path.Data>
@@ -1114,7 +1124,8 @@
                             <Setter TargetName="ARing" Property="StrokeThickness" Value="2" />
                             <Setter Property="Foreground" Value="{DynamicResource Brand.AccentText}" />
                         </Trigger>
-                        <!-- open is the same "i" drawn solid in place of the outlined one (never a cross, which reads as "clear the box") as well as a different fill, so it is never colour alone, in high contrast too -->
+                        <!-- a solid "i", never a cross, which reads as "clear the box"; a shape as well as a fill, so it is never colour
+                             alone -->
                         <Trigger Property="IsChecked" Value="True">
                             <Setter TargetName="APlate" Property="d:BrandMotion.Lit" Value="True" />
                             <Setter TargetName="ARing" Property="StrokeThickness" Value="2" />
@@ -1135,8 +1146,7 @@
         </Setter>
     </Style>
 
-    <!-- ===== scroll area: a thin thumb on the tokens over a thin track (so a person can see how much there is and where they are, also at large text), no arrow buttons, and the family's ring for the keyboard. The ring is inside
-         the area's edge, as a scroll area usually runs to the edge of its window ===== -->
+    <!-- ===== scroll area. The keyboard's ring is inside its edge, as a scroll area usually runs to the edge of its window ===== -->
     <Style x:Key="Brand.Style.FocusVisual.Inside">
         <Setter Property="Control.Template">
             <Setter.Value>
@@ -1159,7 +1169,8 @@
         </Setter>
     </Style>
 
-    <!-- the thumb takes the whole width of the bar with the pointer and draws the middle of it; it widens under the pointer and while it is dragged -->
+    <!-- the thumb takes the pointer over the whole width of the bar and draws the middle of it; it widens under the pointer and while it is
+         dragged -->
     <Style x:Key="Brand.Style.ScrollBar.Thumb" TargetType="Thumb">
         <Setter Property="Focusable" Value="False" />
         <Setter Property="IsTabStop" Value="False" />
@@ -1288,8 +1299,7 @@
                                     <ColumnDefinition Width="*" MinWidth="160" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <!-- the tick and the column it sits in grow with the text, so the tick is in proportion to the item at 225 percent; a menu with nothing to tick
-                                     (nothing tickable and nothing ticked) has no column, so its words start at the plate's padding (MenuTicks) -->
+                                <!-- the tick and its column grow with the text; a menu with nothing to tick has no column (MenuTicks) -->
                                 <Border x:Name="ATickColumn" shell:TextScale.Width="24">
                                     <Border.Visibility>
                                         <MultiBinding Converter="{x:Static d:MenuTicks.Instance}">
@@ -1357,7 +1367,7 @@
                         </Border>
                         <Border Background="{DynamicResource Brand.Card}" BorderBrush="{DynamicResource Brand.BorderControl}" BorderThickness="1"
                                 CornerRadius="{StaticResource Brand.Radius.Card}" Padding="0,4" SnapsToDevicePixels="True">
-                            <!-- a list longer than the screen scrolls, and the row the keyboard is on is brought into view; the arrow keys are the menu's, never the area's -->
+                            <!-- a list longer than the screen scrolls; the arrow keys are the menu's, never the area's -->
                             <ScrollViewer Style="{StaticResource Brand.Style.ScrollViewer}" Focusable="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                                 <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle" />
                             </ScrollViewer>
@@ -1368,7 +1378,7 @@
         </Setter>
     </Style>
 
-    <!-- ===== tooltip: a small floating note (radius 6, section 4), the same card colours and soft shadow as a menu. Implicit, so that a tooltip given as plain words wears it too ===== -->
+    <!-- ===== tooltip. Implicit, so that one given as plain words wears it too ===== -->
     <Style x:Key="Brand.Style.ToolTip" TargetType="ToolTip">
         <Setter Property="Foreground" Value="{DynamicResource Brand.Text}" />
         <Setter Property="FontFamily" Value="{StaticResource Brand.Font.Text}" />

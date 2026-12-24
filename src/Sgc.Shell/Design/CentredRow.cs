@@ -17,8 +17,8 @@ using System.Windows.Controls.Primitives;
 namespace Sgc.Shell.Design;
 
 /// <summary>
-/// A sentence and its links, centred together: side by side while they fit, else on more rows, each centred. Beside a sentence of several lines a link stands on the
-/// last of them. Under a row with a link there are 4, so the outlines of two links keep 8 between them. Collapsed children take no room.
+/// A sentence and its links, centred together: side by side while they fit, else on more rows. Beside a sentence of several lines a link
+/// stands on the last of them. Under a row with a link there are 4, so the outlines of two links keep 8 between them.
 /// </summary>
 public sealed class CentredRow : Panel
 {

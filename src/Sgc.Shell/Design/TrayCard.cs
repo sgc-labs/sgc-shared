@@ -24,8 +24,8 @@ namespace Sgc.Shell.Design;
 public sealed record TrayFigure(string Label, string Value);
 
 /// <summary>
-/// The card that shows while the pointer rests on the tray icon: the app's name, the state in the main window's words, and today's figures. It never takes the keyboard
-/// and holds nothing to press; everything on it is also in the main window.
+/// The card that shows while the pointer rests on the tray icon: the app's name, the state in the main window's words, and today's figures.
+/// It never takes the keyboard; everything on it is also in the main window.
 /// </summary>
 public sealed class TrayCard : Control
 {

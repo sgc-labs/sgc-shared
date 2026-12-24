@@ -20,11 +20,10 @@ using Microsoft.Win32;
 namespace Sgc.Shell.Design;
 
 /// <summary>
-/// The family's one continuous motion: a slow breath (a halo easing between two sizes and strengths over about five seconds) that means "working".
-/// It stands still when <see cref="MotionPreference.PrefersStill"/> (animation effects off, Remote Desktop, no hardware drawing) and follows that setting live.
-/// It stops while the element is hidden, its window is minimised (WPF still counts that as shown), or the PC is locked or disconnected.
-/// It draws <see cref="FramesPerSecond"/> frames a second; the breath is slow, so more would be wasted.
-/// A window covered by another still draws: WPF does not report that, and detecting it would cost more than the breath.
+/// The family's one continuous motion: a slow breath (a halo easing between two sizes and strengths) that means "working". It stands still
+/// when <see cref="MotionPreference.PrefersStill"/>, and while the element is hidden, its window is minimised (WPF still counts that as
+/// shown), or the PC is locked or disconnected. A window covered by another still draws: WPF does not report that, and detecting it would
+/// cost more than the breath.
 /// </summary>
 public static partial class BrandMotion
 {
@@ -68,8 +67,8 @@ public static partial class BrandMotion
         DependencyProperty.RegisterAttached("Applied", typeof(AnimationClock[]), typeof(BrandMotion));
 
     /// <summary>
-    /// The live clocks driving the element (scale X, scale Y, opacity); empty when still. An unwanted clock is removed from WPF's timing tree
-    /// so it does not keep ticking at its timeline's frame rate for nobody.
+    /// The live clocks driving the element (scale X, scale Y, opacity); empty when still. An unwanted clock is removed from WPF's timing
+    /// tree, or it would keep ticking for nobody.
     /// </summary>
     internal static AnimationClock[] Clocks(DependencyObject element) => element.GetValue(AppliedProperty) as AnimationClock[] ?? [];
 
@@ -151,8 +150,8 @@ public static partial class BrandMotion
     }
 
     /// <summary>
-    /// Starts or stops the breath to match the element and Windows. Does nothing if the answer is unchanged (e.g. normal to maximised),
-    /// so the breath carries on without jumping back to the start.
+    /// Starts or stops the breath to match the element and Windows. Does nothing if the answer is unchanged (e.g. normal to maximised), so
+    /// the breath does not jump back to the start.
     /// </summary>
     private static void Update(FrameworkElement element)
     {
@@ -193,9 +192,9 @@ public static partial class BrandMotion
     private static readonly List<(WeakReference<FrameworkElement> Element, Action Changed)> s_seen = [];
 
     /// <summary>
-    /// Whether a motion on <paramref name="element"/> can be seen now: it is shown, its window is not minimised, and the PC is neither locked nor disconnected. A motion an
-    /// app draws of its own (the About window's mark, DESIGN_SYSTEM section 9) moves only while this is true and Windows' animation settings allow it
-    /// (<see cref="MotionPreference.PrefersStill"/>), the same as the breath.
+    /// Whether a motion on <paramref name="element"/> can be seen now: it is shown, its window is not minimised, and the PC is neither
+    /// locked nor disconnected. A motion an app draws of its own moves only while this is true and Windows' animation settings allow it
+    /// (<see cref="MotionPreference.PrefersStill"/>).
     /// </summary>
     /// <param name="element">The element that moves, or its window.</param>
     public static bool IsSeen(FrameworkElement element)
@@ -206,8 +205,8 @@ public static partial class BrandMotion
     }
 
     /// <summary>
-    /// Calls <paramref name="changed"/> on the element's thread whenever <see cref="IsSeen"/> may have changed (the element shown or hidden, its window minimised or
-    /// restored, the PC locked, unlocked, disconnected or connected again), until the returned object is disposed. The element must be in its window already.
+    /// Calls <paramref name="changed"/> on the element's thread whenever <see cref="IsSeen"/> may have changed, until the returned object
+    /// is disposed. The element must be in its window already.
     /// </summary>
     /// <param name="element">The element that moves, or its window.</param>
     /// <param name="changed">What to do then: ask <see cref="IsSeen"/> and start or stop.</param>
@@ -247,12 +246,14 @@ public static partial class BrandMotion
     /// <summary>Whether this session is locked and disconnected (no screen shows it); each null when Windows cannot say.</summary>
     internal readonly record struct SessionNow(bool? Locked, bool? Disconnected);
 
-    /// <summary>What reads the session's state from Windows (the tests swap it, so they never depend on whether this PC is locked or someone is connected to it).</summary>
+    /// <summary>
+    /// What reads the session's state from Windows. The tests swap it, so they never depend on whether this PC is locked.
+    /// </summary>
     internal static Func<SessionNow> SessionReader { get; set; } = ReadSession;
 
     /// <summary>
-    /// True while the session is locked or disconnected, so nobody sees the breath. One answer for the whole app,
-    /// so an element that starts breathing while the PC is locked stays still.
+    /// True while the session is locked or disconnected. One answer for the whole app, so an element that starts breathing while the PC is
+    /// locked stays still.
     /// </summary>
     internal static bool Away => s_locked || s_disconnected;
 
@@ -263,9 +264,9 @@ public static partial class BrandMotion
     }
 
     /// <summary>
-    /// Starts following the session, once for the life of the app, the first time any element is asked to breathe or not: from then on every lock, unlock, disconnect and
-    /// reconnect is known, whether or not something breathes at the time, so the answer is right when something starts. What it holds is two flags; the elements
-    /// it tells are held weakly. Before it starts, Windows is asked whether the session is locked or disconnected now; what it cannot say counts as there.
+    /// Starts following the session, once for the life of the app, the first time any element is asked to breathe or not, so the answer is
+    /// right when something starts later. The elements it tells are held weakly. Windows is first asked whether the session is locked or
+    /// disconnected now; what it cannot say counts as there.
     /// </summary>
     private static void WatchSession()
     {
@@ -273,10 +274,8 @@ public static partial class BrandMotion
         {
             if (s_watching) { return; }
             s_watching = true;
-            // SystemEvents gets session messages on its own hidden-window thread (WindowsDesktop.App 10.0 does so even for an STA subscriber;
-            // a test checks it) and sends each report to the subscriber's context. Subscribing with no context makes it call the handler
-            // on its own thread, so a report never waits on, or is lost with, the first breathing window's thread (in tests, one that ends
-            // with its test). The handler only sets two flags and asks each element's dispatcher to look again.
+            // Subscribing with no context makes SystemEvents call the handler on its own hidden-window thread, so a report never waits on,
+            // or is lost with, the first breathing window's thread.
             SynchronizationContext? context = SynchronizationContext.Current;
             SynchronizationContext.SetSynchronizationContext(null);
             try { SystemEvents.SessionSwitch += OnSessionSwitch; }
@@ -289,7 +288,7 @@ public static partial class BrandMotion
     private static void OnSessionSwitch(object? sender, SessionSwitchEventArgs e)
     {
         // On an unlock or reconnect, also ask Windows (outside the lock) about the other flag: if the end of a lock or disconnect was never
-        // reported, every breath would stay still until restart. What Windows cannot say leaves the flag as it is.
+        // reported, every breath would stay still until restart.
         SessionNow? now = e.Reason is SessionSwitchReason.SessionUnlock or SessionSwitchReason.ConsoleConnect or SessionSwitchReason.RemoteConnect ? SessionReader() : null;
         FrameworkElement[] tell;
         (FrameworkElement Element, Action Changed)[] others;
@@ -359,9 +358,9 @@ public static partial class BrandMotion
     }
 
     /// <summary>
-    /// Reads a <c>WTSINFOEXW</c> record: <c>Level</c> (only 1 exists), then level 1 fields from offset 8 (the union holds 8-byte numbers):
-    /// <c>SessionId</c> at 8, <c>SessionState</c> at 12 (<c>WTS_CONNECTSTATE_CLASS</c>, 4 is disconnected), <c>SessionFlags</c> at 16
-    /// (0 locked, 1 unlocked, -1 unknown). Anything else means "cannot say".
+    /// Reads a <c>WTSINFOEXW</c> record: <c>Level</c> (only 1 exists), then <c>SessionId</c> at 8 (the union holds 8-byte numbers),
+    /// <c>SessionState</c> at 12 (4 is disconnected) and <c>SessionFlags</c> at 16 (0 locked, 1 unlocked, -1 unknown). Anything else means
+    /// "cannot say".
     /// </summary>
     internal static SessionNow FromRecord(byte[] record)
     {
@@ -381,7 +380,7 @@ public static partial class BrandMotion
     /// <summary>The 32-bit number at <paramref name="at"/>, least significant byte first, as Windows writes it (the same on .NET 11 and .NET Framework 4.8).</summary>
     private static int Int32At(byte[] record, int at) => record[at] | (record[at + 1] << 8) | (record[at + 2] << 16) | (record[at + 3] << 24);
 
-    /// <summary>For the tests: lets go of the session and follows it again from the start, as when the app starts, so what is read first can be tested.</summary>
+    /// <summary>For the tests: lets go of the session and follows it again from the start, so what is read first can be tested.</summary>
     internal static void WatchSessionAgain()
     {
         lock (s_session)

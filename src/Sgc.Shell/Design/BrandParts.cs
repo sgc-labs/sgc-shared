@@ -19,8 +19,8 @@ using System.Windows.Interop;
 namespace Sgc.Shell.Design;
 
 /// <summary>
-/// The styles of the small windows' parts, from <c>BrandParts.xaml</c> or a file of their own. A part sets its own when it is made, so it looks the same wherever it stands; the colours and
-/// sizes inside are looked up in the window it stands in.
+/// The styles of the small windows' parts, from <c>BrandParts.xaml</c> or a file of their own. A part sets its own when it is made; the
+/// colours and sizes inside are looked up in the window it stands in.
 /// </summary>
 internal static class BrandParts
 {
@@ -47,8 +47,8 @@ internal static class BrandParts
     internal static object Words(DependencyObject d, object? value) => value ?? string.Empty;
 
     /// <summary>
-    /// Shows each link that is on and takes the others away. The keyboard never stays on a link that is gone: it goes to one still shown, else on to what comes next in
-    /// the window.
+    /// Shows each link that is on and takes the others away. The keyboard goes from a link that is gone to one still shown, else on to what
+    /// comes next in the window.
     /// </summary>
     internal static void Show(params (UIElement Link, bool On)[] links)
     {
@@ -67,8 +67,9 @@ internal static class BrandParts
     }
 
     /// <summary>
-    /// Gives the keyboard of something that goes to what stays, in a window that is not brought forward by it. By way of the scope, WPF leaves the keyboard where it is while another
-    /// window of the program has it; while none has it, WPF would make this window the active one, so that waits until the person comes back to it.
+    /// Gives the keyboard of something that goes to what stays, without bringing the window forward. By way of the scope, WPF leaves the
+    /// keyboard where it is while another window of the program has it; while none has it, WPF would make this window the active one, so
+    /// that waits until the person comes back to it.
     /// </summary>
     /// <param name="gone">What has the window's keyboard.</param>
     /// <param name="stays">What is to have it, asked for when it is given; null when there is none.</param>
@@ -92,8 +93,8 @@ internal static class BrandParts
     }
 
     /// <summary>
-    /// A key held down presses once: what it pressed may go, or open or close a window, and what has the keyboard next must not be pressed by it too. That is every key that
-    /// presses a button (Enter, Space, Esc, and Alt with a letter) and, in a menu, a letter alone. Typing in a text box goes on.
+    /// A key held down presses once: what it pressed may go, or open or close a window, and what has the keyboard next must not be pressed
+    /// by it too. That is every key that presses a button (Enter, Space, Esc, and Alt with a letter) and, in a menu, a letter alone.
     /// </summary>
     internal static void PressOnce(UIElement part) => part.PreviewKeyDown += static (_, e) => e.Handled |= Presses(e) && StillHeld(e);
 
@@ -108,8 +109,9 @@ internal static class BrandParts
     };
 
     /// <summary>
-    /// Whether a key was down already. WPF's <see cref="KeyEventArgs.IsRepeat"/> says so whenever it saw no release, also when the key was let go in another program's window (one that
-    /// the key opened), and the next press would be lost. Windows knows: it is bit 30 of the message (WM_KEYDOWN, WM_SYSKEYDOWN). A key with no message of its own has WPF's word only.
+    /// Whether a key was down already. WPF's <see cref="KeyEventArgs.IsRepeat"/> says so also when the key was let go in another program's
+    /// window, and the next press would be lost. Windows knows: it is bit 30 of the message (WM_KEYDOWN, WM_SYSKEYDOWN). A key with no
+    /// message of its own has WPF's word only.
     /// </summary>
     internal static bool StillHeld(KeyEventArgs e)
     {
@@ -119,8 +121,8 @@ internal static class BrandParts
     }
 
     /// <summary>
-    /// Takes the keyboard off something about to go: on to what comes next, or, in a window behind another or with nothing else to stop at, to the window itself, so
-    /// it is not waiting on a thing that is gone.
+    /// Takes the keyboard off something about to go: on to what comes next or, in a window behind another or with nothing else to stop at,
+    /// to the window itself.
     /// </summary>
     internal static void PassOn(UIElement gone)
     {

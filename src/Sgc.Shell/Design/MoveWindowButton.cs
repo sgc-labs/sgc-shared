@@ -23,8 +23,8 @@ using System.Windows.Shell;
 namespace Sgc.Shell.Design;
 
 /// <summary>
-/// The title bar button that sends its window to a corner or the middle of its screen (DESIGN_SYSTEM.md sections 5 and 6): a menu of the five places, each with a small picture of
-/// it. An app puts it in the window's title bar, or beside any other control, and sets nothing on it. Where the window goes is <see cref="WindowCorner"/>'s work.
+/// The title bar button that sends its window to a corner or the middle of its screen (DESIGN_SYSTEM.md sections 5 and 6): a menu of the
+/// five places, each with a small picture of it. Where the window goes is <see cref="WindowCorner"/>'s work.
 /// </summary>
 public sealed class MoveWindowButton : Button
 {
@@ -71,7 +71,8 @@ public sealed class MoveWindowButton : Button
         {
             switch (e.Key)
             {
-                // WPF's own menu goes round its rows with Tab; here Tab leaves it, back to the button. Esc does too, also in a menu that Windows did not give the mouse to: WPF's own leaves that one open.
+                // WPF's own menu goes round its rows with Tab; here Tab leaves it. Esc does too, also in a menu that Windows did not give
+                // the mouse to, which WPF's own leaves open.
                 case Key.Tab or Key.Escape: _menu.IsOpen = false; break;
                 case Key.Home: _ = ((MenuItem)_menu.Items[0]!).Focus(); break;   // WPF's menus do not know these two
                 case Key.End: _ = ((MenuItem)_menu.Items[^1]!).Focus(); break;
@@ -114,7 +115,7 @@ public sealed class MoveWindowButton : Button
     protected override void OnPreviewMouseLeftButtonDown(MouseButtonEventArgs e)
     {
         ArgumentNullException.ThrowIfNull(e);
-        // An open menu closes when the mouse goes down outside it, and the same press then reaches what is under it: here it would open the menu again.
+        // The press that closes an open menu then reaches what is under it: here it would open the menu again.
         if (e.Timestamp == _closedBy) { e.Handled = true; }
         _closedBy = null;
         base.OnPreviewMouseLeftButtonDown(e);
@@ -185,8 +186,8 @@ public sealed class MoveWindowButton : Button
     }
 
     /// <summary>
-    /// Tells a screen reader where the window went, once. The words stand nowhere in the window, so there is no text for a live region (<see cref="LiveRegion"/>) to read: this is
-    /// Windows' event for something done that has no words of its own.
+    /// Tells a screen reader where the window went, once. The words stand nowhere in the window, so there is no text for a live region
+    /// (<see cref="LiveRegion"/>) to read.
     /// </summary>
     private void Say(string place)
     {
@@ -209,7 +210,10 @@ public sealed class MoveWindowButton : Button
         ];
     }
 
-    /// <summary>The menu. It tells a screen reader that it opened or closed at once: WPF's own Closed event comes only when the menu has faded away, after the new place was said.</summary>
+    /// <summary>
+    /// The menu. It tells a screen reader at once that it opened or closed: WPF's own Closed event comes only when the menu has faded away,
+    /// after the new place was said.
+    /// </summary>
     private sealed class Places(MoveWindowButton owner) : ContextMenu
     {
         protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)

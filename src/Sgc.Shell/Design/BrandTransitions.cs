@@ -22,10 +22,10 @@ using System.Windows.Shapes;
 namespace Sgc.Shell.Design;
 
 /// <summary>
-/// The family's everyday motion (DESIGN_SYSTEM.md section 9): short transitions with Windows' own timing and easing, checked against Microsoft Learn,
-/// "Timing and easing" and "Motion in Windows". Every duration and curve comes from the tokens here; a style asks for a transition by setting one of the attached
-/// properties below in a trigger, and never holds a storyboard of its own. Each transition lands at once in its final state when Windows asks for stillness
-/// (<see cref="MotionPreference.PrefersStill"/>) or nobody can see it (<see cref="IsSeen"/>), and a new change starts from wherever the drawing is.
+/// The family's everyday motion (DESIGN_SYSTEM.md section 9), with Windows' own timing and easing (Microsoft Learn, "Timing and easing" and
+/// "Motion in Windows"). A style asks for a transition by setting one of the attached properties below in a trigger, and never holds a
+/// storyboard of its own. Each lands at once when Windows asks for stillness (<see cref="MotionPreference.PrefersStill"/>) or nobody can
+/// see it (<see cref="IsSeen"/>), and a new change starts from wherever the drawing is.
 /// </summary>
 public static partial class BrandMotion
 {
@@ -65,9 +65,9 @@ public static partial class BrandMotion
     }
 
     /// <summary>
-    /// True when Windows allows motion, the control has loaded, and someone can see it. A template part is judged by its control,
-    /// since a part may still be collapsed (Learn more's text before it opens). A change before load is the window opening,
-    /// so it lands at once: a switch already on is drawn on, not switched on.
+    /// True when Windows allows motion, the control has loaded, and someone can see it. A template part is judged by its control, since a
+    /// part may still be collapsed. A change before load is the window opening, so it lands at once: a switch already on is drawn on, not
+    /// switched on.
     /// </summary>
     internal static bool Moves(FrameworkElement element)
     {
@@ -76,8 +76,7 @@ public static partial class BrandMotion
     }
 
     /// <summary>
-    /// One transition: <paramref name="property"/> eases to <paramref name="to"/> (from <paramref name="from"/>, or from wherever it is now) over <paramref name="duration"/>, once,
-    /// holding its end. Built only from the tokens' durations and curves.
+    /// One transition: eases to <paramref name="to"/> (from <paramref name="from"/>, or from wherever it is now) once, holding its end.
     /// </summary>
     internal static DoubleAnimationUsingKeyFrames Tween(double to, TimeSpan duration, KeySpline ease, double? from = null)
     {
@@ -92,8 +91,9 @@ public static partial class BrandMotion
     internal static Action<DependencyObject, DependencyProperty, DoubleAnimationUsingKeyFrames>? Started;
 
     /// <summary>
-    /// Moves <paramref name="property"/> of <paramref name="target"/> to <paramref name="to"/>, or puts it there at once when <paramref name="owner"/> should not move
-    /// (<see cref="Moves"/>). <paramref name="done"/> runs when it is there, unless a newer change of the same property came first.
+    /// Moves <paramref name="property"/> of <paramref name="target"/> to <paramref name="to"/>, or puts it there at once when
+    /// <paramref name="owner"/> should not move (<see cref="Moves"/>). <paramref name="done"/> runs when it is there, unless a newer change
+    /// of the same property came first.
     /// </summary>
     internal static void Go(FrameworkElement owner, DependencyObject target, DependencyProperty property, double to, TimeSpan duration, KeySpline ease, double? from = null, Action? done = null)
     {
@@ -103,8 +103,8 @@ public static partial class BrandMotion
             ((IAnimatable)target).BeginAnimation(property, null);
             target.SetCurrentValue(property, to);
             done?.Invoke();
-            // The template's own value (the switch's track is Opacity="0") is set after a change made while the template is built,
-            // and undoes it. Reapply once the control loads, unless a newer change came first.
+            // The template's own value (the switch's track is Opacity="0") is set after a change made while the template is built, and
+            // undoes it. Reapply once the control loads, unless a newer change came first.
             FrameworkElement control = owner.TemplatedParent as FrameworkElement ?? owner;
             if (!control.IsLoaded)
             {
@@ -123,7 +123,7 @@ public static partial class BrandMotion
         ((IAnimatable)target).BeginAnimation(property, tween, HandoffBehavior.SnapshotAndReplace);
     }
 
-    // a count of the changes of each property of each object, so that the end of a transition that a newer one replaced does nothing
+    // counts the changes of each property of each object, so that the end of a transition that a newer one replaced does nothing
     private static readonly ConditionalWeakTable<DependencyObject, Dictionary<DependencyProperty, int>> s_turns = new();
 
     private static int NextTurn(DependencyObject target, DependencyProperty property)
@@ -147,7 +147,10 @@ public static partial class BrandMotion
 
     // ---- hover and press (section 9.2): a plate of its own over the resting one, faded in and out ----
 
-    /// <summary>Set to true on a hover or press plate to fade it in over <see cref="Fast"/> with <see cref="EaseEnter"/>; false fades it out again, coming back to rest the same way.</summary>
+    /// <summary>
+    /// Set to true on a hover or press plate to fade it in over <see cref="Fast"/> with <see cref="EaseEnter"/>; false fades it out the
+    /// same way.
+    /// </summary>
     public static readonly DependencyProperty LitProperty =
         DependencyProperty.RegisterAttached("Lit", typeof(bool), typeof(BrandMotion), new PropertyMetadata(false, OnLit));
 
@@ -238,8 +241,8 @@ public static partial class BrandMotion
     private const double Soft = 0.2;
 
     /// <summary>
-    /// Set to true on what a Learn more opens: it is shown at once (so it is laid out, scrolled into view and read at once), and its text unfolds from the top
-    /// under a soft edge and fades in over <see cref="Normal"/> with <see cref="EaseEnter"/>. False folds it away over <see cref="Fast"/> with <see cref="EaseExit"/>, then collapses it.
+    /// Set to true on what a Learn more opens: it is laid out and can be read at once, and its text unfolds from the top over
+    /// <see cref="Normal"/>. False folds it away over <see cref="Fast"/>, then collapses it.
     /// </summary>
     public static readonly DependencyProperty UnfoldedProperty =
         DependencyProperty.RegisterAttached("Unfolded", typeof(bool), typeof(BrandMotion), new PropertyMetadata(false, OnUnfolded));
@@ -272,7 +275,7 @@ public static partial class BrandMotion
         });
     }
 
-    /// <summary>Set to true on Learn more's chevron to turn it over as the text opens (<see cref="Normal"/>, <see cref="EaseEnter"/>); false turns it back as the text closes (<see cref="Fast"/>, <see cref="EaseExit"/>).</summary>
+    /// <summary>Set to true on Learn more's chevron to turn it over as the text opens; false turns it back as the text closes.</summary>
     public static readonly DependencyProperty TurnedProperty =
         DependencyProperty.RegisterAttached("Turned", typeof(bool), typeof(BrandMotion), new PropertyMetadata(false, OnTurned));
 
@@ -292,8 +295,8 @@ public static partial class BrandMotion
     // ---- the progress bar (section 9.2): the fill eases to each new value ----
 
     /// <summary>
-    /// Bind to a progress bar's value on its fill part: the part's width eases to that share of its container's width
-    /// over <see cref="Normal"/> with <see cref="EaseMove"/>. A container resize is followed at once.
+    /// Bind to a progress bar's value on its fill part: the part's width eases to that share of its container's width. A container resize
+    /// is followed at once.
     /// </summary>
     public static readonly DependencyProperty ReachProperty =
         DependencyProperty.RegisterAttached("Reach", typeof(double), typeof(BrandMotion), new PropertyMetadata(0.0, OnReach));
@@ -346,7 +349,10 @@ public static partial class BrandMotion
 
     // ---- dialogs (section 9.2): the page fades in and rises as the window opens ----
 
-    /// <summary>Set to true on a question or progress window's page: as the window opens, the page fades in and rises <see cref="Rise"/> pixels over <see cref="Normal"/> with <see cref="EaseEnter"/>.</summary>
+    /// <summary>
+    /// Set to true on a question or progress window's page: as the window opens, the page fades in and rises <see cref="Rise"/> pixels over
+    /// <see cref="Normal"/>.
+    /// </summary>
     public static readonly DependencyProperty EntersProperty =
         DependencyProperty.RegisterAttached("Enters", typeof(bool), typeof(BrandMotion), new PropertyMetadata(false, OnEnters));
 
@@ -377,14 +383,14 @@ public static partial class BrandMotion
 
     /// <summary>
     /// Call as the hero's state changes, before its template redraws: a picture of the old <paramref name="face"/> is laid over it in
-    /// <paramref name="ghost"/> and fades out over <see cref="Fast"/> with <see cref="EaseExit"/>, while <paramref name="marks"/> fades in
-    /// over <see cref="Normal"/> with <see cref="EaseEnter"/>. The state, words and screen reader text change at once; only the drawing eases.
+    /// <paramref name="ghost"/> and fades out, while <paramref name="marks"/> fades in. The state, words and screen reader text change at
+    /// once.
     /// </summary>
     internal static void Crossfade(FrameworkElement face, Image ghost, FrameworkElement marks)
     {
         if (!Moves(face) || face.ActualWidth <= 0 || face.ActualHeight <= 0 || PresentationSource.FromVisual(face) is null) { return; }
-        // two changes at once (the level and the checking ring): nothing has been drawn since the picture was taken, so it is still what the person saw last, and a
-        // second picture would catch the new marks at nothing; the next frame drawn ends that
+        // two changes at once (the level and the checking ring): nothing has been drawn since the picture was taken, so it is still what
+        // the person saw last, and a second one would catch the new marks at nothing
         if (s_unshown.TryGetValue(ghost, out _) && ghost.Visibility == Visibility.Visible) { return; }
         s_unshown.Remove(ghost);
         s_unshown.Add(ghost, ghost);
@@ -424,16 +430,17 @@ public static partial class BrandMotion
     internal const double LockTurn = 30;
 
     /// <summary>
-    /// Draws the ring round from the top as it turns the last <see cref="LockTurn"/> degrees into place, over <see cref="Signature"/>
-    /// with <see cref="EaseEnter"/>, ending as the still ring. Runs once, only if seen and Windows allows motion; a missed moment is not replayed.
+    /// Draws the ring round from the top as it turns the last <see cref="LockTurn"/> degrees into place, over <see cref="Signature"/>. Runs
+    /// once, only if seen and Windows allows motion.
     /// </summary>
     internal static bool LockIn(Shape ring)
     {
         ArgumentNullException.ThrowIfNull(ring);
-        // the ring is collapsed while the state is not good, so when it has just become good it has no size until the next layout: it is measured now
+        // a ring that was collapsed until now has no size until the next layout
         if (ring.ActualWidth <= ring.StrokeThickness && ring.IsVisible) { ring.UpdateLayout(); }
         if (!Moves(ring) || ring.ActualWidth <= ring.StrokeThickness || ring.StrokeThickness <= 0) { return false; }
-        // the ring's length, in the stroke widths a dash is measured in: one dash that long, then a gap as long, so the dash is the whole ring once it is in place
+        // in stroke widths, which a dash is measured in: one dash as long as the ring, then a gap as long, so the dash is the whole ring in
+        // the end
         double length = Math.PI * (ring.ActualWidth - ring.StrokeThickness) / ring.StrokeThickness;
         ring.StrokeDashArray = [length, length];
         ring.StrokeDashCap = PenLineCap.Flat;

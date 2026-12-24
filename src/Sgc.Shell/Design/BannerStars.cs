@@ -15,7 +15,10 @@ using System.Windows.Media;
 
 namespace Sgc.Shell.Design;
 
-/// <summary>The faint stars on the band of <c>Brand.Style.Banner</c>. Each one stands at a share of the band's width and height, so they reach across it at every text size.</summary>
+/// <summary>
+/// The faint stars on the band of <c>Brand.Style.Banner</c>. Each stands at a share of the band's width and height, so they reach across it
+/// at every text size.
+/// </summary>
 public sealed class BannerStars : FrameworkElement
 {
     /// <summary>How far across and down (0 to 1), how wide, how strong.</summary>

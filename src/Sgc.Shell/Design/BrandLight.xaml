@@ -63,7 +63,7 @@
     <SolidColorBrush x:Key="Brand.QuietEdge" Color="#165CB8" />   <!-- the outline of a quiet button: its label's colour, so it reads as a button -->
     <SolidColorBrush x:Key="Brand.Ring" Color="Transparent" />
     <SolidColorBrush x:Key="Brand.RingDisabled" Color="Transparent" />   <!-- the edge of a quiet button that is off -->
-    <!-- the window's own edge, and the second line inside a removal button's edge: shapes for high contrast, where colour is gone; nothing in light and dark -->
+    <!-- the window's own edge, and the second line inside a removal button's edge: for high contrast, where colour is gone -->
     <Thickness x:Key="Brand.WindowEdge">0</Thickness>
     <Thickness x:Key="Brand.DangerInset">0</Thickness>
 
@@ -75,7 +75,7 @@
     <SolidColorBrush x:Key="Brand.KnobOn" Color="#FFFFFF" />
     <SolidColorBrush x:Key="Brand.KnobOff" Color="#5A6472" />
 
-    <!-- the four states: each is also a shape (circle, ring, triangle, diamond), so colour is never the only signal -->
+    <!-- the four states: each is also a shape, so colour is never the only signal -->
     <SolidColorBrush x:Key="Brand.Good" Color="#1C7C45" />
     <SolidColorBrush x:Key="Brand.Paused" Color="#5B6675" />
     <SolidColorBrush x:Key="Brand.Warning" Color="#9A5B00" />
@@ -90,7 +90,7 @@
     <SolidColorBrush x:Key="Brand.WarningTint" Color="#389A5B00" />
     <SolidColorBrush x:Key="Brand.ProblemTint" Color="#38C23030" />
 
-    <!-- the history charts: blue for what was used, yellow for the allowance: a pair that stays apart for red-green colour blindness -->
+    <!-- the history charts: blue for use, yellow for the allowance, a pair that stays apart for red-green colour blindness -->
     <SolidColorBrush x:Key="Brand.ChartUse" Color="#1F5FBF" />
     <SolidColorBrush x:Key="Brand.ChartLimit" Color="#9A7000" />
     <!-- a live graph's second line (upload, beside ChartUse for download) -->
@@ -126,6 +126,6 @@
     <!-- elevation: how strong the card's shadow is (0 where Windows draws its own colours) -->
     <sys:Double x:Key="Brand.ShadowOpacity">0.10</sys:Double>
 
-    <!-- the UAC shield's keyline in the label's colour: on the primary button only (its style sets it), where the shield sits on the accent fill -->
+    <!-- the UAC shield's keyline: on the primary button only (its style sets it), where the shield sits on the accent fill -->
     <sys:Boolean x:Key="Brand.ShieldEdged">False</sys:Boolean>
 </ResourceDictionary>

@@ -15,15 +15,14 @@ using System.Windows.Media;
 namespace Sgc.Shell.Design;
 
 /// <summary>
-/// A foreground token drawn on a background token, and the least contrast ratio it needs (WCAG 2.2): 4.5 to 1 for text,
-/// 3 to 1 for shapes a person must see. Token names omit the <c>Brand.</c> prefix; <c>Use</c> says what the pairing is for.
-/// <c>Under</c> is the surface seen through a background that is not opaque.
+/// A foreground token drawn on a background token, and the least contrast ratio it needs (WCAG 2.2): 4.5 to 1 for text, 3 to 1 for shapes a
+/// person must see. Token names omit the <c>Brand.</c> prefix. <c>Under</c> is the surface seen through a background that is not opaque.
 /// </summary>
 public sealed record BrandPairing(string Foreground, string Background, double Minimum, string Use, string? Under = null);
 
 /// <summary>
-/// The design's colour pairings and their contrast check, in one place so the tests and the design document's generated table agree.
-/// High contrast has no colours of its own: each token is one of Windows' colours, and the same pairings are tested on Windows' four contrast themes (<c>ContrastTableTests</c>).
+/// The design's colour pairings and their contrast check, in one place so the tests and the design document's generated table agree. High
+/// contrast has no colours of its own, so the same pairings are tested on Windows' four contrast themes.
 /// </summary>
 public static class BrandContrast
 {
@@ -117,9 +116,9 @@ public static class BrandContrast
     ];
 
     /// <summary>
-    /// The tokens the styles draw as an edge or a line that no pairing checks, and why: an edge that only decorates, or belongs to a control that is off, is not
-    /// asked for 3 to 1 by WCAG 2.2 (1.4.11, non-text contrast), and nothing a person needs is told by these alone. A test fails when a style draws a line in a
-    /// token that is neither here nor the drawn side of a pairing.
+    /// The tokens the styles draw as an edge or a line that no pairing checks, and why. WCAG 2.2 (1.4.11, non-text contrast) does not ask 3
+    /// to 1 of an edge that only decorates, or belongs to a control that is off. A test fails when a style draws a line in a token that is
+    /// neither here nor the drawn side of a pairing.
     /// </summary>
     public static IReadOnlyDictionary<string, string> UncheckedLines { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
     {

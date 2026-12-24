@@ -15,7 +15,9 @@ using System.Windows.Controls;
 
 namespace Sgc.Shell.Design;
 
-/// <summary>Words inside a part's template that a screen reader must meet while they are shown: WPF leaves a template's plain TextBlock out of what a reader walks through.</summary>
+/// <summary>
+/// Words inside a part's template that a screen reader must meet while they are shown: WPF leaves out a template's plain TextBlock.
+/// </summary>
 internal sealed class SaidText : TextBlock
 {
     /// <inheritdoc />

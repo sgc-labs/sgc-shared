@@ -20,8 +20,9 @@ using Sgc.Core;
 namespace Sgc.Shell.Design;
 
 /// <summary>
-/// A small window's one statement: the state's shape and headline, and under them one line with "Learn more" beside it. The words are centred and wrap; a link that
-/// does not fit beside the line goes under it. Given a text (<see cref="Details"/>), "Learn more" opens it in place, under the line. A screen reader hears the headline and the line once, as the statement, and again when they change.
+/// A small window's one statement: the state's shape and headline, and under them one line with "Learn more" beside it, or under it where
+/// it does not fit. Given a text (<see cref="Details"/>), "Learn more" opens it in place. A screen reader hears the headline and the line
+/// once, as the statement, and again when they change.
 /// </summary>
 public sealed class StateLine : Control
 {
@@ -61,7 +62,10 @@ public sealed class StateLine : Control
     public static readonly DependencyProperty AboutProperty =
         DependencyProperty.Register(nameof(About), typeof(string), typeof(StateLine), new PropertyMetadata(string.Empty, OnWords, BrandParts.Words));
 
-    /// <summary>The text "Learn more" opens in place; empty where the window opens something else (<see cref="MorePressed"/>). It closes when there is no text any more.</summary>
+    /// <summary>
+    /// The text "Learn more" opens in place; empty where the window opens something else (<see cref="MorePressed"/>). It closes when it
+    /// becomes empty.
+    /// </summary>
     public static readonly DependencyProperty DetailsProperty =
         DependencyProperty.Register(nameof(Details), typeof(string), typeof(StateLine), new PropertyMetadata(string.Empty, OnWords, BrandParts.Words));
 
@@ -136,7 +140,10 @@ public sealed class StateLine : Control
         set => SetValue(AboutProperty, value);
     }
 
-    /// <summary>The text "Learn more" opens in place; empty where the window opens something else (<see cref="MorePressed"/>). It closes when there is no text any more.</summary>
+    /// <summary>
+    /// The text "Learn more" opens in place; empty where the window opens something else (<see cref="MorePressed"/>). It closes when it
+    /// becomes empty.
+    /// </summary>
     public string Details
     {
         get => (string)GetValue(DetailsProperty);
@@ -281,7 +288,9 @@ public sealed class StateLine : Control
     }
 }
 
-/// <summary>A "Learn more" that opens a text in place: a link that tells a screen reader whether the text is open, as the family's disclosure does.</summary>
+/// <summary>
+/// A "Learn more" that opens a text in place: a link that tells a screen reader whether the text is open, as the family's disclosure does.
+/// </summary>
 internal sealed class LearnMoreLink : Button
 {
     private bool? _open;
@@ -323,7 +332,7 @@ internal sealed class LearnMoreLink : Button
     }
 }
 
-/// <summary>A text in a control's template that a screen reader is to meet: by itself WPF leaves such a text out of what a reader goes through.</summary>
+/// <summary>A text in a control's template that a screen reader is to meet: by itself WPF leaves such a text out.</summary>
 internal sealed class ReadText : TextBlock
 {
     /// <inheritdoc />

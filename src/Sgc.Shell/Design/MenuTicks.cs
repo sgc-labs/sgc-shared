@@ -20,8 +20,7 @@ using System.Windows.Data;
 namespace Sgc.Shell.Design;
 
 /// <summary>
-/// Keeps a menu item's tick column only if its menu has a tickable entry, so labels line up.
-/// Plain command menus like the tray's get no empty gutter (DESIGN_SYSTEM section 8: no icons in tray items).
+/// Keeps a menu item's tick column only if its menu has a tickable entry, so plain command menus like the tray's get no empty gutter.
 /// </summary>
 public sealed class MenuTicks : IMultiValueConverter
 {
@@ -45,7 +44,8 @@ public sealed class MenuTicks : IMultiValueConverter
     static bool Ticks(MenuItem item) => item.IsCheckable || item.IsChecked;
 
     /// <summary>
-    /// Visible if the item's menu has a tick, else collapsed. Each call re-asks the neighbours, so labels stay lined up when a tick moves or an entry is added.
+    /// Visible if the item's menu has a tick, else collapsed. Each call asks the neighbours again, so labels stay lined up when a tick
+    /// moves or an entry is added.
     /// </summary>
     /// <param name="values">The item, then its IsCheckable and IsChecked (bound only so a change to either re-runs this).</param>
     public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)

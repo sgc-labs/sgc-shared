@@ -18,10 +18,9 @@ using System.Windows.Automation;
 namespace Sgc.Shell.Design;
 
 /// <summary>
-/// Marks a text element as a screen-reader heading: <c>d:Heading.Level="1"</c>. On .NET 11 it sets the
-/// <see cref="System.Windows.Automation.AutomationProperties"/> heading level, which Narrator uses to jump between headings.
-/// On .NET Framework 4.8 (setup window) it does nothing, since WPF added heading level in 4.8.1; only heading
-/// navigation is lost there (DESIGN_SYSTEM.md section 13). All shared-window headings use this so one XAML builds for both.
+/// Marks a text element as a screen-reader heading: <c>d:Heading.Level="1"</c>. On .NET Framework 4.8 (the setup window) it does nothing,
+/// since WPF added heading levels in 4.8.1 (DESIGN_SYSTEM.md section 13). Every heading in a shared window uses this, so one XAML builds
+/// for both.
 /// </summary>
 public static class Heading
 {

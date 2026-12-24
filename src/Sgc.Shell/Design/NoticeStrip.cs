@@ -18,8 +18,8 @@ using Sgc.Core;
 namespace Sgc.Shell.Design;
 
 /// <summary>
-/// The strip under the title bar of a main window (<c>DESIGN_SYSTEM.md</c> section 5): a <see cref="NoticeLine"/> on the card colour with a line below it, and along its foot
-/// how far a download has come. It comes out from under the title bar and goes back there; the window gives it room from its picture. No room while there is nothing to say.
+/// The strip under the title bar of a main window (<c>DESIGN_SYSTEM.md</c> section 5): a <see cref="NoticeLine"/>, and along its foot how
+/// far a download has come. The window gives it room from its picture; it takes none while there is nothing to say.
 /// </summary>
 public sealed class NoticeStrip : Decorator
 {
@@ -88,7 +88,10 @@ public sealed class NoticeStrip : Decorator
 
     private void AfterTheLine(object? sender, EventArgs e) => Show();
 
-    /// <summary>Before the line changes: words that come are said by the line at once, so the strip has its place by then; words about to go leave their picture.</summary>
+    /// <summary>
+    /// Before the line changes: the line says new words at once, so the strip must have its place by then; words about to go leave their
+    /// picture.
+    /// </summary>
     private void Ready()
     {
         if (_notice?.Words is not null)

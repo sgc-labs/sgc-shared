@@ -15,8 +15,8 @@ using System.Windows;
 namespace Sgc.Shell.Design;
 
 /// <summary>
-/// Tells a button's template to underline its words, the cue of a link that is reached (pointer over it, the keyboard on it, or pressed). It is a shape, so it is seen
-/// in every look, high contrast included, where a change of colour is not. Set by <c>Brand.Style.Button.Header</c> while the link is reached; an app never sets it.
+/// Tells a button's template to underline its words while the link is reached (pointer over it, the keyboard on it, or pressed): a shape,
+/// so it is seen in high contrast too. Set by <c>Brand.Style.Button.Header</c>; an app never sets it.
 /// </summary>
 public static class LinkCue
 {

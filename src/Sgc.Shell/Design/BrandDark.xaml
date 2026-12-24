@@ -62,7 +62,7 @@
     <SolidColorBrush x:Key="Brand.QuietEdge" Color="#6AADF5" />   <!-- the outline of a quiet button: its label's colour, so it reads as a button -->
     <SolidColorBrush x:Key="Brand.Ring" Color="Transparent" />
     <SolidColorBrush x:Key="Brand.RingDisabled" Color="Transparent" />   <!-- the edge of a quiet button that is off -->
-    <!-- the window's own edge, and the second line inside a removal button's edge: shapes for high contrast, where colour is gone; nothing in light and dark -->
+    <!-- the window's own edge, and the second line inside a removal button's edge: for high contrast, where colour is gone -->
     <Thickness x:Key="Brand.WindowEdge">0</Thickness>
     <Thickness x:Key="Brand.DangerInset">0</Thickness>
 
@@ -89,7 +89,7 @@
     <SolidColorBrush x:Key="Brand.WarningTint" Color="#40E8A93A" />
     <SolidColorBrush x:Key="Brand.ProblemTint" Color="#40FF7B7B" />
 
-    <!-- the history charts: blue for what was used, yellow for the allowance: a pair that stays apart for red-green colour blindness -->
+    <!-- the history charts: blue for use, yellow for the allowance, a pair that stays apart for red-green colour blindness -->
     <SolidColorBrush x:Key="Brand.ChartUse" Color="#3D8BFF" />
     <SolidColorBrush x:Key="Brand.ChartLimit" Color="#F2C230" />
     <!-- a live graph's second line (upload, beside ChartUse for download) -->
@@ -134,6 +134,6 @@
 
     <sys:Double x:Key="Brand.ShadowOpacity">0.35</sys:Double>
 
-    <!-- the UAC shield's keyline in the label's colour: on the primary button only (its style sets it), where the shield sits on the accent fill -->
+    <!-- the UAC shield's keyline: on the primary button only (its style sets it), where the shield sits on the accent fill -->
     <sys:Boolean x:Key="Brand.ShieldEdged">False</sys:Boolean>
 </ResourceDictionary>

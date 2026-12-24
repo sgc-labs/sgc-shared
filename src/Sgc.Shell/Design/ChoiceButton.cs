@@ -32,8 +32,8 @@ namespace Sgc.Shell.Design;
 public sealed record Choice(string Words, bool? Chosen, Action Choose);
 
 /// <summary>
-/// The family's control for a choice of several (DESIGN_SYSTEM.md section 6): a button that says what is chosen and opens a menu of the choices. With choices that are commands
-/// it keeps its word and ticks nothing. All are the same width, so that a column of them lines up.
+/// The family's control for a choice of several (DESIGN_SYSTEM.md section 6): a button that says what is chosen and opens a menu of the
+/// choices. With choices that are commands it keeps its word and ticks nothing. All are the same width, so that a column of them lines up.
 /// </summary>
 public sealed class ChoiceButton : Button
 {
@@ -137,7 +137,7 @@ public sealed class ChoiceButton : Button
     protected override void OnPreviewMouseDown(MouseButtonEventArgs e)
     {
         ArgumentNullException.ThrowIfNull(e);
-        // An open menu closes when the mouse goes down outside it, and the same press then reaches what is under it: here it would open the menu again.
+        // The press that closes an open menu then reaches what is under it: here it would open the menu again.
         _closes = e.Timestamp == _closedBy;
         _closedBy = null;
         if (_closes) { e.Handled = true; }
@@ -182,7 +182,10 @@ public sealed class ChoiceButton : Button
         OpenOrClose(byKeyboard: e.CursorLeft < 0);
     }
 
-    /// <summary>A key that is held down presses again for each repeat, on the button and then on the menu's row: the menu would open, choose and open again by itself.</summary>
+    /// <summary>
+    /// A key that is held down presses again for each repeat, on the button and then on the menu's row: the menu would open, choose and
+    /// open again by itself.
+    /// </summary>
     private static bool Held(KeyEventArgs e)
     {
         if (e.Key is not (Key.Enter or Key.Space) || !BrandParts.StillHeld(e)) { return false; }
@@ -190,7 +193,10 @@ public sealed class ChoiceButton : Button
         return true;
     }
 
-    /// <summary>The keys that WPF's own menu does not know, or does not answer to as a list should: it goes round its rows with Tab, which here leaves it as Esc does, back to the button.</summary>
+    /// <summary>
+    /// The keys that WPF's own menu does not answer as a list should: it goes round its rows with Tab, which here leaves it as Esc does,
+    /// back to the button.
+    /// </summary>
     private bool InTheMenu(Key key)
     {
         switch (key)
@@ -234,7 +240,10 @@ public sealed class ChoiceButton : Button
         if (byKeyboard) { _ = start.Focus(); }
     }
 
-    /// <summary>The menu's card straight under the button, right edge on right edge (it stands at the right end of its row), or above it where the screen ends.</summary>
+    /// <summary>
+    /// The menu's card straight under the button, right edge on right edge (it stands at the right end of its row), or above it where the
+    /// screen ends.
+    /// </summary>
     private CustomPopupPlacement[] Places(Size popup, Size target, Point offset)
     {
         double s = ActualWidth > 0 ? target.Width / ActualWidth : 1;   // the sizes come in the screen's pixels
@@ -254,7 +263,10 @@ public sealed class ChoiceButton : Button
     /// <summary>Whether the tooltip is the one the button gave itself, and not one the app has set since.</summary>
     private bool OwnsToolTip => _whole is not null && ReferenceEquals(ToolTip, _whole);
 
-    /// <summary>While the words are cut with an ellipsis, they are whole in a tooltip. A tooltip that the app set itself is left alone, and so is a binding that has none to give yet.</summary>
+    /// <summary>
+    /// While the words are cut with an ellipsis, they are whole in a tooltip. A tooltip that the app set itself is left alone, and so is a
+    /// binding that has none to give yet.
+    /// </summary>
     private void ShowWholeWords()
     {
         bool own = OwnsToolTip;
@@ -324,7 +336,10 @@ public sealed class ChoiceButton : Button
             base.OnKeyDown(e);
         }
 
-        /// <summary>A row of a choice has a tick, on or off, and pressing it is choosing it. WPF's own peer knows ticks only on rows that switch, and takes an underscore out of the name.</summary>
+        /// <summary>
+        /// A row of a choice has a tick, and pressing it is choosing it. WPF's own peer knows ticks only on rows that switch, and takes an
+        /// underscore out of the name.
+        /// </summary>
         private sealed class RowPeer(Row owner) : MenuItemAutomationPeer(owner), IToggleProvider
         {
             protected override string GetNameCore() => owner._choice.Words;

@@ -18,8 +18,8 @@ using Sgc.Core;
 namespace Sgc.Shell.Design;
 
 /// <summary>
-/// The first row of a tray menu: the state's shape and words. It is text, not something to choose, so the arrow keys pass it by; a screen reader finds it as text. A
-/// Separator underneath, because that is the one thing a menu takes as it is without making an item of it.
+/// The first row of a tray menu: the state's shape and words. It is text, not something to choose, so the arrow keys pass it by. A
+/// Separator, because that is the one thing a menu takes as it is without making an item of it.
 /// </summary>
 public sealed class TrayState : Separator
 {

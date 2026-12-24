@@ -15,9 +15,9 @@ using System.Windows;
 namespace Sgc.Shell.Design;
 
 /// <summary>
-/// Marks a number box as holding something that cannot be used, so its template draws a second, heavier edge in the danger colour (a 2 px line in Windows' text colour
-/// in high contrast, where colour is gone: a thicker edge is the cue that does not rest on colour). The sentence that says what is wrong sits directly under the box,
-/// in <c>Brand.Style.Text.FieldError</c>, after a <c>d:StateMark</c> at its problem level. An app sets this and clears it; the look is the family's.
+/// Marks a number box as holding something that cannot be used, so its template draws a second, heavier edge in the danger colour (in high
+/// contrast, where colour is gone, the thickness is the cue). The sentence that says what is wrong sits directly under the box, in
+/// <c>Brand.Style.Text.FieldError</c>, after a <c>d:StateMark</c> at its problem level.
 /// </summary>
 public static class InputError
 {

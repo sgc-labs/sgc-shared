@@ -24,9 +24,8 @@ using Sgc.Core;
 namespace Sgc.Shell.Design;
 
 /// <summary>
-/// The band at the top of a window: the app's mark and name on the brand surface, with the app's own links (Settings, About) at the other end,
-/// and the gate's blue-to-orange hairline under it. The mark is the app's (<see cref="Mark"/>), never the library's: the shared library holds no
-/// app's logo. Style: <c>Brand.Header</c>. In high contrast it is the window's own colours with a line under it.
+/// The band at the top of a window: the app's mark and name, with the app's own links (Settings, About) at the other end, and the gate's
+/// blue-to-orange hairline under it. The library holds no app's mark, so the app gives it (<see cref="Mark"/>). Style: <c>Brand.Header</c>.
 /// </summary>
 public sealed class BrandHeader : Control
 {
@@ -43,16 +42,15 @@ public sealed class BrandHeader : Control
         DependencyProperty.Register(nameof(Actions), typeof(object), typeof(BrandHeader));
 
     /// <summary>
-    /// Whether the band draws the app's name. It always does, on every Windows and in high contrast (DESIGN_SYSTEM section 5): the window asks
-    /// <see cref="BrandTitleBar.Apply(Window, BrandMode, bool)"/> to hide its title, so the name is said once, here. An app may still leave it out on purpose.
+    /// Whether the band draws the app's name. It does by default (DESIGN_SYSTEM section 5), and the window asks
+    /// <see cref="BrandTitleBar.Apply(Window, BrandMode, bool)"/> to hide its title, so the name is said once.
     /// </summary>
     public static readonly DependencyProperty ShowNameProperty =
         DependencyProperty.Register(nameof(ShowName), typeof(bool), typeof(BrandHeader), new PropertyMetadata(true));
 
     /// <summary>
-    /// The side of the square the band gives the app's mark, at 100% text, before it grows with the text. Set by the style from a token, never by an app:
-    /// <c>Brand.Size.Mark</c> in <c>Brand.Style.Header</c>, the larger <c>Brand.Size.Mark.Setup</c> in <c>Brand.Style.Header.Setup</c> (DESIGN_SYSTEM section 1.1).
-    /// The mark fills the square, so an app's mark is made without a size of its own.
+    /// The side of the square the app's mark fills, before it grows with the text. Set by the style from a token, never by an app:
+    /// <c>Brand.Size.Mark</c>, or <c>Brand.Size.Mark.Setup</c> in setup (DESIGN_SYSTEM section 1.1).
     /// </summary>
     public static readonly DependencyProperty MarkSizeProperty =
         DependencyProperty.Register(nameof(MarkSize), typeof(double), typeof(BrandHeader), new PropertyMetadata(double.NaN));
@@ -94,11 +92,9 @@ public sealed class BrandHeader : Control
 }
 
 /// <summary>
-/// The one large, calm statement a window makes: a state emblem (a shape as well as a colour: circle, ring, triangle or diamond, as in the
-/// tray), a headline and at most one short line. A screen reader is told the headline, the line and the level when the window opens, and again when they change.
-/// Style: <c>Brand.Hero</c>. While <see cref="SummaryLevel.Good"/> the emblem's halo breathes slowly, unless Windows' animation settings are off.
-/// While <see cref="Checking"/> the state is not known yet: the emblem is the shape-less ring, still, and the words say what is being looked at
-/// (DESIGN_SYSTEM section 12), whatever the level.
+/// The one large statement a window makes: a state emblem (a shape as well as a colour, as in the tray), a headline and at most one short
+/// line. A screen reader is told all of it when the window opens, and again when it changes. While <see cref="SummaryLevel.Good"/> the
+/// emblem's halo breathes slowly, unless Windows' animation settings are off. Style: <c>Brand.Hero</c>.
 /// </summary>
 public sealed class StatusHero : Control
 {
@@ -115,8 +111,7 @@ public sealed class StatusHero : Control
         DependencyProperty.Register(nameof(Line), typeof(string), typeof(StatusHero), new PropertyMetadata(string.Empty, OnChanged));
 
     /// <summary>
-    /// What a screen reader hears in place of <see cref="Line"/> when the line on show is a short form of a longer sentence (a failed run's reason, whose whole is behind
-    /// "Learn more"); empty for the line itself.
+    /// What a screen reader hears in place of <see cref="Line"/> when that is a short form of a longer sentence; empty for the line itself.
     /// </summary>
     public static readonly DependencyProperty SpokenLineProperty =
         DependencyProperty.Register(nameof(SpokenLine), typeof(string), typeof(StatusHero), new PropertyMetadata(string.Empty, OnChanged));
@@ -126,22 +121,23 @@ public sealed class StatusHero : Control
         DependencyProperty.Register(nameof(Breathes), typeof(bool), typeof(StatusHero), new PropertyMetadata(false));
 
     /// <summary>
-    /// The state in the window's own words, which is what a screen reader hears as the control's status. Empty means the words for the level
-    /// (<see cref="LevelName"/>): those say whether something is working, which is wrong for a window that reports how a run ended.
+    /// The state in the window's own words, heard as the control's status. Empty means the words for the level (<see cref="LevelName"/>),
+    /// which say whether something is working and are wrong for a window that reports how a run ended.
     /// </summary>
     public static readonly DependencyProperty StatusProperty =
         DependencyProperty.Register(nameof(Status), typeof(string), typeof(StatusHero), new PropertyMetadata(string.Empty, OnChanged));
 
     /// <summary>
-    /// Set while the state is still being found out (DESIGN_SYSTEM section 12): the emblem is a ring with no state shape in it, which neither breathes nor locks in, and
-    /// a screen reader hears "Checking" unless <see cref="Status"/> says otherwise. It is not a fifth state: the level is kept, and shown again when checking ends.
+    /// Set while the state is still being found out (DESIGN_SYSTEM section 12): the emblem is a still ring with no state shape in it,
+    /// whatever the level, and a screen reader hears "Checking" unless <see cref="Status"/> says otherwise. The level is kept, and shown
+    /// again when checking ends.
     /// </summary>
     public static readonly DependencyProperty CheckingProperty =
         DependencyProperty.Register(nameof(Checking), typeof(bool), typeof(StatusHero), new PropertyMetadata(false, OnChanged));
 
     /// <summary>
-    /// Lines the window shows beneath the statement as part of it (an install's consent facts): a screen reader is told them after the line, in the statement's
-    /// name. Put the lines on show inside a <see cref="SaidByStatement"/>, so they are heard once. Null or empty for none.
+    /// Lines the window shows beneath the statement as part of it (an install's consent facts), heard after the line in the statement's
+    /// name. Put the lines on show inside a <see cref="SaidByStatement"/>, so they are heard once.
     /// </summary>
     public static readonly DependencyProperty MoreProperty =
         DependencyProperty.Register(nameof(More), typeof(IReadOnlyList<string>), typeof(StatusHero), new PropertyMetadata(null, OnChanged));
@@ -214,7 +210,7 @@ public sealed class StatusHero : Control
     /// <summary>What a screen reader hears as the status while <see cref="Checking"/>, when the window gives no words of its own.</summary>
     public const string CheckingName = "Checking";
 
-    /// <summary>The level in words, which is what a screen reader hears as the control's status (the shape is a picture it cannot see).</summary>
+    /// <summary>The level in words, heard as the control's status: a screen reader cannot see the shape.</summary>
     /// <param name="level">The level.</param>
     public static string LevelName(SummaryLevel level) => level switch
     {
@@ -228,8 +224,8 @@ public sealed class StatusHero : Control
     protected override AutomationPeer OnCreateAutomationPeer() => new StatusHeroPeer(this);
 
     /// <summary>
-    /// Crossfades a new level over the old one (DESIGN_SYSTEM.md section 9.2). The old emblem is captured here, before the template's triggers redraw it;
-    /// the level and what a screen reader hears change at once.
+    /// Crossfades a new level over the old one (DESIGN_SYSTEM.md section 9.2). The old emblem is captured here, before the template's
+    /// triggers redraw it.
     /// </summary>
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
@@ -242,10 +238,10 @@ public sealed class StatusHero : Control
     }
 
     /// <summary>
-    /// The signature moment (DESIGN_SYSTEM.md section 9.3): the ring of a good state locks in, drawn round from the top as it turns into place, over about a second, once. Call it
-    /// when the state has just become good because of something that happened while the window was open (sharing connecting), never for the state a window opens on: only the app
-    /// knows which is which. Nothing happens when the level is not good, when Windows asks for stillness or when nobody can see it; a moment missed is not played later. It
-    /// never holds anything up: the level, the words and the window's buttons are what they are while it plays. Nothing happens while <see cref="Checking"/> either.
+    /// The signature moment (DESIGN_SYSTEM.md section 9.3): the ring of a good state is drawn round from the top as it turns into place,
+    /// over about a second, once. Call it when the state has just become good because of something that happened while the window was open,
+    /// never for the state a window opens on. Nothing happens when the level is not good, while <see cref="Checking"/>, when Windows asks
+    /// for stillness or when nobody can see it; a moment missed is not played later.
     /// </summary>
     /// <returns>True when it plays.</returns>
     public bool LockIn() => Level == SummaryLevel.Good && !Checking && GetTemplateChild("AEmblemRing") is System.Windows.Shapes.Shape ring && BrandMotion.LockIn(ring);
@@ -259,7 +255,7 @@ public sealed class StatusHero : Control
     }
 
     /// <summary>
-    /// Batches the level, line and headline changes of one new state into one announcement, not three. LiveRegion raises the event for a listening
+    /// Batches the level, line and headline changes of one new state into one announcement. LiveRegion raises the event for a listening
     /// screen reader, creating the control's peer if none exists yet.
     /// </summary>
     private void ScheduleAnnouncement()
@@ -270,11 +266,11 @@ public sealed class StatusHero : Control
         {
             _announcing = false;
             if (!IsVisible || (_opening && !HoldsFocus)) { return; }   // the keyboard may have left it since: then the opening says it
-            // Only a change of what it says, not of a number in it: "Helping 3 people" becoming "Helping 4 people" with each reading would be
-            // spoken every few seconds. The name still holds the current figure for a person who goes to read it.
+            // Only a change of what it says, not of a number in it: "Helping 3 people" becoming "Helping 4 people" would be spoken every
+            // few seconds. The name still holds the current figure.
             string key = AnnouncementKey();
             if (key == _announced) { _heldBack = false; return; }   // back to what was last said: no news waits any more
-            // under another window (a run's progress, a question) it waits until that has closed: the two would speak at once, and the one in front is the one to hear
+            // under another window (a run's progress, a question) it waits until that has closed: the two would speak at once
             if (ModalOwner.IsHeld(_window)) { _heldBack = true; return; }
             _announced = key;
             LiveRegion.Announce(this);
@@ -282,8 +278,8 @@ public sealed class StatusHero : Control
     }
 
     /// <summary>
-    /// Says the state when the window comes up, first or again: a person who opens it hears its title and the control in focus, neither of which is the state.
-    /// Follows the window, not this control: a statement that comes on show in an open window is announced by whoever shows it.
+    /// Says the state when the window comes up, first or again: a person who opens it hears only its title and the control in focus. A
+    /// statement that comes on show in an open window is announced by whoever shows it.
     /// </summary>
     private void FollowWindow()
     {
@@ -327,7 +323,8 @@ public sealed class StatusHero : Control
     private bool HoldsFocus => ReferenceEquals(FocusManager.GetFocusedElement(FocusManager.GetFocusScope(this)), this);
 
     /// <summary>
-    /// Re-announces the statement though nothing changed, because the news is that it happened again (a retry failing for the same reason). Silent while off screen.
+    /// Announces the statement again though nothing changed, because the news is that it happened again (a retry failing for the same
+    /// reason). Silent while off screen.
     /// </summary>
     public void AnnounceAgain()
     {
@@ -338,7 +335,7 @@ public sealed class StatusHero : Control
 
     /// <summary>
     /// Changes the line without telling a screen reader: for going back to the state's own line after a note about a button press expires.
-    /// The person heard the note, and the state they heard before it has not changed.
+    /// The state they heard before it has not changed.
     /// </summary>
     public void SetLineQuietly(string line) => Quietly(() => Line = line);
 
@@ -358,7 +355,7 @@ public sealed class StatusHero : Control
     private bool _quiet;
     private string? _announced;
 
-    /// <summary>The level, the headline and the line with every number in them made the same, so a change of count alone is not a change.</summary>
+    /// <summary>The level, the headline and the line with every number made the same, so a change of count alone is not a change.</summary>
     private string AnnouncementKey() => (Checking ? CheckingName : Level.ToString()) + "|" + Digits.Replace(Headline, "#") + "|" + Digits.Replace(Line, "#")
         + "|" + Digits.Replace(string.Join("|", More ?? []), "#");
 
@@ -395,8 +392,8 @@ public sealed class StatusHero : Control
 }
 
 /// <summary>
-/// Holds lines that are on show beneath a statement whose name says them (<see cref="StatusHero.More"/>): they are left out of what a screen reader walks,
-/// so they are heard once, and a point on them finds the statement.
+/// Holds lines that are on show beneath a statement whose name says them (<see cref="StatusHero.More"/>): a screen reader does not meet
+/// them, so they are heard once, and a point on them finds the statement.
 /// </summary>
 public sealed class SaidByStatement : Decorator
 {
@@ -428,9 +425,9 @@ public sealed class SaidByStatement : Decorator
 }
 
 /// <summary>
-/// Holds one line of text (a figure) and shrinks it to fit, down to <see cref="MinScale"/> of its size; a figure shrunk without limit is unreadable.
-/// Past that it is cut with an ellipsis, not wrapped (two lines read as two numbers), so the parent must give a screen reader the whole figure
-/// (<see cref="StatTile"/> does). It is never enlarged.
+/// Holds one line of text (a figure) and shrinks it to fit, down to <see cref="MinScale"/> of its size. Past that it is cut with an
+/// ellipsis, not wrapped (two lines read as two numbers), so the parent must give a screen reader the whole figure (<see cref="StatTile"/>
+/// does).
 /// </summary>
 public sealed class FigureFit : Decorator
 {
@@ -454,7 +451,7 @@ public sealed class FigureFit : Decorator
     /// <summary>How much of its size the child is drawn at now: 1 while it fits.</summary>
     internal double Scale => _scale.ScaleX;
 
-    /// <summary>Whether the child is wider than the room even at its smallest size, so that it is cut short (with its own ellipsis) as of the last layout.</summary>
+    /// <summary>Whether the child is wider than the room even at its smallest size, and so is cut short, as of the last layout.</summary>
     internal bool IsCut { get; private set; }
 
     /// <inheritdoc />
@@ -468,9 +465,8 @@ public sealed class FigureFit : Decorator
         if (bounded && natural > constraint.Width + 0.01 && natural > 0) { scale = Math.Max(MinScale, constraint.Width / natural); }
         _scale.ScaleX = _scale.ScaleY = scale;   // drawn at this size; the layout below is in the child's own
         IsCut = bounded && natural * scale > constraint.Width + 0.01;
-        // A child that fits at this size keeps the measure it was just given, with all the room it wants. Measured again at the room divided by the scale, which is
-        // its own width give or take a rounding (to whole pixels where the window lays out so, or in the last place of a double), a text block that trims cut
-        // the last digits of a figure that fitted: "12,3…" for 12,345. Only a child that does not fit even at the floor is measured into the room, and cut there.
+        // A child that fits at this size keeps the measure it was just given. Measured again at the room divided by the scale, its own
+        // width give or take a rounding, a text block that trims cut the last digits of a figure that fitted: "12,3…" for 12,345.
         if (IsCut) { child.Measure(new Size(constraint.Width / scale, double.PositiveInfinity)); }
         return new Size(Math.Min(child.DesiredSize.Width * scale, bounded ? constraint.Width : double.PositiveInfinity), child.DesiredSize.Height * scale);
     }
@@ -488,8 +484,8 @@ public sealed class FigureFit : Decorator
 }
 
 /// <summary>
-/// A number with its label and, under them, one small detail (a total of data): one of the row of figures on a main window. Style: <c>Brand.Stat</c>.
-/// The panel that holds a row of them sets <c>Grid.IsSharedSizeScope</c>, so that their figures stand level when one name takes two lines.
+/// A number with its label and one small detail (a total of data) under them. Style: <c>Brand.Stat</c>. The panel that holds a row of them
+/// sets <c>Grid.IsSharedSizeScope</c>, so that their figures stand level when one name takes two lines.
 /// </summary>
 public sealed class StatTile : HeaderedContentControl
 {
@@ -536,10 +532,9 @@ public sealed class StatTile : HeaderedContentControl
     }
 
     /// <summary>
-    /// While the figure is cut with an ellipsis ("123,45…" could read as a smaller number), shows the whole figure in a tooltip for pointer and keyboard,
-    /// and makes the tile a tab stop, as a scroll area is only while there is more to scroll to. Otherwise it is neither, except that keyboard focus
-    /// already on the tile stays until the person leaves, so they do not lose their place.
-    /// A tooltip, <see cref="UIElement.Focusable"/> or <see cref="Control.IsTabStop"/> the app set itself is left alone.
+    /// While the figure is cut with an ellipsis ("123,45…" could read as a smaller number), shows the whole figure in a tooltip and makes
+    /// the tile a tab stop. When it is no longer cut, a tile that has the keyboard stays a stop until the person leaves it. A tooltip,
+    /// <see cref="UIElement.Focusable"/> or <see cref="Control.IsTabStop"/> the app set itself is left alone.
     /// </summary>
     private void ShowWholeFigure(bool losingFocus = false)
     {
@@ -567,8 +562,8 @@ public sealed class StatTile : HeaderedContentControl
 
         protected override string GetClassNameCore() => nameof(StatTile);
 
-        // Reads "3, Helping now, 350 KB": figure first, then what it counts. An app whose figure reads better as one phrase
-        // ("5 connections, Today, 350 KB") sets AutomationProperties.Name, which wins.
+        // "3, Helping now, 350 KB": figure first. An app whose figure reads better as one phrase sets AutomationProperties.Name, which
+        // wins.
         protected override string GetNameCore() =>
             AutomationProperties.GetName(owner) is { Length: > 0 } given
                 ? given
@@ -584,10 +579,9 @@ public sealed class StatTile : HeaderedContentControl
 }
 
 /// <summary>
-/// A "Learn more" expander (<c>Brand.Style.Disclosure</c>) that a screen reader and the keyboard meet once, as its header. A stock expander is a group holding
-/// a button of the same name, so a reader heard the name twice, once as a group it could stop on, and Tab had to be told to skip it.
-/// A style cannot fix that because the expander makes its own automation peer, so this peer is not a control or a stop and has no name or expand/collapse
-/// of its own; its header (which says whether it is open) and text are found where the group was. Use it wherever <c>Brand.Style.Disclosure</c> is used.
+/// A "Learn more" expander that a screen reader and the keyboard meet once, as its header. A stock expander is a group holding a button of
+/// the same name, so a reader heard the name twice. A style cannot fix that because the expander makes its own automation peer. Use it
+/// wherever <c>Brand.Style.Disclosure</c> is used.
 /// </summary>
 public sealed class Disclosure : Expander
 {
@@ -615,11 +609,11 @@ public sealed class Disclosure : Expander
 }
 
 /// <summary>
-/// The header of a "Learn more": a toggle button with template <c>Brand.Style.DisclosureHeader</c> inside the <c>Brand.Style.Disclosure</c> expander, and the only
-/// part the keyboard and a screen reader reach. A screen reader hears "expanded" or "collapsed" (the ExpandCollapse pattern, not "on" and "off") under the expander's name.
-/// Enter and Space only open and close it; Enter never reaches the window's default button (Keep it in a confirmation; elsewhere, pressing Enter to read more could agree to something).
-/// A stock toggle button takes Enter only while <see cref="KeyboardNavigation.AcceptsReturnProperty"/> is true for it (a check box never does), so the header handles
-/// Enter and Space in the tunnelling half of the key regardless, once per press, not per key repeat. The tests send the real keys.
+/// The header of a "Learn more": the only part the keyboard and a screen reader reach. A screen reader hears "expanded" or "collapsed" (the
+/// ExpandCollapse pattern, not "on" and "off") under the expander's name.
+/// <para>Enter never reaches the window's default button, or pressing it to read more could agree to something. A stock toggle button takes
+/// Enter only while <see cref="KeyboardNavigation.AcceptsReturnProperty"/> is true for it, so the header handles Enter and Space
+/// itself.</para>
 /// </summary>
 public sealed class DisclosureHeader : ToggleButton
 {
@@ -629,8 +623,8 @@ public sealed class DisclosureHeader : ToggleButton
         ArgumentNullException.ThrowIfNull(e);
         if (e.Key is Key.Enter or Key.Space && (e.KeyboardDevice.Modifiers & (ModifierKeys.Control | ModifierKeys.Alt | ModifierKeys.Windows)) == ModifierKeys.None)
         {
-            // Handled in the tunnelling half: the window's default button is offered the key in the bubbling half, and not if it was handled.
-            // A held key toggles once.
+            // Handled in the tunnelling half: the window's default button is offered the key in the bubbling half, and not if it was
+            // handled.
             e.Handled = true;
             if (!BrandParts.StillHeld(e)) { IsChecked = IsChecked != true; }
             return;
@@ -685,7 +679,8 @@ public sealed class DisclosureHeader : ToggleButton
     {
         protected override string GetClassNameCore() => nameof(DisclosureHeader);
 
-        // The name the window gave the expander ("Legal, and what is shared") wins over the header's own text: the expander is not a stop, this is.
+        // The name the window gave the expander ("Legal, and what is shared") wins over the header's own text: the expander is not a stop,
+        // this is.
         protected override string GetNameCore() =>
             owner.TemplatedParent is Expander expander && AutomationProperties.GetName(expander) is { Length: > 0 } given ? given : base.GetNameCore();
 
@@ -716,8 +711,8 @@ public sealed class DisclosureHeader : ToggleButton
 }
 
 /// <summary>
-/// The small round "i" that shows or hides a setting's note. A toggle to the keyboard; a screen reader hears "collapsed" and "expanded", not "off" and "on".
-/// Its shape shows the state (an outlined "i" closed, a solid one open), not colour alone. Style: <c>Brand.Style.InfoGlyph</c>.
+/// The small round "i" that shows or hides a setting's note. A screen reader hears "collapsed" and "expanded", not "off" and "on". Its
+/// shape shows the state too: outlined closed, solid open. Style: <c>Brand.Style.InfoGlyph</c>.
 /// </summary>
 public sealed class InfoGlyphButton : ToggleButton
 {
@@ -770,9 +765,9 @@ public sealed class InfoGlyphButton : ToggleButton
 }
 
 /// <summary>
-/// The small state shape beside a line of words, sized to and growing with the text, so a state is never shown by colour alone. Same shapes as the tray and the state emblem:
-/// diamond for a problem, ring for a note ("nothing was changed"), disc for good, triangle for a warning. The words beside it say the same, so it is hidden from
-/// screen readers and takes no keyboard. Style: <c>Brand.Style.StateMark</c>.
+/// The small state shape beside a line of words, growing with the text, so a state is never shown by colour alone: diamond for a problem,
+/// ring for a note, disc for good, triangle for a warning. The words beside it say the same, so it is hidden from screen readers. Style:
+/// <c>Brand.Style.StateMark</c>.
 /// </summary>
 public sealed class StateMark : Control
 {
@@ -802,7 +797,7 @@ public sealed class StateMark : Control
     public static readonly DependencyProperty OnHeaderProperty =
         DependencyProperty.Register(nameof(OnHeader), typeof(bool), typeof(StateMark), new PropertyMetadata(false));
 
-    /// <summary>True on the band (About's), so the shape stands out from it in light and in dark; false, the default, on the window or a card.</summary>
+    /// <summary>True on the band (About's), so the shape stands out from it in light and in dark; false on the window or a card.</summary>
     public bool OnHeader
     {
         get => (bool)GetValue(OnHeaderProperty);

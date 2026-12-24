@@ -16,8 +16,8 @@ using System.Windows.Media;
 namespace Sgc.Shell.Design;
 
 /// <summary>
-/// One row of <see cref="DayChart"/>'s bars. A finished day is filled, today is an outline while it is still counting, a day with a count of nothing is a thin line and
-/// a day nobody counted is a gap. The marked day has a plate behind it and a line under it, so it shows also where there is no bar.
+/// One row of <see cref="DayChart"/>'s bars. Today is an outline while it is still counting, a day with a count of nothing is a thin line
+/// and a day nobody counted is a gap. The marked day has a plate behind it and a line under it, so it shows also where there is no bar.
 /// </summary>
 internal sealed class DayBars : FrameworkElement
 {
@@ -33,7 +33,9 @@ internal sealed class DayBars : FrameworkElement
     private double _top = 1;
     private int _marked = -1;
 
-    /// <summary>Creates the row. Its text size is set only so that it hears of a new one: the row grows with the words, up to half as high again.</summary>
+    /// <summary>
+    /// Creates the row. Its text size is set only so that it hears of a new one: the row grows with the words, up to half as high again.
+    /// </summary>
     public DayBars() => TextScale.SetFontSize(this, 14);
 
     /// <summary>The bars.</summary>

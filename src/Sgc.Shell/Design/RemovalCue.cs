@@ -15,9 +15,9 @@ using System.Windows;
 namespace Sgc.Shell.Design;
 
 /// <summary>
-/// Marks a button as one that removes something, so its template can draw a cue that is a shape and not a colour: a second line inside the edge, drawn only where
-/// the look asks for it (<c>Brand.DangerInset</c>, a thickness that is 0 in light and dark and 1 in high contrast, where colour is gone). Set by
-/// <c>Brand.Style.Button.QuietDanger</c>; an app never sets it.
+/// Marks a button as one that removes something, so its template can draw a second line inside the edge, a cue that is a shape and not a
+/// colour. <c>Brand.DangerInset</c> gives it a thickness only in high contrast. Set by <c>Brand.Style.Button.QuietDanger</c>; an app never
+/// sets it.
 /// </summary>
 public static class RemovalCue
 {

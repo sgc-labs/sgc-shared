@@ -38,11 +38,10 @@ public enum RingState
 public readonly record struct CraftLook(BrandMode Mode, bool Flying, Brush Ink, Brush Page);
 
 /// <summary>
-/// The picture at the top of a window: sky, ground, the family's ring, and the app's own craft, which the app hands in (<see cref="Craft"/>). A picture only: the
-/// words under it say the state, so a screen reader does not meet it and nothing in it can be pressed. When the state becomes <see cref="RingState.On"/> a light
-/// runs round the ring, the ring lights and the craft comes out, once, in <see cref="BrandMotion.Signature"/>; every other change fades in <see cref="BrandMotion.Normal"/>.
-/// Between changes nothing runs, and where Windows' animations are off the new picture is simply there. It gives way before the words do: it asks for no more
-/// than <see cref="Least"/> and fills what it is given.
+/// The picture at the top of a window: sky, ground, the family's ring, and the app's own craft (<see cref="Craft"/>). The words under it
+/// say the state, so a screen reader does not meet it. When the state becomes <see cref="RingState.On"/> a light runs round the ring and
+/// the craft comes out, once, in <see cref="BrandMotion.Signature"/>; every other change fades in <see cref="BrandMotion.Normal"/>. It
+/// gives way before the words do: it asks for no more than <see cref="Least"/> and fills what it is given.
 /// </summary>
 public sealed class RingPicture : FrameworkElement
 {
@@ -76,7 +75,9 @@ public sealed class RingPicture : FrameworkElement
     private static readonly DependencyProperty InkProperty = DependencyProperty.Register("Ink", typeof(Brush), typeof(RingPicture),
         new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
 
-    /// <summary>From this text size on, as the window is wider, the ring stands half as far again into the window and may be half as big again, beside bigger words.</summary>
+    /// <summary>
+    /// From this text size on, as the window is wider, the ring stands half as far again into the window and may be half as big again.
+    /// </summary>
     private const double BigText = 1.5;
 
     /// <summary>How far along its path the craft rests.</summary>
@@ -113,14 +114,19 @@ public sealed class RingPicture : FrameworkElement
         TextScale.SetFontSize(this, 14);   // nothing is written here: it is how the picture hears that the text size changed
     }
 
-    /// <summary>What the picture shows. A change while the window is in view moves; before that, and with Windows' animations off, it is there at once.</summary>
+    /// <summary>
+    /// What the picture shows. A change while the window is in view moves; before that, and with Windows' animations off, it is there at
+    /// once.
+    /// </summary>
     public RingState State
     {
         get => (RingState)GetValue(StateProperty);
         set => SetValue(StateProperty, value);
     }
 
-    /// <summary>The app's craft, drawn about 100 long with its nose to the right and its middle at 0,0. Asked for once for each look; none is drawn without it.</summary>
+    /// <summary>
+    /// The app's craft, drawn about 100 long with its nose to the right and its middle at 0,0. Asked for once for each look.
+    /// </summary>
     public Func<CraftLook, Drawing>? Craft
     {
         get => (Func<CraftLook, Drawing>?)GetValue(CraftProperty);
@@ -149,8 +155,8 @@ public sealed class RingPicture : FrameworkElement
     }
 
     /// <summary>
-    /// Whether the next change to <see cref="RingState.On"/> is the app's one signature moment (<c>DESIGN_SYSTEM.md</c> section 9.3). Switch it off once that was shown: people who
-    /// come and go while the work goes on are no beginning, and the picture then only fades.
+    /// Whether the next change to <see cref="RingState.On"/> is the app's one signature moment (<c>DESIGN_SYSTEM.md</c> section 9.3).
+    /// Switch it off once that was shown, or people who come and go would each look like a beginning.
     /// </summary>
     public bool Signature { get; set; } = true;
 
@@ -331,7 +337,9 @@ public sealed class RingPicture : FrameworkElement
 
         internal PictureColours Colours { get; }
 
-        /// <summary>The side of the ring that faces the person. The craft and its path come out of the ring, so nothing of them shows behind it.</summary>
+        /// <summary>
+        /// The side of the ring that faces the person. The craft and its path are cut to it, so nothing of them shows behind the ring.
+        /// </summary>
         internal Geometry Near { get; }
 
         private double Craft => 0.0083 * _rx;
@@ -360,7 +368,10 @@ public sealed class RingPicture : FrameworkElement
             return m;
         }
 
-        /// <summary>The sky, its stars, the lit ring's glow on it, and the ground. The near ground is the page the words stand on, so the picture has no lower edge.</summary>
+        /// <summary>
+        /// The sky, its stars, the lit ring's glow on it, and the ground. The near ground is the page the words stand on, so the picture
+        /// has no lower edge.
+        /// </summary>
         internal void Ground(DrawingContext dc, double lit)
         {
             dc.DrawRectangle(Colours.Sky, null, new Rect(0, 0, _w, _h));
@@ -435,7 +446,10 @@ public sealed class RingPicture : FrameworkElement
             dc.Pop();
         }
 
-        /// <summary>Half of everything, on the far side of a line along the ring. In high contrast it starts past the ring's edge, so that no line cuts the ring.</summary>
+        /// <summary>
+        /// Half of everything, on the far side of a line along the ring. In high contrast it starts past the ring's edge, so that no line
+        /// cuts the ring.
+        /// </summary>
         private StreamGeometry NearSide()
         {
             Vector along = new(0.5, 0.866), away = new(0.866, -0.5);

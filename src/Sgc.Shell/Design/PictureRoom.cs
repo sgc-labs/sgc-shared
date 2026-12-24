@@ -16,9 +16,9 @@ using System.Windows.Controls;
 namespace Sgc.Shell.Design;
 
 /// <summary>
-/// A window's picture over its words (<c>DESIGN_SYSTEM.md</c> section 5): the words have the height they need, and the picture the rest, up to <see cref="Most"/>. With less
-/// than <see cref="Least"/> left for it the picture goes, and so it does while the words want the room (<see cref="GivesWay"/>). Words higher than all the room are given
-/// that room: put them in a scroll area. The first child is the picture and the second the words.
+/// A window's picture over its words (<c>DESIGN_SYSTEM.md</c> section 5). The words have the height they need, and the picture the rest, up
+/// to <see cref="Most"/>; it goes when less than <see cref="Least"/> is left for it, or while the words want the room
+/// (<see cref="GivesWay"/>). Words higher than all the room need a scroll area. The first child is the picture and the second the words.
 /// </summary>
 public sealed class PictureRoom : Panel
 {

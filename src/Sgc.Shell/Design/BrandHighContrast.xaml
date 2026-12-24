@@ -63,13 +63,13 @@
     <SolidColorBrush x:Key="Brand.QuietEdge" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />   <!-- the outline of a quiet button: Windows' text colour -->
     <SolidColorBrush x:Key="Brand.Ring" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
     <SolidColorBrush x:Key="Brand.RingDisabled" Color="{DynamicResource {x:Static SystemColors.GrayTextColorKey}}" />   <!-- a control that is off: Windows' disabled colour, its edge as its text -->
-    <!-- the window's own edge, and the second line inside a removal button's edge: shapes for high contrast, where colour is gone; nothing in light and dark -->
+    <!-- the window's own edge, and the second line inside a removal button's edge: shapes, as colour is gone -->
     <Thickness x:Key="Brand.WindowEdge">2</Thickness>
     <Thickness x:Key="Brand.DangerInset">1</Thickness>
 
     <!-- lines -->
     <SolidColorBrush x:Key="Brand.Border" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
-    <!-- a pressed button keeps the window colour: high contrast shows the press by the ring, as it shows hovering, never by a fill under the label (Border is the text colour here) -->
+    <!-- a pressed button keeps the window colour: high contrast shows the press by the ring, never by a fill under the label -->
     <SolidColorBrush x:Key="Brand.Pressed" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
     <SolidColorBrush x:Key="Brand.BorderDisabled" Color="{DynamicResource {x:Static SystemColors.GrayTextColorKey}}" />
     <SolidColorBrush x:Key="Brand.BorderControl" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
@@ -91,19 +91,20 @@
     <SolidColorBrush x:Key="Brand.WarningTint" Color="Transparent" />
     <SolidColorBrush x:Key="Brand.ProblemTint" Color="Transparent" />
 
-    <!-- the history charts: Windows' highlight for the bars and its text colour for the allowance, drawn dashed, so the two differ by shape too -->
+    <!-- the history charts: the allowance is drawn dashed, so the two differ by shape too -->
     <SolidColorBrush x:Key="Brand.ChartUse" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" />
     <SolidColorBrush x:Key="Brand.ChartLimit" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
     <!-- a live graph's second line (upload, beside ChartUse for download): the text colour, drawn dashed -->
     <SolidColorBrush x:Key="Brand.ChartSecond" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
 
-    <!-- no brand colours: the hairline is one line and the working emblem's ring one stroke, both in the text colour (the highlight colour means selection and focus) -->
+    <!-- no brand colours: the hairline and the working emblem's ring are in the text colour, as the highlight colour means selection and
+         focus -->
     <SolidColorBrush x:Key="Brand.Blue" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
     <SolidColorBrush x:Key="Brand.Orange" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
     <SolidColorBrush x:Key="Brand.Hairline" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
     <SolidColorBrush x:Key="Brand.Star" Color="Transparent" />
 
-    <!-- the picture in a main window: the ring and the path in the text colour on the window colour, and nothing else -->
+    <!-- the picture in a main window: only the ring and the path are drawn -->
     <SolidColorBrush x:Key="Brand.PictureSky" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
     <SolidColorBrush x:Key="Brand.PictureFarGround" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
     <SolidColorBrush x:Key="Brand.PictureStar" Color="Transparent" />
@@ -120,6 +121,6 @@
 
     <sys:Double x:Key="Brand.ShadowOpacity">0</sys:Double>
 
-    <!-- the UAC shield's keyline in the label's colour (one of Windows' colours) on every button: its outline is drawn in the contrast theme's own colours -->
+    <!-- the UAC shield's keyline on every button: its outline is drawn in the contrast theme's own colours -->
     <sys:Boolean x:Key="Brand.ShieldEdged">True</sys:Boolean>
 </ResourceDictionary>

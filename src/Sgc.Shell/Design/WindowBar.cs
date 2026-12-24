@@ -38,9 +38,9 @@ public enum BarOver
 }
 
 /// <summary>
-/// The family's own title bar (DESIGN_SYSTEM.md section 5): the app's mark, the window's title, the <see cref="MoveWindowButton"/>, Minimise and Close, in the place of Windows' own. Windows
-/// still moves, snaps, minimises and closes the window, opens its menu and draws its shadow and its round corners: only what is seen in the bar is ours
-/// (<see cref="WindowChrome"/>).
+/// The family's own title bar (DESIGN_SYSTEM.md section 5): the app's mark, the window's title, the <see cref="MoveWindowButton"/>,
+/// Minimise and Close. Only what is seen in the bar is ours (<see cref="WindowChrome"/>): Windows still moves, snaps, minimises and closes
+/// the window, opens its menu and draws its shadow and round corners.
 /// </summary>
 public sealed class WindowBar : Grid
 {
@@ -103,8 +103,8 @@ public sealed class WindowBar : Grid
         bool sizes = window.ResizeMode is ResizeMode.CanResize or ResizeMode.CanResizeWithGrip;
         _chrome = new WindowChrome
         {
-            // One pixel at the bottom is what keeps Windows' shadow and round corners. It is under the window's own background, and at the top Windows' buttons would show
-            // for a moment while the window is drawn.
+            // One pixel at the bottom is what keeps Windows' shadow and round corners. At the top, Windows' buttons would show for a moment
+            // while the window is drawn.
             GlassFrameThickness = new Thickness(0, 0, 0, 1),
             CornerRadius = default,
             UseAeroCaptionButtons = false,
@@ -146,10 +146,13 @@ public sealed class WindowBar : Grid
         Lit();
     }
 
-    /// <summary>Gives the window the family's title bar. Call it once, before the window is shown, when its <see cref="Window.ResizeMode"/> is set.</summary>
-    /// <param name="window">The window. Its <see cref="Window.Title"/> is the name in the bar.</param>
+    /// <summary>
+    /// Gives the window the family's title bar. Call it once, before the window is shown, when its <see cref="Window.ResizeMode"/> is set.
+    /// </summary>
+    /// <param name="window">Its <see cref="Window.Title"/> is the name in the bar.</param>
     /// <param name="mark">The app's mark, for a dark surface.</param>
-    /// <param name="moves">Whether the bar has the button that sends the window to a corner: not in a question, the progress window or setup.</param>
+    /// <param name="moves">Whether the bar has the button that sends the window to a corner: not in a question, the progress window or
+    /// setup.</param>
     /// <param name="over">What the bar stands over.</param>
     public static void Give(Window window, ImageSource mark, bool moves = true, BarOver over = BarOver.Page)
     {
@@ -158,9 +161,10 @@ public sealed class WindowBar : Grid
     }
 
     /// <summary>The same with a mark that is made again when Windows' theme or high contrast changes while the window is open.</summary>
-    /// <param name="window">The window. Its <see cref="Window.Title"/> is the name in the bar.</param>
+    /// <param name="window">Its <see cref="Window.Title"/> is the name in the bar.</param>
     /// <param name="mark">Makes the app's mark for the colours now, on the window's thread.</param>
-    /// <param name="moves">Whether the bar has the button that sends the window to a corner: not in a question, the progress window or setup.</param>
+    /// <param name="moves">Whether the bar has the button that sends the window to a corner: not in a question, the progress window or
+    /// setup.</param>
     /// <param name="over">What the bar stands over.</param>
     public static void Give(Window window, Func<ImageSource> mark, bool moves = true, BarOver over = BarOver.Page)
     {
@@ -182,7 +186,10 @@ public sealed class WindowBar : Grid
         window.SourceInitialized += (_, _) => bar.Begin(before);
     }
 
-    /// <summary>What needs the window's handle. Windows' edge is in the brand's colour: without it a dark window is white for a moment before its first picture.</summary>
+    /// <summary>
+    /// What needs the window's handle. Without Windows' edge in the brand's colour a dark window is white for a moment before its first
+    /// picture.
+    /// </summary>
     /// <param name="before">The window's size before the chrome, or null for one that was on screen already.</param>
     private void Begin(Size? before)
     {
@@ -195,8 +202,9 @@ public sealed class WindowBar : Grid
     }
 
     /// <summary>
-    /// WPF has worked out the window's place by now, with Windows' own caption and borders still counted. One that is as big as its content has just lost them to the chrome: put in the
-    /// middle, it would stand too high by half of that. And one held to the screen's size keeps its size, so nothing asks for its edges to be looked at again.
+    /// WPF has worked out the window's place by now, with Windows' own caption and borders still counted. A window as big as its content
+    /// has just lost them to the chrome, so in the middle it would stand too high by half of that. One held to the screen's size keeps its
+    /// size, so nothing asks for its edges to be looked at again.
     /// </summary>
     /// <param name="before">Its size before the chrome.</param>
     private void PlaceAgain(Size before)
@@ -265,7 +273,10 @@ public sealed class WindowBar : Grid
         _ = into.Children.Add(button);
     }
 
-    /// <summary>A line marks the bar off while the page that touches it is scrolled: they are one colour in the light set. A list further down, or a menu's, is no such page.</summary>
+    /// <summary>
+    /// A line marks the bar off while the page that touches it is scrolled: they are one colour in the light set. A list further down, or a
+    /// menu's, is no such page.
+    /// </summary>
     private void Scroll(ScrollViewer? area)
     {
         if (area is null || !_window.IsAncestorOf(area) || Math.Abs(area.TranslatePoint(default, this).Y - ActualHeight) > 1.5) { return; }
@@ -282,8 +293,9 @@ public sealed class WindowBar : Grid
     }
 
     /// <summary>
-    /// The part of the window that moves it is as high as the bar. And a maximised window is a frame's width larger than its screen on every side, where Windows would have its own frame: the
-    /// content is moved in by that much, or the bar's top row would be cut off. Where a taskbar hides, the window's inside ends before the edge already (<see cref="LeaveRoom"/>).
+    /// The part of the window that moves it is as high as the bar. A maximised window is a frame's width larger than its screen on every
+    /// side, so the content is moved in by that much, or the bar's top row would be cut off. Where a taskbar hides, the window's inside
+    /// ends before the edge already (<see cref="LeaveRoom"/>).
     /// </summary>
     private void Fit()
     {
@@ -296,8 +308,8 @@ public sealed class WindowBar : Grid
     }
 
     /// <summary>
-    /// Leaves the room a taskbar needs at an edge where it hides itself (<see cref="HiddenTaskbar"/>). Windows takes a window whose inside covers the whole screen for a full screen one, and the
-    /// taskbar would not come back for the pointer.
+    /// Leaves the room a taskbar needs at an edge where it hides itself (<see cref="HiddenTaskbar"/>). Windows takes a window whose inside
+    /// covers the whole screen for a full screen one, and the taskbar would not come back for the pointer.
     /// </summary>
     private bool LeaveRoom(IntPtr place)
     {
@@ -313,8 +325,9 @@ public sealed class WindowBar : Grid
     }
 
     /// <summary>
-    /// Windows 11 shows its window layouts over a Maximise button only when the window says that the pointer is on one (Microsoft Learn, "Support snap layouts for desktop apps"). Windows then keeps
-    /// the mouse for itself there, so the button is lit, pressed and clicked from here.
+    /// Windows 11 shows its window layouts over a Maximise button only when the window says that the pointer is on one (Microsoft Learn,
+    /// "Support snap layouts for desktop apps"). Windows then keeps the mouse for itself there, so the button is lit, pressed and clicked
+    /// from here.
     /// </summary>
     private IntPtr Watch(IntPtr window, int message, IntPtr w, IntPtr l, ref bool handled)
     {
@@ -367,8 +380,9 @@ public sealed class WindowBar : Grid
     }
 
     /// <summary>
-    /// The window to minimise in place of one that has no button in the taskbar: its owner, or the owner's. By itself such a window would become a small stub over the taskbar. Windows hides
-    /// a window whose owner is minimised and shows it again with it (Microsoft Learn, "Window Features"). Null where the window has a button of its own, or no owner that is seen.
+    /// The window to minimise in place of one that has no button in the taskbar, which by itself would become a small stub over the
+    /// taskbar: its owner, or the owner's. Windows hides a window whose owner is minimised and shows it again with it (Microsoft Learn,
+    /// "Window Features"). Null where the window has a button of its own, or no owner that is seen.
     /// </summary>
     private static Window? InTheTaskbar(Window window)
     {
@@ -381,8 +395,8 @@ public sealed class WindowBar : Grid
     private const int MaximiseButton = 9;   // HTMAXBUTTON
 
     /// <summary>
-    /// Which edge or corner of the window sizes it at a point beside or in the bar, as Windows names it (HTTOP and so on), or 0. The chrome says so everywhere but over a button, and the
-    /// buttons are in the top right corner.
+    /// Which edge or corner of the window sizes it at a point beside or in the bar, as Windows names it (HTTOP and so on), or 0. The chrome
+    /// says so everywhere but over a button, and the buttons are in the top right corner.
     /// </summary>
     private int EdgeAt(IntPtr window, IntPtr place)
     {
@@ -410,7 +424,9 @@ public sealed class WindowBar : Grid
         return new Thickness(across, down, across, down);
     }
 
-    /// <summary>The bar of a window that is not in use is quieter, as Windows' own is; not in high contrast, where the colours are Windows' own.</summary>
+    /// <summary>
+    /// The bar of a window that is not in use is quieter, as Windows' own is; not in high contrast, where the colours are Windows' own.
+    /// </summary>
     private void Lit()
     {
         bool active = _window.IsActive;
@@ -489,8 +505,8 @@ internal enum CaptionPart
 }
 
 /// <summary>
-/// Minimise, Maximise or Close in the family's title bar. The keyboard does not stop on it, as it does not on Windows' own (Alt+Space and Alt+F4 are the keyboard's way); a screen reader and voice
-/// control find it by its name.
+/// Minimise, Maximise or Close in the family's title bar. The keyboard does not stop on it, as it does not on Windows' own (Alt+Space and
+/// Alt+F4); a screen reader and voice control find it by its name.
 /// </summary>
 internal sealed class CaptionButton : Button
 {
@@ -563,8 +579,9 @@ internal sealed class CaptionButton : Button
 }
 
 /// <summary>
-/// A small drawing in a title bar button, in the colour of the words beside it. Its line is whole pixels wide at every scale, so it is sharp, and as thin as Windows' own signs. It grows with
-/// the text up to <see cref="WindowBar.MostGrowth"/>. It says nothing to a screen reader: the button or the menu row it is in has the words.
+/// A small drawing in a title bar button, in the colour of the words beside it. Its line is whole pixels wide at every scale, so it is
+/// sharp. It grows with the text up to <see cref="WindowBar.MostGrowth"/>. It says nothing to a screen reader: the button or the menu row
+/// it is in has the words.
 /// </summary>
 internal abstract class PixelSign : FrameworkElement
 {

@@ -18,14 +18,18 @@ using System.Windows.Media;
 namespace Sgc.Shell.Design;
 
 /// <summary>
-/// One or two buttons over the whole width (<c>DESIGN_SYSTEM.md</c> section 5): one has all of it, two have half each, or the last has all that the other leaves
-/// (<see cref="LastLeads"/>). Where they do not fit side by side, as with large text, they stand under each other, each over the whole width. A collapsed button takes no room.
+/// One or two buttons over the whole width (<c>DESIGN_SYSTEM.md</c> section 5): two have half each, or the last has all that the other
+/// leaves (<see cref="LastLeads"/>). Where they do not fit side by side, as with large text, they stand under each other, each over the
+/// whole width.
 /// </summary>
 public sealed class ButtonPair : Panel
 {
     private const double Gap = 8;
 
-    /// <summary>Whether the last button is the one the window is about: it has all the width the other leaves and, under each other, stands first, for the Tab key too.</summary>
+    /// <summary>
+    /// Whether the last button is the one the window is about: it has all the width the other leaves and, under each other, stands first,
+    /// for the Tab key too.
+    /// </summary>
     public static readonly DependencyProperty LastLeadsProperty = DependencyProperty.Register(nameof(LastLeads), typeof(bool), typeof(ButtonPair),
         new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsArrange));
 
@@ -34,7 +38,10 @@ public sealed class ButtonPair : Panel
     /// <summary>No buttons yet.</summary>
     public ButtonPair() => BrandParts.PressOnce(this);
 
-    /// <summary>Whether the last button is the one the window is about: it has all the width the other leaves and, under each other, stands first, for the Tab key too.</summary>
+    /// <summary>
+    /// Whether the last button is the one the window is about: it has all the width the other leaves and, under each other, stands first,
+    /// for the Tab key too.
+    /// </summary>
     public bool LastLeads
     {
         get => (bool)GetValue(LastLeadsProperty);
@@ -43,7 +50,7 @@ public sealed class ButtonPair : Panel
 
     private bool LastFirst => _stacked && LastLeads;
 
-    /// <summary>The buttons in the order they stand in, which is the order of the Tab key and of a screen reader too: both go by this.</summary>
+    /// <summary>The buttons in the order they stand in, which the Tab key and a screen reader go by.</summary>
     protected override Visual GetVisualChild(int index) => base.GetVisualChild(LastFirst ? VisualChildrenCount - 1 - index : index);
 
     /// <inheritdoc />
