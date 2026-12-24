@@ -145,8 +145,8 @@ public sealed class DayChart : Control
         {
             double connections = Top(_days.Max(d => (double)d.Connections)), data = Top(Math.Max(1000, _days.Max(d => d.Bytes)));
             Put("AHeading", full ? "Last 30 days" : "Day by day");
-            Put("AConnectionsTop", "Scale 0 to " + connections.ToString("N0", CultureInfo.CurrentCulture));   // a bare number here was read as a total
-            Put("ADataTop", "Scale 0 to " + Formats.FormatTotal(data));
+            Put("AConnectionsTop", "0–" + connections.ToString("N0", CultureInfo.CurrentCulture));   // the top alone was read as a total
+            Put("ADataTop", "0–" + Formats.FormatTotal(data));
             Put("AFrom", _days.Count == 1 ? "Today" : Date(_days[0].Day));
             Put("ATo", full ? "Today" : string.Empty);
             _connections.Show([.. _days.Select(d => d.Counted ? (double?)d.Connections : null)], connections);
