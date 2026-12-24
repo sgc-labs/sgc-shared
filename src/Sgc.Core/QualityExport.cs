@@ -120,20 +120,26 @@ public static partial class QualityExport
     /// <summary>
     /// The outage CSV: each outage oldest first, in UTC and local time to the second, its minutes and 'router' or 'internet'.
     /// </summary>
-    public static string OutagesCsv(IReadOnlyList<Outage> outages, TimeZoneInfo? zone = null)
+    /// <param name="outages">The outages, in any order.</param>
+    /// <param name="zone">The local time zone; the PC's when left out.</param>
+    /// <param name="newestGoesOn">Whether the newest is not over: it has no end then, and its minutes are those so far.</param>
+    public static string OutagesCsv(IReadOnlyList<Outage> outages, TimeZoneInfo? zone = null, bool newestGoesOn = false)
     {
         ArgumentNullException.ThrowIfNull(outages);
         TimeZoneInfo z = zone ?? TimeZoneInfo.Local;
         var sb = new StringBuilder();
         sb.Append(OutagesHeader).Append("\r\n");
-        foreach (Outage o in outages.OrderBy(o => o.StartTicks))
+        Outage[] ordered = [.. outages.OrderBy(o => o.StartTicks)];
+        for (int i = 0; i < ordered.Length; i++)
         {
+            Outage o = ordered[i];
+            bool over = !newestGoesOn || i < ordered.Length - 1;
             var s = new DateTime(o.StartTicks, DateTimeKind.Utc);
             var e = new DateTime(o.EndTicks, DateTimeKind.Utc);
             sb.Append(s.ToString("yyyy-MM-ddTHH:mm:ssZ", Inv)).Append(',')
               .Append(Local(s, z).ToString("yyyy-MM-dd HH:mm:ss", Inv)).Append(',')
-              .Append(e.ToString("yyyy-MM-ddTHH:mm:ssZ", Inv)).Append(',')
-              .Append(Local(e, z).ToString("yyyy-MM-dd HH:mm:ss", Inv)).Append(',')
+              .Append(over ? e.ToString("yyyy-MM-ddTHH:mm:ssZ", Inv) : "").Append(',')
+              .Append(over ? Local(e, z).ToString("yyyy-MM-dd HH:mm:ss", Inv) : "").Append(',')
               .Append(F((o.EndTicks - o.StartTicks) / 6e8, "0.#")).Append(',')
               .Append(KindCsv().Replace(Kind(o.Kind), string.Empty)).Append("\r\n");
         }
