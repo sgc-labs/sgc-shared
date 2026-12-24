@@ -14,7 +14,7 @@ One product family: **Puddle Jumper**, **Chappa'ai** and **MALP**. They share on
 | What | Source of truth | This document |
 |---|---|---|
 | Colours, type sizes, spacing, radius | `src/Sgc.Shell/Design/Brand*.xaml` (tokens) | copies the values for reading; if they differ, the tokens win and this file is fixed in the same commit |
-| Controls and styles | `src/Sgc.Shell/Design/BrandStyles.xaml`, `BrandControls.cs`, `BrandTheme.cs`, `BrandTitleBar.cs`, `BrandMotion.cs` | names them |
+| Controls and styles | `src/Sgc.Shell/Design/BrandStyles.xaml`, one file for each control (`StatusHero.cs`), `BrandTheme.cs`, `BrandTitleBar.cs`, `BrandMotion.cs` | names them |
 | Contrast pairs | `BrandContrast.Pairings`, checked by `BrandTokenTests` | states the rule |
 | Each app's mark | `assets/logo-<app>/` in the app's own repository (never here) | states the rules every mark follows |
 | How Puddle Jumper applies it, window by window | `docs/design/puddle-jumper-design.md` in the PuddleJumper repository | the reference application |
