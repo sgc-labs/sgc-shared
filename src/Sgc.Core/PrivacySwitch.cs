@@ -76,10 +76,7 @@ public static class PrivacySwitch
         try
         {
             if (string.IsNullOrEmpty(appDir) || !Path.IsPathFullyQualified(appDir) || !Directory.Exists(appDir)) { return found; }
-            foreach (string file in Directory.EnumerateFiles(appDir))
-            {
-                if (Own.IsMatch(Path.GetFileName(file))) { found.Add(file); }
-            }
+            found.AddRange(Directory.EnumerateFiles(appDir).Where(file => Own.IsMatch(Path.GetFileName(file))));
         }
         catch (Exception)
         {

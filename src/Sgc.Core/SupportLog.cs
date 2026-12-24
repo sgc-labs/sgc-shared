@@ -213,9 +213,8 @@ internal static partial class SupportLogFormat
         List<SupportEntry> entries = [];
         if (bytes is null || bytes.Length == 0 || bytes.Length > MaxBytes * 2) { return entries; }
         string text = Encoding.Latin1.GetString(bytes);   // a byte is a character: nothing is decoded as anything wider
-        foreach (string raw in text.Split('\n'))
+        foreach (string line in text.Split('\n').Select(raw => raw.EndsWith('\r') ? raw[..^1] : raw))
         {
-            string line = raw.EndsWith('\r') ? raw[..^1] : raw;
             if (TryParse(line, out SupportEntry entry)) { entries.Add(entry); }
         }
         return entries;

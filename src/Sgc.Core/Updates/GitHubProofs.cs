@@ -97,9 +97,8 @@ internal sealed class GitHubProofs(ReleaseSource source) : IReleaseProofs
     {
         const int hashEnd = 64, nameStart = 66;
         byte[]? found = null;
-        foreach (string whole in Encoding.UTF8.GetString(sums).Split('\n'))
+        foreach (string line in Encoding.UTF8.GetString(sums).Split('\n').Select(whole => whole.EndsWith('\r') ? whole[..^1] : whole))
         {
-            string line = whole.EndsWith('\r') ? whole[..^1] : whole;
             if (line.Length != nameStart + name.Length || !line.EndsWith(name, StringComparison.Ordinal)) { continue; }
             if (found is not null
                 || line[hashEnd] != ' '
