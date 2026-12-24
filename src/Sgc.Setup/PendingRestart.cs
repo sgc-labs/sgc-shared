@@ -51,9 +51,8 @@ public static class PendingRestart
     {
         string inside = Inside(folder);
         return list
-            .Select(move => (From: FullPath(move.From), To: FullPath(move.To)))
-            .Where(move => IsInside(move.From, inside) || IsInside(move.To, inside))
-            .Select(move => move.From ?? "");
+            .Where(move => IsInside(FullPath(move.From), inside) || IsInside(FullPath(move.To), inside))
+            .Select(move => FullPath(move.From) ?? "");
     }
 
     /// <summary>The paths inside <paramref name="folder"/> that hold no file once Windows has gone through its list.</summary>

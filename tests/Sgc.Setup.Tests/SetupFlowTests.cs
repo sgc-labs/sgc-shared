@@ -11,8 +11,8 @@ namespace Sgc.Setup.Tests;
 public sealed class SetupFlowTests
 {
     private static SetupDetection Found(LaunchAction asked = LaunchAction.Install, bool same = false, bool older = false, bool newer = false, bool updates = false, bool earlier = false,
-        bool tooOld = false) =>
-        new(asked, same, older, newer, updates, earlier, tooOld);
+        bool tooOld = false, bool restart = false) =>
+        new(asked, same, older, newer, updates, earlier, tooOld, restart);
 
     [Fact]
     public void ANewPcGetsAnInstallAnOlderVersionAnUpdateAndTheSameVersionARepair()
@@ -71,6 +71,17 @@ public sealed class SetupFlowTests
         Assert.Equal(SetupRefusal.None, SetupFlow.RefusalFor(SetupJob.Remove, Found(updates: true)));
     }
 
+    [Fact]
+    public void ARestartThatWaitsRefusesEverythingButARemovalAfterEveryOtherRefusal()
+    {
+        foreach (SetupJob job in new[] { SetupJob.Install, SetupJob.Update, SetupJob.Repair })
+        {
+            Assert.Equal(SetupRefusal.RestartFirst, SetupFlow.RefusalFor(job, Found(restart: true)));
+            Assert.Equal(SetupRefusal.WindowsUpdates, SetupFlow.RefusalFor(job, Found(updates: true, restart: true)));
+        }
+        Assert.Equal(SetupRefusal.None, SetupFlow.RefusalFor(SetupJob.Remove, Found(LaunchAction.Uninstall, restart: true)));
+    }
+
     /// <summary>A Windows older than any the app starts on is refused before anything else, for every job but a removal.</summary>
     [Fact]
     public void AWindowsTooOldRefusesEverythingButARemovalBeforeAnyOtherRefusal()
@@ -124,6 +135,7 @@ public sealed class SetupFlowTests
         Assert.Equal(1638, SetupFlow.ExitCodeFor(SetupRefusal.NewerInstalled));   // ERROR_PRODUCT_VERSION
         Assert.Equal(1150, SetupFlow.ExitCodeFor(SetupRefusal.WindowsUpdates));   // ERROR_OLD_WIN_VERSION
         Assert.Equal(1150, SetupFlow.ExitCodeFor(SetupRefusal.WindowsTooOld));
+        Assert.Equal(350, SetupFlow.ExitCodeFor(SetupRefusal.RestartFirst));   // ERROR_FAIL_NOACTION_REBOOT
         Assert.Equal(1638, SetupFlow.ExitCodeFor(SetupRefusal.RemoveEarlier));   // ERROR_PRODUCT_VERSION: another version of this product is installed
         Assert.Equal(0, SetupFlow.ExitCodeFor(SetupRefusal.None));
     }

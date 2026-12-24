@@ -76,6 +76,9 @@ public enum SetupRefusal
 
     /// <summary>Windows is older than any the app starts on (<see cref="WindowsUpdates.FirstSupportedBuild"/>): no update of it helps.</summary>
     WindowsTooOld,
+
+    /// <summary>Windows still has files of the app to delete or replace at its next restart (<see cref="PendingRestart"/>).</summary>
+    RestartFirst,
 }
 
 /// <summary>What Burn found on the PC.</summary>
@@ -84,14 +87,21 @@ public enum SetupRefusal
 /// <param name="WindowsMissingUpdates">Windows 10 without the updates the app needs.</param>
 /// <param name="EarlierInstalled">An earlier install made by another installer is on the PC.</param>
 /// <param name="WindowsTooOld">Windows is older than any the app starts on.</param>
+/// <param name="RestartWaits">Windows still has files of the app to delete or replace at its next restart.</param>
 public sealed record SetupDetection(LaunchAction Requested, bool ThisInstalled, bool OlderInstalled, bool NewerInstalled, bool WindowsMissingUpdates, bool EarlierInstalled = false,
-    bool WindowsTooOld = false);
+    bool WindowsTooOld = false, bool RestartWaits = false);
 
 /// <summary>The setup's decisions, apart from Burn and the window.</summary>
 public static class SetupFlow
 {
     /// <summary>ERROR_SUCCESS_REBOOT_REQUIRED.</summary>
     public const int RestartRequired = 3010;
+
+    /// <summary>ERROR_FAIL_NOACTION_REBOOT: nothing was done, as Windows has to restart first.</summary>
+    public const int RestartFirst = 350;
+
+    /// <summary>ERROR_FAIL_REBOOT_REQUIRED: the job failed, and Windows has to restart.</summary>
+    public const int FailedRestartRequired = 3017;
 
     /// <summary>ERROR_INSTALL_USEREXIT.</summary>
     public const int Cancelled = 1602;
@@ -174,7 +184,8 @@ public static class SetupFlow
         if (found.WindowsTooOld) { return SetupRefusal.WindowsTooOld; }   // nothing else this run could do would start
         if (found.NewerInstalled && job is SetupJob.Install or SetupJob.Update) { return SetupRefusal.NewerInstalled; }
         if (found.EarlierInstalled) { return SetupRefusal.RemoveEarlier; }   // two programs in one folder: whatever this run would do, that one goes first
-        return found.WindowsMissingUpdates ? SetupRefusal.WindowsUpdates : SetupRefusal.None;
+        if (found.WindowsMissingUpdates) { return SetupRefusal.WindowsUpdates; }
+        return found.RestartWaits ? SetupRefusal.RestartFirst : SetupRefusal.None;
     }
 
     public static LaunchAction ActionFor(SetupJob job) => job switch
@@ -188,6 +199,7 @@ public static class SetupFlow
     {
         SetupRefusal.NewerInstalled or SetupRefusal.RemoveEarlier => NewerVersionInstalled,
         SetupRefusal.WindowsUpdates or SetupRefusal.WindowsTooOld => WindowsTooOld,
+        SetupRefusal.RestartFirst => RestartFirst,
         _ => 0,
     };
 
@@ -196,7 +208,7 @@ public static class SetupFlow
     /// <param name="restartRequired">Burn says Windows needs a restart to finish.</param>
     public static int ExitCodeFor(int status, bool restartRequired)
     {
-        if (restartRequired) { return status >= 0 ? RestartRequired : 3017; }   // ERROR_FAIL_REBOOT_REQUIRED
+        if (restartRequired) { return status >= 0 ? RestartRequired : FailedRestartRequired; }
         if (status >= 0) { return 0; }
         return (status & 0x7FFF0000) == 0x00070000 ? status & 0xFFFF : status;   // FACILITY_WIN32: the Windows error's own number
     }

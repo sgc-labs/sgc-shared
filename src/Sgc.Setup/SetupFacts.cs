@@ -125,6 +125,15 @@ public sealed record SetupWords
     /// <summary>When Windows is older than any the app starts on (<see cref="Sgc.Setup.WindowsUpdates.FirstSupportedBuild"/>). No update helps, so it has no button of its own.</summary>
     public required SetupPage WindowsTooOld { get; init; }
 
+    /// <summary>When Windows still has files of the app to delete or replace at its next restart, so nothing was started.</summary>
+    public required SetupPage RestartFirst { get; init; }
+
+    /// <summary>
+    /// When the restart would take away files that an install, an update or a repair put in place, keyed by those three jobs.
+    /// The app has to be installed again after it.
+    /// </summary>
+    public required IReadOnlyDictionary<SetupJob, SetupPage> FilesLost { get; init; }
+
     /// <summary>An earlier install by another installer is on the PC (<see cref="SetupFacts.EarlierUpgradeCodes"/>); <see cref="SetupPage.Primary"/> opens Windows'
     /// list of installed apps. Needed only by an app that names earlier upgrade codes.</summary>
     public SetupPage? RemoveEarlier { get; init; }

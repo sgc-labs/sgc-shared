@@ -134,7 +134,7 @@ internal static class Program
         bool choiceShown = false, saveFails = false, places = false, upgrade = false, shownAsked = false, everShown = false, byApp = false, restart = false, saysLines = false;
         string? toldText = null, wordsNow = null, removal = null;
         string removalSaid = "hidden", removalAsked = string.Empty;
-        bool keep = false, left = false;
+        bool keep = false, left = false, restartWaits = false, filesLost = false;
         int looked = 0;
         int wordsAsked = 0;
         ResumeType resume = ResumeType.None;
@@ -181,6 +181,8 @@ internal static class Program
             else if (args[i] == "--upgrade") { upgrade = true; }
             else if (args[i] == "--shown") { shownAsked = true; }
             else if (args[i] == "--restart") { restart = true; }
+            else if (args[i] == "--restart-waits") { restartWaits = true; reads = true; }
+            else if (args[i] == "--files-lost") { filesLost = true; reads = true; }
             else if (args[i] == "--words" && i + 1 < args.Length) { wordsNow = args[++i]; }
             else if (args[i] == "--removal" && i + 1 < args.Length) { removal = args[++i]; }
             else if (args[i] == "--keep") { keep = true; }
@@ -191,7 +193,7 @@ internal static class Program
             else { Console.Error.WriteLine("Unknown: " + args[i]); return 2; }
         }
         reads |= jobEnds is not null || works is not null || programThere || open is not null || tryAgain;   // the last screen is read: its step and its primary button
-        using StandInEngine engine = new(installed, args[3] switch { "older" => "0.9.0", "newer" => "2.0.0", _ => null }) { NeedsRestart = restart, PlanFails = planFails, RefuseElevation = refuseElevation, JobEnds = jobEnds, DetectFails = detectFails, PackageWorks = works is not null, ClosingUnsaid = works == "unsaid", Answer = shutdown switch { null => null, "after" => TimeSpan.Zero, "soon" => TimeSpan.FromMilliseconds(500), "never" => TimeSpan.FromSeconds(30), _ => throw new ArgumentException("--shutdown " + shutdown) } };
+        using StandInEngine engine = new(installed, args[3] switch { "older" => "0.9.0", "newer" => "2.0.0", _ => null }) { NeedsRestart = restart, PlanFails = planFails, RefuseElevation = refuseElevation, JobEnds = jobEnds, DetectFails = detectFails, PackageWorks = works is not null || (filesLost && jobEnds is null), ClosingUnsaid = works == "unsaid", Answer = shutdown switch { null => null, "after" => TimeSpan.Zero, "soon" => TimeSpan.FromMilliseconds(500), "never" => TimeSpan.FromSeconds(30), _ => throw new ArgumentException("--shutdown " + shutdown) } };
         using ManualResetEventSlim hold = new(false);
         if (held == "plan") { engine.PlanHold = hold; } else if (held == "apply") { engine.ApplyHold = hold; }   // Burn goes on once the session has ended
         SetupFacts facts = choice is null ? SampleSetup.Facts : SampleSetup.OptionsFacts;
@@ -456,6 +458,8 @@ internal static class Program
         };
         // the app's program is there to open, or not: never this PC's own files (the stand-in's folders are not Windows')
         setup.ProgramThere = path => programThere && path.EndsWith(SampleSetup.Facts.ProgramPath, StringComparison.Ordinal);
+        setup.RestartWaits = folder => restartWaits && folder == @"C:\Program Files\Sample App";
+        setup.RestartTakesFiles = folder => filesLost && folder == @"C:\Program Files\Sample App";
         if (cancelBeforeRollback) { engine.BeforeRollback = () => setup.Press(SetupButton.Cancel); }   // the person's Cancel lands during the job, before Burn rolls back
         bool saidCancelling = false;
         if (cancelBeforePackage)   // or while the files are made ready, before the package runs
@@ -622,7 +626,8 @@ internal static class Program
             }
             Shoot(facts, mode, SetupStep.Failed, SetupJob.Update, SetupRefusal.None, folder, "-busy", [1, 1.5], null, begun: true, programThere: true, code: SetupFlow.InstallerBusy);
             Shoot(facts, mode, SetupStep.Failed, SetupJob.Update, SetupRefusal.None, folder, "-policy", [1, 1.5], null, begun: true, programThere: true, code: SetupFlow.PolicyForbidden);
-            drawn += 2;
+            Shoot(facts, mode, SetupStep.Failed, SetupJob.Update, SetupRefusal.None, folder, "-files-lost", [1, 1.5], null, begun: true, filesLost: true);
+            drawn += 3;
             // a job that needs a restart to finish
             foreach (SetupJob job in new[] { SetupJob.Install, SetupJob.Update, SetupJob.Repair, SetupJob.Remove })
             {
@@ -677,13 +682,13 @@ internal static class Program
 
     // one screen in one set, checked, and drawn at each display scale
     private static void Shoot(SetupFacts facts, BrandMode mode, SetupStep step, SetupJob job, SetupRefusal refusal, string? folder, string kind, double[] scales, Action<SetupWindow>? change,
-        bool begun = false, bool programThere = false, int code = 1603, bool restartRequired = false)
+        bool begun = false, bool programThere = false, int code = 1603, bool restartRequired = false, bool filesLost = false)
     {
         SetupWindow w = new(facts) { ShowInTaskbar = false, ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -32000, Top = -32000 };
         try
         {
             if (facts.Options is { } offered) { w.Offer([.. offered.Choices.Select(_ => true)]); }
-            w.Present(SetupScreens.For(step, job, refusal, facts.Words, code, begun, programThere, restartRequired));
+            w.Present(SetupScreens.For(step, job, refusal, facts.Words, code, begun, programThere, restartRequired, filesLost));
             if (step == SetupStep.Working) { w.Progress(40); w.Step(facts.Words.Working[job].Line); }
             w.Show();
             change?.Invoke(w);

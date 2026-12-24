@@ -70,6 +70,8 @@ internal static class SampleSetup
         NewerInstalled = Page("A newer Sample App is installed", "Nothing was changed.", primary: "Open Sample App"),
         WindowsUpdates = Page("Windows needs its updates first", "Install them, then try again.", primary: "Open Windows Update"),
         WindowsTooOld = Page("Sample App needs a newer Windows", "Nothing was changed."),
+        RestartFirst = Page("Restart this PC first", "Then try again."),
+        FilesLost = Jobs(j => Page($"The {Noun(j)} did not finish", "Restart this PC, then install Sample App again.")),
         RemoveEarlier = Page("Remove the earlier Sample App first", "Then run this again.", primary: "Open installed apps"),
         Preparing = "Getting ready",
         CancelButton = "Cancel",
@@ -167,6 +169,7 @@ internal static class SampleSetup
         all.Add((SetupStep.Refused, SetupJob.Install, SetupRefusal.WindowsUpdates));
         all.Add((SetupStep.Refused, SetupJob.Install, SetupRefusal.RemoveEarlier));
         all.Add((SetupStep.Refused, SetupJob.Install, SetupRefusal.WindowsTooOld));
+        all.Add((SetupStep.Refused, SetupJob.Install, SetupRefusal.RestartFirst));
         return all;
     }
 

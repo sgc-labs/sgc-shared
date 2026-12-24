@@ -109,6 +109,12 @@ public sealed class SetupApplication : BootstrapperApplication
     /// <summary>Whether the app's program is there to open once a job ends. A test's stand-in.</summary>
     internal Func<string, bool> ProgramThere { get; set; } = System.IO.File.Exists;
 
+    /// <summary>Whether files in the app's folder wait for a restart. A test's stand-in.</summary>
+    internal Func<string, bool> RestartWaits { get; set; } = PendingRestart.WaitsForFilesIn;
+
+    /// <summary>Whether the restart takes files out of the app's folder. A test's stand-in.</summary>
+    internal Func<string, bool> RestartTakesFiles { get; set; } = PendingRestart.LosesFilesIn;
+
     /// <summary>Deletes the person's file of window places, by the app's name. The tests give their own, so that none touches the profile of whoever runs them.</summary>
     internal Action<string, Action<string>> RemovePlaces { get; set; } = Sgc.Core.WindowPlacesFile.RemoveForThisPerson;
 
@@ -455,7 +461,7 @@ public sealed class SetupApplication : BootstrapperApplication
             return;
         }
         SetupDetection found = new(requested, _thisInstalled, _older, _newer, WindowsUpdates.MissingOnThisPc(), EarlierInstalls.AnyOnThisPc(_facts.EarlierUpgradeCodes),
-            WindowsUpdates.TooOldOnThisPc());
+            WindowsUpdates.TooOldOnThisPc(), RestartWaits(AppFolder));
         _job = SetupFlow.JobFor(found);
         if (_retrying && _retryJob == SetupJob.Remove && _thisInstalled) { _job = SetupJob.Remove; }   // a removal asked for on the repair page is tried again as one
         SetupRefusal refusal = SetupFlow.RefusalFor(_job, found);
@@ -934,19 +940,21 @@ public sealed class SetupApplication : BootstrapperApplication
     private void Finish(int status, bool restartRequired)
     {
         bool cancelled = SetupFlow.WasCancelled(status, _cancelPassedOn);
-        bool close, passive = _passive && SetupFlow.PassiveCloses(cancelled, status, restartRequired);
+        bool filesLost = _started && _changeBegan && _job != SetupJob.Remove && RestartTakesFiles(AppFolder);
+        bool close, passive = _passive && !filesLost && SetupFlow.PassiveCloses(cancelled, status, restartRequired);
         lock (_gate)
         {
             // with the window's end: WindowGone after this sees the code and ends the run; before this, the window is known to be gone here
             bool kept = !_started && _exit != Undecided;   // a cancel on Checking before detection failed: it stands
             if (!kept) { _exit = cancelled ? SetupFlow.Cancelled : SetupFlow.ExitCodeFor(status, restartRequired); }
+            if (!kept && filesLost) { _exit = SetupFlow.FailedRestartRequired; }
             // a passive run shows progress and closes itself when done (SetupFlow.PassiveCloses). It stays open on a cancel (Cancel pressed, or a no to the permission
             // prompt, Burn's ERROR_INSTALL_USEREXIT, so someone is there); on a failure, which a closing window would leave looking done (an app that starts its own
             // removal passive would end with no word it is still installed); and on a job that needs a restart
             close = kept || _quiet || _noScreens || _windowFailed || _window is null || !_started && status >= 0;
             _finishing = true;
         }
-        TryLog($"finished: status 0x{status:X8}, restart {restartRequired}, cancelled {cancelled}");
+        TryLog($"finished: status 0x{status:X8}, restart {restartRequired}, cancelled {cancelled}, files lost at the restart {filesLost}");
         // the job is done, so its page's buttons wait too: a save can take some seconds, and there is nothing left to cancel
         OnWindow(w => w.Waiting(true));
         List<string> notSaved = [];
@@ -979,7 +987,7 @@ public sealed class SetupApplication : BootstrapperApplication
                 close |= _windowFailed || _window is null;   // a window that went while the run finished has no page to show
             }
         }
-        SetupStep step = cancelled ? SetupStep.Cancelled : status >= 0 ? SetupStep.Done : SetupStep.Failed;
+        SetupStep step = filesLost ? SetupStep.Failed : cancelled ? SetupStep.Cancelled : status >= 0 ? SetupStep.Done : SetupStep.Failed;
         int exit = _exit;
         // once Windows began changing the PC, an update or a repair may have closed the app: its page offers to open it again when its program is there, and so does a stopped or failed removal's; looked for after Windows put back what was there
         bool begun = _changeBegan;
@@ -991,7 +999,7 @@ public sealed class SetupApplication : BootstrapperApplication
         {
             seen = Looked(_ => { });
             SetupWords words = (seen ?? _facts).Words;
-            SetupScreen Unseen() => SetupScreens.For(step, job, SetupRefusal.None, words, exit, begun, programThere, restartRequired);
+            SetupScreen Unseen() => SetupScreens.For(step, job, SetupRefusal.None, words, exit, begun, programThere, restartRequired, filesLost);
             // a passive run closes by itself: only one the app started has somebody there to see the page
             if (close || _command?.Relation is RelationType.Upgrade || !(_seenPassive && _started && step == SetupStep.Done && words.Done.TryGetValue(job, out SetupPage? page) && page.Stays))
             {
@@ -1002,7 +1010,7 @@ public sealed class SetupApplication : BootstrapperApplication
             }
         }
         // an app that started its own update is opened again: updated, and the window closes; or as it was, and the page that says why stays
-        bool bringBack = _byTheApp && SetupFlow.BringsTheAppBack(job, step == SetupStep.Done, begun, restartRequired) && ProgramThere(ProgramFile);
+        bool bringBack = _byTheApp && !filesLost && SetupFlow.BringsTheAppBack(job, step == SetupStep.Done, begun, restartRequired) && ProgramThere(ProgramFile);
         OnWindow(w =>
         {
             w.Waiting(false);
@@ -1012,7 +1020,7 @@ public sealed class SetupApplication : BootstrapperApplication
                 w.Use(seen.Words);
                 _facts = seen;
             }
-            SetupScreen last = SetupScreens.For(step, job, SetupRefusal.None, _facts.Words, exit, begun, programThere, restartRequired);
+            SetupScreen last = SetupScreens.For(step, job, SetupRefusal.None, _facts.Words, exit, begun, programThere, restartRequired, filesLost);
             w.Present(last);
             LogPage(() => last);
             if (notSaved.Count > 0) { w.SayNotSaved(notSaved); }

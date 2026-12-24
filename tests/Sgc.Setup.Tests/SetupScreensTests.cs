@@ -33,6 +33,8 @@ public sealed class SetupScreensTests
         NewerInstalled = Page("newer"),
         WindowsUpdates = Page("updates"),
         WindowsTooOld = Page("too old"),
+        RestartFirst = Page("restart first"),
+        FilesLost = Jobs("files lost"),
         RemoveEarlier = Page("earlier") with { Primary = "open apps" },
         Preparing = "preparing",
         CancelButton = "cancel",
@@ -299,6 +301,37 @@ public sealed class SetupScreensTests
         Assert.Equal("too old", old.Page.Headline);
         Assert.Equal(SummaryLevel.Problem, old.Level);
         Assert.Equal((SetupButton.Close, SetupButton.None), (old.Primary, old.Secondary));
+    }
+
+    [Fact]
+    public void ARestartThatWaitsIsAWarningWithOnlyClose()
+    {
+        SetupScreen s = SetupScreens.For(SetupStep.Refused, SetupJob.Update, SetupRefusal.RestartFirst, Words, programThere: true);
+        Assert.Equal("restart first", s.Page.Headline);
+        Assert.Equal(SummaryLevel.Warning, s.Level);
+        Assert.Equal((SetupButton.Close, SetupButton.None, SetupButton.None), (s.Primary, s.Secondary, s.Danger));
+    }
+
+    [Theory]
+    [InlineData(SetupStep.Done, SetupJob.Install)]
+    [InlineData(SetupStep.Done, SetupJob.Update)]
+    [InlineData(SetupStep.Done, SetupJob.Repair)]
+    [InlineData(SetupStep.Failed, SetupJob.Update)]
+    [InlineData(SetupStep.Cancelled, SetupJob.Update)]
+    public void FilesTheRestartTakesAwayAreAJobThatDidNotFinish(SetupStep step, SetupJob job)
+    {
+        SetupScreen s = SetupScreens.For(step, job, SetupRefusal.None, Words, begun: true, programThere: true, restartRequired: true, filesLost: true);
+        Assert.Equal(Words.FilesLost[job], s.Page);
+        Assert.Equal((SetupStep.Failed, SummaryLevel.Problem), (s.Step, s.Level));
+        Assert.Equal((SetupButton.Close, SetupButton.None, SetupButton.None), (s.Primary, s.Secondary, s.Danger));
+    }
+
+    [Fact]
+    public void WordsWithoutAPageForLostFilesAreRefused()
+    {
+        SetupWords none = Words with { FilesLost = new Dictionary<SetupJob, SetupPage>() };
+        InvalidOperationException e = Assert.Throws<InvalidOperationException>(() => SetupScreens.CheckMidJobWords(none));
+        Assert.Equal("SetupWords.FilesLost has no page for Install.", e.Message);
     }
 
     /// <summary>A newer version installed is nothing wrong: the page is calm, opens that version when its program is there, and has only Close when not.</summary>

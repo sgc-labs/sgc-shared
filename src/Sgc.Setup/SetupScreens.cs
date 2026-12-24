@@ -139,7 +139,7 @@ public static class SetupScreens
     /// <summary>
     /// Refuses at once, when the setup is built, words that would fail on the window's thread later: the pages for an update or a repair stopped once Windows
     /// began changing the PC must exist for both jobs and have the words of the Open button as Primary, so a page is never missing, or drawn with a blank button,
-    /// <see cref="SetupWords.Blocked"/> and <see cref="SetupWords.RestartNeeded"/> must have a page for every job, and <see cref="SetupWords.Busy"/> one for every job but a removal. <see cref="SetupWords.RemoveStoppedWithoutApp"/> must be given. <see cref="SetupWords.NotOpened"/> and <see cref="SetupWords.NotOpenedYet"/> must have <c>{name}</c> in them, and
+    /// <see cref="SetupWords.Blocked"/> and <see cref="SetupWords.RestartNeeded"/> must have a page for every job, <see cref="SetupWords.Busy"/> and <see cref="SetupWords.FilesLost"/> one for every job but a removal. <see cref="SetupWords.RemoveStoppedWithoutApp"/> must be given. <see cref="SetupWords.NotOpened"/> and <see cref="SetupWords.NotOpenedYet"/> must have <c>{name}</c> in them, and
     /// <see cref="SetupWords.SettingsName"/> must be given. <see cref="SetupWords.WindowsUpdates"/> must have the words of its Windows Update button as Primary.
     /// </summary>
     /// <param name="words">The app's words.</param>
@@ -163,6 +163,10 @@ public static class SetupScreens
             if (job != SetupJob.Remove && (words.Busy is null || !words.Busy.TryGetValue(job, out SetupPage? busy) || busy is null))
             {
                 throw new InvalidOperationException($"SetupWords.{nameof(SetupWords.Busy)} has no page for {job}.");
+            }
+            if (job != SetupJob.Remove && (words.FilesLost is null || !words.FilesLost.TryGetValue(job, out SetupPage? lost) || lost is null))
+            {
+                throw new InvalidOperationException($"SetupWords.{nameof(SetupWords.FilesLost)} has no page for {job}.");
             }
         }
         if (words.RemoveStoppedWithoutApp is null)
@@ -228,10 +232,16 @@ public static class SetupScreens
     /// <param name="begun">Whether a package began to run before the run was cancelled or failed. An update's or repair's installer may then have closed the app, so their pages are <see cref="SetupWords.CancelledMidJob"/> and <see cref="SetupWords.FailedMidJob"/>. A removal stopped after that has <see cref="SetupWords.RemoveCancelled"/>, one stopped before it <see cref="SetupWords.Cancelled"/>.</param>
     /// <param name="programThere">Whether the app's program is there to open, for those pages, a stopped or failed removal's and the page that says a newer version is installed. If so they offer Open as primary with Close beside it; if not, a removal's page has only Close and <see cref="SetupWords.RemoveStoppedWithoutApp"/> replaces its line, which asks for the app to be opened.</param>
     /// <param name="restartRequired">Whether Windows must restart the PC to finish a <see cref="SetupStep.Done"/> job. The page is then <see cref="SetupWords.RestartNeeded"/> with the triangle and only Close, since some of the app's files change only on restart.</param>
+    /// <param name="filesLost">The restart would take away files the job put in place, so the job did not finish, whatever Windows Installer said.</param>
     public static SetupScreen For(SetupStep step, SetupJob job, SetupRefusal refusal, SetupWords words, int errorCode = 0, bool begun = false, bool programThere = false,
-        bool restartRequired = false)
+        bool restartRequired = false, bool filesLost = false)
     {
         ArgumentNullException.ThrowIfNull(words);
+        if (filesLost)
+        {
+            SetupPage again = words.FilesLost[job];
+            return new(SetupStep.Failed, job, SummaryLevel.Problem, again, false, SetupButton.Close, SetupButton.None, SetupButton.None, NotFinishedStatus);
+        }
         if (step == SetupStep.Done && restartRequired)
         {
             return new(step, job, SummaryLevel.Warning, words.RestartNeeded[job], false, SetupButton.Close, SetupButton.None, SetupButton.None, RestartStatus);
@@ -298,6 +308,8 @@ public static class SetupScreens
             // the same for missing updates: Windows Update, with Close beside it
             SetupStep.Refused when refusal == SetupRefusal.WindowsUpdates => new(step, job, SummaryLevel.Problem, WindowsUpdatesPage(words), false, SetupButton.OpenWindowsUpdate,
                 SetupButton.Close, SetupButton.None, RefusedStatus),
+            SetupStep.Refused when refusal == SetupRefusal.RestartFirst =>
+                new(step, job, SummaryLevel.Warning, words.RestartFirst, false, SetupButton.Close, SetupButton.None, SetupButton.None, RefusedStatus),
             // a newer version is nothing wrong: the page is calm, and opens that version when the words give the button and its program is there
             SetupStep.Refused when refusal == SetupRefusal.NewerInstalled => NewerInstalledScreen(job, words, programThere),
             _ => new(step, job, SummaryLevel.Problem, words.WindowsTooOld, false, SetupButton.Close, SetupButton.None, SetupButton.None, RefusedStatus),

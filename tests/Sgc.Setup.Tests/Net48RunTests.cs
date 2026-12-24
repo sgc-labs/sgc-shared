@@ -84,7 +84,7 @@ public sealed class Net48RunTests
             (int code, string output, string errors) = await Run(TimeSpan.FromMinutes(4), "--out", folder);
             Assert.True(code == 0, $"the 4.8 run ended with {code}: {output}{errors}");
             Assert.StartsWith(".NET Framework 4.8", output, StringComparison.Ordinal);
-            int screens = (SampleSetup.Screens.Count + SampleSetup.BegunScreens.Count + SampleSetup.RemovalScreens.Count + 4 + 4 + 5) * 3;   // and each job Windows refused its permission, each needing a restart, and five Windows Installer refused, in each set
+            int screens = (SampleSetup.Screens.Count + SampleSetup.BegunScreens.Count + SampleSetup.RemovalScreens.Count + 4 + 4 + 5 + 1) * 3;   // and each job Windows refused its permission, each needing a restart, five Windows Installer refused, and one whose files the restart takes, in each set
             Assert.Contains($"drew {screens} screens", output, StringComparison.Ordinal);
             Assert.Contains("drew 9 more at 225% text or with Learn more open", output, StringComparison.Ordinal);   // in each set: Ready to install and to repair at 225% text, and Learn more open
             Assert.Contains("drew 9 where what a button opens was not opened", output, StringComparison.Ordinal);   // in each set: the app not opened, not opened yet, Settings not opened
@@ -392,6 +392,28 @@ public sealed class Net48RunTests
         (int code, string output, string errors) = await Run(TimeSpan.FromMinutes(2), ["--setup", .. how.Split(' ')]);
         Assert.True(code == 0, $"the setup did not quit ({code}): {output}{errors}");
         Assert.Equal(burnSaw.Replace("{0}", SampleSetup.Facts.ProgramPath, StringComparison.Ordinal), output.Trim());
+    }
+
+    /// <summary>
+    /// Files of the app that wait for a restart: before a job nothing is started, but a removal goes on. After a job, files the restart would take away are never
+    /// a job that is done, and the page stays, also in a passive run.
+    /// </summary>
+    [Theory]
+    [InlineData("Install Full new --restart-waits", "quit 350 plan none apply none notices 0 last Refused Close \"Restart this PC first\"")]
+    [InlineData("Install Full older --by-app --program-there --restart-waits", "quit 350 plan none apply none notices 0 last Refused Close \"Restart this PC first\"")]
+    [InlineData("Install None older --restart-waits", "quit 350 plan none apply none notices 0 last none")]
+    [InlineData("Uninstall Full installed --press --restart-waits", "quit 0 plan Uninstall apply handle notices 0 last Done Close \"Sample App is removed\"")]
+    [InlineData("Install Full older --by-app --program-there --restart --files-lost", "quit 3017 plan Install apply handle notices 0 last Failed Close \"The update did not finish\"")]
+    [InlineData("Install Passive older --program-there --files-lost", "quit 3017 plan Install apply handle notices 0 last Failed Close \"The update did not finish\"")]
+    [InlineData("Install None older --restart --files-lost", "quit 3017 plan Install apply handle notices 0 last none")]
+    [InlineData("Repair Full installed --press --job-ends cancelled --program-there --files-lost", "quit 3017 plan Repair apply handle notices 0 last Failed Close \"The repair did not finish\"")]
+    [InlineData("Repair Full installed --press --refuse-elevation --files-lost", "quit 1602 plan Repair apply handle notices 0 page last Cancelled TryAgain \"Nothing was changed\"")]
+    [InlineData("Uninstall Full installed --press --restart --files-lost", "quit 3010 plan Uninstall apply handle notices 0 last Done Close \"Restart this PC to finish the removal\"")]
+    public async Task ARestartThatWindowsOwesIsNeverPassedOver(string how, string burnSaw)
+    {
+        (int code, string output, string errors) = await Run(TimeSpan.FromMinutes(2), ["--setup", .. how.Split(' ')]);
+        Assert.True(code == 0, $"the setup did not quit ({code}): {output}{errors}");
+        Assert.Equal(burnSaw, output.Trim());
     }
 
     /// <summary>
