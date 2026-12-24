@@ -787,6 +787,17 @@ public sealed class StateMark : Control
         set => SetValue(LevelProperty, value);
     }
 
+    /// <summary>Whether this line's state is still being found out: an open ring in place of the shape.</summary>
+    public static readonly DependencyProperty CheckingProperty =
+        DependencyProperty.Register(nameof(Checking), typeof(bool), typeof(StateMark), new PropertyMetadata(false));
+
+    /// <summary>True while this line of a list is still being found out (DESIGN_SYSTEM.md section 12). Never beside a statement, which has no shape then.</summary>
+    public bool Checking
+    {
+        get => (bool)GetValue(CheckingProperty);
+        set => SetValue(CheckingProperty, value);
+    }
+
     /// <summary>Whether it sits on the dark band (<c>Brand.Header</c>), where it takes the <c>Brand.*OnHeader</c> colours.</summary>
     public static readonly DependencyProperty OnHeaderProperty =
         DependencyProperty.Register(nameof(OnHeader), typeof(bool), typeof(StateMark), new PropertyMetadata(false));

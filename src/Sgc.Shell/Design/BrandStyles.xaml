@@ -495,6 +495,8 @@
                         <Ellipse x:Name="AGood" Width="16" Height="16" Fill="{DynamicResource Brand.Good}" Visibility="Collapsed" />
                         <Polygon x:Name="AWarning" Points="9,2 17,16 1,16" Fill="{DynamicResource Brand.Warning}" Stroke="{DynamicResource Brand.Warning}" StrokeThickness="1"
                                  StrokeLineJoin="Round" Visibility="Collapsed" />
+                        <Path x:Name="AChecking" Data="M9,2.5 A6.5,6.5 0 1 1 2.5,9" Stroke="{DynamicResource Brand.Paused}" StrokeThickness="3" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              Visibility="Collapsed" />
                     </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="Level" Value="Problem">
@@ -509,11 +511,19 @@
                             <Setter TargetName="AWarning" Property="Visibility" Value="Visible" />
                             <Setter TargetName="APaused" Property="Visibility" Value="Collapsed" />
                         </Trigger>
+                        <Trigger Property="Checking" Value="True">
+                            <Setter TargetName="AChecking" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="APaused" Property="Visibility" Value="Collapsed" />
+                            <Setter TargetName="AProblem" Property="Visibility" Value="Collapsed" />
+                            <Setter TargetName="AGood" Property="Visibility" Value="Collapsed" />
+                            <Setter TargetName="AWarning" Property="Visibility" Value="Collapsed" />
+                        </Trigger>
                         <!-- on the dark band: the colours that stand out from it in every theme -->
                         <Trigger Property="OnHeader" Value="True">
                             <Setter TargetName="AProblem" Property="Fill" Value="{DynamicResource Brand.ProblemOnHeader}" />
                             <Setter TargetName="AProblem" Property="Stroke" Value="{DynamicResource Brand.ProblemOnHeader}" />
                             <Setter TargetName="APaused" Property="Stroke" Value="{DynamicResource Brand.PausedOnHeader}" />
+                            <Setter TargetName="AChecking" Property="Stroke" Value="{DynamicResource Brand.PausedOnHeader}" />
                             <Setter TargetName="AGood" Property="Fill" Value="{DynamicResource Brand.GoodOnHeader}" />
                             <Setter TargetName="AWarning" Property="Fill" Value="{DynamicResource Brand.WarningOnHeader}" />
                             <Setter TargetName="AWarning" Property="Stroke" Value="{DynamicResource Brand.WarningOnHeader}" />
