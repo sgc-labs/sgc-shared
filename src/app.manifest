@@ -2,9 +2,8 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later
      Copyright (C) 2026 SGC Labs contributors -->
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <!-- The one manifest of the three windowed programs (Chappa'ai, MALP, Puddle Jumper): each project names it with ApplicationManifest, and
-       TextScaleLayoutTests reads it back out of each built .exe. Runs as the person who starts it (anything that needs administrator
-       rights is done by the elevated helper, which Windows asks about). -->
+  <!-- The one manifest of the three windowed programs (Chappa'ai, MALP, Puddle Jumper). Runs as the person who starts it: anything that
+       needs administrator rights is done by the elevated helper, which Windows asks about. -->
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v2">
     <security>
       <requestedPrivileges xmlns="urn:schemas-microsoft-com:asm.v3">
@@ -18,9 +17,9 @@
       <supportedOS Id="{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}" />
     </application>
   </compatibility>
-  <!-- Per-monitor DPI awareness, version 2 (issue sgc-labs/PuddleJumper#27). Without this WPF runs system-DPI aware: a window dragged to a screen with a
-       different scale is stretched and blurry, and its size, text and the tray icon are wrong there. With it the window is drawn at each
-       screen's own scale and follows when it moves. "true/pm" is for Windows versions that know only the first form. -->
+  <!-- Per-monitor DPI awareness, version 2. Without it WPF is system-DPI aware: a window dragged to a screen with a different scale is
+       stretched and blurry, and its size, text and the tray icon are wrong there. "true/pm" is for Windows versions that know only the
+       first form. -->
   <application xmlns="urn:schemas-microsoft-com:asm.v3">
     <windowsSettings>
       <dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">true/pm</dpiAware>

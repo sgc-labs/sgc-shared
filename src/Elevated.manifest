@@ -2,9 +2,9 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later
      Copyright (C) 2026 SGC Labs contributors -->
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <!-- asInvoker, not requireAdministrator: the app starts the helper with the "runas" verb, which is what shows Windows' approval prompt, and the
+  <!-- asInvoker, not requireAdministrator: the app starts the helper with the "runas" verb, which shows Windows' approval prompt, and the
        helper itself refuses to do anything without administrator rights. With requireAdministrator, a helper started by anything else (a
-       double-click, another program) would show the prompt for a program that then does nothing. No UI access: the helper shows nothing. -->
+       double-click, another program) would show the prompt for a program that then does nothing. -->
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v2">
     <security>
       <requestedPrivileges xmlns="urn:schemas-microsoft-com:asm.v3">
