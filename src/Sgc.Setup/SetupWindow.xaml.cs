@@ -11,9 +11,11 @@
 // such a combination shall include the source code for the parts of those libraries used
 // as well as that of the covered work.
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using Sgc.Core;
 using Sgc.Shell;
@@ -45,7 +47,7 @@ public sealed partial class SetupWindow : Window
         BrandWindow.Prepare(this);
         InitializeComponent();
         Title = facts.AppName + " setup";   // in the title bar, in the taskbar and to a screen reader: the app's own window may be beside it
-        WindowBar.Give(this, facts.Mark(), moves: false);
+        WindowBar.Give(this, facts.Mark, moves: false);   // the function, not the picture: the bar makes the mark again when Windows' theme or high contrast changes
         APicture.Craft = Safe(facts.Craft);
         ALineSaid.SaidBy = ASaid.SaidBy = ANotSaved.SaidBy = AHero;
         ShowLinkWords();
@@ -64,6 +66,7 @@ public sealed partial class SetupWindow : Window
             if (_focusOnLoad is { } target) { _ = target.Focus(); }
             _focusOnLoad = null;
         };
+        PreviewKeyDown += (_, e) => e.Handled |= e.Key is Key.Enter or Key.Space && _changed is { } at && Clock() - at < Settle;
         APrimary.Click += (_, _) => Press(_screen?.Primary ?? SetupButton.None);
         ASecondary.Click += (_, _) => Press(_screen?.Secondary ?? SetupButton.None);
         ADanger.Click += (_, _) => Press(_screen?.Danger ?? SetupButton.None);
@@ -73,6 +76,14 @@ public sealed partial class SetupWindow : Window
         ScrollAccess.KeyboardReachable(AScroll, facts.AppName + " setup, scrolling text");   // and the keyboard can scroll it when there is something to scroll to
         Present(SetupScreens.For(SetupStep.Checking, SetupJob.Install, SetupRefusal.None, facts.Words));
     }
+
+    /// <summary>How long Enter and Space press nothing after the buttons change what they do: a second press meant for the button before must not press the one that took its place.</summary>
+    internal static readonly TimeSpan Settle = TimeSpan.FromMilliseconds(500);
+
+    /// <summary>The time since some moment, which only goes on; a test sets its own.</summary>
+    internal Func<TimeSpan> Clock { get; set; } = () => TimeSpan.FromSeconds(Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency);
+
+    private TimeSpan? _changed;
 
     /// <summary>A button was pressed, or the window's close box (as Cancel while a job runs, as Close otherwise).</summary>
     public event Action<SetupButton>? Pressed;
@@ -225,6 +236,7 @@ public sealed partial class SetupWindow : Window
         SetupScreen? before = _screen;
         _screen = screen;
         _cancelling = false;
+        if (before is not null && (before.Primary, before.Secondary) != (screen.Primary, screen.Secondary)) { _changed = Clock(); }
         SetupWords words = _words;
         AHero.Checking = screen.WithoutShape;
         AHero.Level = screen.Level;

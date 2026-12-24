@@ -337,6 +337,36 @@ public sealed class SetupWindowTests
         finally { w.MayClose = true; w.Close(); }
     });
 
+    /// <summary>A second Enter on Install must not press the Cancel that took its place, nor one meant for Cancel the button that comes after it.</summary>
+    [Fact]
+    public void ASecondPressOfAKeyDoesNotReachTheButtonThatTookThePlace() => Sta.Run(() =>
+    {
+        SetupWindow w = Shown(SetupStep.Ready, SetupJob.Install, SetupRefusal.None);
+        TimeSpan now = TimeSpan.FromMinutes(1);
+        w.Clock = () => now;
+        List<SetupButton> pressed = [];
+        w.Pressed += pressed.Add;
+        try
+        {
+            w.Present(SetupScreens.For(SetupStep.Checking, SetupJob.Install, SetupRefusal.None, Words));
+            w.Present(SetupScreens.For(SetupStep.Ready, SetupJob.Install, SetupRefusal.None, Words));   // by this test's clock
+            now += SetupWindow.Settle;
+            _ = Looks.Press(w, Key.Enter);
+            Assert.Equal([SetupButton.Go], pressed);
+            w.Present(SetupScreens.For(SetupStep.Working, SetupJob.Install, SetupRefusal.None, Words));
+            foreach (Key key in new[] { Key.Enter, Key.Space })
+            {
+                now += TimeSpan.FromMilliseconds(200);
+                Assert.True(Looks.Press(w, key));   // taken by the window, and nothing pressed
+                Assert.Single(pressed);
+            }
+            now += SetupWindow.Settle;
+            _ = Looks.Press(w, Key.Enter);
+            Assert.Equal([SetupButton.Go, SetupButton.Cancel], pressed);   // meant now
+        }
+        finally { w.MayClose = true; w.Close(); }
+    });
+
     /// <summary>New words from the app reach the links too, on the page on show as on the next.</summary>
     [Fact]
     public void NewWordsReachTheLinks() => Sta.Run(() =>
