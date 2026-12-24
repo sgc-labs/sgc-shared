@@ -40,7 +40,7 @@ public partial class ProgressWindow : Window
     private ITimer? _hintClock;
     private bool _closed;
     private IDisposable? _following;
-    private string _appName = "";
+    private readonly string _appName = "";
     private ProgressHeadlines _headlines = ProgressHeadlines.Plain;
 
     /// <summary>

@@ -163,8 +163,9 @@ public sealed partial class SetupWindow : Window
         ShowOptions();
     }
 
-    private CheckBox? _removal;
-    private TextBlock? _removalLine, _removalKept, _removalMore;
+    private readonly CheckBox? _removal;
+    private readonly TextBlock? _removalLine, _removalKept;
+    private TextBlock? _removalMore;
     private bool _removalOffered;
 
     private void SayRemoval()
