@@ -134,14 +134,18 @@ public sealed class ScreenLimitsTests
         "PuddleJumper.App.Tests/SettingsWindowWave2Tests.cs",
         "PuddleJumper.App.Tests/WindowLookTests.cs",
         "PuddleJumper.App.Tests/XamlWarmUp.cs",
+        "Sgc.Setup.Tests/SetupWindows.cs",
         "Sgc.Shell.Tests/BrandWindowTests.cs",
         "Sgc.Shell.Tests/ConfirmWindowTests.cs",
         "Sgc.Shell.Tests/ModalOwnerTests.cs",
         "Sgc.Shell.Tests/OpeningAnnouncementTests.cs",
+        "Sgc.Shell.Tests/PlacementTestBase.cs",
         "Sgc.Shell.Tests/Design/BannerPictureTests.cs",
+        "Sgc.Shell.Tests/Design/BarWindows.cs",
         "Sgc.Shell.Tests/Design/BrandControlTests.cs",
         "Sgc.Shell.Tests/Design/BrandLiveTests.cs",
         "Sgc.Shell.Tests/Design/BrandPolishTests.cs",
+        "Sgc.Shell.Tests/Design/ChoiceButtons.cs",
         "Sgc.Shell.Tests/Design/DisclosureRevealTests.cs",
         "Sgc.Shell.Tests/Design/DisclosureTests.cs",
         "Sgc.Shell.Tests/Design/ElevationTests.cs",
@@ -149,6 +153,7 @@ public sealed class ScreenLimitsTests
         "Sgc.Shell.Tests/Design/HeroPictureTests.cs",
         "Sgc.Shell.Tests/Design/NoticePictureTests.cs",
         "Sgc.Shell.Tests/Design/PartSheet.cs",
+        "Sgc.Shell.Tests/Design/StatTileTests.cs",
         "Sgc.Shell.Tests/Design/TextBoxPaddingTests.cs",
         "Sgc.Shell.Tests/HistoryViewsTests.cs",
         "Sgc.Shell.Tests/LooksPictureTests.cs",
@@ -186,7 +191,7 @@ public sealed class ScreenLimitsTests
         // in the library's own repository after the split) is not stale
         stale.AddRange(NotSizeDependent.Where(n => Directory.Exists(Path.Combine(tests, n.Split('/')[0]))
             && !seen.Contains(n)
-            &&!stale.Any(s => s.StartsWith(n, StringComparison.Ordinal)))
+            && !stale.Any(s => s.StartsWith(n, StringComparison.Ordinal)))
             .Select(n => n + " (no longer there, or no longer shows a window)"));
         Assert.True(unmarked.Count == 0,
             "these make up a screen or show a window and are neither marked " + Mark + " nor in NotSizeDependent: "

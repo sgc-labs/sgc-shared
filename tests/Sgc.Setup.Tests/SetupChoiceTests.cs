@@ -501,7 +501,7 @@ public sealed class SetupChoiceTests : IDisposable
             Assert.Equal([false], w.Picks.Additions);
             (string Label, string Line)[] words = [(SampleSetup.Choice.Label, SampleSetup.Choice.Line), (SampleSetup.StartChoice.Label, ""),
                 (SampleSetup.Shortcut.Label, "")];
-            List<string> walked = SetupWindowTests.Walked(UIElementAutomationPeer.CreatePeerForElement(w));
+            List<string> walked = SetupWindows.Walked(UIElementAutomationPeer.CreatePeerForElement(w));
             foreach ((CheckBox box, (string label, string line)) in boxes.Zip(words))
             {
                 AutomationPeer peer = UIElementAutomationPeer.CreatePeerForElement(box);
@@ -559,7 +559,7 @@ public sealed class SetupChoiceTests : IDisposable
             Assert.Contains(SampleSetup.Choice.NotSaved, heard, StringComparison.Ordinal);
             Assert.Contains(SampleSetup.StartChoice.NotSaved, heard, StringComparison.Ordinal);
             // heard there only, and pointing at the lines finds the statement
-            Assert.DoesNotContain(w.ANotSavedLine.Text, SetupWindowTests.Walked(UIElementAutomationPeer.CreatePeerForElement(w)));
+            Assert.DoesNotContain(w.ANotSavedLine.Text, SetupWindows.Walked(UIElementAutomationPeer.CreatePeerForElement(w)));
             Point middle = w.ANotSavedLine.PointToScreen(new Point(w.ANotSavedLine.ActualWidth / 2, w.ANotSavedLine.ActualHeight / 2));
             Assert.Same(UIElementAutomationPeer.CreatePeerForElement(w.AHero),
                 UIElementAutomationPeer.CreatePeerForElement(w.ANotSaved).GetPeerFromPoint(middle));
