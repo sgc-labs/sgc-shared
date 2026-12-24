@@ -93,6 +93,48 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
         }
     });
 
+    /// <summary>A window as high as its content opens in the middle of its owner, though WPF places it while Windows' own caption is still counted.</summary>
+    [HiddenDesktopFact]   // on a real screen: WPF puts a window in the middle of its owner only there
+    public void AWindowAsHighAsItsContentOpensInTheMiddle() => Sta.Run(() =>
+    {
+        Window owner = Open(at: new Point(150, 60));
+        Window window = new() { Title = "Sample", Width = 420, SizeToContent = SizeToContent.Height, Content = new Border { Height = 180 }, ResizeMode = ResizeMode.CanMinimize, ShowInTaskbar = false, ShowActivated = false, Owner = owner, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        window.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Window");
+        BrandTheme.Use(window, BrandMode.Light);
+        WindowBar.Give(window, Mark());
+        window.Show();
+        try
+        {
+            Looks.Settle(window);
+            output.WriteLine($"owner {owner.Left}, {owner.Top}, {owner.ActualWidth} x {owner.ActualHeight}; window {window.Left}, {window.Top}, {window.ActualWidth} x {window.ActualHeight}");
+            Assert.Equal(owner.Top + (owner.ActualHeight / 2), window.Top + (window.ActualHeight / 2), 1.0);
+            Assert.Equal(owner.Left + (owner.ActualWidth / 2), window.Left + (window.ActualWidth / 2), 1.0);
+        }
+        finally { window.Close(); owner.Close(); }
+    });
+
+    /// <summary>One with more in it than the screen has room for ends at the screen's edge, not a border's width below it.</summary>
+    [Fact]
+    public void AWindowWithTooMuchInItEndsAtTheScreensEdge() => Sta.Run(() =>
+    {
+        Rect area = new(-10000, -10000, 1366, 720);
+        using IDisposable screen = ScrollAccess.UseWorkArea(_ => area);
+        Window window = new() { Title = "Sample", Width = 420, SizeToContent = SizeToContent.Height, Content = new ScrollViewer { Content = new Border { Height = 2000 } }, ResizeMode = ResizeMode.CanMinimize, ShowInTaskbar = false, ShowActivated = false, Left = area.Left + 200, Top = area.Top + 300, WindowStartupLocation = WindowStartupLocation.Manual };
+        window.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Window");
+        BrandTheme.Use(window, BrandMode.Light);
+        WindowBar.Give(window, Mark());
+        ScrollAccess.FitToScreen(window);
+        window.Show();
+        try
+        {
+            Looks.Settle(window);
+            Rect seen = SeenFrame.Of(window);
+            output.WriteLine($"seen {seen} in {area}");
+            Assert.True(seen.Top >= area.Top - 0.5 && seen.Bottom <= area.Bottom + 0.5, $"{seen} is not inside {area}");
+        }
+        finally { window.Close(); }
+    });
+
     [Fact]
     public void AWindowNobodyGaveItToKeepsWindowsOwnBar() => Sta.Run(() =>
     {

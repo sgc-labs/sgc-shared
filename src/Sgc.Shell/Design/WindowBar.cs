@@ -130,19 +130,44 @@ public sealed class WindowBar : Grid
         WindowBar bar = new(window, mark, moves);
         window.SetValue(BarProperty, bar);
         window.SetResourceReference(Control.TemplateProperty, "Brand.Template.Window.OwnBar");
+        if (new WindowInteropHelper(window).Handle != IntPtr.Zero)
+        {
+            WindowChrome.SetWindowChrome(window, bar._chrome);
+            bar.Begin(before: null);
+            return;
+        }
+        Size before = default;
+        window.SourceInitialized += (_, _) => before = new Size(window.ActualWidth, window.ActualHeight);   // asked for before the chrome's own, which takes Windows' caption away then and there
         WindowChrome.SetWindowChrome(window, bar._chrome);
-        if (new WindowInteropHelper(window).Handle != IntPtr.Zero) { bar.Begin(); }
-        else { window.SourceInitialized += (_, _) => bar.Begin(); }
+        window.SourceInitialized += (_, _) => bar.Begin(before);
     }
 
     /// <summary>What needs the window's handle. Windows' edge is in the brand's colour: without it a dark window is white for a moment before its first picture.</summary>
-    private void Begin()
+    /// <param name="before">The window's size before the chrome, or null for one that was on screen already.</param>
+    private void Begin(Size? before)
     {
         void Colour() => BrandTitleBar.Apply(_window, () => BrandWindow.Mode);
         Colour();
         IDisposable following = BrandTheme.FollowWhile(null, _ => { Colour(); _mark.Source = _draw(); });   // Windows' own colour in high contrast, also when it is switched while the window is open
         _window.Closed += (_, _) => following.Dispose();
         HwndSource.FromHwnd(new WindowInteropHelper(_window).Handle).AddHook(Watch);   // after the chrome's own, so it is asked first
+        if (before is { } size) { PlaceAgain(size); }
+    }
+
+    /// <summary>
+    /// WPF has worked out the window's place by now, with Windows' own caption and borders still counted. One that is as big as its content has just lost them to the chrome: put in the
+    /// middle, it would stand too high by half of that. And one held to the screen's size keeps its size, so nothing asks for its edges to be looked at again.
+    /// </summary>
+    /// <param name="before">Its size before the chrome.</param>
+    private void PlaceAgain(Size before)
+    {
+        if (_window.WindowStartupLocation != WindowStartupLocation.Manual && _window.SizeToContent != SizeToContent.Manual)
+        {
+            double narrower = before.Width - _window.ActualWidth, lower = before.Height - _window.ActualHeight;
+            if (narrower > 0) { _window.Left += narrower / 2; }
+            if (lower > 0) { _window.Top += lower / 2; }
+        }
+        ScreenFollower.Of(_window).Refit(force: true);
     }
 
     /// <summary>Whether the pointer is on a button that Windows itself watches.</summary>
@@ -330,17 +355,17 @@ public sealed class WindowBar : Grid
         [DllImport("user32.dll", ExactSpelling = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool GetWindowRect(IntPtr window, out HiddenTaskbar.Box place);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        [return: MarshalAs(UnmanagedType.Bool)]
         internal static extern bool TrackMouseEvent(ref Track track);
 
         [DllImport("user32.dll", ExactSpelling = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [return: MarshalAs(UnmanagedType.Bool)]
         internal static extern bool IsZoomed(IntPtr window);
-
-        [DllImport("user32.dll", ExactSpelling = true)]
-        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        internal static extern bool GetWindowRect(IntPtr window, out HiddenTaskbar.Box place);
 
         [DllImport("user32.dll", ExactSpelling = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
