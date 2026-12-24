@@ -35,7 +35,7 @@ Calm, capable, kind. Well-made infrastructure: not a toy, not a security product
 
 ### 1.1 Signature: the ring
 
-The apps and their installers look custom-made and expensive, with a restrained sci-fi feel: a precise instrument, not a spectacle. Nothing cheesy, and nothing that recalls any film or series, in shape, word or sound.
+The apps and their installers look custom-made, with a restrained sci-fi feel: a precise instrument, not a spectacle. Nothing cheesy, and nothing that recalls any film or series in shape or sound. The names are a nod to science fiction, the look is our own.
 
 - **The ring is the family's motif.** Every mark is built on one (§7). It is in the picture in the main window (§2.5), the About window's moving mark (§9.4) and the tray mark, and it is the shape arrival takes: the signature moment is the ring lighting up (§9.3).
 - **Instrument-grade detail.** Hairlines sit on whole device pixels at every scale; one stroke weight per size; figures are tabular; shapes are centred optically, not just by their boxes; nothing is approximate.
