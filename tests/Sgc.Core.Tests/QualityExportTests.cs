@@ -204,6 +204,8 @@ public sealed class QualityExportTests : IDisposable
         Assert.Equal("", QualityExport.DayText(Outages(), new DateTime(2026, 11, 18), Zone));
         Assert.Equal("1 outage, under 1 min",
             QualityExport.DayText([new(Utc(11, 20, 4, 5), Utc(11, 20, 4, 5, 59), "internet")], new DateTime(2026, 11, 20), Zone));
+        Assert.Equal("1 outage, 2 min",
+            QualityExport.DayText([new(Utc(11, 20, 4, 5), Utc(11, 20, 4, 7, 40), "internet")], new DateTime(2026, 11, 20), Zone));
     }
 
     [Fact]

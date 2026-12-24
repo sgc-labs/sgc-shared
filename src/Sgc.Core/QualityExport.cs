@@ -244,9 +244,9 @@ public static partial class QualityExport
         return sb.ToString();
     }
 
-    /// <summary>Minutes in words, to the nearest: '22 min', or 'under 1 min' below a minute.</summary>
+    /// <summary>Whole minutes in words, as a list of outages has them: '22 min', or 'under 1 min' below a minute.</summary>
     private static string Minutes(double seconds) =>
-        seconds < 60 ? "under 1 min" : FrameworkNumber.Format(seconds / 60, "N0", CultureInfo.CurrentCulture) + " min";
+        seconds < 60 ? "under 1 min" : FrameworkNumber.Format(Math.Floor(seconds / 60), "N0", CultureInfo.CurrentCulture) + " min";
 
     private static string Cause(string? kind) => kind switch
     {
