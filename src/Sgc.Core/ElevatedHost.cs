@@ -16,9 +16,9 @@ using System.IO.Pipes;
 namespace Sgc.Core;
 
 /// <summary>
-/// The elevated helper's whole job, apart from starting up (docs/elevated-helper.md): connect to the pipe the app made, read one
-/// request, check it is the operation it was started for and is on its allowlist, run it with <see cref="ElevatedRunner"/>
-/// (announcing each step), write the result, and return an exit code. It shows nothing and reads nothing else.
+/// The elevated helper's whole job, apart from starting up (docs/elevated-helper.md): read one request from the pipe the app made, check it
+/// is the operation it was started for and is on its allowlist, run it with <see cref="ElevatedRunner"/>, write the result, and return an
+/// exit code.
 /// </summary>
 public static class ElevatedHost
 {
@@ -31,7 +31,10 @@ public static class ElevatedHost
     /// <summary>Exit codes: the request was refused before anything was done, or the pipe never carried one.</summary>
     public const int Refused = 2;
 
-    /// <summary>Exit codes: Windows would not let the helper open the pipe, which is open to the app's account and SYSTEM only: another administrator's account approved the prompt. Not 3, which is the launcher's own (src\Sgc.Launcher, cannotStart).</summary>
+    /// <summary>
+    /// Another administrator's account approved the prompt, so Windows would not let the helper open the pipe. Not 3, which is the
+    /// launcher's own (src\Sgc.Launcher, cannotStart).
+    /// </summary>
     public const int AnotherAccount = 4;
 
     /// <summary>Exit codes: a file of the install is in use, and nothing was begun.</summary>
@@ -39,16 +42,21 @@ public static class ElevatedHost
 
     private static readonly TimeSpan ConnectWithin = TimeSpan.FromSeconds(10);
 
-    /// <summary>How long the app has to send its request once connected, and to take each message the helper sends: an app that does neither must not keep an elevated process waiting.</summary>
+    /// <summary>
+    /// How long the app has to send its request, and to take each message: one that does neither must not keep an elevated process waiting.
+    /// </summary>
     public static readonly TimeSpan TalkWithin = TimeSpan.FromSeconds(30);
 
-    /// <summary>Runs the helper's one operation over the pipe. <paramref name="cancel"/> is cancelled when the helper is told to stop.</summary>
+    /// <summary>
+    /// Runs the helper's one operation over the pipe. <paramref name="cancel"/> is cancelled when the helper is told to stop.
+    /// </summary>
     /// <param name="pipeName">From <see cref="ElevatedPipe.NewName"/>.</param>
     /// <param name="operations">The allowlist of operations, by name.</param>
     /// <param name="expectedOp">The operation named on the command line; a request for any other is refused.</param>
     /// <param name="rule">Who may have made the pipe, and the one account a request may name.</param>
-    /// <param name="log">The support log: what the helper did or why it did nothing, in the closed vocabulary of <see cref="ISupportLog"/>; optional.</param>
-    /// <param name="busy">True when another helper holds the one-at-a-time <see cref="HelperLock"/>: the request is read and answered with <see cref="ElevatedWhy.Busy"/>, and nothing is done.</param>
+    /// <param name="log">The support log, or null.</param>
+    /// <param name="busy">True when another helper holds the <see cref="HelperLock"/>: the request is answered with
+    /// <see cref="ElevatedWhy.Busy"/>, and nothing is done.</param>
     public static Task<int> RunAsync(string pipeName, IReadOnlyDictionary<string, IElevatedOperation> operations, string expectedOp, IElevatedPeerRule rule, CancellationToken cancel, ISupportLog? log = null, bool busy = false) =>
         RunAsync(pipeName, operations, expectedOp, rule, TalkWithin, cancel, log, busy);
 
@@ -113,7 +121,7 @@ public static class ElevatedHost
         }
         catch (Exception e) when (e is IOException or InvalidDataException or OperationCanceledException or ObjectDisposedException)
         {
-            // The pipe closed, sent too much, or was not read: stop. A run that had a result keeps it (its changes are made, and the app is gone).
+            // The pipe closed, sent too much, or was not read. A run that had a result keeps it: its changes are made, and the app is gone.
             if (result is null)
             {
                 if (started) { log.RunEnded(SupportOutcome.Other, Refused, took.Elapsed); }
@@ -124,20 +132,24 @@ public static class ElevatedHost
         return result.Done ? Worked : Failed;
     }
 
-    /// <summary>A request's <c>userSid</c>, if any, must be the app's own account. The pipe is not trusted to name one, so a request
-    /// cannot grant its permissions to anyone but the user who started the helper.</summary>
+    /// <summary>
+    /// A request's <c>userSid</c>, if any, must be the app's own account, so a request cannot grant its permissions to anyone but the user
+    /// who started the helper.
+    /// </summary>
     private static bool NamesOnlyTheApp(ElevatedRequest request, IElevatedPeerRule rule) =>
         !request.Args.TryGetValue("userSid", out System.Text.Json.JsonElement named)
         || (named.ValueKind == System.Text.Json.JsonValueKind.String && string.Equals(named.GetString(), rule.UserSid, StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>Parses exactly <c>--pipe &lt;name&gt; --op &lt;operation&gt;</c>, in that order; everything else goes over the pipe.
-    /// The name must come from <see cref="ElevatedPipe.NewName"/>; the operation must be lowercase.</summary>
+    /// <summary>
+    /// Parses exactly <c>--pipe &lt;name&gt; --op &lt;operation&gt;</c>, in that order. The name must be of
+    /// <see cref="ElevatedPipe.NewName"/>'s form; the operation must be lowercase.
+    /// </summary>
     public static bool TryParseArgs(string[] args, out string pipeName, out string operation) =>
         TryParseArgs(args, out pipeName, out operation, out bool keepSupportLog) && keepSupportLog;
 
     /// <summary>
-    /// Parses <c>--pipe &lt;name&gt; --op &lt;operation&gt;</c>, followed by <c>--support-log off</c> (<see cref="SupportLogOption.Name"/>) only
-    /// when the app forbids the helper's support log. The option never takes a path, and no other argument is accepted.
+    /// The same, followed by <c>--support-log off</c> (<see cref="SupportLogOption.Name"/>) only when the app forbids the helper's support
+    /// log. No other argument is accepted.
     /// </summary>
     /// <param name="keepSupportLog">False when <c>--support-log off</c> is given.</param>
     public static bool TryParseArgs(string[] args, out string pipeName, out string operation, out bool keepSupportLog)

@@ -44,26 +44,27 @@ public interface IElevatedEnvironment
     /// <summary>Makes this folder the process's current folder, so nothing is looked for in the one the app started it from.</summary>
     void SetCurrentFolder(string folder);
 
-    /// <summary>The helper's support log in this already-checked folder; none by default.
-    /// The real one keeps a log only if administrators and SYSTEM alone can change this folder
-    /// and every folder above it, and never throws.</summary>
+    /// <summary>
+    /// The helper's support log in this already-checked folder; none by default. The real one keeps a log only if administrators and SYSTEM
+    /// alone can change this folder and every folder above it, and never throws.
+    /// </summary>
     ISupportLog OpenSupportLog(string folder) => NoSupportLog.Instance;
 
     /// <summary>
-    /// The support log of this folder when one is already there: none by default. A removal by the installer writes to a log that exists and
-    /// never makes one. The real one makes nothing, and never throws.
+    /// The support log of this folder when one is already there, for a removal by the installer, which never makes one. None by default.
+    /// The real one never throws.
     /// </summary>
     ISupportLog OpenExistingSupportLog(string folder) => NoSupportLog.Instance;
 
     /// <summary>
-    /// Takes the one-helper-at-a-time lock (<see cref="HelperLock"/>) for this folder: the lock to hold until the helper ends, or null when another
-    /// helper, or another program, holds it. Nothing is locked by default. The real one throws when the lock cannot be made or opened for any other reason.
+    /// Takes the one-helper-at-a-time lock (<see cref="HelperLock"/>) for this folder; null when another helper, or another program, holds
+    /// it. The real one throws when the lock cannot be made or opened for any other reason.
     /// </summary>
     IDisposable? TakeLock(string folder) => NoLock.Instance;
 
     /// <summary>
-    /// At the app's removal, after this helper has let go of the lock it took and closed the log: deletes the lock's files and the support log, and the
-    /// support folder when nothing else is in it (<see cref="HelperLock.RemoveFiles(string)"/>). Nothing by default. The real one never throws.
+    /// At the app's removal, after this helper has let go of its lock and closed the log: deletes both, and the support folder when nothing
+    /// else is in it (<see cref="HelperLock.RemoveFiles(string)"/>). The real one never throws.
     /// </summary>
     void RemoveLockFiles(string folder)
     {
@@ -155,10 +156,9 @@ public sealed class WindowsElevatedEnvironment : IElevatedEnvironment
 }
 
 /// <summary>
-/// The whole of an elevated helper's <c>Main</c> (docs/elevated-helper.md), shared by every app's helper: each supplies only its allowlist
-/// of operations. The helper checks itself before it opens the pipe (not run from a folder others can change; administrator rights; a real
-/// account), reads nothing from the environment, and ends with an exit code (<see cref="ElevatedHost"/>); nothing it meets ends it with an
-/// unhandled error, so Windows never shows a crash window on top of the administrator prompt.
+/// The whole of an elevated helper's <c>Main</c> (docs/elevated-helper.md): each app supplies only its allowlist of operations. The helper
+/// checks itself before it opens the pipe (not run from a folder others can change; administrator rights; a real account), reads nothing
+/// from the environment, and never ends with an unhandled error, so Windows shows no crash window on top of the administrator prompt.
 /// </summary>
 public static partial class ElevatedEntry
 {
@@ -172,15 +172,21 @@ public static partial class ElevatedEntry
 
     /// <summary>Runs the helper for its command line, or for the single argument Windows Installer passes at removal.</summary>
     /// <param name="args"><c>--pipe &lt;name&gt; --op &lt;operation&gt;</c>, or <see cref="ElevatedUninstallJob.Argument"/> alone.</param>
-    /// <param name="uninstall">What to do when Windows Installer removes the app; null if the helper has no such job, and then that argument is refused like any other.</param>
+    /// <param name="uninstall">What to do when Windows Installer removes the app; null if the helper has no such job, and then that
+    /// argument is refused.</param>
     /// <param name="environment">Defaults to the real process.</param>
     public static Task<int> RunAsync(string[] args, Func<string, IReadOnlyDictionary<string, IElevatedOperation>> allowlist, string appExeName, ElevatedUninstallJob? uninstall, IElevatedEnvironment? environment = null, CancellationToken cancel = default) =>
         RunAsync(args, allowlist, appExeName, uninstall, null, environment, cancel);
 
-    /// <summary>Runs the helper for its command line, or for one of the two command lines Windows Installer passes: at removal, and once the app is installed or updated.</summary>
-    /// <param name="args"><c>--pipe &lt;name&gt; --op &lt;operation&gt;</c>, or <see cref="ElevatedUninstallJob.Argument"/> alone or followed by the name of one of its steps, or <see cref="ElevatedInstallJob.Argument"/> alone or followed by one SID.</param>
-    /// <param name="uninstall">What to do when Windows Installer removes the app; null if the helper has no such job, and then that argument is refused like any other.</param>
-    /// <param name="install">What to do when Windows Installer has installed or updated the app; null if the helper has no such job, and then that argument is refused like any other.</param>
+    /// <summary>
+    /// Runs the helper for its command line, or for one of the two Windows Installer passes: at removal, and once the app is installed or
+    /// updated.
+    /// </summary>
+    /// <param name="args"><c>--pipe &lt;name&gt; --op &lt;operation&gt;</c>, or <see cref="ElevatedUninstallJob.Argument"/> alone or
+    /// followed by the name of one of its steps, or <see cref="ElevatedInstallJob.Argument"/> alone or followed by one SID.</param>
+    /// <param name="uninstall">What to do when Windows Installer removes the app; null if the helper has no such job, and then that
+    /// argument is refused.</param>
+    /// <param name="install">What to do when it has installed or updated the app; null in the same way.</param>
     /// <param name="environment">Defaults to the real process.</param>
     public static async Task<int> RunAsync(string[] args, Func<string, IReadOnlyDictionary<string, IElevatedOperation>> allowlist, string appExeName, ElevatedUninstallJob? uninstall, ElevatedInstallJob? install, IElevatedEnvironment? environment = null, CancellationToken cancel = default)
     {
@@ -194,14 +200,15 @@ public static partial class ElevatedEntry
         ISupportLog log = NoSupportLog.Instance;
         try
         {
-            // Until these pass nothing is written anywhere: a helper started by anything but its app, from a folder others can change, or without
-            // administrator rights leaves no trace (it could not be trusted with a log, and it says nothing either).
+            // Until these pass nothing is written anywhere: a helper started by anything but its app, from a folder others can change, or
+            // without administrator rights leaves no trace, because it could not be trusted with a log.
             if (!ElevatedHost.TryParseArgs(args, out string pipe, out string operation, out bool keepSupportLog)) { return ElevatedHost.Refused; }
             string? self = env.SelfPath;
             if (self is null || !Path.IsPathFullyQualified(self) || env.CheckFolder(self) is not null) { return ElevatedHost.Refused; }   // never run from a folder others can change
             if (!env.IsAdministrator) { return ElevatedHost.Refused; }   // only ever with administrator rights
             string folder = Path.GetDirectoryName(self)!;
-            log = keepSupportLog ? env.OpenSupportLog(folder) : NoSupportLog.Instance;   // the app said so (--support-log off, from the person's choice to keep no logs): nothing is opened, made or written, and an existing log is left as it is
+            // --support-log off, from the person's choice to keep no logs: an existing log is left as it is
+            log = keepSupportLog ? env.OpenSupportLog(folder) : NoSupportLog.Instance;
             string? user = env.UserSid;
             if (user is null || !env.IsRealUser(user))   // acts for a person's account, not for a service or an account Windows does not know
             {
@@ -221,8 +228,8 @@ public static partial class ElevatedEntry
                 log.Refused(SupportRefusal.RecordsOdd);   // Windows' records are odd
                 return ElevatedHost.Refused;
             }
-            // One helper at a time: held until this one ends. When another holds it, this one still answers its app (once it has checked who that is
-            // and read a request that is its own), so the person is told in a sentence, and it changes nothing.
+            // Held until this one ends. When another holds it, this one still answers its app (once it has checked who that is and read a
+            // request that is its own), so the person is told in a sentence, and it changes nothing.
             using IDisposable? held = env.TakeLock(folder);
             return await ElevatedHost.RunAsync(pipe, operations, operation, new AppPeerRule(folder, appExeName, user, env.Peers), cancel, log, busy: held is null).ConfigureAwait(false);
         }

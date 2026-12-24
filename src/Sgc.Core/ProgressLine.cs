@@ -15,8 +15,8 @@ namespace Sgc.Core;
 using System;
 
 /// <summary>
-/// The family's one rule for a line about what is happening now, as Windows writes progress text: it ends in an ellipsis
-/// ("Installing files…", "Checking this PC…"), and an outcome sentence ends in a full stop.
+/// A line about what is happening now ends in an ellipsis ("Installing files…"), as Windows writes progress text; an outcome ends in a full
+/// stop.
 /// </summary>
 public static class ProgressLine
 {

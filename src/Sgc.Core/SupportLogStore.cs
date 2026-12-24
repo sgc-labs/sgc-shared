@@ -13,12 +13,11 @@
 namespace Sgc.Core;
 
 /// <summary>
-/// The helper's support log: <c>support\support.log</c> in the helper's own folder (docs/elevated-helper.md, "Support log").
-/// The helper already trusts that folder because it will not run unless the folder and every folder above it are changeable by
-/// administrators and SYSTEM only (<see cref="AdminOnly.CheckChain"/>), so no path comes from the environment and nothing new needs checking.
-/// Only administrators and SYSTEM may change the folder and file; every account may read them. That is safe because the log is masked
-/// by construction (<see cref="ISupportLog"/>), and it lets the app make a report without administrator approval. Both are opened by
-/// handle and any link is refused (<see cref="SafeFs"/>). If the checks fail, nothing is written and there is no log.
+/// The helper's support log: <c>support\support.log</c> in the helper's own folder (docs/elevated-helper.md, "Support log"). The helper
+/// will not run unless that folder and every folder above it are changeable by administrators and SYSTEM only
+/// (<see cref="AdminOnly.CheckChain"/>), so no path comes from the environment. Every account may read the log, which is safe because it is
+/// masked by construction (<see cref="ISupportLog"/>), and lets the app make a report without administrator approval. Both are opened by
+/// handle and any link is refused (<see cref="SafeFs"/>). If the checks fail there is no log.
 /// </summary>
 public sealed class SupportLogStore : ISupportStore
 {
@@ -57,13 +56,14 @@ public sealed class SupportLogStore : ISupportStore
     }
 
     /// <summary>
-    /// Opens the log for writing, making the folder and file if they are not there. Null (and nothing made or changed beyond what a failed attempt
-    /// leaves) when the helper's folder is not one only administrators can change, when anything on the way is a link, or when anything cannot be
-    /// opened or made. Never throws. Call it only in a process with administrator rights.
+    /// Opens the log for writing, making the folder and file if they are not there. Null when the helper's folder is not one only
+    /// administrators can change, when anything on the way is a link, or when anything cannot be opened or made. Never throws. Call it only
+    /// in a process with administrator rights.
     /// </summary>
     /// <param name="helperFolder">The helper's own folder (a full path).</param>
-    /// <param name="check">Why a folder or file may not be written to (null when it may); <see cref="AdminOnly.CheckChain"/> unless a test says otherwise.</param>
-    /// <param name="create">False to open only a log that is already there (a removal by the installer makes nothing): null when the folder or the file is not.</param>
+    /// <param name="check">Why a folder or file may not be written to (null when it may); <see cref="AdminOnly.CheckChain"/> unless a test
+    /// says otherwise.</param>
+    /// <param name="create">False to open only a log that is already there: null when the folder or the file is not.</param>
     public static SupportLogStore? OpenForWrite(string helperFolder, Func<string, string?>? check = null, bool create = true)
     {
         check ??= AdminOnly.CheckChain;
@@ -88,8 +88,9 @@ public sealed class SupportLogStore : ISupportStore
     }
 
     /// <summary>
-    /// The log's bytes for a report, read with no administrator rights: null when there is no log, when it, its folder or anything above is not
-    /// one only administrators can change (a log anyone could have written is not read), when it is a link, or when it cannot be read. Never throws.
+    /// The log's bytes for a report, read with no administrator rights. Null when there is no log, when it is a link or cannot be read, or
+    /// when it, its folder or anything above can be changed by others than administrators: a log anyone could have written is not read.
+    /// Never throws.
     /// </summary>
     /// <param name="helperFolder">The helper's own folder (a full path).</param>
     /// <param name="check">As for <see cref="OpenForWrite"/>.</param>
@@ -111,9 +112,9 @@ public sealed class SupportLogStore : ISupportStore
     }
 
     /// <summary>
-    /// Deletes the log, through the folder's handle and never by a link: a link where the folder or the file should be is refused, and
-    /// nothing is deleted when the helper's folder is not one only administrators can change. Not being there is fine; the folder is left for the next
-    /// log. Throws <see cref="IOException"/> (or <see cref="UnsafePathException"/>) when it cannot be deleted, for example while a helper has it open.
+    /// Deletes the log, never through a link, and only when the helper's folder is one only administrators can change. Not being there is
+    /// fine; the folder is left for the next log. Throws <see cref="IOException"/> (or <see cref="UnsafePathException"/>) when it cannot be
+    /// deleted, for example while a helper has it open.
     /// </summary>
     /// <param name="helperFolder">The helper's own folder (a full path).</param>
     /// <param name="check">As for <see cref="OpenForWrite"/>.</param>
@@ -149,11 +150,10 @@ public sealed class SupportLogStore : ISupportStore
     }
 
     /// <summary>
-    /// Takes <c>support\support.lock</c>, held unshared while one line is added, so a second helper (one refused as busy, or an
-    /// installer's removal) appends to what the running helper wrote instead of writing back the copy it read earlier.
-    /// It uses <see cref="HelperLock.FileSddl"/>: other accounts cannot read it, change it or open it for data. One that holds it on purpose
-    /// can keep a line out, and do what holding <c>helper.lock</c> can.
-    /// Retries for about a second, then returns null and that line is not written. A kill frees it.
+    /// Takes <c>support\support.lock</c>, held unshared while one line is added, so a second helper (one refused as busy, or an installer's
+    /// removal) appends to what the running helper wrote instead of writing back an older copy. It uses <see cref="HelperLock.FileSddl"/>:
+    /// other accounts cannot read it, change it or open it for data. One that holds it on purpose can keep a line out, and do what holding
+    /// <c>helper.lock</c> can. After about a second it returns null and that line is not written. A kill frees it.
     /// </summary>
     /// <exception cref="IOException">It could not be created or opened for another reason; the log then stops for the run.</exception>
     public IDisposable? Guard() => TakeGuard(_folder);
@@ -183,9 +183,9 @@ public sealed class SupportLogStore : ISupportStore
     }
 
     /// <summary>
-    /// The child if it is there (never a link); otherwise made, with its permissions set at creation. When another process makes it between the
-    /// look and the make (two helpers starting at once), the one it made is opened and used, the same way as one found there; the caller checks
-    /// it as it checks one found. An unshared (<paramref name="exclusive"/>) open is left to the caller, which tries again: the other process holds it.
+    /// The child if it is there (never a link); otherwise made, with its permissions set at creation. One made by another process between
+    /// the look and the make (two helpers starting at once) is opened, and the caller checks it as one found. An unshared
+    /// (<paramref name="exclusive"/>) open is left to the caller, which tries again: the other process holds it.
     /// </summary>
     internal static SafeNode OpenOrCreate(SafeNode parent, string name, bool directory, string? sddl, SafeAccess access, bool exclusive = false) =>
         OpenOrCreate(parent, name, directory, sddl, access, exclusive, beforeMake: null);

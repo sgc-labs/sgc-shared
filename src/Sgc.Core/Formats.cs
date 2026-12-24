@@ -14,19 +14,13 @@ using System.Globalization;
 
 namespace Sgc.Core;
 
-/// <summary>
-/// The text helpers both apps share. Ports the PowerShell functions Convert-Rate, Format-Rate,
-/// Format-RateFine, Format-Total, Format-Minutes and Format-Count from Chappaai.ps1. Numbers are
-/// written in the current culture, as PowerShell's -f operator does. Where the PowerShell reads
-/// the unit from its settings table, these take it as an argument.
-/// </summary>
+/// <summary>The text helpers both apps share. Numbers are written in the current culture.</summary>
 public static class Formats
 {
     /// <summary>
-    /// Ports Convert-Rate: bytes a second in the chosen unit. 'MB/s' and 'KB/s' are matched without
-    /// regard to case (PowerShell's -eq); anything else is megabits a second. In Automatic it is the family's
-    /// middle unit (MB/s for <see cref="RateUnits.AutoBytes"/>, Mbps for <see cref="RateUnits.AutoBits"/>): what a
-    /// figure with no stepping of its own, such as an alert level, is written in. Each stepped figure is <see cref="RateFigure"/>'s.
+    /// Bytes a second in the chosen unit, 'MB/s' and 'KB/s' in any case; anything else is megabits a second. In Automatic it is the
+    /// family's middle unit, for a figure with no stepping of its own, such as an alert level (<see cref="RateFigure"/> writes the stepped
+    /// ones).
     /// </summary>
     public static double ConvertRate(double bytesPerSec, string? unit)
     {
@@ -56,9 +50,8 @@ public static class Formats
     }
 
     /// <summary>
-    /// Bytes as GB, MB or KB (decimal units), to three significant figures with no trailing zero: "12.9 GB", "940 MB", "4.62 MB".
-    /// From 100 up the whole number shows, so "1,234 GB". Digits that do not show are dropped, not rounded, as Windows' own size
-    /// format can (StrFormatByteSizeEx, truncating): a total never reads higher than it is, so "999 MB" never becomes "1,000 MB".
+    /// Bytes as GB, MB or KB (decimal units), to three significant figures with no trailing zero: "12.9 GB", "940 MB", "4.62 MB". Digits
+    /// that do not show are dropped, not rounded, as StrFormatByteSizeEx can: "999 MB" never becomes "1,000 MB".
     /// </summary>
     public static string FormatTotal(double bytes)
     {
@@ -80,7 +73,7 @@ public static class Formats
         return string.Format(culture, "{0} min", (long)Math.Ceiling(seconds / 60.0));
     }
 
-    /// <summary>Ports Format-Count: '? clients' when not known (below zero), '1 client', 'n clients', with a thousands separator from 1,000 up (which the PowerShell had not).</summary>
+    /// <summary>'? clients' when not known (below zero), '1 client', 'n clients', with a thousands separator from 1,000 up.</summary>
     public static string FormatCount(int n, string one, string many)
     {
         if (n < 0) { return "? " + many; }
@@ -99,9 +92,8 @@ public static class Formats
     }
 
     /// <summary>
-    /// Ports Format-Amount: a user-set amount in GB, truncated rather than rounded so a notice never names a figure
-    /// above the usage it is compared with. Two decimals from 1 GB, four below (a tenth of a MB).
-    /// An amount that would truncate to 0 shows up to ten decimals.
+    /// A user-set amount in GB, truncated rather than rounded so a notice never names a figure above the usage it is compared with. Two
+    /// decimals from 1 GB, four below, and up to ten when it would truncate to 0.
     /// </summary>
     public static string FormatAmount(double v)
     {

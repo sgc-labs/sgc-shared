@@ -15,13 +15,11 @@ using System.Text;
 
 namespace Sgc.Core;
 
-/// <summary>Logs failures from timers and handlers to errors.log, so they neither take the window down nor vanish.
-/// Ports Write-ErrorLog, $script:LastError and $script:ErrorLogAt from Chappaai.ps1, so the .exe and the widget write the same file the same way.
-/// Each failure goes to <see cref="LastError"/> (for a tooltip); each place, matched case-insensitively like a PowerShell hashtable, is logged at most once a minute.
-/// Over 256 KB the log is renamed errors.log.old (replacing an older one) before the next line.
-/// Lines are "yyyy-MM-dd HH:mm:ss place: message", local time, UTF-8, with a BOM only at the start of a new or empty file.
-/// Nothing is masked: as in the widget, callers keep addresses out. Writing the log never throws.
-/// Unlike the widget, no script line ("(line 123)") is added: a .exe exception has none.</summary>
+/// <summary>
+/// Logs failures from timers and handlers to errors.log, so they neither take the window down nor vanish. Each goes to
+/// <see cref="LastError"/> (for a tooltip); each place is logged at most once a minute. Over 256 KB the log is renamed errors.log.old
+/// before the next line. Nothing is masked: callers keep addresses out. Writing the log never throws.
+/// </summary>
 public sealed class ErrorLog
 {
     /// <summary>The size errors.log may pass before it is moved to errors.log.old: 256 KB.</summary>
@@ -36,11 +34,10 @@ public sealed class ErrorLog
     private readonly Func<bool>? _keep;
     private string _lastError = "";
 
-    /// <param name="appDir">Folder for errors.log (<see cref="DefaultAppDir"/> for the app), created on the first write.
-    /// Must be a full path (such as C:\...); otherwise no file is written and failures go only to <see cref="LastError"/>,
-    /// so the log never lands in the process's start folder.</param>
+    /// <param name="appDir">Folder for errors.log, created on the first write. Must be a full path; otherwise no file is written, so the
+    /// log never lands in the process's start folder.</param>
     /// <param name="now">Local time source; the system clock when left out.</param>
-    /// <param name="keep">Checked before each write; while false, failures go only to <see cref="LastError"/>. Left out, the log is always written.</param>
+    /// <param name="keep">Checked before each write; while false, failures go only to <see cref="LastError"/>.</param>
     public ErrorLog(string appDir, Func<DateTime>? now = null, Func<bool>? keep = null)
     {
         ArgumentNullException.ThrowIfNull(appDir);
@@ -50,9 +47,7 @@ public sealed class ErrorLog
     }
 
     /// <summary>
-    /// Ports $script:AppDir: the app's folder under %APPDATA%, named by the app (the library names none).
-    /// Reads the APPDATA variable as the widget does, else Windows' Roaming folder. Empty when neither is a full path
-    /// (e.g. no profile folder); the widget cannot log then either, and an <see cref="ErrorLog"/> on an empty folder writes no file.
+    /// The app's folder under %APPDATA%, else under Windows' Roaming folder. Empty when neither is a full path, and then no log is written.
     /// </summary>
     /// <param name="folderName">One plain folder name, never a path.</param>
     public static string AppDirFor(string folderName) =>
@@ -60,8 +55,8 @@ public sealed class ErrorLog
                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), folderName);
 
     /// <summary>
-    /// The app's folder <paramref name="folderName"/> under <paramref name="appData"/>, or under <paramref name="roaming"/> when
-    /// that is empty; empty when the folder chosen is not a full path.
+    /// The app's folder under <paramref name="appData"/>, or under <paramref name="roaming"/> when that is empty; empty when the folder
+    /// chosen is not a full path.
     /// </summary>
     internal static string AppDirFrom(string? appData, string? roaming, string folderName)
     {
@@ -80,8 +75,7 @@ public sealed class ErrorLog
     public string FilePath => Path.Combine(AppDir, "errors.log");
 
     /// <summary>
-    /// Ports $script:LastError: the latest failure as "HH:mm:ss place: message", kept even when
-    /// it was not written to the log; empty until the first.
+    /// The latest failure as "HH:mm:ss place: message", kept even when it was not written to the log; empty until the first.
     /// </summary>
     public string LastError
     {

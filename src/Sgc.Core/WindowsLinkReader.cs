@@ -17,9 +17,8 @@ using System.Runtime.InteropServices;
 namespace Sgc.Core;
 
 /// <summary>
-/// Reads an adapter's connection detail on Windows: its kind and speed from
-/// NetworkInterface, and for Wi-Fi the signal, rates and band from the WLAN API (wlanapi.dll). With no
-/// Wi-Fi, a cable, the WLAN service stopped or the API missing (Server Core), it gives what it has.
+/// Reads an adapter's connection detail on Windows: its kind and speed from NetworkInterface, and for Wi-Fi the signal, rates and band from
+/// the WLAN API (wlanapi.dll). With the WLAN service stopped or the API missing (Server Core), it gives what it has.
 /// </summary>
 public sealed class WindowsLinkReader : ILinkReader
 {
@@ -53,8 +52,8 @@ public sealed class WindowsLinkReader : ILinkReader
 }
 
 /// <summary>
-/// The WLAN API calls, and the layouts of what they return (wlanapi.h, windot11.h). The buffers are
-/// copied out of native memory and read by offset, so the reading itself can be tested.
+/// The WLAN API calls (wlanapi.h, windot11.h). The buffers are copied out of native memory and read by offset, so the reading can be
+/// tested.
 /// </summary>
 internal static class Wlan
 {

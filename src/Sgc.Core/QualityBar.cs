@@ -15,16 +15,14 @@ using System.Globalization;
 namespace Sgc.Core;
 
 /// <summary>
-/// One reading of the app's own process while idle: seconds since the first, private memory in
-/// bytes (Process.PrivateMemorySize64, which Task Manager's Details tab shows as Commit size), and
+/// One reading of the app's own process while idle: seconds since the first, private memory in bytes (Task Manager's Commit size), and
 /// processor time used so far in seconds.
 /// </summary>
 public sealed record FootprintSample(double Seconds, long PrivateBytes, double CpuSeconds);
 
 /// <summary>
-/// Published footprint of a release build: idle commit size in bytes, and processor use as a percentage
-/// of the whole PC (processor time over time measured, shared by the logical processors).
-/// Not Task Manager's CPU column, which on Windows 11 shows processor utility and scales with clock speed.
+/// Published footprint of a release build: idle commit size in bytes, and processor use as a percentage of the whole PC. Not Task Manager's
+/// CPU column, which on Windows 11 shows processor utility and scales with clock speed.
 /// </summary>
 public sealed record Footprint(long MemoryBytes, double CpuPercent)
 {
@@ -35,8 +33,8 @@ public sealed record Footprint(long MemoryBytes, double CpuPercent)
     public const double CpuRise = 0.5;
 
     /// <summary>
-    /// Median memory, and processor time between the first and last reading over the time between them,
-    /// shared by <paramref name="processors"/>. Null with fewer than two readings, no elapsed time, or no processors.
+    /// Median memory, and processor time between the first and last reading over the time between them, shared by
+    /// <paramref name="processors"/>. Null with fewer than two readings, no elapsed time, or no processors.
     /// </summary>
     public static Footprint? Measure(IReadOnlyList<FootprintSample> samples, int processors)
     {
@@ -51,8 +49,8 @@ public sealed record Footprint(long MemoryBytes, double CpuPercent)
     }
 
     /// <summary>
-    /// The README's line. Memory is in Task Manager's MB (2^20 bytes), and named as its Commit size,
-    /// not its Memory column (the private working set, which is smaller).
+    /// The README's line. Memory is in Task Manager's MB (2^20 bytes), and named as its Commit size: its Memory column (the private working
+    /// set) is smaller.
     /// </summary>
     public string ReadmeText()
     {

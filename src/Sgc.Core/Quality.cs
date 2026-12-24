@@ -23,11 +23,7 @@ public sealed record LegStats(int N, double Median, double Jitter, double Loss);
 /// <summary>An outage: UTC ticks it started and ended, and 'internet' or 'local network'.</summary>
 public sealed record Outage(long StartTicks, long EndTicks, string Kind);
 
-/// <summary>
-/// Ports the connection quality arithmetic of Chappaai.ps1: Get-LegStats, Get-RespSummary,
-/// Format-Ms, Get-Bufferbloat and Get-OutageSummary. Samples are @(UTC ticks, ms): -1 unanswered,
-/// -2 not measured.
-/// </summary>
+/// <summary>Connection quality arithmetic. Samples are @(UTC ticks, ms): -1 unanswered, -2 not measured.</summary>
 public static class Quality
 {
     /// <summary>Ports Get-LegStats: the samples since <paramref name="sinceTicks"/>, read from the newest back; null with none.</summary>
@@ -72,9 +68,8 @@ public static class Quality
     }
 
     /// <summary>
-    /// Ports Get-Bufferbloat: how much the internet leg's latency rises when the line is busy, from what
-    /// already flows (@(ms, bytes a second) pairs): the median above 60% of the busiest against below
-    /// 20%; null until there are 5 of each.
+    /// How much the internet leg's latency rises when the line is busy, from what already flows (@(ms, bytes a second) pairs): the median
+    /// above 60% of the busiest against below 20%; null until there are 5 of each.
     /// </summary>
     public static double? Bufferbloat(IEnumerable<double[]> load)
     {
@@ -112,9 +107,9 @@ public static class Quality
 /// <summary>What an address says about where it is.</summary>
 public static class NetworkAddress
 {
-    // The IANA special-purpose registries (23 Dec 2026) and multicast. A block is refused whole, the few addresses in it that can be reached included:
-    // they serve a protocol (6to4, AMT, AS112, port control), never a home or a server someone chose. Not here: the old 6to4 relays (192.88.99/24),
-    // retired in 2015; IANA still lists one address in that block, for 6a44, and it is read as public.
+    // The IANA special-purpose registries (23 Dec 2026) and multicast. A block is refused whole, though a few addresses in it can be
+    // reached: they serve a protocol (6to4, AMT, AS112, port control), never a home or a server someone chose. The old 6to4 relays
+    // (192.88.99/24), retired in 2015, are not here.
     private static readonly IPNetwork[] SpecialV4 =
     [
         IPNetwork.Parse("0.0.0.0/8"),           // this network
@@ -195,10 +190,7 @@ public sealed record MeterAdapter(string Id, bool Gateway);
 /// <summary>Ports Select-MeterNics: which adapters the meter reads.</summary>
 public static class MeterAdapters
 {
-    /// <summary>
-    /// Those that reach the internet (a default gateway), plus the one chosen in Settings; with none
-    /// that has a gateway, all of them.
-    /// </summary>
+    /// <summary>Those that have a default gateway, plus the one chosen in Settings; with none that has a gateway, all of them.</summary>
     public static IReadOnlyList<MeterAdapter> Select(IReadOnlyList<MeterAdapter> all, string? chosen)
     {
         ArgumentNullException.ThrowIfNull(all);

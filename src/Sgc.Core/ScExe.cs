@@ -19,25 +19,23 @@ using System.Text;
 namespace Sgc.Core;
 
 /// <summary>
-/// What sc.exe said: its exit code (a Windows error number, 0 for success) and what it printed. Both must agree: a program that ends
-/// sc.exe early chooses its exit code, but sc.exe has then printed nothing, or not the number.
+/// What sc.exe said: its exit code (0 for success) and what it printed. Both must agree: a program that ends sc.exe early chooses its exit
+/// code, but sc.exe has then printed nothing, or not the number.
 /// </summary>
 /// <param name="ExitCode">The exit code.</param>
 /// <param name="Output">Standard output.</param>
 public sealed record ScResult(int ExitCode, string Output)
 {
     /// <summary>
-    /// True when sc.exe succeeded: it ended with 0, printed something (it always prints what it did), and printed no failure number on any of its
-    /// own <c>[SC]</c> lines.
+    /// True when sc.exe ended with 0, printed something (it always does), and printed no failure number on any of its own <c>[SC]</c>
+    /// lines.
     /// </summary>
     public bool Ok => ExitCode == 0 && !string.IsNullOrWhiteSpace(Output) && !FailureNumbers(Output).Any(n => n.OnScLine);
 
     /// <summary>
-    /// True when sc.exe failed with this Windows error and printed it, as it does: <c>[SC] OpenService FAILED 1060:</c>. The words may be in the
-    /// PC's language; the number is not. It must stand alone: at the start of a line, or after anything but an ASCII letter, a digit of any script
-    /// or a character that could not be read (so not <c>x1060:</c> nor <c>11060:</c>; a word written in ideographs may come straight before
-    /// it), and followed by a colon (ordinary or full-width), with or without a space (ordinary or no-break) before it,
-    /// as some languages write it.
+    /// True when sc.exe failed with this Windows error and printed it: <c>[SC] OpenService FAILED 1060:</c>. The words may be in the PC's
+    /// language; the number is not. It must stand alone (not <c>x1060:</c> nor <c>11060:</c>, though an ideograph may come straight before
+    /// it), followed by a colon, ordinary or full-width, with or without a space before it, as some languages write it.
     /// </summary>
     public bool Said(int code)
     {
@@ -120,8 +118,8 @@ public sealed class ScExe : IScRunner
     }
 
     /// <summary>
-    /// The PC's OEM code page. sc.exe writes in it, not UTF-8, when its output goes to a pipe, whatever the console code page
-    /// (also after <c>chcp 65001</c>).
+    /// The PC's OEM code page, which sc.exe writes in when its output goes to a pipe, whatever the console code page (also after <c>chcp
+    /// 65001</c>).
     /// </summary>
     internal static int OemCodePage => (int)NativeMethods.GetOEMCP();
 
@@ -142,8 +140,8 @@ public sealed class ScExe : IScRunner
     internal static string Decode(ReadOnlySpan<byte> bytes, int codePage) => OutputEncoding(codePage).GetString(bytes);
 
     /// <summary>
-    /// Starts a program with the backup, restore and take-ownership privileges switched off for the moment it is made (a child gets the process's token
-    /// as it is then), and back on after. Every program the elevated helper starts goes through this.
+    /// Starts a program with the backup, restore and take-ownership privileges switched off for that moment, since a child gets the
+    /// process's token as it is then. Every program the elevated helper starts goes through this.
     /// </summary>
     public static Process? StartWithoutPrivileges(ProcessStartInfo start)
     {

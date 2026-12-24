@@ -16,34 +16,22 @@ using System.Text.Json;
 namespace Sgc.Core;
 
 /// <summary>
-/// A one-time correction that makes the data allowance match the provider's count. A
-/// meter never matches exactly (other devices in the home, LAN transfers, time the PC was off), so
-/// the person types in the provider's 'used so far this period' and from then on the allowance is
-/// the provider's figure plus what was counted since.
-/// <para>
-/// Decisions the issue left open, each the simplest that fits it: the correction is an offset only,
-/// never a scale (the provider's figure is one number at one moment, which an offset matches
-/// exactly and a scale would only guess at); it is made from the moment it is set, by remembering
-/// what the meter had counted for the period at that moment (<see cref="CountedBytes"/>), so the
-/// bytes counted later the same day are still added; it belongs to the allowance period it was made
-/// in (<see cref="PeriodStart"/>) and is ignored from the next reset day on, so changing the reset
-/// day also drops it; the day records themselves are never changed, the correction is kept beside
-/// them (<see cref="ToJson"/>, <see cref="FromJson"/>) and applied when the allowance is read.
-/// </para>
-/// <para>
-/// It is tied to what it was measured against: the network the allowance counted
-/// (<see cref="NetworkKey"/>) and whether the service's own bytes were counted
-/// (<see cref="CountService"/>). <see cref="CountedBytes"/> is only right for those, so it is
-/// applied only while both are the same (<see cref="AppliesTo(DateTime, string?, bool)"/>);
-/// changing either drops it, as a new reset day does, rather than shifting the figure by the
-/// difference.
-/// </para>
+/// A one-time correction that makes the data allowance match the provider's count, which a meter never does exactly (other devices in the
+/// home, time the PC was off). The person types in the provider's 'used so far this period', and from then on the allowance is that figure
+/// plus what was counted since.
+/// <para>It is an offset, not a scale: the provider's figure is one number at one moment, which an offset matches exactly. It remembers
+/// what the meter had counted at that moment (<see cref="CountedBytes"/>), so the bytes counted later the same day are still added. The day
+/// records themselves are never changed.</para>
+/// <para>It is dropped at the next reset day, when the reset day changes, and when the network counted (<see cref="NetworkKey"/>) or
+/// whether the service's own bytes were counted (<see cref="CountService"/>) changes, since <see cref="CountedBytes"/> is only right for
+/// those.</para>
 /// </summary>
 /// <param name="PeriodStart">The start of the allowance period it was made in.</param>
 /// <param name="SetAt">The local time it was made.</param>
 /// <param name="ProviderBytes">The provider's figure for the period so far, in bytes.</param>
 /// <param name="CountedBytes">What the meter had counted for the period when it was made, in bytes.</param>
-/// <param name="NetworkKey">The key of the one network the allowance counted (<see cref="NetworkIdentity.Key"/>), or '' when it counted all networks; kept trimmed.</param>
+/// <param name="NetworkKey">The key of the one network the allowance counted (<see cref="NetworkIdentity.Key"/>), or '' when it counted all
+/// networks; kept trimmed.</param>
 /// <param name="CountService">Whether the allowance counted the service's own bytes when it was made.</param>
 public sealed record UsageCorrection(DateTime PeriodStart, DateTime SetAt, double ProviderBytes, double CountedBytes, string NetworkKey, bool CountService)
 {
@@ -52,8 +40,8 @@ public sealed record UsageCorrection(DateTime PeriodStart, DateTime SetAt, doubl
     private readonly string _networkKey = NetworkKey?.Trim() ?? string.Empty;
 
     /// <summary>
-    /// The key of the network it was made for, trimmed; '' for all networks. Trimmed when set
-    /// with <c>with</c> as well, so <see cref="AppliesTo(DateTime, string?, bool)"/> always matches.
+    /// The key of the network it was made for, or '' for all networks. Trimmed when set with <c>with</c> too, so
+    /// <see cref="AppliesTo(DateTime, string?, bool)"/> matches.
     /// </summary>
     public string NetworkKey
     {
@@ -65,13 +53,14 @@ public sealed record UsageCorrection(DateTime PeriodStart, DateTime SetAt, doubl
     public double Offset => ProviderBytes - CountedBytes;
 
     /// <summary>
-    /// Makes the correction from the figure the person typed in (GB, decimal as the provider
-    /// counts): the period is the one <paramref name="now"/> falls in, and the count is the
-    /// allowance's own for that period so far. It is made to the whole second and the whole byte,
-    /// as <see cref="ToJson"/> keeps it, so one saved and read back equals the one made.
+    /// Makes the correction from the figure the person typed in (GB, decimal as the provider counts), for the period <paramref name="now"/>
+    /// falls in. It is made to the whole second and the whole byte, as <see cref="ToJson"/> keeps it, so one saved and read back equals the
+    /// one made.
     /// </summary>
-    /// <param name="days">The days the allowance counts: the history's for all networks, or one network's (<see cref="NetworkUsage.Days"/>).</param>
-    /// <param name="providerGB">The provider's figure, in GB. <see cref="Text"/> shows two decimals of it from 1 GB up and more below that, cut and not rounded.</param>
+    /// <param name="days">The days the allowance counts: the history's for all networks, or one network's
+    /// (<see cref="NetworkUsage.Days"/>).</param>
+    /// <param name="providerGB">The provider's figure, in GB. <see cref="Text"/> shows two decimals of it from 1 GB up and more below that,
+    /// cut and not rounded.</param>
     /// <param name="resetDay">The allowance's reset day.</param>
     /// <param name="countService">Whether the allowance counts the service's own bytes.</param>
     /// <param name="now">The local time now.</param>
@@ -123,9 +112,8 @@ public sealed record UsageCorrection(DateTime PeriodStart, DateTime SetAt, doubl
     }
 
     /// <summary>
-    /// Reads what <see cref="ToJson"/> wrote. Returns null for empty or malformed text, negative or
-    /// non-numeric figures, a period start after the 28th or in December 9999, a set time outside its period, or a missing
-    /// network or service setting, so a damaged file means no correction rather than a wrong one.
+    /// Reads what <see cref="ToJson"/> wrote; null for text that is damaged in any way (a negative figure, a period start after the 28th, a
+    /// set time outside its period, a missing network or service setting), so a damaged file means no correction rather than a wrong one.
     /// </summary>
     public static UsageCorrection? FromJson(string? text)
     {

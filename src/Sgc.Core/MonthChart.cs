@@ -14,13 +14,16 @@ using System.Globalization;
 
 namespace Sgc.Core;
 
-/// <summary>One bar of the 12-month chart: a period's bytes both ways, as the allowance counts them. <paramref name="Partial"/> marks the period still running.</summary>
-/// <param name="End">The day after the period's last (the next period's first day).</param>
+/// <summary>
+/// One bar of the 12-month chart: a period's bytes both ways, as the allowance counts them. <paramref name="Partial"/> marks the period
+/// still running.
+/// </summary>
+/// <param name="End">The next period's first day.</param>
 /// <param name="Bytes">To today for the current period; includes the correction when <paramref name="Corrected"/>.</param>
-/// <param name="HasData">True when any day was recorded or a correction gives a figure; false before the history began.</param>
+/// <param name="HasData">False before the history began.</param>
 /// <param name="Label">'Nov', or '15 Nov' when periods start on a day other than the 1st.</param>
 /// <param name="Tip">Hover text: 'November 2026: 123 GB', plus the share of the allowance when one is set.</param>
-/// <param name="FirstDay">The first recorded day when the history began part way through the period (the tip then says 'from 28 Oct'); otherwise null.</param>
+/// <param name="FirstDay">The first recorded day when the history began part way through the period; otherwise null.</param>
 /// <param name="Corrected">True for the current period when the allowance's correction is in its figure.</param>
 public sealed record MonthBar(DateTime Start, DateTime End, double Bytes, bool HasData, bool Partial, string Label, string Tip, DateTime? FirstDay = null, bool Corrected = false)
 {
@@ -29,30 +32,16 @@ public sealed record MonthBar(DateTime Start, DateTime End, double Bytes, bool H
 }
 
 /// <summary>
-/// The data for the 12-month chart in History: the last 12 periods as bars, oldest
-/// first, ending with the one running now; the allowance as a line when one is set; and a round
-/// ceiling for the scale (<see cref="Formats.NiceMax"/>, labelled with <see cref="Formats.FormatScale"/>).
-/// <para>
-/// Decisions: with an allowance set the bars are its periods (from the reset day to the same day a
-/// month later, <see cref="Allowance.Period"/>), so each bar can be read against the line; without
-/// one they are calendar months. With the reset day on the 1st the two are the same. Bytes are
-/// counted as the allowance counts them (both ways; the service's own bytes left out unless
-/// counted), from whichever days are passed in, so a chart for one network takes
-/// that network's days. The scale is in GB.
-/// </para>
-/// <para>
-/// The period the history began in is usually recorded only from part way through; its bar says
-/// so ('October 2026 (from 28 Oct): ...', <see cref="MonthBar.FirstDay"/>) rather than pass for a
-/// light month.
-/// </para>
-/// <para>
-/// A correction is in the current bar when it applies to the allowance
-/// (<see cref="UsageCorrection.AppliesTo(DateTime, string?, bool)"/>), and its tip says so: the
-/// bar is read against the allowance line, and the allowance's own figure is the corrected one,
-/// so the two must agree. It is the provider's figure for the period as a whole, so that bar is
-/// never marked as recorded from part way. Earlier periods had no correction and show what was
-/// measured.
-/// </para>
+/// The 12-month chart in History: the last 12 periods as bars, oldest first, the allowance as a line when one is set, and a round ceiling
+/// for the scale.
+/// <para>With an allowance set the bars are its periods (<see cref="Allowance.Period"/>), so each can be read against the line; without one
+/// they are calendar months. Bytes are counted as the allowance counts them, from whichever days are passed in, so a chart for one network
+/// takes that network's days.</para>
+/// <para>The period the history began in says so ('October 2026 (from 28 Oct): ...', <see cref="MonthBar.FirstDay"/>) rather than pass for
+/// a light month.</para>
+/// <para>A correction that applies to the allowance (<see cref="UsageCorrection.AppliesTo(DateTime, string?, bool)"/>) is in the current
+/// bar, and its tip says so, since the bar is read against the allowance line and the two must agree. It is the provider's figure for the
+/// whole period, so that bar is never marked as recorded from part way. Earlier periods show what was measured.</para>
 /// </summary>
 /// <param name="Bars">Twelve bars, oldest first.</param>
 /// <param name="ScaleGB">The chart's ceiling in GB: a round number a little above the tallest bar or the allowance.</param>
@@ -75,9 +64,8 @@ public sealed record MonthChart(IReadOnlyList<MonthBar> Bars, double ScaleGB, st
     public double? LimitFraction => LimitGB is double l ? Math.Clamp(l / ScaleGB, 0.0, 1.0) : null;
 
     /// <summary>
-    /// Builds the chart from the history's days (local 'yyyy-MM-dd' to the day slots). An allowance
-    /// of 0 or less (or NaN or infinite) is none; the reset day and any correction are then ignored.
-    /// The allowance is named as set (<see cref="Formats.FormatAmount"/>), never rounded up.
+    /// Builds the chart from the history's days. An allowance of 0 or less (or NaN or infinite) is none; the reset day and any correction
+    /// are then ignored. The allowance is named as set (<see cref="Formats.FormatAmount"/>), never rounded up.
     /// </summary>
     /// <param name="days">The days counted: the history's, or one network's.</param>
     /// <param name="countService">Whether the service's own bytes are counted.</param>

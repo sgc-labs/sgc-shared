@@ -18,11 +18,13 @@ namespace Sgc.Core;
 /// <summary>One step of an elevated operation: what to say, how to do it, and how to put it back.</summary>
 /// <param name="Say">One plain sentence for the progress window (no path, name or error code).</param>
 /// <param name="Do">Does the step.</param>
-/// <param name="Undo">Puts the step back; null when it changes nothing that needs undoing. Also run for a step that failed part-way.</param>
-/// <param name="Irreversible">True when the step removes something that cannot be put back: if the run fails after it started, the result says it could not be finished and to run it again.</param>
-/// <param name="Checks">True for a step that only looks (changes nothing): if it fails, the result says so and that nothing was changed.</param>
+/// <param name="Undo">Puts the step back; null when there is nothing to undo. Also run for a step that failed part-way.</param>
+/// <param name="Irreversible">Removes something that cannot be put back: if the run fails after it started, the result says to run it
+/// again.</param>
+/// <param name="Checks">Only looks: if it fails, the result says so and that nothing was changed.</param>
 /// <param name="Kept">Asked once a run has failed and been undone: whether this step changed something that stays, such as permissions that were too open.</param>
-/// <param name="GoesOn">True to do the steps after it even if it fails. It and all after it must be irreversible, and no step of the plan may have an undo.</param>
+/// <param name="GoesOn">The steps after it are done even if it fails. It and all after it must be irreversible, and no step of the plan may
+/// have an undo.</param>
 public sealed record ElevatedStep(string Say, Func<CancellationToken, Task> Do, Func<CancellationToken, Task>? Undo = null, bool Irreversible = false, bool Checks = false, Func<bool>? Kept = null, bool GoesOn = false);
 
 /// <summary>An operation the elevated helper does (an entry on its allowlist): its name and, for a request, its steps.</summary>
@@ -43,23 +45,23 @@ public interface IRemovalOperation : IElevatedOperation
 }
 
 /// <summary>
-/// Runs an operation the way the elevated helper must (docs/elevated-helper.md): each step announced before it is done; when one
-/// fails, or the pipe is closed, that step and every step already done are undone, newest first, and the result says whether all
-/// of it was put back. A step that says so (<see cref="ElevatedStep.GoesOn"/>) ends nothing when it fails. What the person is told is a plain sentence; an exception's own text never leaves the helper.
+/// Runs an operation the way the elevated helper must (docs/elevated-helper.md): each step is announced before it is done; when one fails,
+/// or the pipe is closed, that step and every step already done are undone, newest first, and the result says whether all of it was put
+/// back. A step with <see cref="ElevatedStep.GoesOn"/> ends nothing when it fails. An exception's own text never leaves the helper.
 /// </summary>
 public static class ElevatedRunner
 {
     /// <summary>
-    /// What a failed run's sentences advise, in one place so every one of them names the same button: the app's About window has "Save a log file" (each app's tests check
-    /// that its About window has a button of that name).
+    /// What a failed run's sentences advise, in one place so every one names the same button: "Save a log file" in the app's About window.
     /// </summary>
     public const string TroubleshootingAdvice = "if it happens again, save a log file from About.";
 
     /// <summary>
-    /// What the person is told, by outcome. A sentence that ends "try again." holds those two words together with a no-break space, so the window never ends a line on one
-    /// word alone (sgc-labs/sgc-shared#202); where "try again;" runs on into the advice it is a plain space.
+    /// What the person is told, by outcome. A no-break space holds "try again." together at the end of a sentence, so the window never ends
+    /// a line on one word alone (sgc-labs/sgc-shared#202).
     /// </summary>
     public const string NotUnderstood = "That request was not understood, so nothing was changed.",
+        // under the heading "It did not finish"; the window offers only Close, so the line names the button to press
         PutBack = "The changes were undone. Press the same button to try\u00A0again.",   // under the heading "It did not finish", which says what went wrong; the window offers only Close, so the line names the button to press
         PutBackButRepairs = "Everything but repairs was undone. Press the same button to try\u00A0again.",   // a step kept what it repaired (ElevatedStep.Kept)
         NotAllPutBack = "Something went wrong, and not every change could be put back. Press the same button to try again; " + TroubleshootingAdvice,
@@ -102,13 +104,13 @@ public static class ElevatedRunner
         {
             for (int i = 0; i < steps.Count; i++)
             {
-                // Once a step that cannot be put back has begun, the run is carried through to its end whatever the app does: a closed pipe or
-                // a stop must not leave a removal half done. (Before that, either one puts every change back.)
+                // Once a step that cannot be put back has begun, the run is carried through whatever the app does: a closed pipe or a stop
+                // must not leave a removal half done. Before that, either one puts every change back.
                 if (!committed) { cancel.ThrowIfCancellationRequested(); }
                 try { await report(new ElevatedProgress(i + 1, steps.Count, steps[i].Say)).ConfigureAwait(false); }
                 catch (Exception) when (committed) { /* the app is gone or slow: carry on without it */ }
                 catch (IOException) { throw new OperationCanceledException("The app closed the pipe."); }   // only the pipe's own failure means "stopped": a step's own IOException is a failure
-                committed |= steps[i].Irreversible;   // from the moment the step is begun: it was announced, if the app was there to hear it, and nothing has been taken away yet
+                committed |= steps[i].Irreversible;   // from the moment the step is begun: nothing has been taken away yet
                 doneCount = i + 1;   // counted from here: a step that fails part-way is undone too
                 SupportStep name = SupportVocabulary.StepOf(steps[i].Say);
                 log.StepBegan(i + 1, steps.Count, name);
@@ -156,8 +158,8 @@ public static class ElevatedRunner
         }
         if (onlyChecked && !stopped && allBack && ElevatedReasons.Say(refusedFor).Length != 0)
         {
-            // A check refused, for a reason on the list, and everything is as it was: nothing was changed, and the person is told why.
-            // A check whose undo failed, or one marked as not undoable, says what was left instead (below), never "nothing was changed".
+            // A check refused, for a reason on the list, and everything is as it was. A check whose undo failed, or one marked as not
+            // undoable, says what was left instead (below), never "nothing was changed".
             return new ElevatedResult(false, ElevatedReasons.Say(refusedFor), allBack, refusedFor);
         }
         string reason = stopped ? (!allBack ? StoppedNotAllPutBack : onlyChecked ? StoppedInChecks : Stopped)

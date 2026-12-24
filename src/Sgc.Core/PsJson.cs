@@ -25,8 +25,8 @@ internal static class PsJson
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
     /// <summary>
-    /// Returns null where PowerShell gives $null (blank text or JSON null). Like ConvertFrom-Json,
-    /// throws on invalid JSON, keys in one object that differ only by case, or a number too large to hold.
+    /// Null for blank text or JSON null. Throws on invalid JSON, keys in one object that differ only by case, or a number too large to
+    /// hold, like ConvertFrom-Json.
     /// </summary>
     public static JsonDocument? Parse(string? text)
     {
@@ -73,8 +73,7 @@ internal static class PsJson
     }
 
     /// <summary>
-    /// An object's properties by name, without regard to case; the last of two with the same name
-    /// wins. Empty when the element is not an object.
+    /// An object's properties by name, in any case; the last of two with the same name wins. Empty when the element is not an object.
     /// </summary>
     public static Dictionary<string, JsonElement> Properties(JsonElement e)
     {
@@ -130,8 +129,8 @@ internal static class PsJson
     }
 
     /// <summary>
-    /// PowerShell's [double] of a value read from JSON: null is 0, true is 1, '' is 0, other text
-    /// must be a number. Throws for anything else, as the cast does.
+    /// PowerShell's [double] of a value read from JSON: null is 0, true is 1, '' is 0, other text must be a number. Throws for anything
+    /// else.
     /// </summary>
     public static double ToPsDouble(JsonElement e)
     {

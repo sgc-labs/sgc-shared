@@ -18,9 +18,9 @@ using System.Text;
 namespace Sgc.Core;
 
 /// <summary>
-/// Pipe between an app and its elevated helper (docs/elevated-helper.md). The app creates it: one instance, a GUID name,
-/// and an ACL set at creation so only the starting user and SYSTEM can connect, never the network.
-/// Lines are read with a limit so a misbehaving helper cannot make the app read forever.
+/// Pipe between an app and its elevated helper (docs/elevated-helper.md). The app creates it: one instance, a GUID name, and an ACL set at
+/// creation so only the starting user and SYSTEM can connect, never the network. Lines are read with a limit so a misbehaving helper cannot
+/// make the app read forever.
 /// </summary>
 public static class ElevatedPipe
 {
@@ -44,8 +44,8 @@ public static class ElevatedPipe
     }
 
     /// <summary>
-    /// The helper's end, on this PC. It connects anonymously so the pipe's creator cannot see who connected
-    /// or impersonate the helper to use its administrator rights.
+    /// The helper's end, on this PC. It connects anonymously, so the pipe's creator cannot impersonate the helper to use its administrator
+    /// rights.
     /// </summary>
     public static NamedPipeClientStream CreateClient(string name)
     {

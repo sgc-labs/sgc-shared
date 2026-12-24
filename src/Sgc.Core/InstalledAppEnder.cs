@@ -18,19 +18,19 @@ using Microsoft.Win32.SafeHandles;
 namespace Sgc.Core;
 
 /// <summary>
-/// Ends the installed app that a silent removal finds still open, and the copies the setup window ends before the app's
-/// package runs (compiled into its .NET Framework 4.8 build as source).
+/// Ends the installed app that a silent removal finds still open, and the copies the setup window ends before the app's package runs
+/// (compiled into its .NET Framework 4.8 build as source).
 /// </summary>
 public interface IInstalledAppEnder
 {
     /// <summary>
-    /// Ends every running copy of exactly the program at <paramref name="appPath"/> (and nothing else), in any session, taking no longer than
-    /// <paramref name="limit"/> in all. Never throws. Returns how many were ended.
+    /// Ends every running copy of exactly the program at <paramref name="appPath"/>, in any session, within <paramref name="limit"/> in
+    /// all. Never throws. Returns how many were ended.
     /// </summary>
     int EndRunning(string appPath, TimeSpan limit);
 }
 
-/// <summary>A process this run holds open: what it is, and the ability to end it. It is one handle, so what was looked at is what is ended.</summary>
+/// <summary>A process this run holds open. It is one handle, so what was looked at is what is ended.</summary>
 public interface IOpenedProcess : IDisposable
 {
     /// <summary>The full path of the program file this process runs (asked of the open handle), or null when Windows does not say.</summary>
@@ -49,7 +49,10 @@ public interface IOpenedProcess : IDisposable
 /// <summary>The processes of this PC (replaceable in tests).</summary>
 public interface IProcessTable
 {
-    /// <summary>Ids of processes in any session whose program file is named <paramref name="imageName"/> (no extension). Only a guess, never proof: each process is checked through its own handle.</summary>
+    /// <summary>
+    /// Ids of processes in any session whose program file is named <paramref name="imageName"/> (no extension). Only a guess: each process
+    /// is checked through its own handle.
+    /// </summary>
     IReadOnlyList<int> IdsNamed(string imageName);
 
     /// <summary>Opens the process with this id for looking at and ending it, or null when it is gone or may not be opened.</summary>
@@ -64,9 +67,9 @@ public interface IAppCloseSignal
 }
 
 /// <summary>
-/// The family's close request, by the app's one-copy name (<c>Sgc.Shell.SingleInstance</c>): a named event in this session's own namespace
-/// (<c>Local\</c>), which the app's first copy listens on and answers by closing as Close in its tray menu does, tray icon and all. Only this session
-/// is reached (Windows gives each session its own <c>Local\</c> names), and only a process that may already end the app may set it.
+/// The family's close request, by the app's one-copy name (<c>Sgc.Shell.SingleInstance</c>): a named event the app's first copy listens on
+/// and answers by closing as Close in its tray menu does. Only this session is reached, since each has its own <c>Local\</c> names, and
+/// only a process that may already end the app may set it.
 /// </summary>
 public sealed class AppCloseSignal(string oneCopyName) : IAppCloseSignal
 {
@@ -102,15 +105,14 @@ public sealed class AppCloseSignal(string oneCopyName) : IAppCloseSignal
 }
 
 /// <summary>
-/// Ends the installed app's open copies. Setup calls it just before the app's package runs, and a quiet Windows Installer
-/// removal calls it for what is left. An app left running keeps running without its files.
-/// Only processes whose full image path equals <c>appPath</c> (case-insensitive, from the text Windows reports, where a name may be
-/// the short 8.3 name of the same part of <c>appPath</c>) are ended.
-/// The path is read from the process's own handle and that handle ends it, so a reused process id is never ended.
-/// Given the app's close signal, it first asks the copy in this session to close as Close in its tray menu does, so its tray icon goes with it,
-/// and waits up to <c>closeWait</c> (3 seconds unless given) for it. Restart Manager does the same: it asks first and ends only what does not close
-/// (learn.microsoft.com/windows/win32/rstmgr/guidelines-for-applications). A copy in another session is not reached by the signal
-/// (Windows Installer's account cannot reach a window there either), so it is ended at once. All work is bounded by the limit and nothing it meets fails the job.
+/// Ends the installed app's open copies, which would keep running without their files. Setup calls it just before the app's package runs,
+/// and a quiet Windows Installer removal for what is left. Only processes whose full image path equals <c>appPath</c> are ended, in any
+/// case (Windows may report a short 8.3 name for a part of it). The path is read from the process's own handle and that handle ends it, so
+/// a reused process id is never ended.
+/// <para>Given the app's close signal, it first asks the copy in this session to close, so its tray icon goes with it, and waits up to
+/// <c>closeWait</c>. Restart Manager does the same (learn.microsoft.com/windows/win32/rstmgr/guidelines-for-applications). The signal does
+/// not reach a copy in another session, so that one is ended at once. All work is bounded by the limit and nothing it meets fails the
+/// job.</para>
 /// </summary>
 public sealed class InstalledAppEnder(IProcessTable processes, Func<TimeSpan>? elapsed = null, IAppCloseSignal? closeSignal = null, TimeSpan? closeWait = null) : IInstalledAppEnder
 {
@@ -190,8 +192,8 @@ public sealed class InstalledAppEnder(IProcessTable processes, Func<TimeSpan>? e
     }
 
     /// <summary>
-    /// Asks the copy in this session to close, when one of those found runs here and the app listens, and waits for it, no longer than the close wait
-    /// and what is left of the limit. Counts those that closed, and returns the rest. The request is withdrawn before this returns.
+    /// Asks the copy in this session to close, when one of those found runs here and the app listens, and waits for it within the close
+    /// wait and the limit. Counts those that closed, and returns the rest. The request is withdrawn before this returns.
     /// </summary>
     private List<IOpenedProcess> AskToClose(List<IOpenedProcess> found, Func<TimeSpan> left, ref int ended)
     {
@@ -292,8 +294,8 @@ public sealed class WindowsProcessTable : IProcessTable
     /// <param name="id">The process's id.</param>
     private sealed class Opened(SafeProcessHandle handle, uint id) : IOpenedProcess
     {
-        // ProcessIdToSessionId opens the process again by id and needs PROCESS_QUERY_INFORMATION; where Windows refuses that, the copy counts as elsewhere
-        // and is ended without being asked, as it was before the close signal
+        // ProcessIdToSessionId needs PROCESS_QUERY_INFORMATION; where Windows refuses that, the copy counts as elsewhere and is ended
+        // without being asked
         public bool InThisSession => NativeMethods.ProcessIdToSessionId(id, out uint session) && session == (uint)s_session;
 
         public string? ImagePath

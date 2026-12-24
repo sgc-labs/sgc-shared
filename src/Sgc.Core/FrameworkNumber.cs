@@ -14,16 +14,12 @@ using System.Globalization;
 
 namespace Sgc.Core;
 
-/// <summary>
-/// Formats and parses numbers as Windows PowerShell 5.1 (.NET Framework) does, so the ported
-/// <c>-f</c> and <c>AppendFormat</c> calls of Chappaai.ps1 print the same text on .NET 11.
-/// </summary>
+/// <summary>Formats and parses numbers as the .NET Framework, and so Windows PowerShell 5.1, does.</summary>
 internal static class FrameworkNumber
 {
     /// <summary>
-    /// The .NET Framework rounds a double to 15 significant digits before formatting, rounds halves
-    /// away from zero, and never prints a minus sign in front of a zero ("0.0", not "-0.0").
-    /// Converting to decimal first gives the same 15 digits.
+    /// The .NET Framework rounds a double to 15 significant digits before formatting, rounds halves away from zero, and never prints
+    /// "-0.0". Converting to decimal first gives the same 15 digits.
     /// </summary>
     public static string Format(double value, string format, IFormatProvider provider)
     {
@@ -35,16 +31,15 @@ internal static class FrameworkNumber
     }
 
     /// <summary>
-    /// A double as a decimal of 15 significant digits, as the .NET Framework and .NET 10 converted it
-    /// (a typed 2.3 is 2.3, 1.005 is 1.005). .NET 11 converts exactly (2.2999999999999998), so the
-    /// 15 digits are taken from the text instead. The caller keeps the value below 7.9e28.
+    /// A double as a decimal of 15 significant digits (a typed 2.3 is 2.3). .NET 11 converts exactly (2.2999999999999998), so the digits
+    /// are taken from the text instead. The caller keeps the value below 7.9e28.
     /// </summary>
     public static decimal ToDecimal(double value)
         => decimal.Parse(value.ToString("E14", CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture);
 
     /// <summary>
-    /// double.TryParse as the .NET Framework has it: a number too large fails instead of becoming
-    /// infinity, and only the exact words NaN, Infinity and -Infinity give those values.
+    /// double.TryParse as the .NET Framework has it: a number too large fails instead of becoming infinity, and only the exact words NaN,
+    /// Infinity and -Infinity give those values.
     /// </summary>
     public static bool TryParseDouble(string? text, NumberStyles styles, out double value)
     {

@@ -15,8 +15,8 @@ using System.Runtime.ExceptionServices;
 namespace Sgc.Core;
 
 /// <summary>
-/// Runs a blocking call that cannot be cancelled (a Windows lookup, a service manager that does not answer) with a time limit.
-/// On timeout the call keeps running on its own thread and is watched, so a later error is still observed.
+/// Runs a blocking call that cannot be cancelled (a Windows lookup, a service manager that does not answer) with a time limit. On timeout
+/// the call keeps running on its own thread and is watched, so a later error is still observed.
 /// </summary>
 public static class TimeLimit
 {

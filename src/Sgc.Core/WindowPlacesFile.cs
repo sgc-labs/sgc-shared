@@ -15,9 +15,9 @@ using System.IO;
 namespace Sgc.Core;
 
 /// <summary>
-/// Path and removal of the per-person file that remembers where an app's windows were; what an update left beside it goes at the same time.
-/// <c>Sgc.Shell.Placement</c> writes it; the setup program deletes it on uninstall (its .NET Framework 4.8 build compiles this file in, see Sgc.Setup.csproj).
-/// It lives in local, not roaming, app data because a screen layout belongs to one PC.
+/// The per-person file that remembers where an app's windows were, and its removal with what an update left beside it.
+/// <c>Sgc.Shell.Placement</c> writes it; the setup program deletes it on uninstall (its .NET Framework 4.8 build compiles this file in, see
+/// Sgc.Setup.csproj). In local, not roaming, app data, because a screen layout belongs to one PC.
 /// </summary>
 public static class WindowPlacesFile
 {
@@ -49,9 +49,8 @@ public static class WindowPlacesFile
     public static string Unfinished(string path) => path + ".tmp";
 
     /// <summary>
-    /// Deletes the current person's file, and its folders once empty. Never throws.
-    /// Like <see cref="VelopackLeftovers"/>, it acts only with that person's own rights: run as SYSTEM or administrator, it leaves everything.
-    /// What it did or left goes to <paramref name="log"/>.
+    /// Deletes the current person's file, and its folders once empty. Never throws. Like <see cref="VelopackLeftovers"/>, it acts only with
+    /// that person's own rights: run as SYSTEM or administrator, it leaves everything.
     /// </summary>
     public static void RemoveForThisPerson(string app, Action<string> log)
     {
@@ -69,8 +68,8 @@ public static class WindowPlacesFile
     }
 
     /// <summary>
-    /// Deletes the file under <paramref name="localAppData"/> (the person's local app data folder), and its folders once empty.
-    /// A link on the way is left as it is. Never throws; what it did or left goes to <paramref name="log"/>.
+    /// Deletes the file under <paramref name="localAppData"/> (the person's local app data folder), and its folders once empty. A link on
+    /// the way is left as it is. Never throws.
     /// </summary>
     public static void RemoveFrom(string localAppData, string app, Action<string> log)
     {
@@ -108,7 +107,10 @@ public static class WindowPlacesFile
         catch (Exception e) when (e is not OutOfMemoryException) { log($"window places: stopped ({e.GetType().Name}: {e.Message})"); }
     }
 
-    /// <summary>What a one-step update left: setup files in folders named as it names them, never through a link. A setup still running from there stays, and only that.</summary>
+    /// <summary>
+    /// What a one-step update left: setup files in folders named as it names them, never through a link. A setup still running from there
+    /// stays.
+    /// </summary>
     private static void RemoveUpdates(string updates, Action<string> log)
     {
         if (!Directory.Exists(updates)) { return; }

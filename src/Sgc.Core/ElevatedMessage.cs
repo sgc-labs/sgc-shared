@@ -27,9 +27,9 @@ public sealed record ElevatedRequest(string Op, IReadOnlyDictionary<string, Json
 public sealed record ElevatedProgress(int Step, int Of, string Say)
 {
     /// <summary>
-    /// What the launcher reports, through the same callback, the moment Windows' permission step is answered yes, before the helper has said anything (<see cref="ElevatedLauncher"/>).
-    /// Step 0 is reserved for it: the helper never sends it (<see cref="ElevatedMessage.ToLine(ElevatedProgress)"/> refuses a step below 1, and so does
-    /// <see cref="ElevatedMessage.TryReadProgress"/>), so a line on the pipe can never pass for it. It is not a step: <see cref="ElevatedProgressModel.Step"/> shows nothing new for it.
+    /// What <see cref="ElevatedLauncher"/> reports, through the same callback, the moment Windows' permission step is answered yes. Step 0
+    /// is reserved for it: a line on the pipe can never pass for it, since <see cref="ElevatedMessage.TryReadProgress"/> refuses a step
+    /// below 1.
     /// </summary>
     public static ElevatedProgress Approved { get; } = new(0, 1, "Approved.");
 
@@ -45,9 +45,8 @@ public sealed record ElevatedProgress(int Step, int Of, string Say)
 public sealed record ElevatedResult(bool Done, string? Reason, bool Undone, ElevatedWhy Why = ElevatedWhy.None);
 
 /// <summary>
-/// The messages between an app and the elevated helper: JSON, one object per line, UTF-8, at most 64 KB. Reading is strict
-/// (an unknown field, a wrong type or a line with a control character is refused) because the other end of the pipe is a
-/// different program, and a request is checked against the allowlist before anything is done.
+/// The messages between an app and the elevated helper: JSON, one object per line, UTF-8, at most 64 KB. An unknown field, a wrong type or
+/// a line with a control character is refused, because the other end of the pipe is a different program.
 /// </summary>
 public static partial class ElevatedMessage
 {
@@ -140,7 +139,7 @@ public static partial class ElevatedMessage
         {
             // Only a name on the closed list is accepted, and the app then says its own sentence for it, never the helper's.
             if (!Text(root, "why", out string? name) || !ElevatedReasons.TryParse(name, out why)) { return false; }
-            // Every named sentence says nothing was changed: a name with something left changed is not believed, so no button or "nothing was changed" goes with it
+            // Every named sentence says nothing was changed, so a name with something left changed is not believed
             if (!undone.GetBoolean()) { return false; }
             reason = ElevatedReasons.Say(why);
         }
@@ -178,8 +177,8 @@ public static partial class ElevatedMessage
     }
 
     /// <summary>
-    /// True when every name and every piece of text in the message can be read as text. A lone surrogate written as an escape parses as JSON but
-    /// throws when it is read, which would end a reader that promises a yes or no, so the message is refused here, once, before anything reads it.
+    /// True when every name and every piece of text in the message can be read as text. A lone surrogate written as an escape parses as
+    /// JSON but throws when it is read.
     /// </summary>
     private static bool AllTextReadable(JsonElement element)
     {

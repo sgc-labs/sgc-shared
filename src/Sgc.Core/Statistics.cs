@@ -15,8 +15,7 @@ using System.Globalization;
 namespace Sgc.Core;
 
 /// <summary>
-/// A period's readings: how many, the lowest, the average and the peak, and the 50th, 95th and 99th
-/// percentiles, each null until there are enough readings to give it (<see cref="Statistics.Percentile"/>).
+/// A period's readings. Each percentile is null until there are enough readings to give it (<see cref="Statistics.Percentile"/>).
 /// </summary>
 public sealed record PeriodStats(int Count, double Min, double Average, double Peak, double? P50, double? P95, double? P99);
 
@@ -27,9 +26,8 @@ public sealed record TimedReading(DateTime Local, double Value);
 public sealed record DropStats(int Count, double Minutes, double LongestMinutes, int Internet, int LocalNetwork);
 
 /// <summary>
-/// A minute or a day of internet probes, as History keeps them: latency sum (ms), answered, sent,
-/// and the slowest answer (ms), -1 where History does not keep it: its day slots keep no slowest
-/// answer, and its minute slots last only 24 hours.
+/// A minute or a day of internet probes: latency sum (ms), answered, sent, and the slowest answer (ms), -1 where History does not keep it,
+/// as for a day.
 /// </summary>
 public sealed record ProbeSlot(double SumMs, int Answered, int Sent, double WorstMs = -1);
 
@@ -37,9 +35,8 @@ public sealed record ProbeSlot(double SumMs, int Answered, int Sent, double Wors
 public sealed record LatencyStats(int Sent, int Answered, double Average, double Worst, double Loss, string Level);
 
 /// <summary>
-/// The History window's Statistics sheet: the lowest, average and peak of a period,
-/// percentiles only where there are enough readings, busy hours against the rest, connection
-/// drops, and latency and loss by the tooltip's rules.
+/// The History window's Statistics sheet: lowest, average and peak of a period, percentiles, busy hours against the rest, connection drops,
+/// and latency and loss by the tooltip's rules.
 /// </summary>
 public static class Statistics
 {
@@ -62,8 +59,8 @@ public static class Statistics
     }
 
     /// <summary>
-    /// The nearest-rank percentile of sorted readings: always a reading itself, never a value made
-    /// up between two. Null unless <see cref="ReadingsAbove"/> readings lie above it.
+    /// The nearest-rank percentile of sorted readings: always a reading itself. Null unless <see cref="ReadingsAbove"/> readings lie above
+    /// it.
     /// </summary>
     public static double? Percentile(IReadOnlyList<double> sorted, double percent)
     {
@@ -78,8 +75,8 @@ public static class Statistics
     public static bool IsBusyHour(DateTime local) => local.Hour >= BusyFrom && local.Hour < BusyTo;
 
     /// <summary>
-    /// The figures for the busy hours and for the other hours; either is null with no readings. It
-    /// needs readings by the hour, which History keeps only for the last 24 hours (its minute slots).
+    /// The figures for the busy hours and for the other hours; either is null with no readings. Hourly readings are kept only for the last
+    /// 24 hours.
     /// </summary>
     public static (PeriodStats? Busy, PeriodStats? Other) BusyHours(IEnumerable<TimedReading> readings)
     {
@@ -109,8 +106,7 @@ public static class Statistics
     }
 
     /// <summary>
-    /// The outages that overlap [<paramref name="fromUtc"/>, <paramref name="toUtc"/>), each counted
-    /// only for its part inside: one that ends as the period starts belongs to the period before.
+    /// The outages that overlap [<paramref name="fromUtc"/>, <paramref name="toUtc"/>), each counted only for its part inside.
     /// </summary>
     public static DropStats Drops(IReadOnlyList<Outage> outages, DateTime fromUtc, DateTime toUtc)
     {
@@ -137,9 +133,8 @@ public static class Statistics
     }
 
     /// <summary>
-    /// The latency and loss of some minutes or days of probes. History keeps no jitter, so the level
-    /// is the tooltip's (<see cref="Quality.Summary"/>) on the median of the slots' averages and the
-    /// loss. The slowest is -1 when no slot kept one.
+    /// The latency and loss of some minutes or days of probes. History keeps no jitter, so the level is the tooltip's
+    /// (<see cref="Quality.Summary"/>) on the median of the slots' averages and the loss. The slowest is -1 when no slot kept one.
     /// </summary>
     public static LatencyStats Latency(IEnumerable<ProbeSlot> slots)
     {
@@ -156,10 +151,7 @@ public static class Statistics
         return new LatencyStats(sent, answered, m.Sum(x => x.SumMs) / answered, worst, loss, level);
     }
 
-    /// <summary>
-    /// The latency line, worded as History's day line (Get-RespDayText), with the level; '' when
-    /// nothing was measured. The slowest is left out when it was not kept.
-    /// </summary>
+    /// <summary>The latency line with the level; '' when nothing was measured. The slowest is left out when it was not kept.</summary>
     public static string LatencyText(LatencyStats stats)
     {
         ArgumentNullException.ThrowIfNull(stats);

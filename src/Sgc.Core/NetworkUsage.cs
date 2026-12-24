@@ -18,31 +18,18 @@ using System.Text.RegularExpressions;
 namespace Sgc.Core;
 
 /// <summary>
-/// The network the PC is on, as the app reads it from Windows and passes in (this class
-/// reads nothing itself): the connection profile's name, and the default gateway's hardware address
-/// when known. Never the Wi-Fi SSID: on Windows 11 24H2 and later reading it needs location consent,
-/// which a meter should not ask for.
-/// <para>
-/// Decision: a network is known by its profile name, compared without regard to case, because that
-/// is the name the person sees in Windows and picks in Settings; the gateway is used only when the
-/// profile has no name. With neither, the network is not known and no network allowance counts it.
-/// </para>
-/// <para>
-/// What the app must pass: for a network Windows has not identified, a null
-/// <see cref="ProfileName"/>, so the gateway is used. Windows still gives such a connection a
-/// profile name ('Unidentified network', in the display language), which is the same for every
-/// unidentified network and would merge them all into one; the app tells it apart by the
-/// profile's category and connectivity (no identified network behind the profile), never by
-/// comparing the localised string.
-/// </para>
-/// <para>
-/// By design, two networks with the same profile name are one network here: two phone hotspots
-/// both called 'iPhone', or a home and an office network both called 'Network', count together.
-/// That is the name the person can see and choose; a person who needs them apart renames one in
-/// Windows (or on the phone) and its bytes count separately from then on.
-/// </para>
+/// The network the PC is on, as the app reads it from Windows and passes in. Never the Wi-Fi SSID: on Windows 11 24H2 and later reading it
+/// needs location consent.
+/// <para>A network is known by its profile name, in any case, because that is the name the person sees in Windows and picks in Settings;
+/// the gateway is used only when the profile has no name. With neither, no network allowance counts it.</para>
+/// <para>For a network Windows has not identified the app passes a null <see cref="ProfileName"/>. Windows gives every such connection the
+/// same name ('Unidentified network', in the display language), which would merge them all into one; the app tells it apart by the
+/// profile's category and connectivity, never by that text.</para>
+/// <para>Two networks with the same profile name count as one, such as two phone hotspots both called 'iPhone'. A person who needs them
+/// apart renames one in Windows or on the phone.</para>
 /// </summary>
-/// <param name="ProfileName">The connection profile's name ('Phone hotspot', 'Network 2'); null or blank when Windows gives none, and null for a network Windows has not identified.</param>
+/// <param name="ProfileName">The connection profile's name ('Phone hotspot', 'Network 2'); null or blank when Windows gives none, and null
+/// for a network Windows has not identified.</param>
 /// <param name="Gateway">The default gateway's hardware address (any of 'aa:bb:cc:dd:ee:ff', 'AA-BB-...', 'aabbccddeeff'), or null.</param>
 public sealed partial record NetworkIdentity(string? ProfileName, string? Gateway)
 {
@@ -99,22 +86,11 @@ public sealed partial record NetworkIdentity(string? ProfileName, string? Gatewa
 public sealed record KnownNetwork(string Key, string Name, string LastDay);
 
 /// <summary>
-/// Each network's bytes per local day, so an allowance can count one network only (the
-/// laptop whose home broadband is unlimited and whose phone hotspot has 20 GB). Kept beside the
-/// history, in the same day slots 0 to 3 (download, upload, the service's in and out), for 400 days
-/// as the history is.
-/// <para>
-/// Decisions: bytes read while the network is not known (<see cref="NetworkIdentity.IsKnown"/>)
-/// count only towards 'all networks', which the history keeps; a reading belongs to the network the
-/// PC was on when it was taken, so a change of network inside a reading interval goes wholly to the
-/// one it was read on; the allowance's period, limit and service rule are the same as for all
-/// networks, only the bytes differ.
-/// </para>
-/// <para>
-/// Not thread-safe, as <see cref="HistoryStore"/> is not: the app reads and changes it from one
-/// thread (the UI thread). <see cref="Days"/> hands out a copy, so what a caller does with it never
-/// changes what is kept.
-/// </para>
+/// Each network's bytes per local day, so an allowance can count one network only. Kept beside the history, in the same day slots 0 to 3,
+/// for 400 days as the history is. Not thread-safe, as <see cref="HistoryStore"/> is not.
+/// <para>Bytes read while the network is not known (<see cref="NetworkIdentity.IsKnown"/>) count only towards 'all networks', which the
+/// history keeps. A reading belongs to the network the PC was on when it was taken, so a change of network inside a reading interval goes
+/// wholly to that one.</para>
 /// </summary>
 public sealed partial class NetworkUsage
 {
@@ -128,9 +104,8 @@ public sealed partial class NetworkUsage
                  .OrderByDescending(n => n.LastDay, StringComparer.Ordinal).ThenBy(n => n.Name, StringComparer.OrdinalIgnoreCase).ToList();
 
     /// <summary>
-    /// Adds one reading to the day of <paramref name="at"/> (local time) for the network it was read
-    /// on; one that is not known is left out. The name kept is the latest spelling seen. A figure
-    /// below zero, NaN or infinite counts as 0, as in the history.
+    /// Adds one reading to the day of <paramref name="at"/> (local time) for the network it was read on; one that is not known is left out.
+    /// The name kept is the latest spelling seen. A figure below zero, NaN or infinite counts as 0.
     /// </summary>
     public void Add(NetworkIdentity network, double download, double upload, double serviceIn, double serviceOut, DateTime at)
     {
@@ -143,10 +118,7 @@ public sealed partial class NetworkUsage
         AddTo(d, [download, upload, serviceIn, serviceOut]);
     }
 
-    /// <summary>
-    /// A copy of one network's days, in the history's day form (slots 0 to 3); empty for a network
-    /// never seen. Changing it, or its arrays, changes nothing kept.
-    /// </summary>
+    /// <summary>A copy of one network's days (slots 0 to 3); empty for a network never seen.</summary>
     public IReadOnlyDictionary<string, double[]> Days(string? key)
     {
         var copy = new Dictionary<string, double[]>(StringComparer.Ordinal);
@@ -165,10 +137,8 @@ public sealed partial class NetworkUsage
     }
 
     /// <summary>
-    /// The allowance counted only on the days of the network kept under <paramref name="key"/>
-    /// (<see cref="Allowance.Status"/> counts all networks), named in its text; null when no allowance is set.
-    /// A <paramref name="correction"/> applies only if made for this network, in this period, with the
-    /// service counted the same way (<see cref="UsageCorrection.AppliesTo(DateTime, string?, bool)"/>).
+    /// The allowance counted only on the days of the network kept under <paramref name="key"/>; null when no allowance is set. A
+    /// <paramref name="correction"/> applies only if made for this network, in this period, with the service counted the same way.
     /// </summary>
     /// <exception cref="ArgumentException"><paramref name="key"/> is null, empty or blank (blank would mean all networks).</exception>
     public AllowanceStatus? Status(string key, double limitGB, int resetDay, bool countService, DateTime now, UsageCorrection? correction = null)
@@ -231,12 +201,9 @@ public sealed partial class NetworkUsage
     }
 
     /// <summary>
-    /// Reads what <see cref="ToJson"/> wrote. Entries that are not right (a day that is not a real
-    /// date written 'yyyy-MM-dd', fewer than 4 numbers, a figure below zero) are skipped; text that
-    /// is not such a file throws and changes nothing. Keys that are one network (the same without
-    /// regard to case or surrounding spaces, as <see cref="NetworkIdentity.Matches"/> compares),
-    /// which <see cref="ToJson"/> never writes, are merged: their bytes are added day by day and
-    /// the first one's name is kept, so neither silently replaces the other.
+    /// Reads what <see cref="ToJson"/> wrote. Entries that are not right (a day that is not a real date, fewer than 4 numbers, a figure
+    /// below zero) are skipped; text that is not such a file throws and changes nothing. Keys that are one network, which
+    /// <see cref="ToJson"/> never writes, are added together, so neither silently replaces the other.
     /// </summary>
     /// <exception cref="InvalidDataException">The text is not a version 1 network usage file.</exception>
     public void Import(string text)
@@ -316,9 +283,8 @@ public sealed partial class NetworkUsage
 public static class NetworkAllowance
 {
     /// <summary>
-    /// The tooltip line for a one-network allowance, from the network the PC is on now:
-    /// 'Counting now: this PC is on X', 'Not counting now: this PC is on X, not Y', or
-    /// 'Not counting now: this PC's network is not known'; '' for an all-networks allowance (empty or null key).
+    /// The tooltip line for a one-network allowance: 'Counting now: this PC is on X', 'Not counting now: this PC is on X, not Y', or 'Not
+    /// counting now: this PC's network is not known'; '' for an all-networks allowance (empty or null key).
     /// </summary>
     public static string NowLine(string? key, string chosenName, NetworkIdentity? current)
     {

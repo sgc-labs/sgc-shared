@@ -24,24 +24,22 @@ public enum ElevatedFixKind
     GetInstaller,
 
     /// <summary>
-    /// Opens Windows Security's "Firewall and network protection" page, where Windows Firewall is turned on, as the person signed in (<see cref="ElevatedFix.FirewallSettings"/>).
-    /// Its address is fixed (<see cref="ElevatedFix.FirewallSettingsAddress"/>), so no app and no helper can point the button anywhere else.
+    /// Opens Windows Security's "Firewall and network protection" page, where Windows Firewall is turned on. Its address is fixed
+    /// (<see cref="ElevatedFix.FirewallSettingsAddress"/>), so no app and no helper can point the button anywhere else.
     /// </summary>
     OpenFirewallSettings,
 }
 
 /// <summary>A button shown with a refusal the person can fix: its label, screen reader text and target.</summary>
 /// <remarks>
-/// Only a kind on the list makes a button, and the firewall button only with its own address: anything else throws when it is made, so neither an app nor a helper
-/// can make the firewall button open anything else. The other two targets are the app's own (the path of its installed copy, its download page) and are not checked here.
-/// Made with its kind and target (no positional deconstruction, no init setters), so every button goes through that check.
+/// A kind that is not on the list throws, and so does the firewall button with any address but its own. The other two targets are the app's
+/// own and are not checked here. No positional deconstruction and no init setters, so every button goes through that check.
 /// </remarks>
 public sealed record ElevatedFix
 {
     /// <summary>
-    /// The address of Windows Security's "Firewall and network protection" page. Microsoft Learn's "Windows Firewall tools" page gives this shortcut for opening it
-    /// (Windows Security, "Firewall and network protection"). Learn's list of <c>ms-settings:</c> addresses has only <c>ms-settings:windowsdefender</c>, the Windows Security
-    /// page in Settings, not the firewall page.
+    /// The address of Windows Security's "Firewall and network protection" page, from Microsoft Learn's "Windows Firewall tools". Learn's
+    /// list of <c>ms-settings:</c> addresses has only <c>ms-settings:windowsdefender</c>, which is not the firewall page.
     /// </summary>
     public const string FirewallSettingsAddress = "windowsdefender://network/";
 
@@ -89,9 +87,9 @@ public sealed record ElevatedFix
     };
 
     /// <summary>
-    /// Opens the web page or Windows Security page the button leads to, as the person signed in and never with administrator rights, even from an elevated
-    /// process (<see cref="UnelevatedShell.Open"/>). Not for <see cref="ElevatedFixKind.OpenInstalledCopy"/>, which the app hands over to itself.
-    /// From an elevated process it can wait for Explorer for up to <see cref="UnelevatedShell.Wait"/>, so call it off the window's thread.
+    /// Opens the web page or Windows Security page the button leads to as the person signed in, even from an elevated process
+    /// (<see cref="UnelevatedShell.Open"/>). Not for <see cref="ElevatedFixKind.OpenInstalledCopy"/>, which the app hands over to itself.
+    /// It can wait for Explorer for up to <see cref="UnelevatedShell.Wait"/>, so call it off the window's thread.
     /// </summary>
     /// <returns>What became of the start; <see cref="ShellStartResult.Started"/> is false when nothing was opened.</returns>
     public ShellStartResult OpenAsThePerson() => Kind switch

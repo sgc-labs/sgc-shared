@@ -15,10 +15,9 @@ using System.Globalization;
 namespace Sgc.Core;
 
 /// <summary>
-/// Where a monthly data allowance stands: bytes used and allowed, the percentage, and its period.
-/// <paramref name="Correction"/> is the provider's figure the count was matched to, when
-/// one applies to this period; <see cref="Used"/> already includes it. <paramref name="Network"/> is the
-/// name of the one network the allowance counts, or null when it counts them all.
+/// Where a monthly data allowance stands. <paramref name="Correction"/> is the provider's figure the count was matched to, when one applies
+/// to this period; <see cref="Used"/> already includes it. <paramref name="Network"/> is the name of the one network the allowance counts,
+/// or null when it counts them all.
 /// </summary>
 public sealed record AllowanceStatus(double Used, double Limit, long Percent, DateTime Start, DateTime End, UsageCorrection? Correction = null, string? Network = null)
 {
@@ -29,8 +28,8 @@ public sealed record AllowanceStatus(double Used, double Limit, long Percent, Da
     public string CorrectionText => Correction?.Text(Used) ?? string.Empty;
 
     /// <summary>
-    /// The line both apps show: 'Data allowance: 12.3 GB of 50 GB used (24%), starts again 1 Dec'.
-    /// An app that leaves some traffic out says so after it. An allowance for one network names it: 'Data allowance on Phone hotspot: ...'.
+    /// The line both apps show: 'Data allowance: 12.3 GB of 50 GB used (24%), starts again 1 Dec'. For one network, 'Data allowance on
+    /// Phone hotspot: ...'.
     /// </summary>
     public string Text(double limitGB)
     {
@@ -41,8 +40,7 @@ public sealed record AllowanceStatus(double Used, double Limit, long Percent, Da
     }
 
     /// <summary>
-    /// Ports Get-AllowancePace: where the period is heading, from day 3 (before that it is
-    /// noise), and what is left a day; over the limit, by how much.
+    /// Where the period is heading, from day 3 (before that it is noise), and what is left a day; over the limit, by how much.
     /// </summary>
     public string Pace(DateTime now)
     {
@@ -62,15 +60,13 @@ public sealed record AllowanceStatus(double Used, double Limit, long Percent, Da
 }
 
 /// <summary>
-/// Ports Get-AllowancePeriod and Get-AllowanceStatus from Chappaai.ps1: a monthly data
-/// allowance counted from the usage history. Shared by both apps: the history's service slots
-/// (2 and 3) are what an app may leave out.
+/// A monthly data allowance counted from the usage history. The history's service slots (2 and 3) are what an app may leave out.
 /// </summary>
 public static class Allowance
 {
     /// <summary>
-    /// The period that <paramref name="now"/> falls in: from the reset day (1 to 28; outside that it
-    /// is clamped) to the same day a month later. The reset day itself starts a new period.
+    /// The period that <paramref name="now"/> falls in: from the reset day (clamped to 1 to 28) to the same day a month later. The reset
+    /// day itself starts a new period.
     /// </summary>
     public static (DateTime Start, DateTime End) Period(DateTime now, int resetDay)
     {
@@ -81,12 +77,10 @@ public static class Allowance
     }
 
     /// <summary>
-    /// The allowance across all networks, or null when no limit is set (0 or less, NaN or infinite).
-    /// Each day counts the PC's bytes both ways, less the service's (slots 2 and 3; never below zero
-    /// for a day) when <paramref name="countService"/> is false. A <paramref name="correction"/> counts only
-    /// if made this period, for all networks, with the same service setting
-    /// (<see cref="UsageCorrection.AppliesTo(DateTime, string?, bool)"/>), so it lapses by itself at the
-    /// reset day or when that setting changes. For one network use <see cref="NetworkUsage.Status"/>.
+    /// The allowance across all networks, or null when no limit is set (0 or less, NaN or infinite). Each day counts the PC's bytes both
+    /// ways, less the service's when <paramref name="countService"/> is false, never below zero for a day. A <paramref name="correction"/>
+    /// counts only if made this period, for all networks, with the same service setting. For one network use
+    /// <see cref="NetworkUsage.Status"/>.
     /// </summary>
     public static AllowanceStatus? Status(IReadOnlyDictionary<string, double[]> days, double limitGB, int resetDay, bool countService, DateTime now, UsageCorrection? correction = null) =>
         Status(days, limitGB, resetDay, countService, now, correction, string.Empty);
@@ -104,8 +98,10 @@ public static class Allowance
         return new AllowanceStatus(used, limit, PercentOf(used, limit), start, end, correction);
     }
 
-    /// <summary>The whole percentage of <paramref name="limit"/> that <paramref name="used"/> bytes are, rounded down.
-    /// A tiny allowance gives a huge percentage, capped at <see cref="long.MaxValue"/>, never a wrapped or saturated int.</summary>
+    /// <summary>
+    /// The whole percentage of <paramref name="limit"/> that <paramref name="used"/> bytes are, rounded down and capped at
+    /// <see cref="long.MaxValue"/>.
+    /// </summary>
     internal static long PercentOf(double used, double limit)
     {
         double ratio = Math.Floor(100.0 * used / limit);
@@ -113,9 +109,8 @@ public static class Allowance
     }
 
     /// <summary>
-    /// The bytes the allowance counts from the day of <paramref name="start"/> to the day of
-    /// <paramref name="now"/>, both included: each day both ways, less the service's own bytes when
-    /// <paramref name="countService"/> is false (never below zero for a day).
+    /// The bytes the allowance counts from the day of <paramref name="start"/> to the day of <paramref name="now"/>, both included, less
+    /// the service's own bytes when <paramref name="countService"/> is false (never below zero for a day).
     /// </summary>
     public static double Counted(IReadOnlyDictionary<string, double[]> days, DateTime start, DateTime now, bool countService)
     {

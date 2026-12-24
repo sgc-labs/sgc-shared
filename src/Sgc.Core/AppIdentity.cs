@@ -13,9 +13,8 @@
 namespace Sgc.Core;
 
 /// <summary>
-/// The name of the app the library runs in. Library sentences use <see cref="Placeholder"/> where the name goes,
-/// and the app (and the elevated helper) sets <see cref="Name"/> once at start-up.
-/// <see cref="SpeedLimitName"/> works the same way for the Windows speed limit the app's proxy is held to.
+/// The name of the app the library runs in. Library sentences use <see cref="Placeholder"/> where the name goes, and the app (and the
+/// elevated helper) sets <see cref="Name"/> once at start-up. <see cref="SpeedLimitName"/> works the same way.
 /// </summary>
 public static class AppIdentity
 {
@@ -35,14 +34,14 @@ public static class AppIdentity
         }
     }
 
-    /// <summary>What stands for the name of the Windows speed limit the app's proxy is held to, in a sentence the library holds; always written "named {limit}".</summary>
+    /// <summary>Stands for the name of the Windows speed limit the app's proxy is held to; always written "named {limit}".</summary>
     public const string SpeedLimitPlaceholder = "{limit}";
 
     private static string _speedLimitName = string.Empty;
 
     /// <summary>
-    /// The name of the Windows speed limit (a QoS policy) the app's proxy is held to, as Windows lists it. Set once at start-up by an app that has one; never blank.
-    /// Until it is set, a sentence that would name it says "with the name {app} uses" instead.
+    /// The name of the Windows speed limit (a QoS policy) the app's proxy is held to. Set once at start-up by an app that has one; until
+    /// then, a sentence that would name it says "with the name {app} uses" instead.
     /// </summary>
     public static string SpeedLimitName
     {

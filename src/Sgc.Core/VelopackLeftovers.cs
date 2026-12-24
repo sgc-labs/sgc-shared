@@ -18,23 +18,18 @@ using System.Text.RegularExpressions;
 namespace Sgc.Core;
 
 /// <summary>
-/// What an earlier release made with Velopack left in the profile of a person who opened it (the setup window's <c>SetupFacts.EarlierVelopackAppId</c>).
-/// Two places call it: the setup window, after a finished job, for the person who ran it; and the installed app, at each start,
-/// for whoever opens it, so every person on the PC who still uses the app is covered with their own rights. It is here, in Sgc.Core,
-/// so both use one copy: the apps reference this library, and the setup window's .NET Framework 4.8 build compiles this file in from its source (Sgc.Setup.csproj).
-/// A per-machine Velopack install starts its app through <c>Update.exe start</c>, which finds its own folder in Program Files read-only and falls back to
-/// <c>%LOCALAPPDATA%\&lt;app id&gt;</c>: it copies <c>Update.exe</c> there, makes an empty <c>packages</c> folder, and writes
-/// <c>%LOCALAPPDATA%\velopack\velopack_&lt;app id&gt;.log</c>. Removing the MSI leaves all three.
-/// <para>
-/// Only that exact layout is removed: the folder holding nothing but Velopack's own <c>Update.exe</c> (by its version information) and, if there, an empty
-/// <c>packages</c> folder, or what is left of that once <c>Update.exe</c> is gone (an earlier run ended part-way: only the empty <c>packages</c> folder, or nothing);
-/// and that one log, then the <c>velopack</c> folder only if nothing else is in it (other Velopack apps share it). Anything else, or a link
-/// anywhere on the way, and the folder is left as it is. Nothing is ever removed with a recursive delete.
-/// </para>
-/// <para>
-/// It runs only as the person whose profile it is, with that person's own rights: never as SYSTEM and never elevated, so it never deletes in a folder a less
-/// trusted program could have pointed somewhere else (Microsoft Learn, "Symbolic link and junction attacks"). A run as SYSTEM or as administrator leaves it.
-/// </para>
+/// What an earlier release made with Velopack left in the profile of a person who opened it. The setup window calls it after a finished
+/// job, for the person who ran it, and the installed app at each start, so every person on the PC is covered with their own rights. The
+/// setup window's .NET Framework 4.8 build compiles this file from source (Sgc.Setup.csproj).
+/// <para>A per-machine Velopack install starts its app through <c>Update.exe start</c>, which finds its own folder in Program Files
+/// read-only and falls back to <c>%LOCALAPPDATA%\&lt;app id&gt;</c>: it copies <c>Update.exe</c> there, makes an empty <c>packages</c>
+/// folder, and writes <c>%LOCALAPPDATA%\velopack\velopack_&lt;app id&gt;.log</c>. Removing the MSI leaves all three.</para>
+/// <para>Only that exact layout is removed, or what an earlier run left of it: Velopack's own <c>Update.exe</c> (by its version
+/// information), an empty <c>packages</c> folder, that one log, and the <c>velopack</c> folder only if nothing else is in it, since other
+/// Velopack apps share it. With anything else there, or a link on the way, the folder is left. Nothing is removed with a recursive
+/// delete.</para>
+/// <para>It never runs as SYSTEM or elevated, so it never deletes in a folder a less trusted program could have pointed somewhere else
+/// (Microsoft Learn, "Symbolic link and junction attacks").</para>
 /// </summary>
 public static class VelopackLeftovers
 {
@@ -42,9 +37,7 @@ public static class VelopackLeftovers
     private const string Packages = "packages";
     private const string VelopackProduct = "Velopack";
 
-    /// <summary>
-    /// Removes the leftovers from the profile of the person running this process, when it runs as that person and not elevated. Never throws.
-    /// </summary>
+    /// <summary>Removes the leftovers from the profile of the person running this process, when it is not elevated. Never throws.</summary>
     /// <param name="appId">The earlier release's Velopack app id (its folder's name), such as <c>PuddleJumper</c>.</param>
     /// <param name="log">Where each thing done or left, and why, is written.</param>
     /// <returns>The paths removed.</returns>
@@ -69,7 +62,7 @@ public static class VelopackLeftovers
 
     /// <summary>
     /// Removes the leftovers under <paramref name="localAppData"/> when their layout is exactly Velopack's, and returns the removed paths.
-    /// Never throws: what cannot be removed is logged and left.
+    /// What cannot be removed is logged and left.
     /// </summary>
     /// <param name="appId">Letters, digits, dot, hyphen and underscore only; not starting with a dot.</param>
     public static IReadOnlyList<string> RemoveFrom(string localAppData, string appId, Action<string> log) => RemoveFrom(localAppData, appId, log, IsVelopack);
@@ -113,7 +106,7 @@ public static class VelopackLeftovers
         string packages = Path.Combine(folder, Packages);
         bool onlyOurs = entries.All(e => string.Equals(e, update, StringComparison.OrdinalIgnoreCase) || string.Equals(e, packages, StringComparison.OrdinalIgnoreCase));
         bool hasUpdate = entries.Any(e => string.Equals(e, update, StringComparison.OrdinalIgnoreCase));
-        // Update.exe may already be gone: an earlier run that was ended, or could not remove packages, after deleting it leaves the rest to finish now
+        // Update.exe may already be gone: an earlier run that was cut short leaves the rest to finish now
         if (!onlyOurs || (hasUpdate && (!IsRealFile(update) || !isVelopack(update))))
         {
             log($"earlier per-user copy: {folder} holds more than Velopack's Update.exe and an empty packages folder, left");

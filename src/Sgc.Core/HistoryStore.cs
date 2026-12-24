@@ -19,11 +19,13 @@ namespace Sgc.Core;
 
 /// <summary>
 /// Usage history in history.json ("v":2; version 1 still loads): a row per local day for up to 400 days, and per UTC minute for 24 hours.
-/// Ports Get-UnixMinute, Add-History, Add-HistoryProbe, Limit-History, Save-History, Complete-HistorySave, Import-HistoryJson, Read-TextRetry, Load-History, Get-HistorySum, Get-History24h, Get-Peers24h, Get-Resp24h, Get-RespDayText, the $script:HistWrite block and the temp-file clean-up after Load-History, all from Chappaai.ps1. A file written by the PowerShell app loads and is written back the same.
-/// <para>Days: 0 PC download, 1 PC upload, 2 and 3 service in and out (bytes); 4 most clients, 5 most peers; 6 service uptime (s); only on days with probes, 7 latency sum (ms), 8 probes answered, 9 probes sent.</para>
-/// <para>Minutes: 0-3 the same bytes; 4-6 clients sum, peak, samples; 7-9 the same for peers, counting only readings where the figure was known; 10 latency sum (ms), 11 answered, 12 sent, 13 worst latency.</para>
-/// <para>Hours: per UTC hour that had internet probes, kept <see cref="HourDays"/> days so Statistics beyond a day can read them: 0 latency sum (ms), 1 answered, 2 sent, 3 slowest reply (ms), 4 sum of differences (ms) between each answered probe and the one before, 5 their count (jitter is 4 over 5, as in the tooltip).</para>
-/// <para>Written as "hours" only when there are some, so other files are written as before; programs that do not know "hours" (the PowerShell app until updated) read the rest as ever.</para>
+/// <para>Days: 0 PC download, 1 PC upload, 2 and 3 service in and out (bytes); 4 most clients, 5 most peers; 6 service uptime (s); only on
+/// days with probes, 7 latency sum (ms), 8 probes answered, 9 probes sent.</para>
+/// <para>Minutes: 0-3 the same bytes; 4-6 clients sum, peak, samples; 7-9 the same for peers, counting only readings where the figure was
+/// known; 10 latency sum (ms), 11 answered, 12 sent, 13 worst latency.</para>
+/// <para>Hours: per UTC hour that had internet probes, kept <see cref="HourDays"/> days for Statistics: 0 latency sum (ms), 1 answered, 2
+/// sent, 3 slowest reply (ms), 4 sum of differences (ms) between each answered probe and the one before, 5 their count (jitter is 4 over
+/// 5). "hours" is written only when there are some.</para>
 /// </summary>
 public sealed partial class HistoryStore
 {
@@ -37,8 +39,7 @@ public sealed partial class HistoryStore
     public const int HourDays = 90;
 
     /// <summary>
-    /// Answered probes further apart than this (PC asleep, meter gap) are not paired for jitter:
-    /// the difference would measure the gap, not the line.
+    /// Answered probes further apart than this (PC asleep, meter gap) are not paired for jitter: the difference would measure the gap.
     /// </summary>
     public static readonly TimeSpan JitterGap = TimeSpan.FromMinutes(10);
 
@@ -68,8 +69,8 @@ public sealed partial class HistoryStore
     public string Path { get; }
 
     /// <summary>
-    /// Asked before any disk write. While false the history stays in memory: <see cref="Save"/> writes nothing and a
-    /// damaged file is not copied aside, but <see cref="Load"/> still reads the file. Null means always keep.
+    /// Asked before any disk write. While false the history stays in memory and a damaged file is not copied aside, but <see cref="Load"/>
+    /// still reads the file. Null means always keep.
     /// </summary>
     public Func<bool>? Keep { get; set; }
 
@@ -91,8 +92,7 @@ public sealed partial class HistoryStore
     public bool Dirty { get; set; }
 
     /// <summary>
-    /// Ports $script:HistLoadFailed: true when the file was there but could not be read (locked,
-    /// no permission). It is then never overwritten: <see cref="Save"/> does nothing.
+    /// True when the file was there but could not be read (locked, no permission). <see cref="Save"/> then never overwrites it.
     /// </summary>
     public bool LoadFailed { get; set; }
 
@@ -106,8 +106,7 @@ public sealed partial class HistoryStore
     public static long UnixHour(DateTime utc) => (long)Math.Floor((utc - Epoch).TotalHours);
 
     /// <summary>
-    /// Ports Add-History: adds one reading to its minute and its day. Clients and peers are -1
-    /// when not known; such a reading is left out of the minute's samples.
+    /// Adds one reading to its minute and its day. Clients and peers are -1 when not known, and then left out of the minute's samples.
     /// </summary>
     public void Add(double pcDown, double pcUp, double serviceIn, double serviceOut, int clients, int peers, DateTime? at = null, double upSeconds = 0)
     {
@@ -129,8 +128,7 @@ public sealed partial class HistoryStore
     }
 
     /// <summary>
-    /// Ports Add-HistoryProbe: one latency probe (UTC ticks; milliseconds, or -1 unanswered).
-    /// -2 or less, NaN and infinity mean not measured and are not counted.
+    /// One latency probe (UTC ticks; milliseconds, or -1 unanswered). -2 or less, NaN and infinity mean not measured and are not counted.
     /// </summary>
     public void AddProbe(long utcTicks, double ms)
     {
@@ -165,8 +163,8 @@ public sealed partial class HistoryStore
     }
 
     /// <summary>
-    /// The hours of probes from the one holding <paramref name="fromUtc"/> to the one
-    /// holding <paramref name="toUtc"/>, oldest first; an hour without probes is left out.
+    /// The hours of probes from the one holding <paramref name="fromUtc"/> to the one holding <paramref name="toUtc"/>, oldest first,
+    /// without empty hours.
     /// </summary>
     public IReadOnlyList<HourReading> ProbeHours(DateTime fromUtc, DateTime toUtc)
     {
@@ -194,10 +192,9 @@ public sealed partial class HistoryStore
     }
 
     /// <summary>
-    /// Ports Save-History: writes the file through a temp copy, keeping the one before as .bak.
-    /// With <paramref name="background"/> the write runs on the thread pool (the 5-minute save);
-    /// <see cref="CompleteSave"/> collects it. Never throws: a failure sets <see cref="Dirty"/>
-    /// and is logged, and the next save tries again.
+    /// Writes the file through a temp copy, keeping the one before as .bak. With <paramref name="background"/> the write runs on the thread
+    /// pool, and <see cref="CompleteSave"/> collects it. Never throws: a failure sets <see cref="Dirty"/> and is logged, and the next save
+    /// tries again.
     /// </summary>
     public void Save(bool background = false)
     {
@@ -222,10 +219,7 @@ public sealed partial class HistoryStore
         }
     }
 
-    /// <summary>
-    /// Ports Complete-HistorySave: collects a background save once it has finished, waiting up to
-    /// <paramref name="waitMs"/> for it. A failure is logged and the next save retries.
-    /// </summary>
+    /// <summary>Collects a background save once it has finished, waiting up to <paramref name="waitMs"/> for it.</summary>
     public void CompleteSave(int waitMs = 0)
     {
         Task? j = _saveJob;
@@ -244,8 +238,8 @@ public sealed partial class HistoryStore
     }
 
     /// <summary>
-    /// Ports $script:HistWrite: writes the bytes to their own flushed temp file, then swaps it in (old file kept as .bak)
-    /// unless a later-numbered save is already in, so a slow save never puts older figures back.
+    /// Writes the bytes to their own flushed temp file, then swaps it in (old file kept as .bak) unless a later-numbered save is already
+    /// in, so a slow save never puts older figures back.
     /// </summary>
     public static void WriteFile(byte[] bytes, string path, long generation, HistoryWriteState state)
     {
@@ -318,9 +312,8 @@ public sealed partial class HistoryStore
     }
 
     /// <summary>
-    /// Ports Import-HistoryJson: fills the days and minutes from one file's text. Throws when it
-    /// is not a version 1 or 2 history (nothing is changed then). Version 1, with bytes only per
-    /// minute, loads with the other slots empty.
+    /// Fills the days and minutes from one file's text. Throws, with nothing changed, when it is not a version 1 or 2 history. Version 1,
+    /// with bytes only per minute, loads with the other slots empty.
     /// </summary>
     public void Import(string text)
     {
@@ -390,10 +383,8 @@ public sealed partial class HistoryStore
     }
 
     /// <summary>
-    /// Ports Load-History. No file: nothing. A file that cannot be read (locked, no permission) is
-    /// left alone and <see cref="LoadFailed"/> stops any save over it. A damaged file is copied to
-    /// a dated '.damaged-' name and the .bak from the save before is tried; failing that the
-    /// history starts empty.
+    /// Reads the file, if there is one. One that cannot be read is left alone, and <see cref="LoadFailed"/> stops any save over it. A
+    /// damaged one is copied to a dated '.damaged-' name and the .bak is tried; failing that the history starts empty.
     /// </summary>
     public void Load()
     {
@@ -438,10 +429,7 @@ public sealed partial class HistoryStore
         }
     }
 
-    /// <summary>
-    /// Ports the clean-up after Load-History: temp files left by a save that was cut off (power
-    /// loss, a killed process) and older than a day are deleted.
-    /// </summary>
+    /// <summary>Deletes temp files older than a day, left by a save that was cut off.</summary>
     public void DeleteStaleTempFiles()
     {
         try
@@ -471,8 +459,8 @@ public sealed partial class HistoryStore
     }
 
     /// <summary>
-    /// Ports Get-HistorySum: day slots 0 to 5 over days whose key starts with the prefix ('2026-11' for a month, '2026-11-29' for a day).
-    /// Bytes are summed; the peaks take the most.
+    /// Day slots 0 to 5 over days whose key starts with the prefix ('2026-11' for a month, '2026-11-29' for a day). Bytes are summed; the
+    /// peaks take the most.
     /// </summary>
     public double[] Sum(string prefix)
     {
@@ -488,10 +476,7 @@ public sealed partial class HistoryStore
         return t;
     }
 
-    /// <summary>
-    /// Ports Get-History24h: one value per minute of the last 24 hours for a minute slot, oldest
-    /// first, zero where nothing was recorded.
-    /// </summary>
+    /// <summary>One value per minute of the last 24 hours for a minute slot, oldest first, zero where nothing was recorded.</summary>
     public double[] Last24Hours(int slot, DateTime? now = null)
     {
         long end = UnixMinute((now ?? _now()).ToUniversalTime());
@@ -506,8 +491,8 @@ public sealed partial class HistoryStore
     }
 
     /// <summary>
-    /// Ports Get-Peers24h: clients and peers over the last 24 hours in 288 five-minute buckets,
-    /// oldest first: the most at once and the average; -1 where nothing was read.
+    /// Clients and peers over the last 24 hours in 288 five-minute buckets, oldest first: the most at once and the average; -1 where
+    /// nothing was read.
     /// </summary>
     public Peers24Hours GetPeers24Hours(DateTime? now = null)
     {
@@ -529,8 +514,8 @@ public sealed partial class HistoryStore
     }
 
     /// <summary>
-    /// Ports Get-Resp24h: the latency probes of the last 24 hours in 288 five-minute buckets:
-    /// mean and worst (ms; -1 nothing answered), loss (%; -1 nothing sent), sent and answered.
+    /// The latency probes of the last 24 hours in 288 five-minute buckets: mean and worst (ms; -1 nothing answered), loss (%; -1 nothing
+    /// sent), sent and answered.
     /// </summary>
     public Probes24Hours GetProbes24Hours(DateTime? now = null)
     {
@@ -563,17 +548,14 @@ public sealed partial class HistoryStore
         return "Internet: latency " + FrameworkNumber.Format(day[7] / day[8], "N0", c) + " ms on average, loss " + FrameworkNumber.Format(loss, "N1", c) + "%";
     }
 
-    /// <summary>
-    /// 'yyyy-MM-dd' in ASCII digits only. Stricter than the PowerShell '^\d{4}-\d{2}-\d{2}$', which accepts other scripts'
-    /// digits and a trailing line end; neither the apps nor the exports write those.
-    /// </summary>
+    /// <summary>'yyyy-MM-dd' in ASCII digits only.</summary>
     [GeneratedRegex(@"\A[0-9]{4}-[0-9]{2}-[0-9]{2}\z", RegexOptions.CultureInvariant)]
     private static partial Regex DayKey();
 
     /// <summary>A figure the history can hold: a finite number, not below zero.</summary>
     private static bool IsFigure(double x) => double.IsFinite(x) && x >= 0;
 
-    /// <summary>A reading as it is added to a total: itself, or 0 when it is not a figure (one NaN would spoil the total for good).</summary>
+    /// <summary>A reading as it is added to a total, 0 when it is not a figure: one NaN would spoil the total for good.</summary>
     internal static double Figure(double x) => IsFigure(x) ? x : 0;
 
     // NaN and Infinity are not JSON, and a file holding one can't be read back: 0 is written in their place
@@ -631,8 +613,8 @@ public sealed partial class HistoryStore
 }
 
 /// <summary>
-/// One hour of internet probes. WorstMs is -1 when none answered; JitterMs is -1 when fewer than two
-/// answered probes were close enough to pair. Times in ms, start in UTC.
+/// One hour of internet probes. WorstMs is -1 when none answered; JitterMs is -1 when fewer than two answered probes were close enough to
+/// pair.
 /// </summary>
 public sealed record HourReading(DateTime StartUtc, double SumMs, int Answered, int Sent, double WorstMs, double JitterMs)
 {
@@ -646,10 +628,7 @@ public sealed record HourReading(DateTime StartUtc, double SumMs, int Answered, 
     public ProbeSlot ToSlot() => new(SumMs, Answered, Sent, WorstMs);
 }
 
-/// <summary>
-/// The number of the newest history save swapped into place, shared by every save to one file.
-/// Ports $script:HistState (its Committed entry), which the $script:HistWrite block locks on.
-/// </summary>
+/// <summary>The number of the newest history save swapped into place, shared and locked on by every save to one file.</summary>
 public sealed class HistoryWriteState
 {
     /// <summary>The number of the newest save that has been swapped in; 0 before any.</summary>

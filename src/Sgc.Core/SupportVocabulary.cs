@@ -14,13 +14,12 @@ using System.Collections.Frozen;
 
 namespace Sgc.Core;
 
-// The elevated helper's support log holds only members of this file's closed enums, so a log line
-// cannot carry a path, name, address or port. The log's interface takes no strings.
+// The elevated helper's support log holds only members of these closed enums, so a log line cannot carry a path, name, address or port.
 
 /// <summary>Which operation a run was (the allowlist's names, and nothing else).</summary>
 public enum SupportOp
 {
-    /// <summary>An operation this list does not know (a request that was not on the allowlist is never run, so this is only a new operation not yet named here).</summary>
+    /// <summary>An operation not yet named here. One that was not on the allowlist is never run.</summary>
     Other = 0,
 
     /// <summary>Setting up a Snowflake proxy.</summary>
@@ -44,7 +43,7 @@ public enum SupportOp
     /// <summary>Turning on the figures a Tor relay keeps about itself. New at the end.</summary>
     EnableMetrics,
 
-    /// <summary>Letting the app reach a Tor relay on this PC, so it can change the relay's settings while it runs. New at the end, with the two after it.</summary>
+    /// <summary>Letting the app reach a Tor relay on this PC, so it can change the relay's settings while it runs.</summary>
     EnableControl,
 
     /// <summary>Changing a Tor relay's settings.</summary>
@@ -168,16 +167,22 @@ public enum SupportStep
     /// <summary>"Removing the old sharing program".</summary>
     RemoveOldProgram,
 
-    /// <summary>"Keeping it off your home network": the firewall rule that stops the sharing program sending to the home network. New at the end: the numbers of the others never change.</summary>
+    /// <summary>
+    /// "Keeping it off your home network": the firewall rule that stops the sharing program sending there. New ones go last: the numbers
+    /// never change.
+    /// </summary>
     MakeHomeNetworkBlock,
 
     /// <summary>"Removing the sharing program's home network rule" (older logs say "Removing your home network protection").</summary>
     RemoveHomeNetworkBlock,
 
-    /// <summary>"Clearing what was left from before, if needed": a folder of the app's own (proven by its marker, or empty) left by a set-up or removal cut short, taken away before a new set-up. New at the end: the numbers of the others never change.</summary>
+    /// <summary>
+    /// "Clearing what was left from before, if needed": a folder of the app's own (proven by its marker, or empty) left by a set-up or
+    /// removal cut short.
+    /// </summary>
     ClearLeftovers,
 
-    /// <summary>"Keeping sharing as you left it": the person's stop is carried across a swap of the sharing program. New at the end, with the four after it.</summary>
+    /// <summary>"Keeping sharing as you left it": the person's stop is carried across a swap of the sharing program.</summary>
     KeepStop,
 
     /// <summary>"Setting who may start and stop it".</summary>
@@ -365,7 +370,7 @@ public enum SupportOutcome
     /// <summary>Not worked, for a reason this list does not know.</summary>
     Other,
 
-    /// <summary>A check refused to go ahead, for a reason on the closed list (<see cref="ElevatedWhy"/>, kept with the run's end); nothing was changed. New at the end: the numbers of the others never change.</summary>
+    /// <summary>A check refused to go ahead, for a reason on the closed list (<see cref="ElevatedWhy"/>); nothing was changed.</summary>
     Refused,
 
     /// <summary>The run was stopped before anything was changed. New at the end.</summary>
@@ -416,8 +421,8 @@ public enum SupportRefusal
 }
 
 /// <summary>
-/// Holds the fixed sentences and names behind the enums and maps the helper's free text (operation names,
-/// step sentences, exceptions) onto enum members. Anything not on the list becomes the enum's unknown member.
+/// The fixed sentences and names behind the enums, and the helper's free text (operation names, step sentences, exceptions) mapped onto
+/// them. Anything not on the list becomes the enum's unknown member.
 /// </summary>
 public static class SupportVocabulary
 {
@@ -576,7 +581,10 @@ public static class SupportVocabulary
         ["Deleting the bridge and its keys"] = SupportStep.DeleteBridge,
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
-    /// <summary>Sentences an earlier version showed for a step, still recognised in older logs. Never shown, never listed as a current step: <see cref="SentenceOf"/> answers with the current one.</summary>
+    /// <summary>
+    /// Sentences an earlier version showed for a step, still recognised in older logs. <see cref="SentenceOf"/> answers with the current
+    /// one.
+    /// </summary>
     private static readonly FrozenDictionary<string, SupportStep> OlderSteps = new Dictionary<string, SupportStep>(StringComparer.Ordinal)
     {
         ["Removing your home network protection"] = SupportStep.RemoveHomeNetworkBlock,
@@ -626,7 +634,10 @@ public static class SupportVocabulary
         return result.Reason is not null && Outcomes.TryGetValue(result.Reason, out SupportOutcome outcome) ? outcome : SupportOutcome.Other;
     }
 
-    /// <summary>The reason on the closed list that a check refused for, or <see cref="ElevatedWhy.None"/> when the run did not end in a refusal (or the value is not a member of the list).</summary>
+    /// <summary>
+    /// The reason a check refused for, or <see cref="ElevatedWhy.None"/> when the run did not end in a refusal or the value is not on the
+    /// list.
+    /// </summary>
     public static ElevatedWhy WhyOf(ElevatedResult result)
     {
         ArgumentNullException.ThrowIfNull(result);

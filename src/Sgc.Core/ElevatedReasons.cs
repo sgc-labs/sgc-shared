@@ -13,8 +13,9 @@
 namespace Sgc.Core;
 
 /// <summary>
-/// Why the elevated helper's checks refused to go ahead, as a closed list (docs/elevated-helper.md, "Reasons"). The helper sends one of these
-/// names, never a sentence made from an exception, a path or a name; the app has its own plain sentence for each (<see cref="ElevatedReasons"/>).
+/// Why the elevated helper's checks refused to go ahead (docs/elevated-helper.md, "Reasons"). The name goes over the pipe, never a sentence
+/// made from an exception or a path; the app has its own sentence for each (<see cref="ElevatedReasons"/>). New ones go last: the numbers
+/// never change.
 /// </summary>
 public enum ElevatedWhy
 {
@@ -30,15 +31,18 @@ public enum ElevatedWhy
     /// <summary>Something else on this PC already uses the name the proxy's record of what happens needs.</summary>
     NameInUse,
 
-    /// <summary>The proxy's folder (or one above it) is not one only administrators can change, or that could not be checked: a wrong owner, a link, or permissions Windows would not show.</summary>
+    /// <summary>
+    /// The proxy's folder, or one above it, is not one only administrators can change (a wrong owner, a link), or that could not be
+    /// checked.
+    /// </summary>
     FolderNotSafe,
 
     /// <summary>The proxy's program that comes with the app is missing, unreadable, or not the one this version was built with.</summary>
     ProgramNotAsBuilt,
 
     /// <summary>
-    /// Tor is set up as a bridge, or with settings that could not be read or fully checked (such as a torrc that includes others), and the app did not
-    /// confirm the person saw the warning and chose to go ahead. Kept, with its sentences, for helpers older than <see cref="TorBridgeFound"/> and <see cref="TorFoundNotChecked"/>.
+    /// Tor is set up as a bridge, or with settings that could not be fully checked, and the person did not confirm the warning. Kept for
+    /// helpers older than <see cref="TorBridgeFound"/> and <see cref="TorFoundNotChecked"/>.
     /// </summary>
     TorBridgeNotConfirmed,
 
@@ -66,35 +70,39 @@ public enum ElevatedWhy
     /// <summary>The settings saved for the proxy could not be read, so the program that comes with this app cannot be put in place with them.</summary>
     SettingsNotUsable,
 
-    /// <summary>One of the services set up on this PC could not be read (Windows refused, or the read failed), so the look for Tor and for another sharing program could not be finished (new at the end: the numbers of the others never change, and a name is what goes over the pipe).</summary>
+    /// <summary>
+    /// A service on this PC could not be read, so the look for Tor and for another sharing program could not be finished.
+    /// </summary>
     CouldNotCheckPc,
 
     /// <summary>
-    /// Tor is set up as a bridge and the app did not confirm the person saw the warning and chose to go ahead: the specific kind of <see cref="TorBridgeNotConfirmed"/>,
-    /// so the app can ask again with the bridge warning. Added at the end; an older app does not know the name and does not trust the result, as for any unknown name.
+    /// Tor is set up as a bridge, and the app did not confirm that the person saw the warning and chose to go ahead. An older app does not
+    /// know the name and does not trust the result.
     /// </summary>
     TorBridgeFound,
 
     /// <summary>
-    /// Tor is set up on this PC with settings that could not be read or fully checked (such as a torrc that includes others), and the app did not pass on that the person saw the warning about it and chose to go ahead:
-    /// the other kind of <see cref="TorBridgeNotConfirmed"/>. New at the end.
+    /// Tor is set up on this PC with settings that could not be read or fully checked (such as a torrc that includes others), and the app
+    /// did not confirm that the person saw the warning and chose to go ahead.
     /// </summary>
     TorFoundNotChecked,
 
-    /// <summary>When sharing is set up, the folder above the proxy's is there with things in it, and it alone fails the check of <see cref="FolderNotSafe"/>.</summary>
+    /// <summary>
+    /// At set-up, the folder above the proxy's is there with things in it, and it alone fails the check of <see cref="FolderNotSafe"/>.
+    /// </summary>
     SharedFolderBlocks,
 
     /// <summary>
-    /// Windows Firewall is turned off for the network the PC is on, so a change that needs its rules cannot be made. "Off" is the firewall's own on or off setting for
-    /// that kind of network (domain, private or public; <c>INetFwPolicy2.FirewallEnabled</c>), which Windows Security's firewall page turns on; never the firewall's
-    /// service stopped (<see cref="FirewallServiceStopped"/>), which Microsoft Learn says is not a supported way to turn it off and which that page cannot start ("Windows Firewall", Microsoft Learn).
-    /// <see cref="ElevatedLauncher.RunAsync"/> gives it the button that opens that page (<see cref="ElevatedFix.FirewallSettings"/>). New at the end.
+    /// Windows Firewall is turned off for the kind of network the PC is on (<c>INetFwPolicy2.FirewallEnabled</c>), so a change that needs
+    /// its rules cannot be made. Windows Security's firewall page turns it on, and gets a button
+    /// (<see cref="ElevatedFix.FirewallSettings"/>). That page cannot start a stopped firewall service, which is
+    /// <see cref="FirewallServiceStopped"/>.
     /// </summary>
     FirewallNotRunning,
 
     /// <summary>
-    /// The service behind Windows Firewall (MpsSvc) is not running, so its rules cannot be read or made. Windows starts it when the PC starts, unless it was disabled.
-    /// Not the firewall's own on or off setting (<see cref="FirewallNotRunning"/>). New at the end.
+    /// The service behind Windows Firewall (MpsSvc) is not running, so its rules cannot be read or made. Windows starts it with the PC,
+    /// unless it was disabled.
     /// </summary>
     FirewallServiceStopped,
 
@@ -137,13 +145,18 @@ public enum ElevatedWhy
     /// <summary>A file or folder of the relay was held open by another program, or changed each time it was looked at.</summary>
     RelayFilesNotOpened,
 
-    /// <summary>The relay's folders were open to others until lately, so a program that has run since then may still be able to change what is in them; or Windows has something to finish at its next start.</summary>
+    /// <summary>
+    /// The relay's folders were open to others until lately, so a program running since then may still be able to change what is in them;
+    /// or Windows has something to finish at its next start.
+    /// </summary>
     RelayNeedsWindowsRestart,
 
     /// <summary>An organisation's policy sets Windows Firewall, so a rule made here may do nothing.</summary>
     RelayFirewallManaged,
 
-    /// <summary>Windows Firewall is set to block every connection in, whatever its rules allow. It gets the button that opens the firewall's page, where that is set.</summary>
+    /// <summary>
+    /// Windows Firewall is set to block every connection in, whatever its rules allow. It gets the button that opens the firewall's page.
+    /// </summary>
     RelayFirewallBlocksAll,
 
     /// <summary>Another rule in Windows Firewall blocks what is to be let in, or has the name of one of the app's.</summary>
@@ -164,7 +177,7 @@ public enum ElevatedWhy
     /// <summary>The numbers and settings are open to another account on this PC, and one account at a time has them. New at the end.</summary>
     AnotherAccountHasSettings,
 
-    /// <summary>A Tor that the app did not set up is on this PC, running or not, so no bridge is set up beside it. New at the end, with the three after it, for setting up and removing a bridge.</summary>
+    /// <summary>A Tor that the app did not set up is on this PC, running or not, so no bridge is set up beside it.</summary>
     RelayOtherTor,
 
     /// <summary>A bridge is already set up on this PC.</summary>
@@ -178,8 +191,8 @@ public enum ElevatedWhy
 }
 
 /// <summary>
-/// Sentences, progress-window lines and pipe names for <see cref="ElevatedWhy"/>. The app shows its own sentence for a known name, whatever text came
-/// with it, so the helper cannot make the app say something else. Each sentence says the PC was not changed and, where possible, what the person can do.
+/// Sentences, progress-window lines and pipe names for <see cref="ElevatedWhy"/>. The app shows its own sentence for a known name, whatever
+/// text came with it, so the helper cannot make the app say something else.
 /// </summary>
 public static class ElevatedReasons
 {
@@ -193,7 +206,7 @@ public static class ElevatedReasons
     [
         (ElevatedWhy.ProxyExists, "proxy-exists", "Sharing is already on this PC, so nothing was changed.",
             "Sharing is already on this PC. Nothing was changed."),
-        // Only for files the app cannot show are its own: it clears its own leftovers itself, and uninstalling leaves files it does not recognise, so it is not advised
+        // Only for files the app cannot show are its own. Uninstalling leaves files it does not recognise, so it is not advised
         (ElevatedWhy.FolderInTheWay, "folder-in-the-way", "{app}'s folder holds files it did not recognise, so nothing was changed. Ask whoever looks after this PC to check\u00A0it.",
             "Nothing was changed. Ask whoever looks after this PC to check the SGC Labs folder."),
         (ElevatedWhy.NameInUse, "name-in-use", "Something else on this PC already uses the name {app} needs, so nothing was changed. Ask whoever looks after this PC to check\u00A0it.",
@@ -218,12 +231,12 @@ public static class ElevatedReasons
             "Nothing was changed. Install {app} again."),
         (ElevatedWhy.Busy, "busy", "Another change to {app} is being made right now, so nothing was changed. Wait for it to finish, then try\u00A0again.",
             "Nothing was changed. Wait for the other change, then try\u00A0again."),
-        // Start sharing is what writes damaged settings again. Met there and on a press of Settings, with sharing on or off: hence "if it is on"
+        // Met with sharing on or off, hence "if it is on". Start sharing is what writes damaged settings again
         (ElevatedWhy.SettingsNotUsable, "settings-not-usable", "{app}'s saved settings could not be read, so nothing was changed. Stop sharing if it is on, then press Start sharing.",
             "Nothing was changed. Stop sharing if it is on, then start it."),
         (ElevatedWhy.CouldNotCheckPc, "could-not-check-pc", "Some programs could not be checked for Tor or other sharing, so nothing was changed. Restart the PC; if it happens again, save a log file from About.",
             "Nothing was changed. Restart the PC, then try\u00A0again."),
-        // What happened, and no "Press Start sharing again": an app that asks again says so itself, and one that does not says what to do in its own words
+        // No "Press Start sharing again": an app that asks again says so itself
         (ElevatedWhy.TorBridgeFound, "tor-bridge-found", "Tor was found on this PC, set up to give people whose internet is censored a private way into Tor, so nothing was changed.",
             "Tor is on this PC. Nothing was changed."),
         (ElevatedWhy.TorFoundNotChecked, "tor-found-not-checked", "Tor is on this PC and could not be fully checked, so nothing was changed.",
@@ -236,10 +249,12 @@ public static class ElevatedReasons
         // No button: a restart starts the service, and one that was disabled is for whoever looks after the PC
         (ElevatedWhy.FirewallServiceStopped, "firewall-service-stopped", "Windows Firewall is not running, so nothing was changed. Restart the PC, then try\u00A0again. If it happens again, ask whoever looks after this PC.",
             "Nothing was changed. Restart the PC, then try\u00A0again."),
-        // The twenty for a Tor relay. "Restore folder protection", "Start the relay", "Restart the relay" and "Switch the relay on" are the app's own buttons
+        // For a Tor relay. "Restore folder protection", "Start the relay", "Restart the relay" and "Switch the relay on" are the app's own
+        // buttons
         (ElevatedWhy.RelayNotFound, "relay-not-found", "No Tor relay was found on this PC, so nothing was changed.",
             "No Tor relay was found on this PC. Nothing was changed."),
-        // This one, relay-settings-not-read, relay-paused, relay-files-not-opened, the three of the firewall, relay-no-figures-yet and relay-download-not-taken keep the reason on show; who to ask, or to wait, is behind Learn more
+        // This one, relay-settings-not-read, relay-paused, relay-files-not-opened, the three of the firewall, relay-no-figures-yet and
+        // relay-download-not-taken keep the reason on show; who to ask, or to wait, is behind Learn more
         (ElevatedWhy.RelayNotRecognised, "relay-not-recognised", "The Tor relay on this PC is set up in a way {app} does not recognise, so nothing was changed. Ask whoever set it up to check\u00A0it.",
             "Nothing was changed. {app} did not recognise the relay on this PC."),
         (ElevatedWhy.RelayNotProtected, "relay-not-protected", "The relay's files can be changed without administrator approval, so nothing was changed. Press Restore folder protection, then try\u00A0again.",
@@ -284,7 +299,8 @@ public static class ElevatedReasons
             "Nothing was changed. Wait a minute, then try\u00A0again."),
         (ElevatedWhy.AnotherAccountHasSettings, "another-account-has-settings", "Another Windows account has {app}'s settings, so nothing was changed. Sign in to that account to open them.",
             "Nothing was changed. Sign in to the account that has the settings."),
-        // Setting up and removing a bridge. No path can be named: a sentence with a backslash is refused (ElevatedMessage.IsSentence). "Remove the bridge" is the app's own button
+        // No path can be named: a sentence with a backslash is refused (ElevatedMessage.IsSentence). "Remove the bridge" is the app's own
+        // button
         (ElevatedWhy.RelayOtherTor, "relay-other-tor", "Another Tor is already on this PC, so nothing was changed. {app} leaves it as it is.",
             "Another Tor is already on this PC. Nothing was changed."),
         (ElevatedWhy.RelayBridgeAlready, "relay-bridge-already", "This PC has a bridge already, so nothing was changed.",
@@ -299,35 +315,33 @@ public static class ElevatedReasons
     public static IReadOnlyList<ElevatedWhy> All { get; } = [.. Table.Select(t => t.Why)];
 
     /// <summary>
-    /// Refusals that only reinstalling fixes (a file shipped with the app is missing or changed). Their sentences name the
-    /// "Open the download page" button, which <see cref="ElevatedLauncher"/> offers when the app gives it one. In an app with that button,
-    /// the list refusal comes only from the country-list button, shown only when lists were available a moment before. The one case
-    /// reinstalling does not fix is a Tor relay's lists going away in between, on a build that ships no lists of its own.
+    /// Refusals that only reinstalling fixes (a file shipped with the app is missing or changed). Their sentences name the "Open the
+    /// download page" button, which <see cref="ElevatedLauncher"/> offers when the app gives it one. The one case reinstalling does not fix
+    /// is a Tor relay's lists going away in between, on a build that ships no lists of its own.
     /// </summary>
     public static bool FixedByInstallingAgain(ElevatedWhy why) => why is ElevatedWhy.ProgramNotAsBuilt or ElevatedWhy.ListsMissing;
 
     /// <summary>
-    /// The refusals the person can put right on Windows Firewall's own page: it is turned off (<see cref="ElevatedWhy.FirewallNotRunning"/>), or blocks every connection in
-    /// (<see cref="ElevatedWhy.RelayFirewallBlocksAll"/>). Their sentences name the "Open firewall settings" button, which <see cref="ElevatedLauncher"/> always gives them (<see cref="ElevatedFix.FirewallSettings"/>).
+    /// The refusals the person can put right on Windows Firewall's own page. Their sentences name the "Open firewall settings" button,
+    /// which <see cref="ElevatedLauncher"/> always gives them (<see cref="ElevatedFix.FirewallSettings"/>).
     /// </summary>
     public static bool FixedInFirewallSettings(ElevatedWhy why) => why is ElevatedWhy.FirewallNotRunning or ElevatedWhy.RelayFirewallBlocksAll;
 
     /// <summary>
-    /// The refusals for Tor found on this PC that the person was not shown a warning about and did not say yes to: the old one, which does not say what was found (<see cref="ElevatedWhy.TorBridgeNotConfirmed"/>, from older helpers),
-    /// and its two kinds (<see cref="ElevatedWhy.TorBridgeFound"/>, <see cref="ElevatedWhy.TorFoundNotChecked"/>). An app that asks again picks its warning by the kind, and for the old one looks again itself.
+    /// The refusals for a Tor on this PC that the person was not warned about or did not say yes to. An app that asks again picks its
+    /// warning by the kind, and for <see cref="ElevatedWhy.TorBridgeNotConfirmed"/>, which does not say what was found, looks again itself.
     /// </summary>
     public static bool FoundTor(ElevatedWhy why) => why is ElevatedWhy.TorBridgeNotConfirmed or ElevatedWhy.TorBridgeFound or ElevatedWhy.TorFoundNotChecked;
 
     /// <summary>
-    /// The refusals whose line asks for the SGC Labs folder to be checked (<see cref="ElevatedWhy.FolderInTheWay"/>, <see cref="ElevatedWhy.FolderNotSafe"/>,
-    /// <see cref="ElevatedWhy.SharedFolderBlocks"/>). Their line may use <see cref="MostWordsAskingForTheFolder"/> words.
+    /// The refusals whose line asks for the SGC Labs folder to be checked. It may use <see cref="MostWordsAskingForTheFolder"/> words.
     /// </summary>
     public static bool AsksForTheFolder(ElevatedWhy why) => why is ElevatedWhy.FolderInTheWay or ElevatedWhy.FolderNotSafe or ElevatedWhy.SharedFolderBlocks;
 
     /// <summary>
-    /// The most words of the line on show for a refusal that <see cref="AsksForTheFolder"/>: two past <see cref="ElevatedProgressModel.MostWordsOnShow"/>, for these three lines only.
-    /// "Check the folder" did not say which folder, and the person who is asked has to find it, so being clear matters more than being short here.
-    /// The line wraps to a second line in the progress window; every other line keeps the window's budget.
+    /// The most words of the line on show for a refusal that <see cref="AsksForTheFolder"/>: two past
+    /// <see cref="ElevatedProgressModel.MostWordsOnShow"/>, because "Check the folder" does not say which folder. The line wraps to a
+    /// second one.
     /// </summary>
     public const int MostWordsAskingForTheFolder = 15;
 
@@ -339,9 +353,9 @@ public static class ElevatedReasons
     }
 
     /// <summary>
-    /// The line on show for a refusal, short or long (<see cref="ElevatedProgressModel.End"/>), with the whole sentence behind Learn more when it says more. It says that nothing
-    /// was changed, and the next step or the reason. A place with room for fewer words may show
-    /// "Nothing was changed." alone (<see cref="ElevatedProgressModel.FailureLine"/>). Empty for <see cref="ElevatedWhy.None"/> and for a value that is not on the list.
+    /// The line on show for a refusal (<see cref="ElevatedProgressModel.End"/>), with the whole sentence behind Learn more when it says
+    /// more. It says that nothing was changed, and the next step or the reason. Empty for <see cref="ElevatedWhy.None"/> and for a value
+    /// that is not on the list.
     /// </summary>
     public static string OnShow(ElevatedWhy why)
     {
@@ -350,8 +364,8 @@ public static class ElevatedReasons
     }
 
     /// <summary>
-    /// Whether the whole sentence for a reason (<see cref="Say"/>) says more than its line on show (<see cref="OnShow"/>). When the two differ only in how they join
-    /// "nothing was changed" on, Learn more would open on what is already read, so there is none.
+    /// Whether the whole sentence for a reason (<see cref="Say"/>) says more than its line on show. Not when they differ only in how they
+    /// join "nothing was changed" on: Learn more would open on what is already read.
     /// </summary>
     public static bool SaysMoreThanItsLine(ElevatedWhy why) =>
         !string.Equals(Say(why).Replace(SoNothingChanged, NothingChanged, StringComparison.Ordinal), OnShow(why), StringComparison.Ordinal);
@@ -379,9 +393,7 @@ public static class ElevatedReasons
     }
 }
 
-/// <summary>
-/// A check refused to go ahead for a reason on the closed list. Thrown by the look-only steps (<see cref="ElevatedStep.Checks"/>); the runner passes on only the reason.
-/// </summary>
+/// <summary>Thrown by the look-only steps (<see cref="ElevatedStep.Checks"/>); the runner passes on only the reason.</summary>
 public sealed class ElevatedRefusal(ElevatedWhy why) : InvalidOperationException("A check refused to go ahead.")
 {
     /// <summary>The reason.</summary>

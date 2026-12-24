@@ -17,9 +17,9 @@ using System.Text.RegularExpressions;
 namespace Sgc.Core;
 
 /// <summary>
-/// Turns the helper's log into sentences: a troubleshooting record the person can save and give to whoever is helping.
-/// The text comes only from the log's closed vocabulary. The app's name and version, the only outside text, are checked against a plain pattern first.
-/// So the report holds no path, account name, account number, computer name, address or port, whatever the log file held.
+/// Turns the helper's log into sentences: a troubleshooting record the person can save and give to whoever is helping. The text comes only
+/// from the log's closed vocabulary, and the app's name and version are checked against a plain pattern, so the report holds no path,
+/// account, computer name, address or port, whatever the log file held.
 /// </summary>
 public static partial class SupportReport
 {
@@ -73,9 +73,8 @@ public static partial class SupportReport
     }
 
     /// <summary>
-    /// Writes one run's lines from <paramref name="from"/> and returns the index of its last line.
-    /// A busy refusal before the run ends (a second helper refused while this one held the lock) goes in <paramref name="during"/>, and reading continues.
-    /// Any other refusal ends the run, because a run whose helper was killed never ends.
+    /// Writes one run's lines from <paramref name="from"/> and returns the index of its last line. A second helper refused as busy
+    /// meanwhile goes in <paramref name="during"/>. Any other refusal ends the run, because a run whose helper was killed never ends.
     /// </summary>
     private static int Run(List<SupportEntry> entries, int from, Action<string> line, List<SupportEntry> during)
     {

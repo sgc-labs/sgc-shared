@@ -16,11 +16,9 @@ using System.Text.RegularExpressions;
 namespace Sgc.Core;
 
 /// <summary>
-/// The "Keep history and logs" switch, on by default. It is <see cref="SettingName"/> in the app folder's settings.json,
-/// shared by the widget and the .exe apps, so one choice covers all of them. While off, history.json, outages.json and
-/// errors.log are not written; figures stay in memory and are lost when the app closes. Live figures, notifications and
-/// the month's data allowance (counted from memory) still work. tor's own logs, in the folder its torrc names, are not
-/// touched or copied. settings.json stays, since it holds this and the person's other choices.
+/// The "Keep history and logs" switch, on by default. It is <see cref="SettingName"/> in the app folder's settings.json. While off,
+/// history.json, outages.json and errors.log are not written; figures stay in memory and are lost when the app closes. tor's own logs are
+/// not touched or copied. settings.json stays, since it holds this and the person's other choices.
 /// </summary>
 public static class PrivacySwitch
 {
@@ -30,8 +28,7 @@ public static class PrivacySwitch
     /// <summary>The setting's default: on.</summary>
     public const bool Default = true;
 
-    // Only the app's own files in the app folder: history.json, its .bak, damaged copies and .tmp files of a cut-short save;
-    // outages.json with its .tmp and damaged copies; errors.log and errors.log.old.
+    // Only the app's own files in the app folder, with their .bak, .tmp, .old and damaged copies.
     private static readonly Regex Own = new(
         @"^(history\.json(\.bak|\.damaged-[^\\/]*|\.[^\\/]*\.tmp)?|outages\.json(\.tmp|\.damaged-[^\\/]*)?|errors\.log(\.old)?)$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
@@ -40,9 +37,9 @@ public static class PrivacySwitch
     public static string SettingsPath(string appDir) => Path.Combine(appDir, "settings.json");
 
     /// <summary>
-    /// True when history and logs are kept: the setting is on or not there, or there is no file (the default is on). False when the file says
-    /// so, and when it is there but cannot be read or does not hold a JSON object (empty, or damaged): the person may have turned the switch off, so nothing is written until it
-    /// reads again. Reads the file each time, so a change made by another app is seen.
+    /// True when history and logs are kept: the setting is on or not there, or there is no file. False when the file says so, and when it
+    /// cannot be read or is damaged: the person may have turned the switch off. Reads the file each time, so a change made by another app
+    /// is seen.
     /// </summary>
     public static bool IsKeeping(string settingsPath)
     {
@@ -66,8 +63,8 @@ public static class PrivacySwitch
     }
 
     /// <summary>
-    /// The app's own history and log files in <paramref name="appDir"/> (the app folder itself, no folder under it): full paths, none
-    /// of them settings.json and none of tor's. Empty when the folder is not a full path or not there.
+    /// The app's own history and log files in <paramref name="appDir"/>, no folder under it: full paths, none of them settings.json and
+    /// none of tor's. Empty when the folder is not a full path or not there.
     /// </summary>
     public static IReadOnlyList<string> KeptFiles(string appDir)
     {

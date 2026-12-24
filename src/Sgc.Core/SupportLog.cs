@@ -17,8 +17,8 @@ using System.Text.RegularExpressions;
 namespace Sgc.Core;
 
 /// <summary>
-/// The elevated helper's support log. Every parameter is a number or a closed enum, so no path, user name, SID,
-/// machine name, address or port can reach it: the log is masked by construction. An implementation never throws.
+/// The elevated helper's support log. Every parameter is a number or a closed enum, so no path, user name, SID, machine name, address or
+/// port can reach it. An implementation never throws.
 /// </summary>
 public interface ISupportLog
 {
@@ -38,8 +38,8 @@ public interface ISupportLog
     void RunEnded(SupportOutcome outcome, int exitCode, TimeSpan took);
 
     /// <summary>
-    /// The run is over; for <see cref="SupportOutcome.Refused"/>, <paramref name="why"/> gives the reason. A log that does not keep
-    /// reasons ignores it and writes what <see cref="RunEnded(SupportOutcome, int, TimeSpan)"/> does.
+    /// The run is over; for <see cref="SupportOutcome.Refused"/>, <paramref name="why"/> gives the reason. A log that does not keep reasons
+    /// ignores it.
     /// </summary>
     void RunEnded(SupportOutcome outcome, ElevatedWhy why, int exitCode, TimeSpan took) => RunEnded(outcome, exitCode, took);
 
@@ -103,8 +103,8 @@ public interface ISupportStore : IDisposable
     void Write(byte[] bytes);
 
     /// <summary>
-    /// Keeps every other writer of the same log out until disposed, so a line is added to what the log holds now; null when another
-    /// writer kept it for longer than a short wait. A store only one writer ever has needs none.
+    /// Keeps every other writer of the same log out until disposed; null when another writer kept it for longer than a short wait. A store
+    /// with one writer needs none.
     /// </summary>
     IDisposable? Guard() => NoGuard.Instance;
 }
@@ -139,10 +139,10 @@ internal readonly record struct SupportEntry(SupportEntryKind Kind, DateTime At,
     SupportOutcome Outcome, int ExitCode, SupportRefusal Refusal, long Millis, ElevatedWhy Why = ElevatedWhy.None);
 
 /// <summary>
-/// The log's text: one line per entry, ASCII, <c>run 2026-12-02T10:15Z SnowflakeSetup</c>, <c>begin 3/8 MakeService</c>,
-/// <c>step 3/8 MakeService ok 41</c> (or the kind of failure in place of ok), <c>undo 3/8 MakeService ok 3</c>, <c>end PutBack exit=1 1250</c> (a run that a check refused ends <c>end Refused exit=1 40 why=ProxyExists</c>),
-/// <c>refused 2026-12-02T10:15Z NotTheApp</c>. Reading is strict: a line that is not exactly one of these is dropped, so what a file holds,
-/// even one someone edited, can never carry text through into a report.
+/// The log's text: one line per entry, ASCII, <c>run 2026-12-02T10:15Z SnowflakeSetup</c>, <c>begin 3/8 MakeService</c>, <c>step 3/8
+/// MakeService ok 41</c> (or the kind of failure in place of ok), <c>undo 3/8 MakeService ok 3</c>, <c>end PutBack exit=1 1250</c> (a run
+/// that a check refused ends <c>end Refused exit=1 40 why=ProxyExists</c>), <c>refused 2026-12-02T10:15Z NotTheApp</c>. A line that is not
+/// exactly one of these is dropped, so nothing someone wrote into the file is carried into a report.
 /// </summary>
 internal static partial class SupportLogFormat
 {
@@ -198,8 +198,7 @@ internal static partial class SupportLogFormat
     }
 
     /// <summary>
-    /// The text read back as lines: only those that read as entries, each written afresh from what it read (never kept as it was found). A file
-    /// that is not ASCII, or holds anything else, loses those lines.
+    /// The text read back as entries, each written afresh from what it read, never kept as it was found. Any other line is lost.
     /// </summary>
     public static List<SupportEntry> Read(byte[]? bytes)
     {
@@ -236,10 +235,9 @@ internal static partial class SupportLogFormat
     }
 
     /// <summary>
-    /// Which entries start something the cut may drop whole: every run, and every refusal except one refused as busy while a run is open. That
-    /// one was made while another helper's run was under way, is written in the middle of that run and belongs to it, so the cut
-    /// never leaves the rest of the run at the front without its start. Only a busy refusal can be: a run whose helper was killed has no end,
-    /// and the refusals after it (no busy one, since its lock went with it) still each start their own.
+    /// Which entries start something the cut may drop whole: every run, and every refusal except one refused as busy while a run is open.
+    /// That one belongs to the run it is written in the middle of, so the cut never leaves the rest of the run without its start. Only a
+    /// busy refusal can be: a run whose helper was killed has no end, and the refusals after it still each start their own.
     /// </summary>
     private static bool[] BlockStarts(List<SupportEntry> entries)
     {
@@ -258,7 +256,7 @@ internal static partial class SupportLogFormat
     /// <summary>A refusal made because another helper held the lock: the one kind written in the middle of another helper's run.</summary>
     internal static bool IsBusy(SupportEntry e) => e.Kind == SupportEntryKind.Refused && e.Refusal == SupportRefusal.Busy;
 
-    // A number cast to an enum that is not a member of it is written as the enum's own "something else", never as the number.
+    // A number that is not a member of the enum is written as the enum's own "something else", never as the number.
     private static string Word<T>(T value, T fallback) where T : struct, Enum => Enum.IsDefined(value) ? value.ToString() : fallback.ToString();
 
     private static string Time(DateTime at) => (at.Kind == DateTimeKind.Utc ? at : at.ToUniversalTime()).ToString(TimeFormat, CultureInfo.InvariantCulture);
@@ -294,8 +292,8 @@ internal static partial class SupportLogFormat
 
     private static bool TryMillis(string text, out long ms) => long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out ms) && ms <= MostMillis;
 
-    // The reason is the ElevatedWhy member name. An unknown word (from a newer version) reads as ElevatedWhy.None and is
-    // written back as Unknown; the word itself is never kept. Only a run that ended Refused has the field, and it always does.
+    // An unknown word (from a newer version) reads as ElevatedWhy.None and is written back as Unknown; the word itself is never kept. Only
+    // a run that ended Refused has the field, and it always does.
     private static string WhyWord(ElevatedWhy why) => why != ElevatedWhy.None && Enum.IsDefined(why) ? why.ToString() : UnknownWhy;
 
     private static bool TryWhy(string? text, SupportOutcome outcome, out ElevatedWhy why)
@@ -321,10 +319,9 @@ internal static partial class SupportLogFormat
 }
 
 /// <summary>
-/// The helper's support log: each run's operation, steps, times, failure kinds and ending, plus any refusal to run. Kept in one small
-/// file cut from the front past <see cref="SupportLogFormat.MaxBytes"/>; holds only closed-vocabulary values (see <see cref="ISupportLog"/>).
-/// Never throws; if the file cannot be written, it stops writing for the rest of the run. Each line is added under the store's guard to
-/// the file as it is now, never to an earlier copy, so a second helper refused as busy cannot write an old copy over the running helper's lines.
+/// The helper's support log in one small file, cut from the front past <see cref="SupportLogFormat.MaxBytes"/>. If the file cannot be
+/// written, it stops writing for the rest of the run. Each line is added under the store's guard to the file as it is now, so a second
+/// helper refused as busy cannot write an old copy over the running helper's lines.
 /// </summary>
 public sealed class SupportLogFile : ISupportLog, IDisposable
 {
@@ -380,8 +377,7 @@ public sealed class SupportLogFile : ISupportLog, IDisposable
             if (_broken) { return; }
             try
             {
-                // Written as the file would read it back (every value defined, every number in range). A value the run cannot have, such as a
-                // step number of 0, is dropped: it is never written as it came.
+                // Written as the file would read it back. A value the run cannot have, such as a step number of 0, is dropped.
                 if (!SupportLogFormat.TryParse(SupportLogFormat.Render(entry), out SupportEntry clean)) { return; }
                 // read again under the guard and added to, so what another helper wrote since is kept
                 using IDisposable? guard = _store.Guard();

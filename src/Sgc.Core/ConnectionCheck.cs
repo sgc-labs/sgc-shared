@@ -71,8 +71,7 @@ public enum ProblemPlace
 public sealed class ProbeRun
 {
     /// <summary>
-    /// With at least this many sent, one lost reply alone rates no worse than fair: with 20 probes it
-    /// is already 5%, which the tooltip calls poor, and a sound line can lose one.
+    /// From this many sent, one lost reply alone rates no worse than fair: with 20 probes it is already 5%, which the tooltip calls poor.
     /// </summary>
     public const int OneLostFrom = 10;
 
@@ -127,9 +126,8 @@ public sealed class ProbeRun
 }
 
 /// <summary>
-/// What "Check connection" measured: the adapter, then 20 probes to the router, 20 to
-/// the provider's first router, 20 to a public address only when one was chosen, and one name
-/// lookup. A leg that was not measured is null.
+/// What "Check connection" measured: the adapter, 20 probes each to the router, the provider's first router and, when one was chosen, a
+/// public address, and one name lookup. A leg that was not measured is null.
 /// </summary>
 public sealed record CheckInput
 {
@@ -155,8 +153,8 @@ public sealed record CheckInput
     public string? Hop { get; init; }
 
     /// <summary>
-    /// The probes to the provider's first router: pings, or where it ignores pings, probes whose TTL
-    /// runs out there (as the meter does), so a silent run means it answered neither.
+    /// The probes to the provider's first router: pings, or where it ignores pings, probes whose TTL runs out there. A silent run means it
+    /// answered neither.
     /// </summary>
     public ProbeRun? HopRun { get; init; }
 
@@ -170,9 +168,9 @@ public sealed record CheckInput
     public DnsResult Dns { get; init; }
 
     /// <summary>
-    /// The DNS server the lookup asked; null or empty when not known. A found name proves the path past the
-    /// router only for a public IPv4 server: the router's DNS can answer from cache with the line down, and
-    /// many routers hand out their own global IPv6 address as the DNS server.
+    /// The DNS server the lookup asked; null or empty when not known. A found name proves the path past the router only for a public IPv4
+    /// server: the router's DNS can answer from cache with the line down, and many routers hand out their own global IPv6 address as the
+    /// DNS server.
     /// </summary>
     public string? DnsServer { get; init; }
 }
@@ -184,25 +182,18 @@ public sealed record CheckInput
 public sealed record CheckVerdict(ProblemPlace Place, string Level, string Text, string Next);
 
 /// <summary>
-/// "Check connection": says where a problem starts. Loss, jitter or delay on the path
-/// shows on every leg after it, so a poor leg's problem begins at the nearest leg with the same
-/// trouble (loss with loss, jitter with jitter, delay with delay; one lost reply alone is not
-/// loss), or at the poor leg itself; any nearer leg with another trouble is named as a separate,
-/// smaller problem. A poor leg further out is named too ("Further out it is worse"), with its own
-/// next step unless it is out on the internet, when it adds trouble of its own: another trouble,
-/// loss clearly more than the legs nearer in (the path would hardly lose so many at their rate,
-/// where again one lost reply alone is not loss), or jitter or delay at least the fair limit more
-/// than theirs; the trouble that began nearer in is said first, then loss of its own. Otherwise
-/// its figure is put down to the leg nearer in. A line that is down further out (to the provider,
-/// or past the router with no provider router found) leads, as no poor leg nearer in can explain
-/// every reply lost: that leg follows as the smaller problem, its step after the line's; an
-/// address on the internet that does not answer is named after the poor leg. A leg whose trouble
-/// a later good leg clearly does not share (for loss, the later legs would hardly lose nothing if
-/// the path lost replies at that rate) is only that device putting pings to itself last (provider
-/// routers often do), and is set aside. A leg that answers nothing while a leg after it answers,
-/// or a public DNS server finds a name, only ignores the probes and is left out. Levels follow the
-/// tooltip's rules (<see cref="Quality.Summary"/>), except that one lost reply alone rates fair
-/// (<see cref="ProbeRun.RatedLoss"/>).
+/// "Check connection": says where a problem starts. Loss, jitter or delay on the path shows on every leg after it, so a poor leg's problem
+/// begins at the nearest leg with the same trouble; a nearer leg with another trouble is named as a separate, smaller problem.
+/// <para>A poor leg further out is named too, with its own next step unless it is out on the internet, when it adds trouble of its own:
+/// another trouble, loss clearly more than the legs nearer in, or jitter or delay at least the fair limit more than theirs. Otherwise its
+/// figure is put down to the leg nearer in.</para>
+/// <para>A line that is down further out leads, as no poor leg nearer in can explain every reply lost. An address on the internet that does
+/// not answer is named after the poor leg.</para>
+/// <para>A leg whose trouble a later good leg clearly does not share only puts pings to itself last, as provider routers often do, and is
+/// set aside. One that answers nothing while a leg after it answers, or a public DNS server finds a name, only ignores the probes and is
+/// left out.</para>
+/// <para>Levels follow the tooltip's rules (<see cref="Quality.Summary"/>), but one lost reply alone rates fair
+/// (<see cref="ProbeRun.RatedLoss"/>), and is not loss in the comparisons above.</para>
 /// </summary>
 public static class ConnectionCheck
 {
@@ -214,7 +205,7 @@ public static class ConnectionCheck
     // the first router out of another kind of link (not Wi-Fi, a cable or mobile broadband), which need not be a home router
     private const string OtherEnd = "the far end of this PC's link";
 
-    // a mobile link that has no way out: there is no home router to restart, only the link, the signal, the PC and its modem
+    // for a mobile link with no way out: there is no home router to restart
     private const string MobileAgain = "disconnect mobile broadband and connect it again; if that does not help, move this PC or its modem to where the signal is stronger, or restart them.";
 
     // below this chance that the later legs lost so few replies were the path itself losing them, a leg's loss is its own
@@ -253,8 +244,7 @@ public static class ConnectionCheck
         }
         if (string.IsNullOrEmpty(input.Router))
         {
-            // point-to-point links (PPP, tunnels, perhaps some mobile broadband adapters) can work with no
-            // router address at all, and are then wrongly told they have no way out:
+            // a point-to-point link (PPP, a tunnel) can work with no router address at all, and is then wrongly told it has no way out
             switch (input.Link)
             {
                 // a mobile link has no home router to restart: its way out is the mobile network's
@@ -316,9 +306,8 @@ public static class ConnectionCheck
 
         Leg? poor = counted.FirstOrDefault(l => l.Run.Level == "poor");
         if (poor is { Run.Silent: true }) { return Poor(input, poor, hopKnown, routerAnswers, foundPast, notes); }   // a line that is down outweighs a fair leg nearer in
-        // a line that is down further out leads too: a poor leg nearer in cannot explain every reply lost, so it follows
-        // as the smaller problem, with its step after the line's (an address out on the internet that does not answer
-        // is not the line, and is only named after the poor leg below)
+        // a line that is down further out leads: a poor leg nearer in cannot explain every reply lost, so it follows as the smaller
+        // problem. An address on the internet that does not answer is not the line, and is only named after the poor leg below
         Leg? down = counted.FirstOrDefault(l => l.Run.Silent);
         if (poor is not null && down is not null && Poor(input, down, hopKnown, routerAnswers, foundPast, string.Empty) is { Place: not ProblemPlace.Internet } line)
         {
@@ -396,9 +385,8 @@ public static class ConnectionCheck
     }
 
     /// <summary>
-    /// The lines "Copy for your provider" copies, and the window shows: the verdict, each leg's sent,
-    /// lost, slowest and jitter, the name lookup, and "This PC's connection". No MAC address and no
-    /// public address of this PC.
+    /// The lines "Copy for your provider" copies, and the window shows: the verdict, each leg's figures, the name lookup, and "This PC's
+    /// connection". No MAC address and no public address of this PC.
     /// </summary>
     public static IReadOnlyList<string> Report(CheckInput input, CheckVerdict verdict)
     {
@@ -429,8 +417,7 @@ public static class ConnectionCheck
 
     private static ProbeRun? Measured(ProbeRun? run) => run is { Sent: > 0 } ? run : null;
 
-    // Wired includes TAP VPNs and Hyper-V's vEthernet (LinkKind.Wired), so trouble on them is put on the cable;
-    // mobile broadband and other kinds have no place of their own, and their wording follows input.Link
+    // Wired includes TAP VPNs and Hyper-V's vEthernet (LinkKind.Wired), so trouble on them is put on the cable
     private static ProblemPlace LocalPlace(LinkKind link) => link switch
     {
         LinkKind.WiFi => ProblemPlace.WiFi,
@@ -515,8 +502,7 @@ public static class ConnectionCheck
             _ => NetworkAddress.HopKind(input.Hop) == "private" ? "The next router (a second router, or your provider's modem)" : "Your provider's first router",
         };
 
-    // the first router out of this PC (its default gateway) as the texts name it: 'home' (the home router) on Wi-Fi, a
-    // cable or a link kind not known; the mobile network's first router on mobile broadband; the far end of another kind
+    // how the texts name this PC's default gateway; home is the wording for Wi-Fi, a cable or a link kind not known
     private static string Gateway(LinkKind link, string home) => link switch
     {
         LinkKind.Mobile => "the mobile network's first router",
@@ -530,7 +516,7 @@ public static class ConnectionCheck
     // who to give the check to: on mobile broadband, the mobile carrier (the button keeps its one name)
     private static string Contact(LinkKind link) => link == LinkKind.Mobile ? "contact your mobile carrier and give them this check (Copy for your provider)" : ProviderNote;
 
-    // the step when names are not found: the home router often answers them, a mobile or other link gets its DNS from the far end
+    // the home router often answers name lookups; a mobile or other link gets its DNS from the far end
     private static string DnsNext(LinkKind link) => (link is LinkKind.Mobile or LinkKind.Other ? Reconnect(link) : "restart the router") + "; if it keeps happening, " + Contact(link) + ".";
 
     // nothing on this side of the problem to fix: away from home on a mobile or other link, 'at home' would not fit
@@ -556,8 +542,7 @@ public static class ConnectionCheck
     // a run's fair trouble that would show on the path, where one lost reply alone is not loss (a sound line can lose one)
     private static Trouble PathTrouble(ProbeRun run) => OneLost(run) ? Troubles(run, false) & ~Trouble.Loss : Troubles(run, false);
 
-    // set aside when later good legs clearly lack its trouble: always for jitter or delay; for loss, only if
-    // they would hardly have lost so few at this leg's rate
+    // set aside when later good legs clearly lack its trouble; for loss, only if they would hardly have lost so few at this leg's rate
     private static bool IsAside(Leg leg, List<Leg> laterGood)
     {
         if (leg.Run.Level == "good" || leg.Run.Silent || laterGood.Count == 0) { return false; }
@@ -565,9 +550,8 @@ public static class ConnectionCheck
         return ChanceOfAtMost(laterGood.Sum(l => l.Run.Lost), laterGood.Sum(l => l.Run.Sent), leg.Run.LossPercent / 100) < SetAsideChance;
     }
 
-    // what a poor leg adds beyond the nearer legs it measures through: loss the path would hardly show at their
-    // worst rate, or jitter or delay at least the tooltip's fair limit above theirs (enough to rate fair alone).
-    // One lost reply alone nearer in is not loss, so it never hides loss further out
+    // what a poor leg adds beyond the nearer legs it measures through. One lost reply alone nearer in is not loss, so it never hides loss
+    // further out
     private static Trouble Own(Leg leg, IEnumerable<Leg> nearer)
     {
         List<ProbeRun> runs = nearer.Select(l => l.Run).Where(r => !r.Silent).ToList();
@@ -608,8 +592,7 @@ public static class ConnectionCheck
         return (own & ~shared).HasFlag(Trouble.Loss) ? said + " and " + Aspect(run, true, Trouble.Loss) : said;
     }
 
-    // a fair leg nearer in than where the problem begins, which does not share its trouble, or a poor leg nearer in than
-    // a line that is down
+    // a fair leg nearer in than where the problem begins, without its trouble, or a poor leg nearer in than a line that is down
     private static string Smaller(CheckInput input, Leg leg, bool hopKnown)
     {
         string who = "Nearer in, " + Lower(Subject(input, leg, hopKnown));
@@ -652,8 +635,7 @@ public static class ConnectionCheck
     private static string JoinSteps(List<string> steps, string where) =>
         steps[0] + string.Concat(steps.Skip(1).Select(t => " Then check again. If the problem " + where + " remains, " + t));
 
-    // adds a step unless it is already there; two steps that both end in "disconnect and connect again" (the nearer one plain,
-    // the other with "; if it keeps happening, ...") become one sentence, so the reconnect is not said twice
+    // two steps that both end in "disconnect and connect again" become one sentence, so the reconnect is not said twice
     private static void AddStep(LinkKind link, List<string> steps, string step)
     {
         string r = Reconnect(link);

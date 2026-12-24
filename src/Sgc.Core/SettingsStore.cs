@@ -17,10 +17,8 @@ using System.Text.Json;
 namespace Sgc.Core;
 
 /// <summary>
-/// An app's settings, kept as a flat JSON object (settings.json). Each app declares its own keys
-/// and defaults. Keys ignore case, as in a PowerShell hashtable. Undeclared keys in the file are
-/// not loaded and are dropped at the next save. Ports $script:Cfg, ConvertTo-CfgValue,
-/// Read-CfgFile, Load-Cfg, Sync-FileOnlyKeys and Save-Cfg from Chappaai.ps1.
+/// An app's settings, kept as a flat JSON object (settings.json). Each app declares its own keys and defaults; keys ignore case. Undeclared
+/// keys in the file are not loaded and are dropped at the next save.
 /// </summary>
 public sealed class SettingsStore
 {
@@ -33,7 +31,10 @@ public sealed class SettingsStore
     /// <summary>The words on the button beside <see cref="Unreadable"/>, which does <see cref="Fix"/>.</summary>
     public const string FixLabel = "Fix my settings";
 
-    /// <summary>How many files that could not be read are kept beside the settings file. The next one takes the place of the oldest, and <see cref="Fix"/> says so.</summary>
+    /// <summary>
+    /// How many files that could not be read are kept beside the settings file. The next one takes the place of the oldest, and
+    /// <see cref="Fix"/> says so.
+    /// </summary>
     public const int MostKept = 3;   // PutAside says "three"
 
     private readonly Dictionary<string, object?> _values = new(StringComparer.OrdinalIgnoreCase);
@@ -42,13 +43,16 @@ public sealed class SettingsStore
     private readonly List<string> _order = [];
     private readonly string[] _fileOnlyKeys;
     private readonly Action<string, Exception>? _logError;
-    private string? _loadProblem;   // what Unreadable says while a file is there, since the last Load failed or found none: the settings held now are not the ones in the file
+    // what Unreadable says while a file is there: the last Load failed or found none, so the settings held now are not the ones in the file
+    private string? _loadProblem;
     private bool _known;            // the settings held now were read from the file, or saved to it: they are the person's, not the defaults
 
     /// <param name="path">Full path of the settings file.</param>
-    /// <param name="defaults">Each setting's name and default. The default's type (bool, double, int or string) is the setting's type.</param>
-    /// <param name="fileOnlyKeys">Settings with no control in the app: they are only ever changed by editing the file, so what is on disk wins at each save.</param>
-    /// <param name="logError">Told where and why when a read ('reading settings') or a save ('saving settings') fails; neither is ever fatal or silent. Windows' own words go here, never on show.</param>
+    /// <param name="defaults">Each setting's name and default. The default's type (bool, double, int or string) is the setting's
+    /// type.</param>
+    /// <param name="fileOnlyKeys">Settings with no control in the app, changed only by editing the file, so what is on disk wins at each
+    /// save.</param>
+    /// <param name="logError">Told where and why when a read or a save fails. Windows' own words go here, never on show.</param>
     public SettingsStore(string path, IEnumerable<KeyValuePair<string, object>> defaults, IEnumerable<string>? fileOnlyKeys = null, Action<string, Exception>? logError = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
@@ -64,8 +68,8 @@ public sealed class SettingsStore
     public string Path { get; }
 
     /// <summary>
-    /// Ports $script:CfgUnreadable: '' normally; when the file exists but cannot be read, the sentence to show
-    /// (<see cref="StandardInUse"/> or <see cref="NotBeingSaved"/>), with <see cref="FixLabel"/> beside it. While it is set, <see cref="Save"/> never overwrites the file.
+    /// '' normally; when the file exists but cannot be read, the sentence to show (<see cref="StandardInUse"/> or
+    /// <see cref="NotBeingSaved"/>), with <see cref="FixLabel"/> beside it. While it is set, <see cref="Save"/> never overwrites the file.
     /// </summary>
     public string Unreadable { get; private set; } = "";
 
@@ -84,24 +88,20 @@ public sealed class SettingsStore
     }
 
     /// <summary>
-    /// A setting as the type asked for, or the fallback when it holds something else (a port
-    /// setting that would not parse is kept as its text, for validation to report).
+    /// A setting as the type asked for, or the fallback when it holds something else (a port that would not parse is kept as its text).
     /// </summary>
     public T Get<T>(string key, T fallback) => this[key] is T v ? v : fallback;
 
     /// <summary>
-    /// Ports ConvertTo-CfgValue: a value from the file as the type of the setting it is for, so
-    /// "false" for a bool stays false. A bool that will not parse keeps the present value; so does
-    /// a double. An int that will not parse, or is out of range, is kept as its text so validation
-    /// can report it. Anything else becomes text.
+    /// A value from the file as the type of the setting it is for. A bool or a double that will not parse keeps the present value; an int
+    /// that will not parse, or is out of range, is kept as its text so validation can report it. Anything else becomes text.
     /// </summary>
     public static object? ConvertValue(object? present, JsonElement value) => ConvertValue(present, present, value);
 
     /// <summary>
-    /// The same, with the setting's type taken from <paramref name="typeOf"/> (its default), so a
-    /// number setting that once held text reads a corrected number as a number again; a value that
-    /// will not parse keeps <paramref name="keep"/>. NaN and infinities are refused: they are not
-    /// JSON, so a file holding one could never be read back.
+    /// The same, with the setting's type taken from <paramref name="typeOf"/> (its default), so a number setting that once held text reads
+    /// a corrected number as a number again. NaN and infinities are refused: they are not JSON, so a file holding one could never be read
+    /// back.
     /// </summary>
     internal static object? ConvertValue(object? typeOf, object? keep, JsonElement value)
     {
@@ -128,9 +128,8 @@ public sealed class SettingsStore
     }
 
     /// <summary>
-    /// Ports Load-Cfg: reads every declared setting that the file has (and is not null there).
-    /// No file: the values stay as they are. A file that will not parse: the values stay, and
-    /// <see cref="Unreadable"/> says why.
+    /// Reads every declared setting that the file has (and is not null there). With no file, or one that will not parse, the values stay as
+    /// they are; for the second <see cref="Unreadable"/> says why.
     /// </summary>
     public void Load()
     {
@@ -148,10 +147,10 @@ public sealed class SettingsStore
     }
 
     /// <summary>
-    /// Ports Sync-FileOnlyKeys: picks up edits made to the file-only settings while the app runs,
-    /// so a save does not put the old values back. After a <see cref="Load"/> that failed, a file that is still there waits for the next
-    /// <see cref="Load"/>, even when it has been repaired since: the other settings in it are not known here, and a save would replace them.
-    /// So does a file that was not there, or was empty, at the first <see cref="Load"/> and holds something now.
+    /// Picks up edits made to the file-only settings while the app runs, so a save does not put the old values back. After a
+    /// <see cref="Load"/> that failed, a file that is there waits for the next <see cref="Load"/>, even when repaired since: its other
+    /// settings are not known here, and a save would replace them. So does one that was missing or empty at the first <see cref="Load"/>
+    /// and holds something now.
     /// </summary>
     public void SyncFileOnlyKeys()
     {
@@ -168,8 +167,8 @@ public sealed class SettingsStore
     }
 
     /// <summary>
-    /// Ports Save-Cfg: writes all settings to a .tmp file and swaps it in, so a crash cannot leave half a file.
-    /// Never overwrites a file that will not parse, since the user may be mid-edit, nor one that the last <see cref="Load"/> could not read. Returns true when written.
+    /// Writes all settings to a .tmp file and swaps it in, so a crash cannot leave half a file. Never overwrites a file that will not
+    /// parse, since the user may be mid-edit, nor one that the last <see cref="Load"/> could not read. Returns true when written.
     /// </summary>
     public bool Save()
     {
@@ -194,14 +193,16 @@ public sealed class SettingsStore
     }
 
     /// <summary>
-    /// What <see cref="FixLabel"/> does while <see cref="Unreadable"/> is set, and the sentence to show after it. The file is read again first: when it can be, its settings are used, but for those
-    /// changed in the app since, which are saved to it, and nothing is moved. When it cannot, it is kept beside the settings file under another name (the last <see cref="MostKept"/> are), and the settings in use are saved as a new file. When that
-    /// cannot be done, the settings and the file stay as they were and what is given back is <see cref="Unreadable"/>, still set. Empty when there is nothing to fix.
+    /// What <see cref="FixLabel"/> does while <see cref="Unreadable"/> is set, and the sentence to show after it. When the file can be read
+    /// again, its settings are used, but for those changed in the app since, which are saved to it. When it cannot, it is kept under
+    /// another name (the last <see cref="MostKept"/> are) and the settings in use are saved as a new file. When that fails, nothing changes
+    /// and <see cref="Unreadable"/>, still set, is given back. Empty when there is nothing to fix.
     /// </summary>
     public string Fix()
     {
         if (Unreadable.Length == 0) { return ""; }
-        // what the person changed while the file could not be read is newer than what it holds; a file-only setting is only ever changed in the file
+        // what the person changed while the file could not be read is newer than what it holds; a file-only setting is only changed in the
+        // file
         KeyValuePair<string, object?>[] changed = [.. _values.Where(v => !Equals(v.Value, _inFile.GetValueOrDefault(v.Key)) && !_fileOnlyKeys.Contains(v.Key, StringComparer.OrdinalIgnoreCase))];
         KeyValuePair<string, object?>[] before = [.. _values];
         bool read = false;
@@ -260,13 +261,17 @@ public sealed class SettingsStore
         foreach (string k in _order) { _inFile[k] = _values[k]; }
     }
 
-    /// <summary>Puts the file that cannot be read aside and the new one in its place. Gives back the name it is kept under and, when it took the place of an older one, that it did.</summary>
+    /// <summary>
+    /// Puts the unreadable file aside and the new one in its place. Gives back the name it is kept under, and whether it replaced an older
+    /// one.
+    /// </summary>
     private string PutAside(string tmp)
     {
         string[] names = [.. Enumerable.Range(1, MostKept).Select(i => System.IO.Path.GetFileNameWithoutExtension(Path) + "-unreadable" + (i == 1 ? "" : "-" + i.ToString(CultureInfo.InvariantCulture)) + System.IO.Path.GetExtension(Path))];
         string dir = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(Path))!;
         string? free = names.FirstOrDefault(n => !System.IO.Path.Exists(System.IO.Path.Combine(dir, n)));
-        // the time on a kept file is when it was put aside; a folder with one of the names is not ours to replace, so when all three are folders the move fails
+        // a kept file's time is when it was put aside; a folder with one of the names is not ours to replace, so when all three are folders
+        // the move fails
         string name = free ?? names.Where(n => File.Exists(System.IO.Path.Combine(dir, n))).MinBy(n => File.GetLastWriteTimeUtc(System.IO.Path.Combine(dir, n))) ?? names[0];
         string aside = System.IO.Path.Combine(dir, name);
         string oldest = aside + ".tmp";   // the oldest waits here until the new file is in
@@ -291,10 +296,14 @@ public sealed class SettingsStore
         return free is null ? name + ", in place of the oldest of three" : name;
     }
 
-    /// <summary>Puts a new file in place of the settings file, which is kept as <paramref name="keptAs"/> when that is given. When it cannot, the old file stays as it was.</summary>
+    /// <summary>
+    /// Puts a new file in place of the settings file, kept as <paramref name="keptAs"/> when that is given. When it cannot, the old file
+    /// stays.
+    /// </summary>
     private void TakeThePlace(string tmp, string? keptAs = null)
     {
-        // always under a name: without one, Windows may lose the old file when it fails half-way. The name is new each time, so no file of the person's has it
+        // always under a name: without one, Windows may lose the old file when it fails half-way. A new name each time, so no file of the
+        // person's has it
         string aside = keptAs ?? Path + "." + Guid.NewGuid().ToString("N") + ".old";
         FileAttributes marks = File.GetAttributes(Path);
         File.SetAttributes(Path, marks & ~FileAttributes.ReadOnly);   // Windows does not replace a read-only file
@@ -367,8 +376,7 @@ public sealed class SettingsStore
         {
             if (props.TryGetValue(k, out JsonElement v) && v.ValueKind != JsonValueKind.Null)
             {
-                // the type comes from the default, not the value held now (which may be the text of
-                // a port that would not parse); the PowerShell took it from the value held now
+                // the type comes from the default: the value held now may be the text of a port that would not parse
                 this[k] = ConvertValue(_defaults.TryGetValue(k, out object? d) ? d : this[k], this[k], v);
                 had++;
             }
@@ -383,8 +391,7 @@ public sealed class SettingsStore
         {
             case null: sb.Append("null"); break;
             case bool b: sb.Append(b ? "true" : "false"); break;
-            // NaN and infinities are not JSON: written as null, which reads back as the default,
-            // so the file never becomes one that cannot be read
+            // NaN and infinities are not JSON: null reads back as the default
             case double d: sb.Append(double.IsFinite(d) ? d.ToString("R", inv) : "null"); break;
             case float f: sb.Append(float.IsFinite(f) ? f.ToString("R", inv) : "null"); break;
             case sbyte or byte or short or ushort or int or uint or long or ulong or decimal:

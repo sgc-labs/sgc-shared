@@ -39,13 +39,13 @@ public enum ShellStartOutcome
     NoAnswer,
 
     /// <summary>
-    /// The start had been handed over, but had not come back when <see cref="UnelevatedShell.Wait"/> ended: it is not known whether it worked, and it may
-    /// still happen afterwards.
+    /// The start had been handed over when <see cref="UnelevatedShell.Wait"/> ended: it is not known whether it worked, and it may still
+    /// happen.
     /// </summary>
     TimedOut,
 }
 
-/// <summary>What became of a start asked of <see cref="UnelevatedShell"/>, and in words for a log, why.</summary>
+/// <summary>What became of a start asked of <see cref="UnelevatedShell"/>.</summary>
 /// <param name="Outcome">What became of it.</param>
 /// <param name="Detail">For a log: what was started, or why not. Never shown to a person.</param>
 public sealed record ShellStartResult(ShellStartOutcome Outcome, string Detail)
@@ -55,12 +55,14 @@ public sealed record ShellStartResult(ShellStartOutcome Outcome, string Detail)
 }
 
 /// <summary>
-/// Starts a program, web page or Settings page as the signed-in user, never with this process's admin rights. Used by the setup window (elevated when the setup .exe runs as administrator) and by apps that find themselves elevated. Compiled as source into the setup's .NET Framework 4.8 build, so it uses no tuples.
-/// <para>Not elevated (<see cref="ProcessToken"/>): an ordinary shell start. Elevated, or Windows will not say: Explorer starts it through the desktop's <c>Shell.Application</c> (FindWindowSW with CSIDL_DESKTOP, SWC_DESKTOP, SWFO_NEEDDISPATCH; QueryService SID_STopLevelBrowser; QueryActiveShellView; GetItemObject SVGIO_BACKGROUND; the view's <c>Application</c>; <c>IShellDispatch2.ShellExecute</c>).
-/// This follows Raymond Chen's "How can I launch an unelevated process from my elevated process and vice versa?" and WiX's <c>ShelExecUnelevated</c> (dutil, shelutil.cpp).
-/// It first calls CoAllowSetForegroundWindow on the shell object's proxy, as Microsoft Learn says, so the new window comes to the front. If this route fails, nothing starts.</para>
-/// <para>Both ways run on their own single-threaded worker, as the shell objects and ShellExecuteEx expect; the caller waits at most <see cref="Wait"/>. A program given by full path starts in its own folder.</para>
-/// <para>Neither way names a verb, so both do what the file type does by default, as a double-click in Explorer would (sgc-labs/sgc-shared#244).</para>
+/// Starts a program, web page or Settings page as the signed-in user, never with this process's admin rights. Compiled as source into the
+/// setup's .NET Framework 4.8 build, so it uses no tuples.
+/// <para>Not elevated (<see cref="ProcessToken"/>): an ordinary shell start. Elevated, or Windows will not say: Explorer starts it through
+/// the desktop's <c>Shell.Application</c>. This follows Raymond Chen's "How can I launch an unelevated process from my elevated process and
+/// vice versa?" and WiX's <c>ShelExecUnelevated</c> (dutil, shelutil.cpp). If this route fails, nothing starts.</para>
+/// <para>Both ways run on their own single-threaded worker, as the shell objects and ShellExecuteEx expect; the caller waits at most
+/// <see cref="Wait"/>. A program given by full path starts in its own folder.</para>
+/// <para>Neither way names a verb, so both do what a double-click in Explorer would (sgc-labs/sgc-shared#244).</para>
 /// </summary>
 public static class UnelevatedShell
 {
@@ -68,16 +70,16 @@ public static class UnelevatedShell
     public static readonly TimeSpan Wait = TimeSpan.FromSeconds(10);
 
     /// <summary>
-    /// Starts <paramref name="target"/> (a program by full path, a web address or a Settings page) as the signed-in user. When elevated and the shell is slow it
-    /// blocks for up to <see cref="Wait"/>, so a window that shows it is waiting calls it from another thread. Never throws for a failed start; the result says so.
+    /// Starts <paramref name="target"/> (a program by full path, a web address or a Settings page) as the signed-in user. It can block for
+    /// up to <see cref="Wait"/>, so a window calls it from another thread. Never throws for a failed start; the result says so.
     /// </summary>
     /// <param name="arguments">For a program, its command line after its name, already quoted.</param>
     public static ShellStartResult Open(string target, string arguments = "") =>
         Start(target, arguments, null, MustUseDesktop(ProcessToken.OfThisProcess()), DesktopShell.Instance, PlainStart, Wait);
 
     /// <summary>
-    /// Starts <paramref name="program"/> (full path) through the desktop's shell whatever this process's token is, for a caller that has already checked its token.
-    /// Blocks for up to <see cref="Wait"/>.
+    /// Starts <paramref name="program"/> (full path) through the desktop's shell whatever this process's token is, for a caller that has
+    /// already checked its token. Blocks for up to <see cref="Wait"/>.
     /// </summary>
     /// <param name="arguments">Its command line after its name, already quoted.</param>
     /// <param name="directory">Empty for the program's own folder.</param>
@@ -85,8 +87,8 @@ public static class UnelevatedShell
         Start(program, arguments, directory, true, DesktopShell.Instance, PlainStart, Wait);
 
     /// <summary>
-    /// As <see cref="ThroughDesktop"/>, for a program that is to show nothing. It is asked to start with no window, and this process
-    /// keeps its right to be in front instead of passing it on, so the window that asked stays in front.
+    /// As <see cref="ThroughDesktop"/>, for a program that is to show nothing. This process keeps its right to be in front, so the window
+    /// that asked stays there.
     /// </summary>
     /// <param name="program">Full path.</param>
     /// <param name="arguments">Already quoted.</param>
@@ -94,14 +96,12 @@ public static class UnelevatedShell
         Start(program, arguments, null, true, DesktopShell.Instance, PlainStart, Wait, unseen: true);
 
     /// <summary>
-    /// The arguments as one command line after the program's name, for <see cref="Open"/>, <see cref="ThroughDesktop"/> and <see cref="ThroughDesktopUnseen"/>:
-    /// each quoted so that the program reads back exactly what was given, by the rules Microsoft Learn gives for <c>CommandLineToArgvW</c> and for the
-    /// C runtime ("Parsing C command-line arguments"). An empty argument, and one with white space or a quotation mark in it, is put in quotation marks;
-    /// inside them a quotation mark gets a backslash, and the backslashes just before a quotation mark, or at the end, are doubled. It is the rule .NET's
-    /// own <c>ProcessStartInfo.ArgumentList</c> follows. An argument with a null character in it is refused: Windows would end the command line there.
-    /// The line is for a program that reads it by those rules. A batch file, <c>cmd.exe</c> and the script hosts do not: <c>cmd.exe</c> reads a
-    /// line by its own, where <c>&amp; | ^ % &lt; &gt;</c> mean something. Nothing here stops a caller giving one of them arguments, so a caller
-    /// gives such a program none that is not the app's own.
+    /// The arguments as one command line after the program's name, quoted so that the program reads back exactly what was given, by the
+    /// rules Microsoft Learn gives for <c>CommandLineToArgvW</c> and the C runtime ("Parsing C command-line arguments"), as .NET's
+    /// <c>ProcessStartInfo.ArgumentList</c> does. A null character is refused: Windows would end the command line there.
+    /// <para>A batch file, <c>cmd.exe</c> and the script hosts do not read a line by those rules (<c>cmd.exe</c> gives <c>&amp; | ^ % &lt;
+    /// &gt;</c> a meaning), and nothing here stops a caller giving one of them arguments. Give such a program none that is not the app's
+    /// own.</para>
     /// </summary>
     /// <exception cref="ArgumentException">An argument is null or has a null character in it.</exception>
     public static string CommandLine(IEnumerable<string> arguments)
@@ -195,9 +195,8 @@ public static class UnelevatedShell
 #pragma warning disable CA1031   // on a thread of its own, an exception nobody catches would end the process: every no becomes the result
         catch (Exception e)
         {
-            // OutOfMemoryException too: .NET turns COM's E_OUTOFMEMORY into it, so it can be the shell's answer and not this process's own state.
-            // COM's own errors, what a late-bound call throws for a member or argument the shell does not take, and a plain start's Win32Exception,
-            // InvalidOperationException or FileNotFoundException: whatever form a no takes, nothing was started
+            // OutOfMemoryException too: .NET turns COM's E_OUTOFMEMORY into it, so it can be the shell's answer. Whatever form a no takes,
+            // nothing was started
             return new ShellStartResult(ShellStartOutcome.Refused, $"did not start {target}: {e.GetType().Name}: {e.Message}");
         }
 #pragma warning restore CA1031
@@ -212,7 +211,7 @@ public static class UnelevatedShell
     internal static ProcessStartInfo PlainInfo(string target, string arguments, string folder) =>
         new ProcessStartInfo(target, arguments) { UseShellExecute = true, WorkingDirectory = folder };
 
-    // one start's state, shared by the caller and the worker: whether the start was handed over (and so may happen), or the caller stopped waiting first
+    // shared by the caller and the worker: whether the start was handed over (and so may happen), or the caller stopped waiting first
     private sealed class Request
     {
         private const int Waiting = 0, HandedOver = 1, Abandoned = 2;
@@ -284,13 +283,13 @@ internal sealed class DesktopShell : IDesktopShell
 
     /// <inheritdoc />
     public void Execute(object shell, string file, string arguments, string directory, bool unseen) =>
-        // IShellDispatch2.ShellExecute(File, Arguments, Directory, Operation, Show) (Microsoft Learn, "Shell.ShellExecute method"), bound early so that its
-        // HRESULT is seen. The operation is left out: "If this parameter is not specified, the default operation is performed", as in the ordinary start
+        // Bound early so that its HRESULT is seen. The operation is left out: "If this parameter is not specified, the default operation is
+        // performed" (Microsoft Learn, "Shell.ShellExecute method"), as in the ordinary start
         ThrowUnlessStarted(((IShellDispatch2)shell).ShellExecute(file, arguments, directory, Type.Missing, unseen ? Hidden : ShowNormal));
 
     /// <summary>
-    /// Throws unless the shell's answer is <c>S_OK</c>. It answers <c>S_FALSE</c> for a start it did not make, which WiX's <c>ShelExecUnelevated</c>
-    /// (dutil, shelutil.cpp) reads as a failure, and which a late-bound call would take for success.
+    /// Throws unless the shell's answer is <c>S_OK</c>. It answers <c>S_FALSE</c> for a start it did not make, which a late-bound call
+    /// would take for success.
     /// </summary>
     internal static void ThrowUnlessStarted(int hresult)
     {

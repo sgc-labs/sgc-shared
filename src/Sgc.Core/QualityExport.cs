@@ -17,22 +17,13 @@ using System.Text.RegularExpressions;
 namespace Sgc.Core;
 
 /// <summary>
-/// Outages and connection quality in the CSV export and in Copy as text, for a
-/// complaint to a provider. Extends Export-HistoryCsv and Get-HistoryText of Chappaai.ps1 the same
-/// way: CSV numbers and dates in the invariant culture only (nothing can be read as a formula),
-/// empty where nothing was recorded; text in the current culture with en-AU dates.
-/// <para>
-/// Decisions: the quality columns are added after the existing ones, so a spreadsheet built on
-/// The relay app's file keeps working; the monitor app's file is the same without the Tor, clients and relays
-/// columns, keeping the 'pc_' names so one spreadsheet reads both. Outage minutes for a day are
-/// empty where they cannot be known: on a day without probes (quality was not measured, so an
-/// outage could not be seen) or a day older than the 30 days outages are kept. The outage list is
-/// a file of its own beside the daily one, as the minute table already is, so each file stays one
-/// table a spreadsheet can sort. 'local network' outages (the router did not answer) are written
-/// 'router', 'internet' ones (the router answered, the internet did not) 'internet'. Time is
-/// counted in the local time zone given (the PC's when left out); an outage over midnight is split
-/// between its days.
-/// </para>
+/// Outages and connection quality in the CSV export and in Copy as text, for a complaint to a provider. CSV numbers and dates are in the
+/// invariant culture, empty where nothing was recorded; text is in the current culture with en-AU dates.
+/// <para>The quality columns come after the older ones, so a spreadsheet built on an earlier file keeps working. The monitor app's file is
+/// the relay app's without the Tor, clients and relays columns, with the same 'pc_' names. Outage minutes are empty for a day without
+/// probes or older than the 30 days outages are kept. The outage list is a file of its own, so each file stays one table a spreadsheet can
+/// sort. 'local network' outages (the router did not answer) are written 'router'. An outage over midnight is split between its days, in
+/// the local time zone given.</para>
 /// </summary>
 public static partial class QualityExport
 {
@@ -82,12 +73,9 @@ public static partial class QualityExport
     }
 
     /// <summary>
-    /// The daily CSV: every recorded day in order, with its bytes, (in the relay app) the relay's figures,
-    /// then average latency (ms), loss (%) and outage minutes. A day needs only the slots its
-    /// file uses: 0 and 1 in the monitor app's, 0 to 5 in the relay app's (the quality slots are optional in both).
-    /// Days are the keys written 'yyyy-MM-dd' in ASCII digits, as Export-HistoryCsv takes them; one
-    /// of that form that is not a real date ('2026-02-30') is written as it is, as the PowerShell
-    /// does, with its outage minutes empty, since no day of the calendar holds them.
+    /// The daily CSV: every recorded day in order, with its bytes, (in the relay app) the relay's figures, then average latency (ms), loss
+    /// (%) and outage minutes. A day needs only the slots its file uses: 0 and 1 in the monitor app's, 0 to 5 in the relay app's. A key
+    /// that is not a real date ('2026-02-30') is written as it is, with its outage minutes empty.
     /// </summary>
     /// <param name="days">The history's days.</param>
     /// <param name="outages">The outages kept (30 days).</param>
@@ -141,10 +129,7 @@ public static partial class QualityExport
         return sb.ToString();
     }
 
-    /// <summary>
-    /// What Copy as text adds to a day's row after its latency and loss: '2 outages, 12 min in
-    /// all' or '1 outage, under 1 min'; '' with none.
-    /// </summary>
+    /// <summary>What Copy as text adds to a day's row: '2 outages, 12 min in all' or '1 outage, under 1 min'; '' with none.</summary>
     public static string DayText(IReadOnlyList<Outage> outages, DateTime day, TimeZoneInfo? zone = null)
     {
         (int n, double secs) = OutagesOn(outages, day, zone);
@@ -153,8 +138,8 @@ public static partial class QualityExport
     }
 
     /// <summary>
-    /// Copy as text's list of the outages of the last 30 days (<see cref="WindowStartUtc"/>), oldest
-    /// first, one a line: 'Tue 3 Nov 14:05 to 14:27 (22 min): the router answered, the internet did not'.
+    /// Copy as text's outages of the last 30 days (<see cref="WindowStartUtc"/>), oldest first, one a line: 'Tue 3 Nov 14:05 to 14:27 (22
+    /// min): the router answered, the internet did not'.
     /// </summary>
     public static IReadOnlyList<string> OutageLines(IReadOnlyList<Outage> outages, DateTime nowUtc, TimeZoneInfo? zone = null)
     {
@@ -173,12 +158,9 @@ public static partial class QualityExport
     }
 
     /// <summary>
-    /// Copy as text's paragraph for a provider's support line: the outages of the last 30 days
-    /// (how many, how long, where, the longest) and the internet latency and loss over the days
-    /// measured, with the worst day. 'Connection quality was not measured in the last 30 days.'
-    /// when there is nothing to say. 'The last 30 days' is one window for all of it: today and the
-    /// 29 local days before (<see cref="WindowStartUtc"/>); an outage that began before the window
-    /// counts only its minutes inside it.
+    /// Copy as text's paragraph for a provider's support line: the outages of the last 30 days and the internet latency and loss over the
+    /// days measured, with the worst day. 'The last 30 days' is today and the 29 local days before (<see cref="WindowStartUtc"/>); an
+    /// outage that began before counts only its minutes inside it.
     /// </summary>
     public static string ProviderSummary(IReadOnlyDictionary<string, double[]> days, IReadOnlyList<Outage> outages, DateTime nowUtc, TimeZoneInfo? zone = null)
     {
@@ -251,8 +233,8 @@ public static partial class QualityExport
     };
 
     /// <summary>
-    /// Start of Copy as text's 'last 30 days': the start of the local day 29 days ago, so 30 calendar days
-    /// including today. It falls inside the 720 hours outages are kept, except for up to an hour when the clock goes back.
+    /// The start of the local day 29 days ago, so 30 calendar days including today. It falls inside the 720 hours outages are kept, except
+    /// for up to an hour when the clock goes back.
     /// </summary>
     public static DateTime WindowStartUtc(DateTime nowUtc, TimeZoneInfo? zone = null)
     {
@@ -279,10 +261,7 @@ public static partial class QualityExport
     [GeneratedRegex(@"\A[0-9]{4}-[0-9]{2}-[0-9]{2}\z")]
     private static partial Regex DayKey();
 
-    /// <summary>
-    /// Characters kept out of a CSV cell: anything but ASCII letters and spaces (all stored kinds use).
-    /// Matches Chappaai.ps1's -replace '[^a-z ]' on saved outages, which ignores case.
-    /// </summary>
+    /// <summary>Characters kept out of a CSV cell: anything but ASCII letters and spaces, which all stored kinds use.</summary>
     [GeneratedRegex("[^A-Za-z ]")]
     private static partial Regex KindCsv();
 }

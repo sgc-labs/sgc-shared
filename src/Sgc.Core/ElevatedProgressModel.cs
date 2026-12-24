@@ -13,8 +13,8 @@
 namespace Sgc.Core;
 
 /// <summary>
-/// The progress window's current sentence and bar while the elevated helper works.
-/// The bar counts finished steps, not announced ones, fills only when the helper says it is done, and never goes back.
+/// The progress window's current sentence and bar while the elevated helper works. The bar counts finished steps, fills only when the
+/// helper says it is done, and never goes back.
 /// </summary>
 public sealed class ElevatedProgressModel
 {
@@ -22,16 +22,16 @@ public sealed class ElevatedProgressModel
     public const string WaitingLine = "Waiting for Windows' approval…";
 
     /// <summary>
-    /// Shown under <see cref="WaitingLine"/> once the wait has gone on for <see cref="WaitingHintAfter"/> with no answer. Windows holds its question back as a shield on the
-    /// taskbar when another program has the foreground (Microsoft Learn, SetForegroundWindow: Windows flashes the taskbar button instead), so this says where to look.
-    /// Not "flashing": the button stops flashing after a set number of times and stays lit.
+    /// Shown under <see cref="WaitingLine"/> after <see cref="WaitingHintAfter"/> with no answer. Windows holds its question back as a
+    /// shield on the taskbar when another program has the foreground (Microsoft Learn, SetForegroundWindow). Not "flashing": the button
+    /// stops flashing after a while and stays lit.
     /// </summary>
     public const string WaitingHint = "Not seeing Windows' question? Click the shield on the taskbar.";
 
     /// <summary>
-    /// How long the window waits for Windows' question to be answered before it shows <see cref="WaitingHint"/>. The question normally comes up within a second or two
-    /// (Windows checks the file and switches to the secure desktop); eight seconds leaves room for a slow PC or a virus scan of the helper, and tells someone who is stuck
-    /// where to look before they would give up. Once the question is answered the hint never shows, so reading it slowly never brings it up.
+    /// How long the window waits for Windows' question to be answered before it shows <see cref="WaitingHint"/>. The question normally
+    /// comes up within a second or two; eight leaves room for a slow PC or a virus scan of the helper. Once the question is answered the
+    /// hint never shows.
     /// </summary>
     public static readonly TimeSpan WaitingHintAfter = TimeSpan.FromSeconds(8);
 
@@ -57,22 +57,26 @@ public sealed class ElevatedProgressModel
         Hint = null;
     }
 
-    /// <summary>Shown when the helper is done. In this window, a line about what is happening now ends in an ellipsis (<see cref="ProgressLine"/>); an outcome sentence ends in a full stop.</summary>
+    /// <summary>
+    /// Shown when the helper is done. A line about what is happening now ends in an ellipsis (<see cref="ProgressLine"/>), an outcome in a
+    /// full stop.
+    /// </summary>
     public const string DoneSentence = "Done.";
 
     /// <summary>The sentence to show: the current step (ending in an ellipsis), or the final one (with a full stop).</summary>
     public string Say { get; private set; } = WaitingLine;
 
     /// <summary>
-    /// The most words the window shows of why a run did not finish. A longer reason sits behind a closed "Learn more" (see <see cref="Detail"/>) and a short line is on show in
-    /// its place (see <see cref="OnShow"/>): the window's word budget (docs/design/puddle-jumper-design.md, section 10) holds with the headline, this and a button or two.
-    /// Thirteen, so that "It could not be finished. Press the same button again to finish it." and "The changes were undone. Press the same button to try again." are on show whole.
+    /// The most words the window shows of why a run did not finish. A longer reason sits behind a closed "Learn more"
+    /// (<see cref="Detail"/>), with a short line in its place (<see cref="OnShow"/>). Thirteen, so that "It could not be finished. Press
+    /// the same button again to finish it." and "The changes were undone. Press the same button to try again." are on show whole.
     /// </summary>
     public const int MostWordsOnShow = 13;
 
     /// <summary>
-    /// The sentence the window shows: <see cref="Say"/>, or for a reason too long, a line of at most <see cref="MostWordsOnShow"/> words saying whether anything changed
-    /// and what to do next (the consequence plus the next step). A refusal on the list always shows its own line, however short its reason (<see cref="ElevatedReasons.OnShow"/>). An unknown reason gets the consequence alone, which is always true.
+    /// The sentence the window shows: <see cref="Say"/>, or for a reason too long, a line of at most <see cref="MostWordsOnShow"/> words
+    /// saying whether anything changed and what to do next. A refusal on the list always shows its own line
+    /// (<see cref="ElevatedReasons.OnShow"/>). An unknown reason gets the consequence alone.
     /// </summary>
     public string OnShow { get; private set; } = WaitingLine;
 
@@ -110,7 +114,7 @@ public sealed class ElevatedProgressModel
 
     /// <summary>The run ended.</summary>
     /// <param name="result">How.</param>
-    /// <param name="note">What the app found still to be looked at; only taken of a run that did everything, as the reason says it of any other.</param>
+    /// <param name="note">What the app found still to be looked at; only taken of a run that did everything.</param>
     public void End(ElevatedResult result, string? note = null)
     {
         ArgumentNullException.ThrowIfNull(result);
@@ -129,8 +133,8 @@ public sealed class ElevatedProgressModel
             Say = result.Reason ?? (result.Undone ? ElevatedRunner.CouldNotGoAhead : ElevatedLauncher.LostTouch);   // the bar stays where it stopped
             if (result.Undone && result.Why != ElevatedWhy.None && Say == ElevatedReasons.Say(result.Why))
             {
-                // A refusal in the library's own words, short or long: its line always has the next step or the reason.
-                // An app that put its own sentence in place of it is shown that sentence, as any other reason is.
+                // A refusal's own line always has the next step or the reason. An app that put its own sentence in place of it is shown
+                // that sentence.
                 OnShow = ElevatedReasons.OnShow(result.Why);
                 Detail = ElevatedReasons.SaysMoreThanItsLine(result.Why) ? Say : null;
                 return;
@@ -147,8 +151,8 @@ public sealed class ElevatedProgressModel
     }
 
     /// <summary>
-    /// Short line for a long known reason: a refusal's own (<see cref="ElevatedReasons.OnShow"/>), or the consequence plus the next step for the runner's
-    /// and launcher's sentences; null for an unknown reason. <see cref="TryAgain"/> is shown; the troubleshooting-record advice is for later and stays behind Learn more.
+    /// The short line for a long known reason: a refusal's own (<see cref="ElevatedReasons.OnShow"/>), or the consequence plus the next
+    /// step for the runner's and launcher's sentences; null for an unknown reason. The advice about a log file stays behind Learn more.
     /// </summary>
     private static string? ShortLine(ElevatedResult result, string reason)
     {
@@ -172,18 +176,22 @@ public sealed class ElevatedProgressModel
     }
 
     /// <summary>
-    /// The next step after a run that a second press may finish. The window that shows it offers only Close, so a bare "Try again" would point at nothing: this names the
-    /// button that started the run (every helper run in the family is started by a button; the tray's Start sharing does what the window's button does).
+    /// The next step after a run that a second press may finish. The window offers only Close, so a bare "Try again" would point at
+    /// nothing: this names the button that started the run.
     /// </summary>
     public const string TryAgain = "Press the same button to try again";
 
     /// <summary>
-    /// <see cref="TryAgain"/> as the end of a line, with its full stop. "try again." is held together by a no-break space, so the window never ends a line on one word
-    /// alone at any width or text size (sgc-labs/sgc-shared#202). <see cref="TryAgain"/> keeps a plain space: it runs on into the advice ("try again; if it happens again").
+    /// <see cref="TryAgain"/> as the end of a line. A no-break space holds "try again." together, so the window never ends on one word
+    /// alone (sgc-labs/sgc-shared#202). <see cref="TryAgain"/> keeps a plain space: it runs on into the advice ("try again; if it happens
+    /// again").
     /// </summary>
     public const string TryAgainLine = "Press the same button to try\u00A0again.";
 
-    /// <summary>The short line when something other than the app's own helper answered Windows' permission step: it keeps the cause on show (the whole sentence, with "nothing was changed", is behind Learn more).</summary>
+    /// <summary>
+    /// When something other than the app's own helper answered Windows' permission step: the cause stays on show, the whole sentence is
+    /// behind Learn more.
+    /// </summary>
     public const string NotTheHelperLine = "Windows' permission step went wrong. " + TryAgainLine;
 
     /// <summary>The short line for a long reason when every step taken was put back.</summary>
@@ -193,8 +201,9 @@ public sealed class ElevatedProgressModel
     public const string PartDoneLine = "It may be only part done.";
 
     /// <summary>
-    /// The one short line for an unfinished run, used by the progress window, the main window and Settings' strip: <see cref="OnShow"/>, or what is true of the PC
-    /// (<see cref="NothingChangedLine"/> or <see cref="PartDoneLine"/>) when the place has room for fewer words than that, or when the reason is blank.
+    /// The one short line for an unfinished run, used by the progress window, the main window and Settings' strip: <see cref="OnShow"/>, or
+    /// what is true of the PC (<see cref="NothingChangedLine"/> or <see cref="PartDoneLine"/>) when there is no room for it or the reason
+    /// is blank.
     /// </summary>
     /// <param name="mostWords">The most words the place has room for; <see cref="MostWordsOnShow"/> for the progress window.</param>
     public static string FailureLine(ElevatedResult result, int mostWords = MostWordsOnShow)

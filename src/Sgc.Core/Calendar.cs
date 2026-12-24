@@ -32,9 +32,8 @@ public sealed record CalendarDay(DateOnly Date, bool HasData, double In, double 
 public sealed record CalendarBand(int Band, double From, double To, string Text);
 
 /// <summary>
-/// One month of the History calendar: days from the usage history and outage log, in weeks,
-/// each shaded in quarters of the month's busiest day. Dates and week starts follow en-AU
-/// unless another culture is given.
+/// One month of the History calendar: days from the usage history and outage log, in weeks, each shaded in quarters of the month's busiest
+/// day. en-AU unless another culture is given.
 /// </summary>
 public sealed class CalendarMonth
 {
@@ -42,9 +41,8 @@ public sealed class CalendarMonth
     public const int BandCount = 4;
 
     /// <summary>
-    /// Days the outage log keeps outages: Add-Outage in Chappaai.ps1 drops those that ended more than
-    /// this many days before the last one added. Only days after today less this many are whole;
-    /// the day this many days back may have lost its earlier outages.
+    /// Days the outage log keeps outages, counted back from the last one added. Only days after today less this many are whole; the day
+    /// this many days back may have lost its earlier outages.
     /// </summary>
     public const int OutageDaysKept = 30;
 
@@ -112,9 +110,9 @@ public sealed class CalendarMonth
     public IReadOnlyList<CalendarBand> Legend { get; }
 
     /// <summary>
-    /// Builds a month from the history's days ('yyyy-MM-dd' to figures, as <see cref="HistoryStore.Days"/>) and the outage log (UTC ticks).
-    /// Outages are split at local midnight; days <see cref="OutageDaysKept"/> or more before <paramref name="today"/>
-    /// show outages as not known. Pass an outage still going with its end set to now, so today shows it.
+    /// Builds a month from the history's days (<see cref="HistoryStore.Days"/>) and the outage log (UTC ticks). Outages are split at local
+    /// midnight; days <see cref="OutageDaysKept"/> or more before <paramref name="today"/> show outages as not known. Pass an outage still
+    /// going with its end set to now, so today shows it.
     /// </summary>
     /// <param name="month">1 to 12.</param>
     /// <param name="culture">For dates and the first day of the week; en-AU when left out.</param>
@@ -166,9 +164,8 @@ public sealed class CalendarMonth
     }
 
     /// <summary>
-    /// A day's quality from its probes (history day slots 7 to 9: latency sum, answered, sent), by the
-    /// same limits as the quality dot; a whole day has no jitter figure, so only latency and loss count.
-    /// '' when the day has no probes.
+    /// A day's quality from its probes (history day slots 7 to 9), by the same limits as the quality dot; '' without probes. A whole day
+    /// has no jitter figure, so only latency and loss count.
     /// </summary>
     public static string ProbeQuality(double[] day)
     {
@@ -180,9 +177,8 @@ public sealed class CalendarMonth
     }
 
     /// <summary>
-    /// The day's tooltip: 'Tue 3 Nov: 4.20 GB used (3.80 GB down, 400.0 MB up), 1 outage (6 min),
-    /// connection poor.' With <paramref name="hoursAvailable"/>, it ends with the hint to click for
-    /// the day's hours (the history keeps hours for the last 24 only).
+    /// The day's tooltip: 'Tue 3 Nov: 4.20 GB used (3.80 GB down, 400.0 MB up), 1 outage (6 min), connection poor.' With
+    /// <paramref name="hoursAvailable"/>, it ends with the hint to click for the day's hours.
     /// </summary>
     public string Tooltip(CalendarDay day, bool hoursAvailable)
     {
@@ -230,8 +226,7 @@ public sealed class CalendarMonth
         : total.EndsWith(" KB", StringComparison.Ordinal) ? total[..^3] + " kilobytes"
         : total;
 
-    // A local midnight in UTC ticks. Where a clock change skips midnight, the day starts at the first
-    // time that exists; where midnight happens twice, at the first.
+    // Where a clock change skips midnight, the day starts at the first time that exists; where midnight happens twice, at the first.
     private static long LocalMidnightUtc(DateOnly date, TimeZoneInfo zone)
     {
         DateTime t = date.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified);

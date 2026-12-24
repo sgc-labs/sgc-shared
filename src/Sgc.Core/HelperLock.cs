@@ -15,21 +15,19 @@ using System.ComponentModel;
 namespace Sgc.Core;
 
 /// <summary>
-/// Lets one elevated helper run at a time (docs/elevated-helper.md), so two helpers (say, from two signed-in accounts)
-/// cannot change the proxy at once, one passing its checks just before the other's change. A helper takes it after its own checks
-/// and holds it until it ends. The lock is <c>support\helper.lock</c> in the helper's administrator-only folder, opened with no sharing.
-/// Not a <c>Global\</c> mutex: any account could create that name first and keep every helper out.
-/// Ending or killing the process frees the lock. The file stays for the next helper, except at removal (<see cref="RemoveFiles(string)"/>).
+/// Lets one elevated helper run at a time (docs/elevated-helper.md), so two (say, from two signed-in accounts) cannot change the proxy at
+/// once. A helper takes it after its own checks and holds it until it ends, however it ends. The lock is <c>support\helper.lock</c> in the
+/// helper's administrator-only folder, opened with no sharing. Not a <c>Global\</c> mutex: any account could create that name first and
+/// keep every helper out.
 /// </summary>
 public sealed class HelperLock : IDisposable
 {
     /// <summary>The file's name, inside <see cref="SupportLogStore.FolderName"/>.</summary>
     public const string FileName = "helper.lock";
 
-    // Administrators and SYSTEM full control, owned by Administrators, nothing inherited. Every other account may look at the file's permissions and
-    // attributes only (0x120080: read permissions, read attributes, synchronise), which the app's check of the install folder needs, and never read,
-    // change or open its data: a handle open for data keeps this one from being opened with no sharing. Whoever holds the file, no helper ever goes
-    // on without the lock: it answers "busy", and a removal waits before it has changed anything.
+    // Every account but Administrators and SYSTEM may look at the file's permissions and attributes only (0x120080), which the app's check
+    // of the install folder needs: a handle open for data would keep this one from being opened with no sharing. No helper goes on without
+    // the lock: it answers "busy", and a removal waits before it has changed anything.
     internal const string FileSddl = "O:BAG:SYD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;0x120080;;;BU)";
 
     private const int SharingViolation = 32, FileExists = 80, AlreadyExists = 183;
@@ -72,7 +70,7 @@ public sealed class HelperLock : IDisposable
                 try { file = SupportLogStore.OpenOrCreate(folder, FileName, directory: false, elevated ? FileSddl : null, SafeAccess.ReadWrite, exclusive: true); }
                 catch (IOException e) when (e is not UnsafePathException && e.InnerException is Win32Exception { NativeErrorCode: SharingViolation })
                 {
-                    // Another helper holds it, or a program such as an antivirus one looks at it for a moment: only the first still has it a second later.
+                    // A program such as an antivirus one lets go of it within a second; another helper does not.
                     if (++held > SafeFs.HeldTries)
                     {
                         folder.Dispose();
@@ -103,11 +101,9 @@ public sealed class HelperLock : IDisposable
     }
 
     /// <summary>
-    /// At complete removal, after this helper has released the lock and closed the support log: deletes the lock file, the support log
-    /// (<see cref="SupportLogStore.FileName"/>) and its guard (<see cref="SupportLogStore.GuardName"/>), then the support folder if empty.
-    /// The installer's list names only the lock, so an update keeps the log; only complete removal runs this.
-    /// Deletes by name relative to the folder handle; links are deleted, never followed. Files another helper holds,
-    /// and anything else in the folder, are left. Never throws: what cannot be deleted stays.
+    /// At complete removal, after this helper has released the lock and closed the support log: deletes the lock file, the support log and
+    /// its guard (<see cref="SupportLogStore.GuardName"/>), then the support folder if empty. An update keeps the log. Links are deleted,
+    /// never followed. Files another helper holds, and anything else in the folder, are left. Never throws.
     /// </summary>
     /// <param name="helperFolder">A full path, already checked to be administrator-only.</param>
     public static void RemoveFiles(string helperFolder) => RemoveFiles(helperFolder, AdminOnly.CheckChain);

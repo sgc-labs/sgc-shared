@@ -22,8 +22,7 @@ public enum LinkKind
     None,
 
     /// <summary>
-    /// A network cable (Ethernet). Windows also reports some virtual adapters as Ethernet, such as
-    /// TAP-based VPNs (OpenVPN's TAP-Windows) and Hyper-V's vEthernet; they show here too, with the
+    /// A network cable (Ethernet). Some virtual adapters report as Ethernet too, such as TAP-based VPNs and Hyper-V's vEthernet, with the
     /// nominal speed the driver gives.
     /// </summary>
     Wired,
@@ -61,12 +60,13 @@ public enum WifiBand
 public sealed record WlanReading(bool Connected, int SignalQuality, long ReceiveKbps, long TransmitKbps, long CenterFrequencyKHz);
 
 /// <summary>
-/// Connection detail for the quality tooltip, never the widget: adapter kind, link speed,
-/// and for Wi-Fi the signal and band. No SSID (it needs location consent) and no public IP.
+/// Connection detail for the quality tooltip, never the widget: adapter kind, link speed, and for Wi-Fi the signal and band. No SSID (it
+/// needs location consent) and no public IP.
 /// </summary>
 /// <param name="ReceiveMbps">Link speed down in Mbps; null when not known.</param>
 /// <param name="TransmitMbps">Link speed up in Mbps; null when not known.</param>
-/// <param name="SignalPercent">Wi-Fi signal quality, 0 to 100 (thresholds in <see cref="WeakBelow"/> and <see cref="StrongFrom"/>); null when not Wi-Fi or not read.</param>
+/// <param name="SignalPercent">Wi-Fi signal quality, 0 to 100 (thresholds in <see cref="WeakBelow"/> and <see cref="StrongFrom"/>); null
+/// when not Wi-Fi or not read.</param>
 /// <param name="Band"><see cref="WifiBand.Unknown"/> when not Wi-Fi or not read.</param>
 public sealed record LinkInfo(LinkKind Kind, double? ReceiveMbps, double? TransmitMbps, int? SignalPercent, WifiBand Band = WifiBand.Unknown)
 {
@@ -83,9 +83,8 @@ public sealed record LinkInfo(LinkKind Kind, double? ReceiveMbps, double? Transm
     public bool WeakSignal => Kind == LinkKind.WiFi && SignalPercent < WeakBelow;
 
     /// <summary>
-    /// Builds the detail from the adapter's type, up state, speed in bits a second (NetworkInterface.Speed;
-    /// 0 or less when unknown) and, for Wi-Fi, the WLAN reading (null if unread). WLAN rates win over the
-    /// adapter speed; Wi-Fi the WLAN API reports as not connected is <see cref="None"/>.
+    /// Builds the detail from the adapter's type, up state, speed in bits a second (0 or less when unknown) and, for Wi-Fi, the WLAN
+    /// reading (null if unread). WLAN rates win over the adapter speed; Wi-Fi reported as not connected is <see cref="None"/>.
     /// </summary>
     public static LinkInfo FromReadings(NetworkInterfaceType type, bool up, long speedBitsPerSecond, WlanReading? wlan)
     {
@@ -147,8 +146,8 @@ public sealed record LinkInfo(LinkKind Kind, double? ReceiveMbps, double? Transm
     }
 
     /// <summary>
-    /// The tooltip line: 'Wi-Fi on 5 GHz, signal 72% (strong), link speed 867 Mbps', 'Wired (Ethernet),
-    /// link speed 1 Gbps'. Down and up are given apart when they differ. '' with no connection.
+    /// The tooltip line: 'Wi-Fi on 5 GHz, signal 72% (strong), link speed 867 Mbps'. Down and up are given apart when they differ. '' with
+    /// no connection.
     /// </summary>
     public string Text()
     {
@@ -169,8 +168,8 @@ public sealed record LinkInfo(LinkKind Kind, double? ReceiveMbps, double? Transm
     }
 
     /// <summary>
-    /// The tooltip's advice when this PC to the router is poor on weak Wi-Fi; '' otherwise.
-    /// <paramref name="router"/> is that leg's last minute; nothing answering at all is poor too.
+    /// The tooltip's advice when this PC to the router is poor on weak Wi-Fi; '' otherwise. <paramref name="router"/> is that leg's last
+    /// minute; nothing answering is poor too.
     /// </summary>
     public string WeakSignalHint(LegStats? router)
     {
@@ -195,18 +194,16 @@ public sealed record LinkInfo(LinkKind Kind, double? ReceiveMbps, double? Transm
 public interface ILinkReader
 {
     /// <summary>
-    /// The detail for the adapter with this id (NetworkInterface.Id, a GUID in braces); <see cref="LinkInfo.None"/>
-    /// when there is no such adapter or it is not up. Never throws: what cannot be read is left out.
-    /// It lists the adapters and, for Wi-Fi, opens the WLAN API on each call, which can take a while:
-    /// call it off the UI thread.
+    /// The detail for the adapter with this id (NetworkInterface.Id, a GUID in braces); <see cref="LinkInfo.None"/> when there is none or
+    /// it is not up. Never throws. Call it off the UI thread: listing the adapters and opening the WLAN API can take a while.
     /// </summary>
     LinkInfo Read(string? adapterId);
 }
 
 /// <summary>
-/// Spots the PC silently dropping from 5 or 6 GHz to 2.4 GHz while staying on Wi-Fi, for the quiet notice.
-/// Leaving Wi-Fi or a gap longer than <see cref="MostGap"/> (the PC asleep) forgets the band, so coming
-/// back on 2.4 GHz is not a drop. Skips readings with an unknown band. Feed it a reading every minute or so.
+/// Spots the PC silently dropping from 5 or 6 GHz to 2.4 GHz while staying on Wi-Fi, for the quiet notice. Leaving Wi-Fi or a gap longer
+/// than <see cref="MostGap"/> (the PC asleep) forgets the band, so coming back on 2.4 GHz is not a drop. Feed it a reading every minute or
+/// so.
 /// </summary>
 public sealed class BandWatch
 {
