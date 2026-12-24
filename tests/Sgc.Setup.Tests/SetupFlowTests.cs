@@ -211,6 +211,11 @@ public sealed class SetupFlowTests
     [Fact]
     public void TheSharedSetupConfigNamesDotNetFramework4AndNoSku() => SetupProgramConfig.AssertNamesDotNetFramework4AndNoSku(Repo.File("src/Sgc.Setup/Setup.App.config"));
 
+    // the code of the run, whichever of its files holds it
+    private static string TheRun() =>
+        string.Concat(Directory.GetFiles(Path.GetDirectoryName(Repo.File("src/Sgc.Setup/SetupApplication.cs"))!, "SetupApplication*.cs")
+            .Select(File.ReadAllText));
+
     /// <summary>
     /// The .NET Framework 4.8 question is a Windows message box: Yes/No, warning icon, No as default (MB_DEFBUTTON2), so Enter never
     /// opens a page the person did not choose (DESIGN_SYSTEM.md section 12). Values from Microsoft Learn, "MessageBoxW function".
@@ -226,7 +231,7 @@ public sealed class SetupFlowTests
         Assert.Equal(0x30u, flags & 0xF0u);   // MB_ICONWARNING
         Assert.Equal(0x100u, flags & 0xF00u);   // MB_DEFBUTTON2: the second button, No
         Assert.Equal(0u, flags & ~0xFFFu);   // nothing else: no system modality, no top-most, no service notification
-        string run = File.ReadAllText(Repo.File("src/Sgc.Setup/SetupApplication.cs"));
+        string run = TheRun();
         Assert.Contains("NativeMethods.MessageBoxYesNoWarningNoFirst) == NativeMethods.IdYes", run, StringComparison.Ordinal);   // the question uses it
     }
 
@@ -234,7 +239,7 @@ public sealed class SetupFlowTests
     [Fact]
     public void ARunWhoseWindowFailedNeverBecomesQuiet()
     {
-        string run = File.ReadAllText(Repo.File("src/Sgc.Setup/SetupApplication.cs"));
+        string run = TheRun();
         Assert.DoesNotContain("_quiet = true", run, StringComparison.Ordinal);
         Assert.Contains("SetupFlow.GoesOnWithoutTheWindow(_job)", run, StringComparison.Ordinal);
     }
@@ -276,7 +281,7 @@ public sealed class SetupFlowTests
         Assert.Equal(SetupButton.None, done.Secondary);
 
         // and the run takes Burn's restart into both: the code it ends with and whether a passive window closes
-        string run = File.ReadAllText(Repo.File("src/Sgc.Setup/SetupApplication.cs"));
+        string run = TheRun();
         Assert.Contains("bool restart = args.Restart == ApplyRestart.RestartRequired;", run, StringComparison.Ordinal);
         Assert.Contains("SetupFlow.ExitCodeFor(status, restartRequired)", run, StringComparison.Ordinal);
         Assert.Contains("SetupFlow.PassiveCloses(cancelled, status, restartRequired)", run, StringComparison.Ordinal);
@@ -286,7 +291,7 @@ public sealed class SetupFlowTests
     [Fact]
     public void TheRunAnswersFilesInUseWithTheDecidedAnswer()
     {
-        string run = File.ReadAllText(Repo.File("src/Sgc.Setup/SetupApplication.cs"));
+        string run = TheRun();
         Assert.Contains("Result answer = SetupFlow.FilesInUseAnswer(args.Source, CancelsNow(askedByPackage: true));", run, StringComparison.Ordinal);
         Assert.Contains("args.Result = answer;", run, StringComparison.Ordinal);
         Assert.DoesNotContain("Result.Ok", run, StringComparison.Ordinal);
