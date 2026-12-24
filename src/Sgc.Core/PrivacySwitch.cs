@@ -28,9 +28,10 @@ public static class PrivacySwitch
     /// <summary>The setting's default: on.</summary>
     public const bool Default = true;
 
-    // Only the app's own files in the app folder, with their .bak, .tmp, .old and damaged copies.
+    // Only the app's own files in the app folder, with their .bak, .tmp, .old and damaged copies. ~RF is what Windows leaves of a
+    // replacement that was cut short.
     private static readonly Regex Own = new(
-        @"^(history\.json(\.bak|\.damaged-[^\\/]*|\.[^\\/]*\.tmp)?|outages\.json(\.tmp|\.damaged-[^\\/]*)?|errors\.log(\.old)?)$",
+        @"^(history\.json(\.bak|~RF[0-9a-f]+\.tmp|\.damaged-[^\\/]*|\.[^\\/]*\.tmp)?|outages\.json(\.tmp|\.damaged-[^\\/]*)?|errors\.log(\.old)?)$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     /// <summary>The settings file in an app folder.</summary>
