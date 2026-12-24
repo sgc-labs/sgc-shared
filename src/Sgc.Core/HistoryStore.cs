@@ -584,7 +584,7 @@ public sealed partial class HistoryStore
             double cs = 0, cn = 0, cm = -1, rs = 0, rn = 0, rm = -1;
             for (int j = 0; j < 5; j++)
             {
-                if (!Minutes.TryGetValue(end - 1439 + i * 5 + j, out double[]? b)) { continue; }
+                if (!Minutes.TryGetValue(end - 1439 + (i * 5L) + j, out double[]? b)) { continue; }
                 if (b[6] > 0)
                 {
                     cs += b[4];
@@ -619,7 +619,7 @@ public sealed partial class HistoryStore
             double sum = 0, ans = 0, sent = 0, worst = -1;
             for (int j = 0; j < 5; j++)
             {
-                if (!Minutes.TryGetValue(end - 1439 + i * 5 + j, out double[]? b) || b.Length < 14) { continue; }
+                if (!Minutes.TryGetValue(end - 1439 + (i * 5L) + j, out double[]? b) || b.Length < 14) { continue; }
                 sum += b[10];
                 ans += b[11];
                 sent += b[12];
