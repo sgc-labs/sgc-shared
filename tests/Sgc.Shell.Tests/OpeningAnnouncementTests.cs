@@ -87,6 +87,24 @@ public sealed class OpeningAnnouncementTests
     });
 
     [Fact]
+    public void AWindowsOwnWordsAreSaidOnceAsItOpens() => Sta.Run(() =>
+    {
+        Sta.UseDispatcherContext();
+        TextBlock words = new() { Text = "Welcome." };
+        AutomationProperties.SetLiveSetting(words, AutomationLiveSetting.Polite);
+        Window window = new() { Title = "Sample App", Content = words, Width = 300, Height = 300 };
+        _ = Assert.Throws<ArgumentNullException>(() => LiveRegion.AnnounceOnOpening(window, null!));
+        LiveRegion.AnnounceOnOpening(window, words);
+        List<UIElement> heard = [];
+        using IDisposable watch = LiveRegion.Watch(heard);
+        Looks.ShowOutOfSight(window);
+        Assert.True(Sta.Until(() => heard.Count > 0));
+        _ = Sta.Until(() => heard.Count > 1, Quiet);
+        Assert.Same(words, Assert.Single(heard));
+        window.Close();
+    });
+
+    [Fact]
     public void AStatementTheKeyboardStartsOnIsLeftToTheFocusToSay() => Sta.Run(() =>
     {
         (Window window, StatusHero hero, _) = Sample();
