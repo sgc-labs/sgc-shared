@@ -166,8 +166,14 @@ public sealed class SafeFsFaultTests
         using TestFolder folder = new();
         string path = directory ? folder.MakeDirectory("child") : folder.MakeFile("child");
         using SafeNode node = OpenRoot(path, directory, SafeAccess.SetSecurity);
-        byte[] was = GetSecurity(node);
-        FailsAtEachCall([NativeCall.OpenThread, NativeCall.SetSecurity], () => { SetSecurity(node, was); return null; }, after: _ => Assert.Equal(was, GetSecurity(node)));
+        string me = Host.CurrentUserSid;
+        byte[] was = GetSecurity(node), other = FromSddl($"O:{me}G:{me}D:P(A;;FA;;;{me})(A;;FR;;;SY)");
+        FailsAtEachCall([NativeCall.OpenThread, NativeCall.SetSecurity], () => { SetSecurity(node, other); return null; },
+            before: () => SetSecurity(node, was),   // the whole run changed them
+            after: _ => Assert.Equal(was, GetSecurity(node)));
+        SetSecurity(node, other);
+        Assert.Equal(ToSddl(other), ToSddl(GetSecurity(node)));   // the change asked for is one that shows, or "as they were" would prove nothing
+        Assert.NotEqual(ToSddl(was), ToSddl(other));
     }
 
     [Fact]
