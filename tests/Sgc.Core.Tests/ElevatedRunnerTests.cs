@@ -190,6 +190,115 @@ public sealed class ElevatedRunnerTests
         Assert.Equal(["do One", "do Removing", "do Two", "undo Two", "undo One"], log);   // what can be put back still is
     }
 
+    private static ElevatedStep Going(string say, List<string> log, Exception? fails = null) =>
+        new(say, _ => { log.Add("do " + say); return fails is null ? Task.CompletedTask : throw fails; }, Irreversible: true, GoesOn: true);
+
+    public static TheoryData<string> Failures() => ["io", "refusal", "cancelled", "timeout"];
+
+    /// <summary>Whatever a step fails with, a refusal or a cancel of its own included, the steps after it are done and the run is not called done.</summary>
+    [Theory]
+    [MemberData(nameof(Failures))]
+    public async Task AStepThatGoesOnLeavesNothingAfterItUndone(string kind)
+    {
+        Exception fails = kind switch
+        {
+            "io" => new IOException("held"),
+            "refusal" => new ElevatedRefusal(ElevatedWhy.NotThisProxy),
+            "cancelled" => new OperationCanceledException(),
+            _ => new TimeoutException(),
+        };
+        for (int failing = 0; failing < 3; failing++)
+        {
+            List<string> log = [];
+            StepLog said = new();
+            string[] names = ["One", "Two", "Three"];
+            ElevatedStep[] steps = [new("Checking", _ => Task.CompletedTask, Checks: true), .. names.Select((name, i) => Going(name, log, i == failing ? fails : null))];
+            ElevatedResult r = await ElevatedRunner.RunAsync(new Fake(_ => steps), Request(), _ => Task.CompletedTask, CancellationToken.None, said);
+            Assert.Equal(["do One", "do Two", "do Three"], log);
+            Assert.Equal((false, false, ElevatedRunner.CouldNotFinish, ElevatedWhy.None), (r.Done, r.Undone, r.Reason, r.Why));
+            Assert.Equal([failing + 2], said.Failed);   // the log names the one that failed, and no other
+            Assert.Equal(4, said.Ended);
+        }
+    }
+
+    [Fact]
+    public async Task StepsThatGoOnAndAllWorkAreDone()
+    {
+        List<string> log = [];
+        (ElevatedResult r, _) = await Run(new Fake(_ => [Going("One", log), Going("Two", log)]));
+        Assert.Equal((true, null), (r.Done, r.Reason));
+    }
+
+    /// <summary>A step that does not go on ends the run as ever, before and after ones that do.</summary>
+    [Theory]
+    [InlineData(0, "do One")]
+    [InlineData(1, "do One", "do Two")]
+    public async Task AStepThatDoesNotGoOnStillEndsTheRun(int failing, params string[] done)
+    {
+        List<string> log = [];
+        ElevatedStep Ending(string say) => new(say, _ => { log.Add("do " + say); throw new IOException("held"); }, Irreversible: true);
+        ElevatedStep[] steps = failing == 0 ? [Ending("One"), Going("Two", log)] : [Going("One", log, new IOException("held")), Ending("Two"), Going("Three", log)];
+        (ElevatedResult r, _) = await Run(new Fake(_ => steps));
+        Assert.Equal(done, log);
+        Assert.Equal((false, ElevatedRunner.CouldNotFinish), (r.Done, r.Reason));
+    }
+
+    /// <summary>With a step that goes on in the plan, no step before or after it may have an undo, and none after it may be one that changes something and can fail as if it had not.</summary>
+    [Theory]
+    [InlineData("before, with an undo")]
+    [InlineData("after, with an undo")]
+    [InlineData("after, irreversible, with an undo")]
+    [InlineData("after, not irreversible")]
+    public async Task NothingIsPutBackInAPlanThatGoesOn(string wrong)
+    {
+        List<string> log = [];
+        ElevatedStep other = new("Other", _ => { log.Add("do Other"); return Task.CompletedTask; }, wrong.EndsWith("an undo", StringComparison.Ordinal) ? _ => Task.CompletedTask : null,
+            Irreversible: wrong.Contains(", irreversible", StringComparison.Ordinal));
+        ElevatedStep[] steps = wrong.StartsWith("before", StringComparison.Ordinal) ? [other, Going("One", log)] : [Going("One", log), other];
+        (ElevatedResult r, _) = await Run(new Fake(_ => steps));
+        Assert.Empty(log);
+        Assert.Equal((true, ElevatedRunner.CouldNotGoAhead), (r.Undone, r.Reason));
+    }
+
+    /// <summary>Going on past a step that could be put back would leave a change behind, so such a plan is refused before anything is done.</summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task OnlyAStepThatCannotBePutBackMayGoOn(bool irreversible, bool undo)
+    {
+        List<string> log = [];
+        ElevatedStep wrong = new("Two", _ => { log.Add("do Two"); return Task.CompletedTask; }, undo ? _ => Task.CompletedTask : null, Irreversible: irreversible, GoesOn: true);
+        (ElevatedResult r, _) = await Run(new Fake(_ => [Step("One", log), wrong]));
+        Assert.Empty(log);
+        Assert.Equal((false, true, ElevatedRunner.CouldNotGoAhead), (r.Done, r.Undone, r.Reason));
+    }
+
+    /// <summary>Notes how each step ended.</summary>
+    private sealed class StepLog : ISupportLog
+    {
+        public List<int> Failed { get; } = [];
+
+        public int Ended { get; private set; }
+
+        public void RunStarted(SupportOp op) { }
+
+        public void StepBegan(int number, int count, SupportStep name) { }
+
+        public void StepEnded(int number, int count, SupportStep name, SupportError kind, TimeSpan took)
+        {
+            Ended++;
+            if (kind != SupportError.None) { Failed.Add(number); }
+        }
+
+        public void UndoEnded(int number, int count, SupportStep name, SupportError kind, TimeSpan took) { }
+
+        public void RunEnded(SupportOutcome outcome, int exitCode, TimeSpan took) { }
+
+        public void RunEnded(SupportOutcome outcome, ElevatedWhy why, int exitCode, TimeSpan took) { }
+
+        public void Refused(SupportRefusal why) { }
+    }
+
     [Fact]
     public async Task AFailedCheckSaysNothingWasChangedNotThatChangesWerePutBack()
     {

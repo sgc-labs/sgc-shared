@@ -204,7 +204,7 @@ public static partial class ElevatedEntry
     /// After that it always exits 0: it never fails the app's removal itself. What it could not remove stays as before; an app whose service must not be left on has its MSI stop and delete that service next.
     /// After taking the lock and before the removal starts, it ends the app if still open (<see cref="InstalledAppEnder"/>): only the program file beside the helper, named by the app's file name.
     /// A running app holds its files and may restart sharing or write to its folder. It waits for a helper that is at work (<see cref="ElevatedUninstallJob.LockWait"/>); one still at work then (<see cref="SupportRefusal.Busy"/>) is not interrupted, and this one ends and changes nothing.
-    /// With the app ended, it removes the app's start-with-Windows value from every signed-in account where it starts that program.
+    /// Last go each signed-in person's choices, unless the app may stay (<see cref="IRemovalOperation.AppCanGo"/>) and act against a choice it no longer finds.
     /// </summary>
     private static async Task<int> RunForUninstallAsync(ElevatedUninstallJob job, string appExeName, IElevatedEnvironment env, CancellationToken cancel)
     {
@@ -223,19 +223,22 @@ public static partial class ElevatedEntry
             }
             Task wholeRun = Task.Delay(job.Whole, CancellationToken.None);   // counted from here, so ending the app is inside the whole run's time too
             job.EndApp(Path.Combine(folder, appExeName));   // first, before anything is removed: the lock is ours, so this is the one run that may; never throws
-            job.RemoveStartEntries(Path.Combine(folder, appExeName));   // once the app is ended, so it cannot write the value again; never throws
-            job.RemovePersonalValues();   // after it too, for the same reason; never throws
             Stopwatch took = Stopwatch.StartNew();
             IElevatedOperation operation = job.Operation(new UninstallDeadline(job.Waits));
             if (wholeRun.IsCompleted)
             {
-                // Ending the app and the start entries used up the run's time, so don't start a removal that would stop part-way.
-                // The start entries and personal values are already gone, so this is a removal not finished, not one that changed nothing:
-                // log it as such and exit 0 like any run cut short.
+                // The app was ended, so this is a removal not finished, not one that changed nothing.
                 log.RunStarted(SupportVocabulary.OpOf(operation.Name));
                 log.RunEnded(SupportOutcome.CouldNotFinish, ElevatedHost.Worked, took.Elapsed);
                 return ElevatedHost.Worked;
             }
+            void RemoveChoices()
+            {
+                if (operation is IRemovalOperation { AppCanGo: false }) { return; }
+                job.RemoveStartEntries(Path.Combine(folder, appExeName));
+                job.RemovePersonalValues();
+            }
+
             ElevatedRequest request = new(operation.Name, new Dictionary<string, JsonElement>(), Guid.NewGuid().ToString("D"));
             Task<ElevatedResult> run = Task.Run(() => ElevatedRunner.RunAsync(operation, request, _ => Task.CompletedTask, cancel, log), CancellationToken.None);
             if (await Task.WhenAny(run, wholeRun).ConfigureAwait(false) != run && !run.IsCompleted)
@@ -243,9 +246,11 @@ public static partial class ElevatedEntry
                 // Out of time: the helper ends and the removal of the app goes on; what is left stays. The lock and the
                 // log are not let go here: the run still has them until the process ends, a moment from now, and no other helper may start beside it.
                 leftBehind = true;
+                RemoveChoices();
                 return ElevatedHost.Worked;
             }
             ElevatedResult result = await run.ConfigureAwait(false);
+            RemoveChoices();
             log.RunEnded(SupportVocabulary.OutcomeOf(result), SupportVocabulary.WhyOf(result), ElevatedHost.Worked, took.Elapsed);
             return ElevatedHost.Worked;
         }

@@ -22,7 +22,8 @@ namespace Sgc.Core;
 /// <param name="Irreversible">True when the step removes something that cannot be put back: if the run fails after it started, the result says it could not be finished and to run it again.</param>
 /// <param name="Checks">True for a step that only looks (changes nothing): if it fails, the result says so and that nothing was changed.</param>
 /// <param name="Keeps">True for a step that also repairs something its undo leaves as it is on purpose, such as permissions that were too open. A run that fails after it was begun never says that all of it was undone, whether or not there was something to repair.</param>
-public sealed record ElevatedStep(string Say, Func<CancellationToken, Task> Do, Func<CancellationToken, Task>? Undo = null, bool Irreversible = false, bool Checks = false, bool Keeps = false);
+/// <param name="GoesOn">True to do the steps after it even if it fails. It and all after it must be irreversible, and no step of the plan may have an undo.</param>
+public sealed record ElevatedStep(string Say, Func<CancellationToken, Task> Do, Func<CancellationToken, Task>? Undo = null, bool Irreversible = false, bool Checks = false, bool Keeps = false, bool GoesOn = false);
 
 /// <summary>An operation the elevated helper does (an entry on its allowlist): its name and, for a request, its steps.</summary>
 public interface IElevatedOperation
@@ -34,10 +35,17 @@ public interface IElevatedOperation
     IReadOnlyList<ElevatedStep> Plan(IReadOnlyDictionary<string, JsonElement> args);
 }
 
+/// <summary>An operation that takes away what an app put on the PC, while Windows Installer removes the app (<see cref="ElevatedUninstallJob"/>).</summary>
+public interface IRemovalOperation : IElevatedOperation
+{
+    /// <summary>False until the service that Windows Installer must stop is gone: it may otherwise keep the app. Read from another thread than the run's.</summary>
+    bool AppCanGo { get; }
+}
+
 /// <summary>
 /// Runs an operation the way the elevated helper must (docs/elevated-helper.md): each step announced before it is done; when one
 /// fails, or the pipe is closed, that step and every step already done are undone, newest first, and the result says whether all
-/// of it was put back. What the person is told is a plain sentence; an exception's own text never leaves the helper.
+/// of it was put back. A step that says so (<see cref="ElevatedStep.GoesOn"/>) ends nothing when it fails. What the person is told is a plain sentence; an exception's own text never leaves the helper.
 /// </summary>
 public static class ElevatedRunner
 {
@@ -78,13 +86,16 @@ public static class ElevatedRunner
         catch (OperationCanceledException) { throw; }
         catch (Exception) { return new ElevatedResult(false, CouldNotGoAhead, Undone: true); }   // a plan that could not be made, for whatever reason: nothing was done, and no unhandled exception ends the helper
         if (steps.Count is < 1 or > 100) { return new ElevatedResult(false, CouldNotGoAhead, Undone: true); }   // a bug in the operation, found before anything is done
+        bool goesOn = false, anyGoesOn = steps.Any(s => s.GoesOn);
         foreach (ElevatedStep s in steps)
         {
+            goesOn |= s.GoesOn;
+            if ((goesOn && !s.Irreversible) || (anyGoesOn && s.Undo is not null)) { return new ElevatedResult(false, CouldNotGoAhead, Undone: true); }   // a bug in the operation too
             if (!ElevatedMessage.IsSentence(s.Say)) { return new ElevatedResult(false, CouldNotGoAhead, Undone: true); }   // a sentence the app would refuse is a bug here, found before anything is done
         }
 
         int doneCount = 0;
-        bool stopped = false, committed = false;
+        bool stopped = false, committed = false, left = false;   // left: a step that goes on has failed
         ElevatedWhy refusedFor = ElevatedWhy.None;   // only ever a name on the closed list, never text from an exception
         try
         {
@@ -105,11 +116,13 @@ public static class ElevatedRunner
                 catch (Exception e)
                 {
                     log.StepEnded(i + 1, steps.Count, name, SupportVocabulary.ErrorOf(e), Stopwatch.GetElapsedTime(began));   // the kind of exception only, never its message
-                    throw;
+                    if (!steps[i].GoesOn) { throw; }
+                    left = true;
+                    continue;
                 }
                 log.StepEnded(i + 1, steps.Count, name, SupportError.None, Stopwatch.GetElapsedTime(began));
             }
-            return new ElevatedResult(true, null, false);
+            if (!left) { return new ElevatedResult(true, null, false); }
         }
         catch (Exception e)
         {

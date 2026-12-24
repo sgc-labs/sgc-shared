@@ -466,7 +466,7 @@ public sealed class ElevatedUninstallTests
         ElevatedUninstallJob job = new(_ => new Op(ran), () => true, whole: TimeSpan.FromMilliseconds(200), appEnder: new SlowEnder(TimeSpan.FromSeconds(1)));
         Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, new Env { Log = log }, job));
         Assert.Empty(ran);   // never planned, never begun
-        Assert.Equal(["start " + SupportVocabulary.OpOf("fake-remove"), "end CouldNotFinish 0"], log.Lines);   // the start entries and personal values went before it: not finished, not unchanged
+        Assert.Equal(["start " + SupportVocabulary.OpOf("fake-remove"), "end CouldNotFinish 0"], log.Lines);   // the app was ended: not finished, not unchanged
     }
 
     /// <summary>An ender that notes whether the account's start value was still there when the app was ended.</summary>
@@ -510,6 +510,68 @@ public sealed class ElevatedUninstallTests
         }
         finally
         {
+            Registry.CurrentUser.DeleteSubKeyTree(root, throwOnMissingSubKey: false);
+        }
+    }
+
+    /// <summary>A removal that says whether the app's service is out of the way.</summary>
+    private sealed class ServiceOp(bool goes, Func<Task>? work, Action seen) : IRemovalOperation
+    {
+        public string Name => "fake-remove";
+
+        public bool AppCanGo { get; private set; }
+
+        public IReadOnlyList<ElevatedStep> Plan(IReadOnlyDictionary<string, JsonElement> args) =>
+        [
+            new ElevatedStep("Removing it", async _ =>
+            {
+                seen();
+                AppCanGo = goes;
+                if (work is not null) { await work(); }
+            }, Irreversible: true),
+        ];
+    }
+
+    /// <summary>
+    /// What a person chose goes last, and only when nothing says that the app will stay: a removal that failed on the service leaves an app that must still find
+    /// "do not check for new versions".
+    /// </summary>
+    [Theory]
+    [InlineData("worked", true, false)]
+    [InlineData("failed", true, false)]            // a file that stays does not keep the app
+    [InlineData("failed", false, true)]            // the service did
+    [InlineData("out-of-time", true, false)]
+    [InlineData("out-of-time", false, true)]
+    [InlineData("no-time", false, true)]           // ending the app took it all: nothing is known of the service
+    public async Task APersonsChoicesGoLastAndStayWhenTheAppMayStay(string kind, bool goes, bool stay)
+    {
+        string root = @"Software\SgcTest-" + Guid.NewGuid().ToString("N")[..8];
+        string choice = root + @"\S-1-5-21-1-2-3-1001\Software\Maker\App", run = root + @"\S-1-5-21-1-2-3-1001\" + StartWithWindows.RunKeyPath;
+        TaskCompletionSource never = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        try
+        {
+            using (RegistryKey k = Registry.CurrentUser.CreateSubKey(choice)) { k.SetValue("Check", 0); }
+            using (RegistryKey k = Registry.CurrentUser.CreateSubKey(run)) { k.SetValue("PjTest", StartWithWindows.CommandFor(Folder + @"\Fake.App.exe")); }
+            bool Choice() { using RegistryKey? k = Registry.CurrentUser.OpenSubKey(choice); return k?.GetValue("Check") is not null; }
+            bool Start() { using RegistryKey? k = Registry.CurrentUser.OpenSubKey(run); return k?.GetValue("PjTest") is not null; }
+            List<(bool, bool)> duringTheRemoval = [];
+            Func<Task>? work = kind switch
+            {
+                "failed" => () => throw new IOException("in use"),
+                "out-of-time" => () => never.Task,
+                _ => null,
+            };
+            ElevatedUninstallJob job = new(_ => new ServiceOp(goes, work, () => duringTheRemoval.Add((Choice(), Start()))), () => false,
+                whole: kind switch { "out-of-time" => TimeSpan.FromSeconds(3), "no-time" => TimeSpan.FromMilliseconds(300), _ => null },   // long enough for the step to begin on a busy PC
+                appEnder: kind == "no-time" ? new SlowEnder(TimeSpan.FromSeconds(1)) : null, startEntry: "PjTest",
+                accounts: () => Registry.CurrentUser.OpenSubKey(root, writable: true)!, personal: new PersonalValues(@"Software\Maker\App", "Check"));
+            Assert.Equal(ElevatedHost.Worked, await RunAsync(Uninstall, new Env(), job));
+            Assert.Equal(kind == "no-time" ? [] : [(true, true)], duringTheRemoval);   // still there while the service and the files go
+            Assert.Equal((stay, stay), (Choice(), Start()));
+        }
+        finally
+        {
+            never.TrySetResult();
             Registry.CurrentUser.DeleteSubKeyTree(root, throwOnMissingSubKey: false);
         }
     }
