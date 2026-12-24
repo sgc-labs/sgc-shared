@@ -25,6 +25,9 @@ public static class Contrast
     /// <summary>True while a high contrast theme is on: colours are then Windows' own and nothing is dimmed or tinted.</summary>
     public static bool IsHigh => s_forced ?? SystemParameters.HighContrast;
 
+    /// <summary>Windows' text colour in high contrast, for what is drawn once and not from the window's own resources. While a test stands in for a dark theme it is the light one of Windows' own two.</summary>
+    public static System.Windows.Media.Color Text => s_forced is true && !SystemParameters.HighContrast ? SystemColors.WindowColor : SystemColors.WindowTextColor;
+
     /// <summary>True for the <see cref="SystemParameters"/> property that <see cref="IsHigh"/> reads.</summary>
     /// <param name="e">The change Windows reported.</param>
     public static bool IsHighContrastSetting(PropertyChangedEventArgs e)

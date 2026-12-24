@@ -219,6 +219,42 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
         finally { always.SetValue(null, was); }
     });
 
+    /// <summary>Settings, About and Connections have no button in the taskbar: by themselves they would become a stub over it, with the main window switched off behind.</summary>
+    [HiddenDesktopFact]
+    public void AWindowWithNoButtonInTheTaskbarIsMinimisedWithItsOwner() => MinimisedWithItsOwner(second => Invoke(Named(second, "Minimise")));
+
+    /// <summary>The same from Windows' own menu (Alt+Space).</summary>
+    [HiddenDesktopFact]
+    public void WindowsOwnMenuMinimisesItWithItsOwnerToo() => MinimisedWithItsOwner(second => _ = Native.SendMessage(Handle(second), 0x0112, 0xF020, IntPtr.Zero));
+
+    private static void MinimisedWithItsOwner(Action<Window> minimise) => Sta.Run(() =>
+    {
+        Window main = Open(at: new Point(200, 100));
+        main.ShowInTaskbar = true;
+        Window second = new() { Title = "Second", Width = 420, Height = 300, Owner = main, ResizeMode = ResizeMode.CanMinimize, ShowInTaskbar = false, ShowActivated = false };
+        second.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Window");
+        BrandTheme.Use(second, BrandMode.Light);
+        WindowBar.Give(second, Mark());
+        second.Show();
+        try
+        {
+            using IDisposable held = ModalOwner.Hold(main);
+            Looks.Settle(second);
+            minimise(second);
+            Assert.True(Sta.Until(() => main.WindowState == WindowState.Minimized), "the owner was not minimised");
+            Assert.Equal(WindowState.Normal, second.WindowState);
+            Assert.False(Native.IsWindowVisible(Handle(second)));   // Windows hides it with its owner
+            main.WindowState = WindowState.Normal;
+            Looks.Settle(second);
+            Assert.True(Native.IsWindowVisible(Handle(second)));
+        }
+        finally
+        {
+            second.Close();
+            main.Close();
+        }
+    });
+
     [HiddenDesktopFact]
     public void AMarkThatCanBeMadeAgainFollowsWindowsAndStopsWithTheWindow() => Sta.Run(() =>
     {
@@ -635,6 +671,11 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
 
     private static class Native
     {
+        [DllImport("user32.dll", ExactSpelling = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool IsWindowVisible(nint window);
+
         [DllImport("user32.dll", EntryPoint = "SendMessageW", ExactSpelling = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         internal static extern nint SendMessage(IntPtr window, int message, IntPtr w, IntPtr l);

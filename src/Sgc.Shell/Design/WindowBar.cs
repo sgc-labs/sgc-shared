@@ -212,6 +212,12 @@ public sealed class WindowBar : Grid
     /// </summary>
     private IntPtr Watch(IntPtr window, int message, IntPtr w, IntPtr l, ref bool handled)
     {
+        if (message == 0x0112 && ((long)w & 0xFFF0) == 0xF020 && InTheTaskbar(_window) is { } owner)   // WM_SYSCOMMAND, SC_MINIMIZE: from the button and from Windows' own menu
+        {
+            owner.WindowState = WindowState.Minimized;
+            handled = true;
+            return IntPtr.Zero;
+        }
         if (_buttons.Find(static b => b.Part == CaptionPart.Maximise) is not { } button) { return IntPtr.Zero; }
         bool onIt = w == (IntPtr)MaximiseButton;
         switch (message)
@@ -252,6 +258,18 @@ public sealed class WindowBar : Grid
             default: break;
         }
         return IntPtr.Zero;
+    }
+
+    /// <summary>
+    /// The window to minimise in place of one that has no button in the taskbar: its owner, or the owner's. By itself such a window would become a small stub over the taskbar. Windows hides
+    /// a window whose owner is minimised and shows it again with it (Microsoft Learn, "Window Features"). Null where the window has a button of its own, or no owner that is seen.
+    /// </summary>
+    private static Window? InTheTaskbar(Window window)
+    {
+        if (window.ShowInTaskbar) { return null; }
+        Window? owner = window.Owner;
+        while (owner is { ShowInTaskbar: false, Owner: { } above }) { owner = above; }
+        return owner is { IsVisible: true } ? owner : null;
     }
 
     private const int MaximiseButton = 9;   // HTMAXBUTTON

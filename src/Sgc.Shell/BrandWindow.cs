@@ -47,7 +47,7 @@ public static class BrandWindow
     internal static bool GiveSmallBar(Window window)
     {
         if ((AppMarkForTest ?? AppMark) is not { } mark) { return false; }
-        WindowBar.Give(window, mark(), moves: false);
+        WindowBar.Give(window, mark, moves: false);
         return true;
     }
 
