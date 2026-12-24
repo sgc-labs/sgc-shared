@@ -70,6 +70,7 @@ public sealed class ConfirmWindowTests
             Assert.Equal("Remove sample", System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(w.AYes).GetName());
             PresentationSource source = PresentationSource.FromVisual(w)!;
             ActionButton.AltHeldForTest = () => false;
+            Assert.DoesNotContain(System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(w.ANo).GetAccessKey(), char.IsControl);   // Esc has no letter to be read
             Assert.Contains("R", System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(w.AYes).GetAccessKey(), StringComparison.Ordinal);   // a screen reader is told the letter
             _ = AccessKeyManager.ProcessKey(source, "R", false);
             _ = Sta.Until(() => w.Chosen, TimeSpan.FromMilliseconds(200));

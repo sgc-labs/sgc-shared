@@ -5,6 +5,7 @@ using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using Sgc.Core;
@@ -144,6 +145,28 @@ public sealed class StateLineTests
         line.Line = string.Empty;
         Looks.Settle(sheet.Window);
         Assert.Same(line.Statement, Assert.Single(said));
+    });
+
+    /// <summary>The text that Learn more opens is read as it opens, without another key. Closing it says nothing, nor does a new text in an open one.</summary>
+    [Fact]
+    public void TheOpenedTextIsReadAtOnce() => Sta.Run(() =>
+    {
+        StateLine line = Line(SummaryLevel.Good);
+        (line.About, line.Details) = ("sharing", "What sharing does.");
+        List<UIElement> said = [];
+        using IDisposable watch = LiveRegion.Watch(said);
+        using PartSheet sheet = new(line, BrandMode.Light, 420);
+        Assert.True(Sta.Until(() => said.Count > 0));
+        said.Clear();
+        LearnMoreLink more = PartSheet.Inside<LearnMoreLink>(line);
+        more.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Looks.Settle(sheet.Window);
+        UIElement text = Assert.Single(said);
+        Assert.Equal("What sharing does.", Assert.IsType<ReadText>(text).Text);
+        Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(text));
+        more.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Looks.Settle(sheet.Window);
+        Assert.Single(said);
     });
 
     [Fact]

@@ -236,6 +236,7 @@ public sealed class StateLine : Control
             }
         }
         MorePressed?.Invoke(this, EventArgs.Empty);
+        if (IsOpen && _details is not null) { LiveRegion.Announce(_details); }   // read at once: the keyboard stays on the link, and there is nothing in the text to go to
     }
 
     private static void OnWords(DependencyObject d, DependencyPropertyChangedEventArgs e) => ((StateLine)d).Put();

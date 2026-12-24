@@ -197,6 +197,12 @@
         <Setter Property="FocusVisualStyle" Value="{StaticResource Brand.Style.FocusVisual}" />
         <Setter Property="Template" Value="{StaticResource Brand.Style.ButtonTemplate}" />
         <Setter Property="shell:UacShield.Edged" Value="{DynamicResource Brand.ShieldEdged}" />   <!-- a UAC shield's keyline: in high contrast only, but for the primary button -->
+        <Style.Triggers>
+            <!-- WPF gives a screen reader Esc's control character, which is read as noise. With a name here it gives nothing (UIElementAutomationPeer.GetAccessKeyCore) -->
+            <Trigger Property="IsCancel" Value="True">
+                <Setter Property="AutomationProperties.AccessKey" Value="Esc" />
+            </Trigger>
+        </Style.Triggers>
     </Style>
 
     <Style x:Key="Brand.Style.Button.Primary" TargetType="Button" BasedOn="{StaticResource Brand.Style.Button.Base}">
