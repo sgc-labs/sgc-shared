@@ -157,12 +157,19 @@ public sealed class TrayKeysTests
     /// <summary>WPF lets the keyboard into a menu only while a window of the thread has it. The tray package puts the menu itself in front, which a test cannot: this window stands in.</summary>
     private static Window WithTheKeyboard()
     {
-        Button button = new() { Content = "Start" };
-        Window window = new() { Title = "Sample App", Content = button, Width = 300, Height = 200 };
-        Looks.ShowOutOfSight(window);
-        Assert.Same(button, Keyboard.Focus(button));
+        Window window = OnShow();
+        TakesTheKeyboard(window);
         return window;
     }
+
+    private static Window OnShow()
+    {
+        Window window = new() { Title = "Sample App", Content = new Button { Content = "Start" }, Width = 300, Height = 200 };
+        Looks.ShowOutOfSight(window);
+        return window;
+    }
+
+    private static void TakesTheKeyboard(Window window) => Assert.Same(window.Content, Keyboard.Focus((Button)window.Content));
 
     [Fact]
     [Trait("Tier", "Window")]
@@ -191,23 +198,41 @@ public sealed class TrayKeysTests
 
     [Fact]
     [Trait("Tier", "Window")]
-    public void ARightClickOnTheIconChoosesNoEntry() => RightClickWithThePointer(away: false);
+    public void ARightClickOnTheIconChoosesNoEntryAndTheMenuTakesTheArrowsAndEsc() => RightClickWithThePointer(away: false);
+
+    private static void Press(Key key)
+    {
+        IInputElement at = Keyboard.FocusedElement;
+        PresentationSource source = PresentationSource.FromVisual((System.Windows.Media.Visual)at);
+        at.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, key) { RoutedEvent = Keyboard.KeyDownEvent });
+    }
 
     private void RightClickWithThePointer(bool away) => Sta.Run(() =>
     {
         Sta.UseDispatcherContext();
-        Window window = WithTheKeyboard();
+        Window window = OnShow();
         MenuItem first = new() { Header = "Open" };
         _menu = new ContextMenu { Items = { first, new MenuItem { Header = "Close" } } };
         PartSheet.LetHoldTheMouse(_menu);
         TrayKeys keys = new(() => { }, () => Guid.NewGuid(), _ => Assert.Fail("a second menu"), () => _menu, _clock, _ => away, () => Usual);
+        // as in the tray: no window of the app has the keyboard while the menu opens, and the package brings it just after
         Assert.True(keys.MenuOpens());
         _menu.IsOpen = true;
+        Assert.False(_menu.IsKeyboardFocusWithin);
+        TakesTheKeyboard(window);
         _clock.Advance(Later);
         keys.Menu();                        // the message that ends the right click, late: the menu took long to open
-        Assert.Equal(away, Sta.Until(() => ReferenceEquals(Keyboard.FocusedElement, first), TimeSpan.FromSeconds(away ? 10 : 1)));
+        IInputElement holds = away ? first : _menu;
+        Assert.True(Sta.Until(() => ReferenceEquals(Keyboard.FocusedElement, holds)), $"the keyboard is on {Keyboard.FocusedElement}");
+        Assert.Equal(away, first.IsHighlighted);
+        if (!away)
+        {
+            Press(Key.Down);
+            Assert.True(first.IsHighlighted, "Down did not mark the first entry");
+        }
         Assert.True(keys.MenuOpens(), "a second right click straight after was lost");
-        _menu.IsOpen = false;
+        Press(Key.Escape);
+        Assert.False(_menu.IsOpen, "Esc did not close the menu");
         window.Close();
     });
 }

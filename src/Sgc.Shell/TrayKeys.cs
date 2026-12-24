@@ -86,7 +86,7 @@ public sealed class TrayKeys
         _byKey = true;
         try { _open.Run(() => _showMenu(MenuPoint(_icon()))); }
         finally { _byKey = false; }
-        StartOnTheFirstEntry();
+        TakeTheKeyboard(onTheFirstEntry: true);
     }
 
     /// <summary>The menu is about to open.</summary>
@@ -95,14 +95,24 @@ public sealed class TrayKeys
     {
         if (_byKey) { return true; }
         if (!_open.IsNew(key: false)) { return false; }
-        if (_pointerAway(_icon())) { StartOnTheFirstEntry(); }   // a right click with no pointer on the icon: Windows 11 passing on a key
+        // a right click with no pointer on the icon is Windows 11 passing on a key
+        TakeTheKeyboard(onTheFirstEntry: _pointerAway(_icon()));
         return true;
     }
 
-    /// <summary>With no pointer to choose with, the keyboard starts on the menu's first entry, or the arrows and Esc do nothing. Once the menu is up: nothing in it can take the keyboard before.</summary>
-    private void StartOnTheFirstEntry() => _ = Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+    /// <summary>
+    /// Without the keyboard the menu ignores the arrows and Esc. After a click no entry is marked, as in Windows' own menus.
+    /// Queued, as nothing in the menu can take the keyboard before it is up.
+    /// </summary>
+    private void TakeTheKeyboard(bool onTheFirstEntry) => _ = Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Input, () =>
     {
-        _ = OnShow()?.Items.OfType<MenuItem>().FirstOrDefault(entry => entry.IsEnabled && entry.Focusable && entry.IsVisible)?.Focus();
+        if (OnShow() is not { } menu) { return; }
+        if (!onTheFirstEntry)
+        {
+            if (!menu.IsKeyboardFocusWithin) { _ = menu.Focus(); }   // the pointer can be on an entry by now
+            return;
+        }
+        _ = menu.Items.OfType<MenuItem>().FirstOrDefault(entry => entry.IsEnabled && entry.Focusable && entry.IsVisible)?.Focus();
     });
 
     /// <summary>The menu, when it is really on the screen: one can go and leave IsOpen true.</summary>
