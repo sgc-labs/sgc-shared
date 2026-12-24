@@ -51,6 +51,11 @@ public sealed class ElevatedEntryTests
 
         public string? CheckFolder(string path) => Problem;
 
+        /// <summary>Another program holds a file beside the helper.</summary>
+        public bool InUse { get; set; }
+
+        public bool AnyInUse(string path) => InUse && path == Self;
+
         public void SetCurrentFolder(string folder) => Folders.Add(folder);
     }
 
@@ -124,6 +129,18 @@ public sealed class ElevatedEntryTests
         Assert.Empty(asked);
         Assert.Empty(log);
         Assert.Empty(env.Folders);
+    }
+
+    [Fact]
+    public async Task AFileThatIsHeldStopsTheHelperBeforeItLocksOrPlansAnything()
+    {
+        List<string> log = [], asked = [];
+        Env env = new() { InUse = true };
+        Assert.Equal(ElevatedHost.FilesInUse, await ElevatedEntry.RunAsync(Args(ElevatedPipe.NewName()), Allowlist(log, asked), "Fake.App.exe", env));
+        Assert.Empty(asked);
+        Assert.Empty(log);
+        Assert.Equal(0, env.LocksTaken);
+        Assert.Equal(ElevatedHost.Refused, await ElevatedEntry.RunAsync(Args(ElevatedPipe.NewName()), Allowlist(log, asked), "Fake.App.exe", new Env { InUse = true, Problem = "open to others" }));
     }
 
     [Fact]
@@ -251,5 +268,9 @@ public sealed class ElevatedEntryTests
         Assert.IsType<WindowsPipePeers>(real.Peers);
         Assert.Equal(new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator), real.IsAdministrator);
         Assert.NotNull(real.CheckFolder(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Sgc-Core-Tests-nothing")));   // the profile is no admin-only place
+        using TestFolder folder = new();
+        string helper = folder.MakeFile("X.exe");
+        Assert.False(real.AnyInUse(helper));
+        using (new FileStream(folder.MakeFile("lib.dll"), FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { Assert.True(real.AnyInUse(helper)); }
     }
 }

@@ -404,6 +404,9 @@ public enum SupportRefusal
 
     /// <summary>The helper ran as another account than the app, which may not open the app's pipe. New at the end.</summary>
     AnotherAccount,
+
+    /// <summary>A file of the install was in use. New at the end.</summary>
+    FilesInUse,
 }
 
 /// <summary>

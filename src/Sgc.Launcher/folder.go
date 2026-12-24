@@ -8,7 +8,7 @@
 // Sgc.Core's AdminOnly.CheckInstall, which the app runs before the administrator prompt; it is
 // checked again here, elevated, because .NET loads the libraries and settings files beside the
 // helper before any of the helper's own code runs, and the folder could change after the app's
-// check. Unelevated it checks nothing: a program of the person's own then gains no rights from it.
+// check. Unelevated it checks no permissions: a program of the person's own then gains no rights from it.
 package main
 
 import (
@@ -45,10 +45,20 @@ const (
 	readControl        = 0x20000
 	fileReadAttributes = 0x80
 	fileListDirectory  = 0x1
+	fileReadData       = 0x1
 	synchronizeRight   = 0x100000
 	shareAll           = 0x7
-	backupSemantics    = 0x02000000 // needed to open a folder
+	fileOpen           = 0x1        // FILE_OPEN
+	synchronousIO      = 0x20       // FILE_SYNCHRONOUS_IO_NONALERT
+	completeIfOplocked = 0x100      // FILE_COMPLETE_IF_OPLOCKED
+	backupIntent       = 0x4000     // FILE_OPEN_FOR_BACKUP_INTENT
 	openReparsePoint   = 0x00200000 // the link itself, never where it leads
+	statusOplockBreak  = 0x108      // STATUS_OPLOCK_BREAK_IN_PROGRESS, a success code
+	statusSharing      = 0xC0000043 // STATUS_SHARING_VIOLATION
+	heldTries          = 20         // one second in all, as SafeFs
+	heldWait           = 50
+	caseInsensitive    = 0x40
+	ntPathPrefix       = `\??\`
 	attributeDirectory = 0x10
 	attributeReparse   = 0x400
 	driveFixed         = 3
@@ -76,7 +86,29 @@ var (
 	compareStringOrdinal     = kernel32.NewProc("CompareStringOrdinal")
 	getFileInformationEx     = kernel32.NewProc("GetFileInformationByHandleEx")
 	getSecurityInfo          = advapi32.NewProc("GetSecurityInfo")
+	sleep                    = kernel32.NewProc("Sleep")
+
+	ntCreateFile = syscall.NewLazyDLL("ntdll.dll").NewProc("NtCreateFile") // already loaded, like kernel32
 )
+
+// Windows' own structures (Microsoft Learn, NtCreateFile), for a 64-bit process.
+type unicodeString struct {
+	length, maximumLength uint16
+	buffer                *uint16
+}
+
+type objectAttributes struct {
+	length                   uint32
+	rootDirectory            syscall.Handle
+	objectName               *unicodeString
+	attributes               uint32
+	securityDescriptor       uintptr
+	securityQualityOfService uintptr
+}
+
+type ioStatusBlock struct {
+	status, information uintptr
+}
 
 // trustedSID is the rule's own list: the accounts that may change an install.
 func trustedSID(sid string) bool {
@@ -206,16 +238,15 @@ func walk(path string, dir bool, depth int, seen *int, trust func(string) bool) 
 // (a hard link), and a path that leads somewhere else (a link or a substituted drive above it,
 // or a short 8.3 name).
 func open(path string, dir bool) (syscall.Handle, string) {
-	name, err := syscall.UTF16PtrFromString(path)
-	if err != nil {
-		return 0, path + " is not a path"
+	if last := path[len(path)-1]; last == '.' || last == ' ' {
+		return 0, path + " leads somewhere else" // CreateProcessW would drop the end
 	}
 	access := uint32(readControl | fileReadAttributes | synchronizeRight)
 	if dir {
 		access |= fileListDirectory
 	}
-	h, err := syscall.CreateFile(name, access, shareAll, nil, syscall.OPEN_EXISTING, backupSemantics|openReparsePoint, 0)
-	if err != nil {
+	h, status := ntOpen(path, access)
+	if status != 0 && status != statusOplockBreak {
 		return 0, path + " cannot be opened"
 	}
 	var info syscall.ByHandleFileInformation
@@ -237,6 +268,58 @@ func open(path string, dir bool) (syscall.Handle, string) {
 		return 0, reason
 	}
 	return h, ""
+}
+
+// ntOpen, not CreateFile, which waits for a program that has the file open. The handle is good when the status is 0 or statusOplockBreak.
+func ntOpen(path string, access uint32) (syscall.Handle, uint32) {
+	const statusInvalid = 0xC0000033 // STATUS_OBJECT_NAME_INVALID
+	text, err := syscall.UTF16FromString(ntPathPrefix + path)
+	if err != nil || len(text) > longestPath-1 {
+		return 0, statusInvalid
+	}
+	name := unicodeString{length: uint16((len(text) - 1) * 2), maximumLength: uint16(len(text) * 2), buffer: &text[0]}
+	object := objectAttributes{objectName: &name, attributes: caseInsensitive}
+	object.length = uint32(unsafe.Sizeof(object))
+	var h syscall.Handle
+	var io ioStatusBlock
+	status, _, _ := ntCreateFile.Call(uintptr(unsafe.Pointer(&h)), uintptr(access), uintptr(unsafe.Pointer(&object)), uintptr(unsafe.Pointer(&io)), 0, 0,
+		shareAll, fileOpen, synchronousIO|completeIfOplocked|backupIntent|openReparsePoint, 0, 0)
+	return h, uint32(status)
+}
+
+// inUse is AdminOnly.AnyInUse: a file Windows could not load now. A scanner gets a second to finish.
+func inUse(folder string) bool {
+	h, reason := open(folder, true)
+	if reason != "" {
+		return false
+	}
+	children, ok := list(h)
+	syscall.CloseHandle(h)
+	if !ok {
+		return false
+	}
+	var held []string
+	for _, c := range children {
+		if c.attributes&(attributeDirectory|attributeReparse) == 0 {
+			held = append(held, folder+`\`+c.name)
+		}
+	}
+	for left := heldTries; ; left-- {
+		still := held[:0]
+		for _, f := range held {
+			file, status := ntOpen(f, fileReadData|fileReadAttributes|synchronizeRight)
+			if status == 0 || status == statusOplockBreak {
+				syscall.CloseHandle(file)
+			}
+			if status == statusOplockBreak || status == statusSharing {
+				still = append(still, f)
+			}
+		}
+		if held = still; len(held) == 0 || left == 0 {
+			return len(held) != 0
+		}
+		sleep.Call(heldWait)
+	}
 }
 
 // sameName says whether Windows' own name for what h opened is path, ignoring case.

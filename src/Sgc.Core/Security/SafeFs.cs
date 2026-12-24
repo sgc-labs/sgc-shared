@@ -326,6 +326,19 @@ public static partial class SafeFs
     public static SafeNode HoldChild(SafeNode parent, string name, bool directory) =>
         Child(parent, name, directory, Meta | (directory ? ListDirectory : (uint)SafeAccess.Read), FileOpen, null, directory ? ShareRead | ShareWrite : ShareRead);
 
+    /// <summary>False while a file cannot be opened for reading because it is in use; true for any other error.</summary>
+    internal static bool IsFree(SafeNode folder, string name)
+    {
+        const int SharingViolation = 32;
+        RequirePlainName(name);
+        try
+        {
+            NtOpen(NativeCall.OpenName, Live(folder), name, Meta | ReadData, FileOpen, OptionReparsePoint | OptionBackupIntent | OptionSynchronous | OptionNonDirectory, null, "open", ShareAll, name, tries: 0).Dispose();
+            return true;
+        }
+        catch (IOException e) { return e.InnerException is not Win32Exception { NativeErrorCode: SharingViolation or StillHeld }; }
+    }
+
     /// <summary>The path Windows gives now for something held open, links resolved; null when it has none.</summary>
     public static string? RealPath(SafeNode node) => FinalPath(Live(node));
 
@@ -811,7 +824,7 @@ public static partial class SafeFs
         return NtOpen(NativeCall.OpenName, Live(parent), name, access, disposition, options, descriptor, verb, share, at ?? name);
     }
 
-    private static SafeFileHandle NtOpen(NativeCall call, SafeFileHandle? parent, string name, uint access, uint disposition, uint options, byte[]? descriptor, string verb, uint share, string what)
+    private static SafeFileHandle NtOpen(NativeCall call, SafeFileHandle? parent, string name, uint access, uint disposition, uint options, byte[]? descriptor, string verb, uint share, string what, int tries = HeldTries)
     {
         bool added = false;
         IntPtr nameBuffer = Marshal.StringToHGlobalUni(name);
@@ -839,12 +852,14 @@ public static partial class SafeFs
             // once instead (Microsoft Learn, NtCreateFile), so no one can keep an elevated process waiting here; the holder gets a moment to let go.
             int status;
             SafeFileHandle handle;
-            for (int left = HeldTries; ; left--)
+            for (int left = tries; ; left--)
             {
                 if (Faults.Fails(call)) { (status, handle) = (Faults.Status(), new SafeFileHandle()); }
                 else { status = NativeMethods.NtCreateFile(out handle, access, ref attributes, out _, IntPtr.Zero, 0, share, disposition, options | OptionCompleteIfOplocked, IntPtr.Zero, 0); }
                 _ = Faults.Seen(handle);
-                if (status != OplockBreakInProgress || left == 0) { break; }   // a handle that comes with it is never used: a read through it would wait for the holder
+                // a success code: only reads and writes through such a handle wait for the holder (Microsoft Learn, "Breaking Oplocks")
+                if (status == OplockBreakInProgress && (access & ~Meta) == 0) { status = 0; }
+                if (status != OplockBreakInProgress || left == 0) { break; }
                 handle.Dispose();
                 Thread.Sleep(HeldWait);
             }

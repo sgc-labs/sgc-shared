@@ -162,6 +162,11 @@ public static partial class ElevatedEntry
         try
         {
             log = job.KeepsSupportLog() ? env.OpenSupportLog(folder) : NoSupportLog.Instance;
+            if (env.AnyInUse(Path.Combine(folder, Path.GetFileName(env.SelfPath!))))
+            {
+                log.Refused(SupportRefusal.FilesInUse);   // the app's own button does it later
+                return ElevatedHost.Worked;
+            }
             held = await job.TakeLockAsync(env, folder, cancel).ConfigureAwait(false);
             if (held is null)
             {

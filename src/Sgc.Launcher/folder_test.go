@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -238,6 +239,71 @@ func TestTheWalkRefusesLinksOtherNamesAndDepth(t *testing.T) {
 	}
 	if got := checkInstall(filepath.Join(root, "d"), trustAll); got != "" {
 		t.Errorf("one less deep: %q", got)
+	}
+}
+
+// holdLock holds a lock on the file until letGo or the test's end.
+func holdLock(t *testing.T, path string) (letGo func()) {
+	t.Helper()
+	const overlapped, requestBatchOplock = 0x40000000, 0x00090008
+	name, err := syscall.UTF16PtrFromString(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := syscall.CreateFile(name, readControl|fileReadAttributes|synchronizeRight, shareAll, nil, syscall.OPEN_EXISTING, overlapped, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	over := new(syscall.Overlapped)
+	if r, _, e := kernel32.NewProc("DeviceIoControl").Call(uintptr(h), requestBatchOplock, 0, 0, 0, 0, 0, uintptr(unsafe.Pointer(over))); r != 0 || e != syscall.ERROR_IO_PENDING {
+		t.Fatalf("no lock on %s: %v", path, e)
+	}
+	closed := false
+	letGo = func() {
+		if !closed {
+			closed = true
+			syscall.CloseHandle(h)
+			runtime.KeepAlive(over)
+		}
+	}
+	t.Cleanup(letGo)
+	return letGo
+}
+
+func TestAHeldFileHoldsNothingUp(t *testing.T) {
+	root := longPath(t, t.TempDir())
+	held := filepath.Join(root, "held.dll")
+	if err := os.WriteFile(held, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	letGo := holdLock(t, held)
+	done := make(chan string, 1)
+	go func() { done <- checkInstall(root, trustAll) }()
+	select {
+	case got := <-done:
+		if got != "" {
+			t.Error(got)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the check waits for the holder")
+	}
+	if got := checkOne(held, false, false, func(string) bool { return false }); got == "" {
+		t.Error("a held file passes with nobody trusted")
+	}
+	if !inUse(root) {
+		t.Error("held.dll is in use")
+	}
+	letGo()
+	if inUse(root) {
+		t.Error("held.dll was let go of")
+	}
+}
+
+func TestANameThatWindowsWouldTrimIsRefused(t *testing.T) {
+	for _, p := range []string{`C:\apps.`, `C:\apps `, `C:\apps.\in`} {
+		if got := checkInstall(p, trustAll); !strings.Contains(got, "leads somewhere else") {
+			t.Errorf("%q: %q", p, got)
+		}
 	}
 }
 

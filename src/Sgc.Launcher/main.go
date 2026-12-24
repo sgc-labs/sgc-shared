@@ -28,9 +28,12 @@ import (
 )
 
 // Exit code when the helper could not be started or waited on, or protect failed.
-// The helper exits with 0, 1 or 2 (2 is ElevatedHost's refusal), so this one differs.
+// The helper exits with 0, 1, 2, 4 or 5 (ElevatedHost's own), so this one differs.
 // Exception: Go's runtime exits with its own 2 when it gives up, e.g. on an unreadable GOMEMLIMIT.
 const cannotStart = 3
+
+// ElevatedHost.FilesInUse: the app says it.
+const filesInUse = 5
 
 const (
 	helperSuffix = ".Helper.exe"
@@ -118,6 +121,10 @@ func run() (code uint32) {
 	if elevated() && checkInstall(folder, trustedSID) != "" {
 		return cannotStart // the helper and what .NET loads beside it could be changed by someone else (folder.go)
 	}
+	// a removal has no second try: it waits
+	if firstWord(rest) != removalWord && inUse(folder) {
+		return filesInUse
+	}
 	command := append(wide(`"`+helper+`"`), rest...)
 	return start(helper, command, folder, environment(windows, system), helperList)
 }
@@ -130,6 +137,17 @@ func run() (code uint32) {
 // keeps them all away, so .NET and its settings can come from the helper's own folder only
 // (measured with the host's trace on the published helper).
 func helperWords(rest []uint16) bool {
+	switch firstWord(rest) {
+	case "--pipe", removalWord, "--ready-for-install":
+		return true
+	}
+	return false
+}
+
+const removalWord = "--remove-for-uninstall"
+
+// firstWord is the first word, as it is written.
+func firstWord(rest []uint16) string {
 	i := 0
 	for i < len(rest) && (rest[i] == ' ' || rest[i] == '\t') {
 		i++
@@ -138,11 +156,7 @@ func helperWords(rest []uint16) bool {
 	for i < len(rest) && rest[i] != ' ' && rest[i] != '\t' {
 		i++
 	}
-	switch syscall.UTF16ToString(rest[word:i]) {
-	case "--pipe", "--remove-for-uninstall", "--ready-for-install":
-		return true
-	}
-	return false
+	return syscall.UTF16ToString(rest[word:i])
 }
 
 // The DACLs of protect, by who is in them: SYSTEM and Administrators everything,

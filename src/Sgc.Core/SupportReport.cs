@@ -256,6 +256,7 @@ public static partial class SupportReport
         SupportRefusal.RecordsOdd => "Windows' own records were not as the helper needs.",
         SupportRefusal.Busy => $"Another run of the helper was changing {AppIdentity.Name}, so this one did nothing.",
         SupportRefusal.AnotherAccount => "Windows was given permission with another account than the app's.",
+        SupportRefusal.FilesInUse => $"A file {AppIdentity.Name} needs was in use, so the helper did nothing.",
         _ => "Something unexpected stopped the helper before it began.",
     };
 

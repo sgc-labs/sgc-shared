@@ -183,6 +183,25 @@ public static class AdminOnly
         }
     }
 
+    /// <summary>True when Windows could not load a file beside the program because it is in use. A scanner gets a second to finish; false when it cannot be told.</summary>
+    public static bool AnyInUse(string programPath)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(programPath);
+        try
+        {
+            if (Path.GetDirectoryName(programPath) is not { Length: > 0 } folder) { return false; }
+            using SafeNode beside = SafeFs.OpenRoot(folder, directory: true);
+            string[] held = [.. SafeFs.ListChildren(beside).Where(e => !e.IsDirectory && !e.IsLink).Select(e => e.Name)];
+            for (int left = SafeFs.HeldTries; ; left--)
+            {
+                held = [.. held.Where(name => !SafeFs.IsFree(beside, name))];
+                if (held.Length == 0 || left == 0) { return held.Length != 0; }
+                Thread.Sleep(SafeFs.HeldWait);
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return false; }
+    }
+
     /// <summary>
     /// Makes a folder with Administrators and SYSTEM permissions set at creation (no moment when it exists with
     /// inherited ones) and owned by Administrators. The parent must exist and not be a link. Fails if the folder is

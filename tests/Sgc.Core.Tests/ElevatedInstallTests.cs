@@ -54,6 +54,11 @@ public sealed class ElevatedInstallTests
 
         public string? CheckFolder(string path) => Problem;
 
+        /// <summary>Another program holds a file beside the helper.</summary>
+        public bool InUse { get; set; }
+
+        public bool AnyInUse(string path) => InUse && path == Self;
+
         public void SetCurrentFolder(string folder) => Folders.Add(folder);
 
         public ISupportLog OpenSupportLog(string folder)
@@ -348,6 +353,17 @@ public sealed class ElevatedInstallTests
         Assert.Equal(ElevatedHost.Worked, await RunAsync(Install(), env, Job(log), cancel: stop.Token));
         Assert.Empty(log);
         Assert.Equal(1, env.LockLooks);
+    }
+
+    [Fact]
+    public async Task AFileThatIsHeldLeavesTheJobToTheAppsOwnButtonAndTheInstallGoesOn()
+    {
+        List<string> log = [];
+        Env env = new() { InUse = true, Log = new RecordingLog() };
+        Assert.Equal(ElevatedHost.Worked, await RunAsync(Install(), env, Job(log)));   // never fails the install
+        Assert.Empty(log);
+        Assert.Equal(0, env.LockLooks);
+        Assert.Contains(nameof(SupportRefusal.FilesInUse), Assert.Single(env.Log.Lines), StringComparison.Ordinal);
     }
 
     [Fact]

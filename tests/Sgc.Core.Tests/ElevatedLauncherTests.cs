@@ -706,7 +706,7 @@ public sealed class ElevatedLauncherTests
             Assert.Equal((ElevatedLauncher.CouldNotStart, ElevatedWhy.None, null), (o.Result.Reason, o.Result.Why, o.Fix));
             return;
         }
-        Assert.Equal((ElevatedWhy.ProgramNotAsBuilt, ElevatedReasons.Say(ElevatedWhy.ProgramNotAsBuilt), true), (o.Result.Why, o.Result.Reason, o.Result.Undone));
+        Assert.Equal((ElevatedWhy.ProgramNotAsBuilt, ElevatedLauncher.FileGone, true), (o.Result.Why, o.Result.Reason, o.Result.Undone));
         Assert.Same(download, o.Fix);
     }
 
@@ -720,9 +720,13 @@ public sealed class ElevatedLauncherTests
         ElevatedFix? download = button ? new(ElevatedFixKind.GetInstaller, "https://example.test/releases") : null;
         CannotStartStarter starter = new(2);
         ElevatedOutcome o = await ElevatedLauncher.RunAsync(folder.Combine("helper.exe"), "count", NoArgs, starter, _ => { }, CancellationToken.None, installAgain: download);   // the real check of the folder
-        Assert.Equal((ElevatedWhy.ProgramNotAsBuilt, ElevatedReasons.Say(ElevatedWhy.ProgramNotAsBuilt), true, false), (o.Result.Why, o.Result.Reason, o.Result.Undone, o.Declined));
+        Assert.Equal((ElevatedWhy.ProgramNotAsBuilt, ElevatedLauncher.FileGone, true, false), (o.Result.Why, o.Result.Reason, o.Result.Undone, o.Declined));
         Assert.Same(download, o.Fix);
         Assert.Equal(0, starter.Asked);
+        Assert.Equal("A file Sample App needs is missing, so nothing was changed. An antivirus may have removed it. Open the download page and install Sample App again. If it goes again, allow it in your antivirus.", o.Result.Reason);
+        ElevatedProgressModel shown = new();
+        shown.End(o.Result);
+        Assert.Equal((ElevatedReasons.OnShow(ElevatedWhy.ProgramNotAsBuilt), ElevatedLauncher.FileGone), (shown.OnShow, shown.Detail));
         // a stray copy with no helper, beside an installed one: opening the installed copy is what helps, as for any other stray copy
         ElevatedFix installed = new(ElevatedFixKind.OpenInstalledCopy, @"C:\Program Files\App\App.exe");
         ElevatedOutcome stray = await ElevatedLauncher.RunAsync(folder.Combine("helper.exe"), "count", NoArgs, starter, _ => { }, CancellationToken.None, findFix: _ => installed, installAgain: download);
@@ -731,6 +735,34 @@ public sealed class ElevatedLauncherTests
         // one that is there is judged by its folder, as before
         ElevatedOutcome there = await ElevatedLauncher.RunAsync(folder.MakeFile("helper.exe"), "count", NoArgs, starter, _ => { }, CancellationToken.None, installAgain: download);
         Assert.Equal((ElevatedLauncher.NotProtected, null), (there.Result.Reason, there.Fix));
+    }
+
+    [Fact]
+    public async Task AFileTheHelperFindsHeldIsSaidAsThat()
+    {
+        ElevatedOutcome o = await ElevatedLauncher.RunAsync("helper.exe", "fake-op", NoArgs, new EndsAtOnceStarter(ElevatedHost.FilesInUse), _ => { }, CancellationToken.None, checkFolder: _ => null, peers: HelperPeers,
+            canApproveItself: () => true, administratorProtection: () => false);
+        Assert.Equal((ElevatedWhy.FileInUse, ElevatedReasons.Say(ElevatedWhy.FileInUse), true), (o.Result.Why, o.Result.Reason, o.Result.Undone));
+        int[] codes = [ElevatedHost.Worked, ElevatedHost.Failed, ElevatedHost.Refused, 3, ElevatedHost.AnotherAccount, ElevatedHost.FilesInUse];   // 3 is the launcher's own
+        Assert.Equal(codes, codes.Distinct());
+    }
+
+    [Fact]
+    public async Task AFileThatIsHeldIsSaidAsThatBeforeWindowsAsksAnything()
+    {
+        CannotStartStarter starter = new(5);
+        List<string> looked = [];
+        ElevatedFix download = new(ElevatedFixKind.GetInstaller, "https://example.test/releases");
+        Task<ElevatedOutcome> Run(bool approves) => ElevatedLauncher.RunAsync("helper.exe", "count", NoArgs, starter, _ => { }, CancellationToken.None, checkFolder: _ => null,
+            canApproveItself: () => approves, administratorProtection: () => false, installAgain: download, inUse: p => { looked.Add(p); return true; });
+        ElevatedOutcome o = await Run(approves: true);
+        Assert.Equal((ElevatedWhy.FileInUse, ElevatedReasons.Say(ElevatedWhy.FileInUse), true, false), (o.Result.Why, o.Result.Reason, o.Result.Undone, o.Declined));
+        Assert.Null(o.Fix);
+        Assert.Equal((0, "helper.exe"), (starter.Asked, Assert.Single(looked)));
+        Assert.Equal(ElevatedLauncher.NeedsAdministrator, (await Run(approves: false)).Result.Reason);
+        Assert.Single(looked);
+        Assert.Equal((Func<string, bool>)AdminOnly.AnyInUse, ElevatedLauncher.LookForFilesInUse(checkFolder: null, inUse: null));
+        Assert.False(ElevatedLauncher.LookForFilesInUse(_ => null, null)("helper.exe"));
     }
 
     [Theory]
@@ -745,7 +777,7 @@ public sealed class ElevatedLauncherTests
         ElevatedFix download = new(ElevatedFixKind.GetInstaller, "https://example.test/releases");
         ElevatedOutcome o = await ElevatedLauncher.RunAsync(launcher, "fake-op", NoArgs, new EndsAtOnceStarter(3), _ => { }, CancellationToken.None, checkFolder: _ => null, peers: HelperPeers,
             canApproveItself: () => true, administratorProtection: () => false, installAgain: download);
-        Assert.Equal(helperThere ? (ElevatedLauncher.DidNotStart, ElevatedWhy.None, null) : (ElevatedReasons.Say(ElevatedWhy.ProgramNotAsBuilt), ElevatedWhy.ProgramNotAsBuilt, download), (o.Result.Reason, o.Result.Why, o.Fix));
+        Assert.Equal(helperThere ? (ElevatedLauncher.DidNotStart, ElevatedWhy.None, null) : (ElevatedLauncher.FileGone, ElevatedWhy.ProgramNotAsBuilt, download), (o.Result.Reason, o.Result.Why, o.Fix));
     }
 
     [Fact]

@@ -721,6 +721,30 @@ func TestAHelperThatCannotBeStartedIsNotTheHelpersOwnRefusal(t *testing.T) {
 	}
 }
 
+func TestAFileInUseStartsNothingButARemoval(t *testing.T) {
+	launcher, folder := build(t)
+	beside := filepath.Join(folder, "lib.dll")
+	if err := os.WriteFile(beside, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	adminOnly(t, folder)
+	letGo := holdLock(t, beside)
+	out := filepath.Join(t.TempDir(), "got.txt")
+	if code := exitCode(exec.Command(launcher, "--pipe", out).Run()); code != 5 {
+		t.Errorf("in use: exit code %d", code)
+	}
+	if _, err := os.Stat(out); err == nil {
+		t.Error("in use: the helper ran")
+	}
+	if code := exitCode(exec.Command(launcher, "--remove-for-uninstall").Run()); code != 37 {
+		t.Errorf("a removal: exit code %d", code)
+	}
+	letGo()
+	if code := exitCode(exec.Command(launcher, "--pipe", out).Run()); code != 37 {
+		t.Errorf("let go of: exit code %d", code)
+	}
+}
+
 func TestOnlyTheHelpersOwnFirstWordsStartIt(t *testing.T) {
 	for in, want := range map[string]bool{
 		` --pipe a --op b`: true, ` --remove-for-uninstall`: true, `	 --pipe`: true, ` --pipe`: true, ` --remove-for-uninstall extra`: true,

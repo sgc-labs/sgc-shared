@@ -263,6 +263,9 @@ public static class ElevatedLauncher
     /// <remarks>This sentence and the ones below end "try again." with a no-break space between the two words, so the window never ends a line on one word alone (sgc-labs/sgc-shared#202).</remarks>
     public const string DidNotStart = "Windows gave permission, but the change did not start, so nothing was changed. Press the same button to try\u00A0again.";
 
+    /// <summary>Said when the helper's own file is gone: installing again does not last while an antivirus takes it each time.</summary>
+    public static string FileGone => AppIdentity.Fill("A file {app} needs is missing, so nothing was changed. An antivirus may have removed it. Open the download page and install {app} again. If it goes again, allow it in your antivirus.");
+
     /// <summary>Said when Windows did not start the part of the app that makes changes, and its file was not found to be missing.</summary>
     public const string CouldNotStart = "Windows could not start the change, so nothing was changed. Press the same button to try\u00A0again.";
 
@@ -294,6 +297,7 @@ public static class ElevatedLauncher
     /// <param name="userSid">The account the app runs as; defaults to Windows' own answer (<see cref="System.Security.Principal.WindowsIdentity.GetCurrent()"/>).</param>
     /// <param name="installAgain">The button to offer with a refusal that only installing the app again fixes (<see cref="ElevatedReasons.FixedByInstallingAgain"/>): the page the installer is downloaded from,
     /// so only a <see cref="ElevatedFixKind.GetInstaller"/> button (any other kind throws); by default none.</param>
+    /// <param name="inUse">Whether a file the start needs is in use; defaults to <see cref="AdminOnly.AnyInUse"/>, or to no when <paramref name="checkFolder"/> is given.</param>
     /// <remarks>
     /// A refusal for how Windows Firewall is set (<see cref="ElevatedReasons.FixedInFirewallSettings"/>) always comes with <see cref="ElevatedFix.FirewallSettings"/>, which its sentence
     /// names. The library makes that button itself, and this launcher puts it on no other result; an app's button handler opens it with <see cref="ElevatedFix.OpenAsThePerson"/>.
@@ -301,7 +305,7 @@ public static class ElevatedLauncher
     /// </remarks>
     public static async Task<ElevatedOutcome> RunAsync(string helperExe, string operation, IReadOnlyDictionary<string, JsonElement> args,
         IHelperStarter starter, Action<ElevatedProgress> progress, CancellationToken cancel, Func<string, string?>? checkFolder = null, IPipePeers? peers = null, TimeSpan? silentWithin = null,
-        Func<bool>? canApproveItself = null, Func<string, ElevatedFix?>? findFix = null, ElevatedFix? installAgain = null, Func<bool>? administratorProtection = null, Func<string?>? userSid = null)
+        Func<bool>? canApproveItself = null, Func<string, ElevatedFix?>? findFix = null, ElevatedFix? installAgain = null, Func<bool>? administratorProtection = null, Func<string?>? userSid = null, Func<string, bool>? inUse = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(helperExe);
         ArgumentNullException.ThrowIfNull(starter);
@@ -329,6 +333,8 @@ public static class ElevatedLauncher
             if (protectionOn) { return Failed(AdministratorProtection); }
             // The helper acts only for an account of this shape (the same rule): any other is told so here, not after a prompt that cannot lead anywhere.
             if (!accountHandled) { return Failed(UnsupportedAccount); }
+            Func<string, bool> held = LookForFilesInUse(checkFolder, inUse);
+            if (await Task.Run(() => held(helperExe), CancellationToken.None).ConfigureAwait(false)) { return Refused(ElevatedWhy.FileInUse); }
             ElevatedOutcome outcome = await RunStartedAsync(helperExe, operation, args, starter, progress, peers ?? new WindowsPipePeers(), silentWithin ?? SilentWithin, cancel).ConfigureAwait(false);
             // A refusal whose sentence says to install the app again comes with the button that leads there, as every other refusal a person can fix does.
             // Only a refusal that put everything back says nothing was changed, so only that one gets a button.
@@ -371,6 +377,7 @@ public static class ElevatedLauncher
                 cancel.ThrowIfCancellationRequested();
                 int code = await exited.ConfigureAwait(false);
                 if (code == LauncherCannotStart && IsGone(BehindLauncher(helperExe))) { return HelperGone; }   // the launcher is there and the program it starts is not
+                if (code == ElevatedHost.FilesInUse) { return Refused(ElevatedWhy.FileInUse); }
                 return Failed(code switch { ElevatedHost.Refused => RefusedAfterApproval, ElevatedHost.AnotherAccount => ApprovedByAnother, _ => DidNotStart });
             }
             await connected.ConfigureAwait(false);
@@ -430,12 +437,19 @@ public static class ElevatedLauncher
     private static ElevatedOutcome Lost(bool began) =>
         began ? new ElevatedOutcome(new ElevatedResult(false, LostTouch, Undone: false), Declined: false) : Failed(DidNotStart);
 
+    /// <summary>The look given, else the real one, which would see a test's folder.</summary>
+    internal static Func<string, bool> LookForFilesInUse(Func<string, string?>? checkFolder, Func<string, bool>? inUse) =>
+        inUse ?? (checkFolder is null ? AdminOnly.AnyInUse : _ => false);
+
     private const int FileNotFound = 2, PathNotFound = 3;   // ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND
 
     private const int LauncherCannotStart = 3;   // src\Sgc.Launcher, cannotStart: an exit code, no error of Windows'
 
     /// <summary>The helper's own file is not in its folder: an antivirus may have taken it. The refusal for a file of the app's that is missing, so installing again is what it says to do.</summary>
-    private static ElevatedOutcome HelperGone => new(new ElevatedResult(false, ElevatedReasons.Say(ElevatedWhy.ProgramNotAsBuilt), Undone: true, ElevatedWhy.ProgramNotAsBuilt), Declined: false);
+    private static ElevatedOutcome HelperGone => new(new ElevatedResult(false, FileGone, Undone: true, ElevatedWhy.ProgramNotAsBuilt), Declined: false);
+
+    /// <summary>A refusal this side gives with no helper run.</summary>
+    private static ElevatedOutcome Refused(ElevatedWhy why) => new(new ElevatedResult(false, ElevatedReasons.Say(why), Undone: true, why), Declined: false);
 
     /// <summary>True only when Windows says the file, or its folder, is not there: one that cannot be looked at is not called missing.</summary>
     private static bool IsGone(string file)

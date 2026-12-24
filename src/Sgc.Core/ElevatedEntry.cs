@@ -23,6 +23,9 @@ public interface IElevatedEnvironment
     /// <summary>Why this folder or file may not be run as administrator from (it can be changed by others, or holds a link), or null.</summary>
     string? CheckFolder(string path);
 
+    /// <summary>Whether a file beside the helper is in use (<see cref="AdminOnly.AnyInUse"/>).</summary>
+    bool AnyInUse(string path) => false;
+
     /// <summary>True when the process has administrator rights.</summary>
     bool IsAdministrator { get; }
 
@@ -102,6 +105,9 @@ public sealed class WindowsElevatedEnvironment : IElevatedEnvironment
 
     /// <inheritdoc />
     public string? CheckFolder(string path) => AdminOnly.CheckInstall(path);   // the program, every folder above it, and everything inside its own folder
+
+    /// <inheritdoc />
+    public bool AnyInUse(string path) => AdminOnly.AnyInUse(path);
 
     /// <inheritdoc />
     public bool IsAdministrator
@@ -202,6 +208,11 @@ public static partial class ElevatedEntry
                 return ElevatedHost.Refused;
             }
             env.SetCurrentFolder(folder);
+            if (env.AnyInUse(self))   // .NET loads some files late: one that is held could stop a change half-way
+            {
+                log.Refused(SupportRefusal.FilesInUse);
+                return ElevatedHost.FilesInUse;
+            }
             IReadOnlyDictionary<string, IElevatedOperation> operations;
             try { operations = allowlist(folder); }
             catch (InvalidOperationException)

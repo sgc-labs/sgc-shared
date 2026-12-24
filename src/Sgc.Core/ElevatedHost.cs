@@ -34,6 +34,9 @@ public static class ElevatedHost
     /// <summary>Exit codes: Windows would not let the helper open the pipe, which is open to the app's account and SYSTEM only: another administrator's account approved the prompt. Not 3, which is the launcher's own (src\Sgc.Launcher, cannotStart).</summary>
     public const int AnotherAccount = 4;
 
+    /// <summary>Exit codes: a file of the install is in use, and nothing was begun.</summary>
+    public const int FilesInUse = 5;
+
     private static readonly TimeSpan ConnectWithin = TimeSpan.FromSeconds(10);
 
     /// <summary>How long the app has to send its request once connected, and to take each message the helper sends: an app that does neither must not keep an elevated process waiting.</summary>

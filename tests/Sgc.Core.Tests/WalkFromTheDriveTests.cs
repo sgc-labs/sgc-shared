@@ -200,8 +200,70 @@ public sealed class WalkFromTheDriveTests
             e = await Assert.ThrowsAnyAsync<IOException>(() => Task.Run(() => SafeFs.OpenFromDrive(path, null, SafeAccess.Read, SafeFs.ShareWithAll, (_, _) => null).Dispose())
                 .WaitAsync(TimeSpan.FromSeconds(15)));
         }
-        AssertStillHeld(e);
+        if (onTheWay) { Assert.Equal(3, Assert.IsType<System.ComponentModel.Win32Exception>(e.InnerException).NativeErrorCode); }   // a file: no path leads through it
+        else { AssertStillHeld(e); }
         if (!onTheWay) { SafeFs.OpenRoot(held, directory: false, SafeAccess.Read).Dispose(); }   // let go of: opens as before
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ALookGoesOnAtOnceWhileAnotherProgramHoldsTheFile(bool lookOnly)
+    {
+        using TestFolder folder = new();
+        string held = folder.MakeFile("held");
+        string before;
+        using (SafeNode node = SafeFs.OpenRoot(held, directory: false)) { before = SafeFs.ToSddl(SafeFs.GetSecurity(node)); }
+        using (Host.HoldOplock(held, lookOnly: lookOnly))
+        {
+            await Task.Run(() =>
+            {
+                using SafeNode byPath = SafeFs.OpenFromDrive(held, null, SafeAccess.None, SafeFs.ShareWithAll, (_, _) => null);
+                using SafeNode parent = SafeFs.OpenRoot(folder.Path, directory: true);
+                using SafeFs.Faults calls = new();
+                using SafeNode child = SafeFs.OpenChild(parent, "held", directory: false);
+                Assert.Equal(1, calls.Calls.Count(c => c == SafeFs.NativeCall.OpenName));   // not tried again
+                foreach (SafeNode node in new[] { byPath, child })
+                {
+                    Assert.Equal(before, SafeFs.ToSddl(SafeFs.GetSecurity(node)));
+                    Assert.Equal(held, SafeFs.RealPath(node), ignoreCase: true);
+                }
+                Assert.Equal(byPath.FileId, child.FileId);
+            }).WaitAsync(TimeSpan.FromSeconds(15));
+        }
+    }
+
+    [Fact]
+    public async Task AFileBesideAProgramThatIsHeldIsInUseUntilItIsLetGo()
+    {
+        using TestFolder folder = new();
+        string program = folder.MakeFile("X.exe"), beside = folder.MakeFile("lib.dll");
+        _ = folder.MakeDirectory("support");
+        string below = folder.MakeFile(Path.Combine("support", "helper.lock"));
+        Task<bool> InUse() => Task.Run(() => AdminOnly.AnyInUse(program)).WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.False(await InUse());
+        foreach (string file in new[] { program, beside })
+        {
+            using (Host.HoldOplock(file)) { Assert.True(await InUse(), file); }
+            using (new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { Assert.True(await InUse(), file); }
+            using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read)) { Assert.False(await InUse(), file); }   // as a program that runs
+        }
+        using (Host.HoldOplock(below)) { Assert.False(await InUse()); }   // the helper answers for those itself
+        Assert.False(await InUse());
+        Assert.False(AdminOnly.AnyInUse(folder.Combine("gone", "X.exe")));
+        Assert.False(AdminOnly.AnyInUse("X.exe"));
+
+        // five tries: a busy PC may let the second pass before the holder lets go
+        bool waited = false;
+        for (int i = 0; i < 5 && !waited; i++)
+        {
+            using IDisposable holder = i % 2 == 0 ? Host.HoldOplock(beside) : new FileStream(beside, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            Task<bool> look = InUse();
+            await Task.Delay(100);
+            holder.Dispose();
+            waited = !await look;
+        }
+        Assert.True(waited);
     }
 
     /// <summary>The one error for "a program that holds it has not let go", whichever call met it.</summary>

@@ -38,8 +38,7 @@ public sealed class HelperLockTests
         Take(folder)!.Dispose();
         using (Host.HoldOplock(LockFile(folder), lookOnly: true))
         {
-            IOException look = Assert.ThrowsAny<IOException>(() => SafeFs.OpenRoot(LockFile(folder), directory: false).Dispose());   // the folder check's look comes first, and meets it too
-            Assert.Equal(HelperLock.StillHeld, Assert.IsType<System.ComponentModel.Win32Exception>(look.InnerException).NativeErrorCode);
+            SafeFs.OpenRoot(LockFile(folder), directory: false).Dispose();   // the folder check's look
             Stopwatch took = Stopwatch.StartNew();
             Assert.Null(await Task.Run(() => Take(folder)).WaitAsync(TimeSpan.FromSeconds(30)));
             Assert.True(took.Elapsed < TimeSpan.FromSeconds(10), $"it took {took.Elapsed}");   // one second and room for a busy PC, never one second for each of its tries
@@ -49,7 +48,7 @@ public sealed class HelperLockTests
     }
 
     [ElevatedFact]
-    public async Task WhileAnOrdinaryAccountHoldsTheRealLockTheFolderCheckRefusesAndNoHelperGetsTheLock()
+    public async Task WhileAnOrdinaryAccountHoldsTheRealLockTheFolderCheckGoesOnAndNoHelperGetsTheLock()
     {
         using TestFolder temp = new();
         string helper = temp.Combine("helper");
@@ -66,7 +65,7 @@ public sealed class HelperLockTests
         });
         using (holder)
         {
-            Assert.NotNull(await Task.Run(() => AdminOnly.CheckTree(helper)).WaitAsync(TimeSpan.FromSeconds(30)));   // the check comes before the lock
+            Assert.Null(await Task.Run(() => AdminOnly.CheckTree(helper)).WaitAsync(TimeSpan.FromSeconds(30)));
             Assert.Null(await Task.Run(TakeReal).WaitAsync(TimeSpan.FromSeconds(30)));
         }
         Assert.Null(AdminOnly.CheckTree(helper));
