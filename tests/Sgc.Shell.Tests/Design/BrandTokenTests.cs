@@ -323,7 +323,7 @@ public sealed partial class BrandTokenTests
     [Fact]
     public void TheTrayBadgeWearsTheFamilysStateColoursFromTheLightSet() => Sta.Run(() =>
     {
-        // The badge is drawn on a white disc, so it uses the light set's state colours (DESIGN_SYSTEM section 13, item 5).
+        // The badge is drawn on a white disc, so it uses the light set's state colours (DESIGN_SYSTEM section 8).
         Dictionary<string, Brush> light = Brushes(BrandMode.Light);
         foreach (Sgc.Core.SummaryLevel level in Enum.GetValues<Sgc.Core.SummaryLevel>())
         {

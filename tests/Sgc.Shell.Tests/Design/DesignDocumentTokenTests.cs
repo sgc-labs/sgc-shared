@@ -9,7 +9,7 @@ using Sgc.TestSupport;
 namespace Sgc.Shell.Tests.Design;
 
 /// <summary>
-/// DESIGN_SYSTEM.md section 2 copies the colour tokens for reading; the token files are the truth (section 13 #10). These tests fail the
+/// DESIGN_SYSTEM.md section 2 copies the colour tokens for reading; the token files are the truth. These tests fail the
 /// moment the two say different things, so the document is fixed in the same commit as the tokens.
 /// </summary>
 public sealed partial class DesignDocumentTokenTests
