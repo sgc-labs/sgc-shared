@@ -61,7 +61,8 @@ public sealed class TrayCardPlaceTests
         int across = Math.Max(bar.Left - at.Right, at.Left - bar.Right);
         int down = Math.Max(bar.Top - at.Bottom, at.Top - bar.Bottom);
         Assert.Equal(Of(8), Math.Max(across, down));
-        Assert.True(at.Left < icon.Right && at.Right > icon.Left || at.Top < icon.Bottom && at.Bottom > icon.Top, $"the card is at {at}, the icon at {icon}");
+        Assert.True(at.Left < icon.Right && at.Right > icon.Left || at.Top < icon.Bottom && at.Bottom > icon.Top,
+            $"the card is at {at}, the icon at {icon}");
 
         int Of(int size) => (int)Math.Round(size * scale);
     }

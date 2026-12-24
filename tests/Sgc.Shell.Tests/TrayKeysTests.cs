@@ -23,7 +23,11 @@ public sealed class TrayKeysTests
     private TrayKeys Keys()
     {
         TrayKeys? keys = null;
-        keys = new TrayKeys(() => { _acts++; _clock.Advance(_takes); }, () => Guid.NewGuid(), Show, () => _menu, _clock, _ => false, () => Usual);
+        keys = new TrayKeys(() =>
+        {
+            _acts++;
+            _clock.Advance(_takes);
+        }, () => Guid.NewGuid(), Show, () => _menu, _clock, _ => false, () => Usual);
         return keys;
 
         void Show(System.Drawing.Point at)
@@ -103,7 +107,8 @@ public sealed class TrayKeysTests
         Assert.Equal(2, _shown.Count);
     }
 
-    /// <summary>Windows waits for the person's own delay before it repeats a held key, then sends it again at their own speed. The first repeat comes a second after the press at the slowest.</summary>
+    /// <summary>Windows waits for the person's own delay before it repeats a held key, then sends it again at their own speed. The first
+    /// repeat comes a second after the press at the slowest.</summary>
     [Theory]
     [InlineData(0, 31, 250, 33)]
     [InlineData(1, 31, 500, 33)]
@@ -113,7 +118,8 @@ public sealed class TrayKeysTests
     public void AKeyHeldDownActsOnceAtWindowsOwnDelayAndSpeed(int delay, int speed, int first, int each)
     {
         int menus = 0;
-        TrayKeys keys = new(() => _acts++, () => Guid.NewGuid(), _ => menus++, () => null, _clock, _ => false, () => TrayKeys.Held(delay, speed));
+        TrayKeys keys = new(() => _acts++, () => Guid.NewGuid(), _ => menus++, () => null, _clock, _ => false,
+            () => TrayKeys.Held(delay, speed));
         for (int i = 0; i < 20; i++)
         {
             keys.Select();
@@ -156,7 +162,8 @@ public sealed class TrayKeysTests
         Assert.Equal(0, _acts);
     }
 
-    /// <summary>WPF lets the keyboard into a menu only while a window of the thread has it. The tray package puts the menu itself in front, which a test cannot: this window stands in.</summary>
+    /// <summary>WPF lets the keyboard into a menu only while a window of the thread has it. The tray package puts the menu itself in front,
+    /// which a test cannot: this window stands in.</summary>
     private static Window WithTheKeyboard()
     {
         Window window = OnShow();
@@ -180,10 +187,17 @@ public sealed class TrayKeysTests
         Sta.UseDispatcherContext();
         Window window = WithTheKeyboard();
         MenuItem first = new() { Header = "Open" };
-        _menu = new ContextMenu { Items = { new Label { Content = "Not sharing yet", Focusable = false }, first, new MenuItem { Header = "Close" } } };
+        _menu = new ContextMenu
+        {
+            Items = { new Label { Content = "Not sharing yet", Focusable = false }, first, new MenuItem { Header = "Close" } },
+        };
         int opened = 0;
         PartSheet.LetHoldTheMouse(_menu);
-        TrayKeys keys = new(() => { }, () => Guid.NewGuid(), _ => { opened++; _menu.IsOpen = true; }, () => _menu, _clock, _ => false, () => Usual);
+        TrayKeys keys = new(() => { }, () => Guid.NewGuid(), _ =>
+        {
+            opened++;
+            _menu.IsOpen = true;
+        }, () => _menu, _clock, _ => false, () => Usual);
         keys.Menu();
         Assert.True(Sta.Until(() => ReferenceEquals(Keyboard.FocusedElement, first)), $"the keyboard is on {Keyboard.FocusedElement}");
         _clock.Advance(Later);
@@ -193,7 +207,8 @@ public sealed class TrayKeysTests
         window.Close();
     });
 
-    /// <summary>Windows 11 has a key on the icon open the menu as a right click does; only the pointer, which is elsewhere, tells the two apart.</summary>
+    /// <summary>Windows 11 has a key on the icon open the menu as a right click does;
+    /// only the pointer, which is elsewhere, tells the two apart.</summary>
     [Fact]
     [Trait("Tier", "Window")]
     public void ARightClickPutsTheKeyboardInTheMenuWhenThePointerIsNotOnTheIcon() => RightClickWithThePointer(away: true);
@@ -216,7 +231,8 @@ public sealed class TrayKeysTests
         MenuItem first = new() { Header = "Open" };
         _menu = new ContextMenu { Items = { first, new MenuItem { Header = "Close" } } };
         PartSheet.LetHoldTheMouse(_menu);
-        TrayKeys keys = new(() => { }, () => Guid.NewGuid(), _ => Assert.Fail("a second menu"), () => _menu, _clock, _ => away, () => Usual);
+        TrayKeys keys = new(() => { }, () => Guid.NewGuid(), _ => Assert.Fail("a second menu"), () => _menu,
+            _clock, _ => away, () => Usual);
         // as in the tray: no window of the app has the keyboard while the menu opens, and the package brings it just after
         Assert.True(keys.MenuOpens());
         _menu.IsOpen = true;
