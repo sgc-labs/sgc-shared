@@ -47,7 +47,8 @@
             <!-- as high as the part in view at least (SetupWindow.xaml.cs), so the picture has what the words leave -->
             <Grid x:Name="AFill" Background="Transparent">
                 <Grid.Resources>
-                    <!-- the small windows' statement and the keyboard's ring round their links. Here and not in the window's own resources, which hold the look a test gives it -->
+                    <!-- the small windows' statement and the keyboard's ring round their links. Not in the window's own resources, which
+                         hold the look a test gives it -->
                     <ResourceDictionary Source="pack://application:,,,/Sgc.Shell;component/Design/BrandParts.xaml" />
                 </Grid.Resources>
                 <Grid.RowDefinitions>
@@ -74,7 +75,7 @@
                     </d:SaidByStatement>
                     <!-- on the Remove page only (SetupRemoval) -->
                     <StackPanel x:Name="ARemoval" Margin="0,16,0,0" Visibility="Collapsed" />
-                    <!-- on the last page when a choice under Options could not be saved: where to set it instead. The statement's name says it too -->
+                    <!-- on the last page when a choice under Options could not be saved: where to set it instead -->
                     <d:SaidByStatement x:Name="ANotSaved" Margin="0,16,0,0" Visibility="Collapsed">
                         <StackPanel>
                             <TextBlock x:Name="ANotSavedHeading" Style="{DynamicResource Brand.Style.Text.Body}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,0,0,4" />
@@ -87,7 +88,8 @@
                         <Button x:Name="ALicence" Style="{DynamicResource Brand.Style.Button.Link}" />
                         <Button x:Name="APrivacy" Style="{DynamicResource Brand.Style.Button.Link}" />
                     </d:CentredRow>
-                    <!-- shown when Windows would not open a page: its address, to be typed into a browser. It looks like text, and the keyboard can reach it to copy it -->
+                    <!-- shown when Windows would not open a page: its address, to be typed into a browser. The keyboard can reach it to
+                         copy it -->
                     <shell:StatusText x:Name="AAddress" TextWrapping="Wrap" TextAlignment="Center" shell:TextScale.FontSize="{DynamicResource Brand.Size.Secondary}"
                                       Foreground="{DynamicResource Brand.TextSecondary}" CaretBrush="{DynamicResource Brand.Text}"
                                       BorderThickness="0" Background="Transparent" Padding="0" FocusVisualStyle="{DynamicResource Brand.Style.FocusVisual}"

@@ -25,8 +25,8 @@ public sealed record SetupRemoval
     public required string Line { get; init; }
 
     /// <summary>
-    /// What stays, in the same place while it is not; null when the thing is not on this PC, and then nothing is asked. Read each time the page is shown, on the
-    /// window's thread, so it answers at once. A look that fails shows no box.
+    /// What the page says while the box is not ticked; null when the thing is not on this PC, and then nothing is asked. Read each time the
+    /// page is shown, on the window's thread, so it answers at once. A look that fails shows no box.
     /// </summary>
     public required Func<string?> KeptLine { get; init; }
 

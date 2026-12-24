@@ -15,8 +15,8 @@ using Microsoft.Win32;
 namespace Sgc.Core;
 
 /// <summary>
-/// Values an app keeps in the user's own part of the registry: one key and the value names in it.
-/// A full uninstall (<see cref="ElevatedUninstallJob"/>) removes exactly these and nothing else under the key.
+/// Values an app keeps in the user's own part of the registry: one key and the value names in it. A full uninstall
+/// (<see cref="ElevatedUninstallJob"/>) removes exactly these.
 /// </summary>
 public sealed class PersonalValues
 {
@@ -44,8 +44,9 @@ public sealed class PersonalValues
     public IReadOnlyList<string> Names => _names;
 
     /// <summary>
-    /// Takes the values away from every account whose registry is loaded under <paramref name="users"/> (HKEY_USERS: the accounts signed in at that moment), then the
-    /// key and the one above it where nothing is left in them. Every other value and key stays; an account whose keys cannot be opened is passed over, and no registry link is followed. Never throws.
+    /// Takes the values away from every account whose registry is loaded under <paramref name="users"/> (HKEY_USERS: the accounts signed in
+    /// at that moment), then the key and the one above it where nothing is left in them. An account whose keys cannot be opened is passed
+    /// over, and no registry link is followed. Never throws.
     /// </summary>
     /// <returns>How many accounts had any of them taken away.</returns>
     public int RemoveFromLoadedAccounts(RegistryKey users)

@@ -19,8 +19,8 @@ using System.Windows.Controls;
 namespace Sgc.Setup;
 
 /// <summary>
-/// A link in setup's row that opens something under the row, and closes it again. It looks as the links beside it do, which open a page; a screen reader hears "collapsed" or
-/// "expanded" after its name. Inside this library only.
+/// A link in setup's row that opens something under the row, and closes it again. It looks as the links beside it do; a screen reader hears
+/// "collapsed" or "expanded" after its name.
 /// </summary>
 internal sealed class FoldLink : Button
 {

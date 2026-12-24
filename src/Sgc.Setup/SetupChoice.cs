@@ -22,9 +22,9 @@ using Sgc.Core;
 namespace Sgc.Setup;
 
 /// <summary>
-/// A setting the person may turn off before a first install: a tick box under the setup window's Options (<see cref="SetupOptions"/>), ticked unless they turned it off.
-/// The window shows the stored choice and saves it only when the job succeeds. Updates, repairs, removals and quiet or passive runs neither read nor save it.
-/// Stored as the DWORD <see cref="Value"/> under <see cref="Key"/> in HKEY_CURRENT_USER: 0 is off, no value is on.
+/// A setting the person may turn off before a first install: a tick box under the setup window's Options (<see cref="SetupOptions"/>). It
+/// is saved only when the job succeeds. Updates, repairs, removals and quiet or passive runs neither read nor save it. Stored as the DWORD
+/// <see cref="Value"/> under <see cref="Key"/> in HKEY_CURRENT_USER: 0 is off, no value is on.
 /// </summary>
 public sealed record SetupChoice
 {
@@ -35,17 +35,17 @@ public sealed record SetupChoice
     public string Line { get; init; } = string.Empty;
 
     /// <summary>
-    /// For a choice that is more than a value the app reads: turning it on is something the installed program does, such as opening when the person signs in.
-    /// Setup never writes "on" itself. When it changed, and on every first install where it stands ticked, setup starts the program with the choice's
-    /// arguments, and the program does it and writes the value: 1 for on, 0 for off. "Off" a setup that runs as the person, without administrator rights,
-    /// writes itself first, so that it holds even if the program cannot be started.
+    /// For a choice that is more than a value the app reads: turning it on is something the installed program does, such as opening when
+    /// the person signs in. When the choice changed, and on every first install where it stands ticked, setup starts the program with the choice's
+    /// arguments, and the program does it and writes the value: 1 for on, 0 for off. Setup never writes "on" itself. "Off" it writes first
+    /// when it runs as the person, without administrator rights, so that it holds even if the program cannot be started.
     /// </summary>
     public bool DoneByProgram { get; init; }
 
     /// <summary>
-    /// For a <see cref="DoneByProgram"/> choice that opens the program when the person signs in: the name of its value in their Run key. The choice's own value
-    /// can be left from an earlier install while the Run value is not, so "on" is saved only once this one is there too. Windows' own Startup apps switch goes by the same name.
-    /// Null when there is none.
+    /// For a <see cref="DoneByProgram"/> choice that opens the program when the person signs in: the name of its value in their Run key, or
+    /// null. The choice's own value can be left from an earlier install while the Run value is not, so "on" is saved only once this one is
+    /// there too. Windows' own Startup apps switch goes by the same name.
     /// </summary>
     public string? RunValue { get; init; }
 
@@ -56,8 +56,8 @@ public sealed record SetupChoice
     public required string Value { get; init; }
 
     /// <summary>
-    /// The installed program's arguments that make it save "on" and end, showing nothing: for a setup that runs with other rights than the person's, which
-    /// never writes into their part of the registry itself.
+    /// The installed program's arguments that make it save "on" and end, showing nothing: for a setup that runs with other rights than the
+    /// person's, which never writes into their part of the registry itself.
     /// </summary>
     public required string OnArguments { get; init; }
 
@@ -67,8 +67,8 @@ public sealed record SetupChoice
     /// <summary>One short line (aim for eight words) for the last page when the choice could not be saved: where to set it instead.</summary>
     public required string NotSaved { get; init; }
 
-    // a wrong one is a mistake in the app's setup program, found as it starts and not on the last page of a person's install. No tuples and no
-    // newer helpers: this runs in the setup's constructor, on .NET Framework 4.6.2 too
+    // A wrong one is a mistake in the app's setup program, found as it starts and not on the last page of a person's install. No tuples and
+    // no newer helpers: this runs in the setup's constructor, on .NET Framework 4.6.2 too.
     internal void Check()
     {
         foreach (string? said in new[] { Label, Value, OnArguments, OffArguments, NotSaved, Key })
@@ -85,14 +85,14 @@ public sealed record SetupChoice
     }
 }
 
-/// <summary>What became of a save of a <see cref="SetupChoice"/>: whether it was saved, and words for the log. Not a tuple: .NET Framework 4.6.2 has none.</summary>
+/// <summary>What became of a save of a <see cref="SetupChoice"/>. Not a tuple: .NET Framework 4.6.2 has none.</summary>
 /// <param name="Saved">Whether it was saved.</param>
 /// <param name="Said">What was done, or why not.</param>
 internal sealed record ChoiceSave(bool Saved, string Said);
 
 /// <summary>
-/// The <see cref="SetupChoice"/> of the person signed in to this Windows session, who is not always the account the setup runs as: a setup started with
-/// another administrator's password runs as that administrator.
+/// The <see cref="SetupChoice"/> of the person signed in to this Windows session. A setup started with another administrator's password
+/// runs as that administrator, not as them.
 /// </summary>
 internal static class PersonChoice
 {
@@ -130,7 +130,7 @@ internal static class PersonChoice
     internal const string ApprovedKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
 
     /// <summary>
-    /// Whether the person turned the program off in Windows' own Startup apps: an odd first byte in the value of the Run value's name, as the app itself reads it
+    /// Whether the person turned the program off in Windows' own Startup apps: an odd first byte, as the app itself reads it
     /// (<c>Sgc.Core.StartWithWindows.IsOn</c>). A tick would then promise something Windows does not do.
     /// </summary>
     private static bool SwitchedOff(RegistryKey user, SetupChoice choice)
@@ -141,8 +141,9 @@ internal static class PersonChoice
     }
 
     /// <summary>
-    /// The choice as a save confirms it: as <see cref="Read(RegistryKey, SetupChoice)"/>, but a <see cref="SetupChoice.DoneByProgram"/> choice counts only once written,
-    /// on or off, and one with a <see cref="SetupChoice.RunValue"/> is on only once that value is in the Run key, with Windows' own Startup apps switch not off, and off only once it is gone.
+    /// The choice as a save confirms it: a <see cref="SetupChoice.DoneByProgram"/> choice counts only once written, on or off, and one with
+    /// a <see cref="SetupChoice.RunValue"/> is on only once that value is in the Run key, with Windows' own Startup apps switch not off,
+    /// and off only once it is gone.
     /// </summary>
     internal static bool? Stands(RegistryKey user, SetupChoice choice)
     {
@@ -155,16 +156,17 @@ internal static class PersonChoice
     }
 
     /// <summary>
-    /// Saves the choice for the signed-in person and returns whether it worked, with words for the log. A setup running as them without administrator rights
-    /// writes the value itself, but only "off" for a <see cref="SetupChoice.DoneByProgram"/> choice. Otherwise it starts the installed <paramref name="program"/>
-    /// (full path) as them through the desktop's shell with the choice's arguments: an elevated process writes nothing where a person can plant a registry link,
-    /// nor into another account's registry. Windows only reports that the start was asked for, so the choice is read until it stands as chosen.
-    /// The start and that wait share <see cref="SaveWait"/>; if the start alone took that long, the choice is read once.
+    /// Saves the choice for the signed-in person. A setup running as them without administrator rights writes the value itself, but only
+    /// "off" for a <see cref="SetupChoice.DoneByProgram"/> choice. Otherwise it starts the installed <paramref name="program"/> (full path)
+    /// as them through the desktop's shell with the choice's arguments: an elevated process writes nothing where a person can plant a
+    /// registry link, nor into another account's registry. Windows only reports that the start was asked for, so the choice is read until
+    /// it stands as chosen. The start and that wait share <see cref="SaveWait"/>; if the start alone took that long, the choice is read
+    /// once.
     /// </summary>
     /// <param name="restartRequired">True when the job needs a restart to finish: the program may still be the old one.</param>
     internal static ChoiceSave Save(SetupChoice choice, bool on, string program, bool restartRequired)
     {
-        // who is signed in is asked once: the answer takes a walk through every sign-in on the PC, and the wait below reads the choice many times over
+        // asked once: the answer takes a walk through every sign-in on the PC, and the wait below reads the choice many times over
         if (SignedIn() is not { } person) { return new(false, "not saved: Windows does not say who is signed in"); }
         using WindowsIdentity runsAs = WindowsIdentity.GetCurrent();
         bool itself = ProcessToken.OfThisProcess() is { Elevated: false } && runsAs.User is { } own && person.Equals(own);
@@ -173,9 +175,10 @@ internal static class PersonChoice
     }
 
     /// <summary>
-    /// The rule of <see cref="Save(SetupChoice, bool, string, bool)"/>. <paramref name="own"/> is the person's part of the registry when the setup may write it
-    /// itself, null when it may not; <paramref name="asThePerson"/> starts the installed program as them with these arguments; <paramref name="read"/> is
-    /// their choice as it stands, asked until it is <paramref name="on"/> or <paramref name="wait"/> has passed since the start was asked for.
+    /// The rule of <see cref="Save(SetupChoice, bool, string, bool)"/>. <paramref name="own"/> is the person's part of the registry, null
+    /// when the setup may not write it itself; <paramref name="asThePerson"/> starts the installed program as them with these arguments;
+    /// <paramref name="read"/> is their choice as it stands, asked until it is <paramref name="on"/> or <paramref name="wait"/> has passed
+    /// since the start was asked for.
     /// </summary>
     internal static ChoiceSave Save(SetupChoice choice, bool on, bool restartRequired, RegistryKey? own, Func<string, ShellStartResult> asThePerson,
         Func<bool?> read, TimeSpan wait)
@@ -214,9 +217,9 @@ internal static class PersonChoice
             if (key is null) { return; }
             key.DeleteValue(choice.Value, throwOnMissingValue: false);
         }
-        // tidying only: the value is gone, so the choice is saved whatever becomes of the empty keys (one may gain something between the look and the removal,
-        // or be one this account may not remove). The key above is the family's, and holds one key for each app and never a value of its own: Windows refuses
-        // to remove a key with keys under it, but would take a value written into it at that moment
+        // Tidying only: the value is gone, so the choice is saved whatever becomes of the empty keys. The key above is the family's and
+        // holds a key for each app, never a value: Windows refuses to remove a key with keys under it, but would take a value written into
+        // it at that moment.
         try
         {
             DeleteIfEmpty(user, choice.Key);
@@ -250,8 +253,8 @@ internal static class PersonChoice
         {
             if (runsAs.User is { } own && string.Equals(runsAs.Name, string.IsNullOrEmpty(domain) ? name : domain + "\\" + name, StringComparison.OrdinalIgnoreCase)) { return own; }
         }
-        // With another administrator's password it does not. Take the number from the sign-in
-        // Windows holds for that account in this session; a name lookup may miss it (a cloud account's).
+        // With another administrator's password it does not. Take the number from the sign-in Windows holds for that account in this
+        // session; a name lookup may miss it (a cloud account's).
         int session;
         using (Process self = Process.GetCurrentProcess()) { session = self.SessionId; }
         if (FromSignIns(name!, domain, session) is { } signedIn) { return signedIn; }
@@ -267,8 +270,8 @@ internal static class PersonChoice
     }
 
     /// <summary>
-    /// The account's number as Windows holds it for a sign-in by that name in that session (<c>LsaEnumerateLogonSessions</c>, <c>LsaGetLogonSessionData</c>);
-    /// null when there is none to be read. Only the sign-in's owner or an administrator may read one.
+    /// The account's number as Windows holds it for a sign-in by that name in that session; null when there is none to be read. Only the
+    /// sign-in's owner or an administrator may read one.
     /// </summary>
     internal static SecurityIdentifier? FromSignIns(string name, string? domain, int session)
     {
@@ -279,7 +282,7 @@ internal static class PersonChoice
             {
                 for (uint i = 0; i < count; i++)
                 {
-                    // each entry is a LUID, 8 bytes; one that this account may not read, or that has ended, answers with a failure and is passed over
+                    // each entry is a LUID, 8 bytes; one that this account may not read, or that has ended, is passed over
                     if (LsaGetLogonSessionData(new IntPtr(list.ToInt64() + i * 8L), out IntPtr data) != 0 || data == IntPtr.Zero) { continue; }
                     try
                     {

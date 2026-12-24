@@ -13,7 +13,7 @@
 namespace Sgc.Setup;
 
 /// <summary>
-/// What an app lets the person decide before a first install, beyond installing it: tick boxes under one "Options" link on that page, closed until the person
+/// What an app lets the person decide before a first install: tick boxes under one "Options" link on that page, closed until the person
 /// opens it. An update, a repair, a removal and a quiet or passive run show nothing of it, change nothing and keep what is there.
 /// </summary>
 public sealed record SetupOptions
@@ -41,9 +41,9 @@ public sealed record SetupOptions
 }
 
 /// <summary>
-/// One thing the person may add to a first install, such as a shortcut on the desktop: a tick box, not ticked. When it is ticked, setup sets the bundle's
-/// variable to "1" before the install is planned; the bundle passes it to the app's MSI, which does the work, keeps it over an update or a repair, and takes
-/// it away when the app is removed. A quiet or passive run never sets it.
+/// One thing the person may add to a first install, such as a shortcut on the desktop: a tick box, not ticked. When it is ticked, setup
+/// sets the bundle's variable to "1" before the install is planned; the bundle passes it to the app's MSI, which does the work, keeps it
+/// over an update or a repair, and takes it away when the app is removed. A quiet or passive run never sets it.
 /// </summary>
 public sealed record SetupAddition
 {

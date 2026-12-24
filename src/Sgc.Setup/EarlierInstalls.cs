@@ -15,9 +15,10 @@ using System.Runtime.InteropServices;
 namespace Sgc.Setup;
 
 /// <summary>
-/// Whether an earlier install of the app, made by another installer than this one (<see cref="SetupFacts.EarlierUpgradeCodes"/>), is still on the PC. Its files would
-/// share the folder this setup installs to while Windows counts two programs, so the setup asks for it to be removed first (<see cref="SetupRefusal.RemoveEarlier"/>).
-/// Windows Installer is asked by upgrade code (<c>MsiEnumRelatedProducts</c>, Microsoft Learn: installed and advertised products with that UpgradeCode property).
+/// Whether an earlier install of the app, made by another installer (<see cref="SetupFacts.EarlierUpgradeCodes"/>), is still on the PC. Its
+/// files would share this setup's folder while Windows counts two programs, so the setup asks for it to be removed first
+/// (<see cref="SetupRefusal.RemoveEarlier"/>). Windows Installer is asked by upgrade code (<c>MsiEnumRelatedProducts</c>), which finds
+/// installed and advertised products.
 /// </summary>
 public static class EarlierInstalls
 {
@@ -27,7 +28,7 @@ public static class EarlierInstalls
     /// <param name="upgradeCodes">The earlier installers' upgrade codes, in braces.</param>
     public static bool AnyOnThisPc(IEnumerable<string> upgradeCodes) => Any(upgradeCodes, Installed);
 
-    /// <summary><see cref="AnyOnThisPc"/> with the per-code lookup passed in, so a test can supply its own.</summary>
+    /// <summary>The rule of <see cref="AnyOnThisPc"/>.</summary>
     /// <param name="installed">Whether a product with the code is installed; null when Windows Installer could not say.</param>
     public static bool Any(IEnumerable<string> upgradeCodes, Func<string, bool?> installed)
     {

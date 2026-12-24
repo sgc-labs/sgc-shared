@@ -24,8 +24,8 @@ using Sgc.Shell.Design;
 namespace Sgc.Setup;
 
 /// <summary>
-/// The family's setup window (DESIGN_SYSTEM.md section 10). It only draws: what a run does is <see cref="SetupApplication"/>'s, and which screen comes when is
-/// <see cref="SetupScreens"/>'.
+/// The family's setup window (DESIGN_SYSTEM.md section 10). It only draws: <see cref="SetupApplication"/> runs the job, and
+/// <see cref="SetupScreens"/> says which screen comes when.
 /// </summary>
 public sealed partial class SetupWindow : Window
 {
@@ -314,10 +314,9 @@ public sealed partial class SetupWindow : Window
         ShowFacts();
         Dress(APrimary, screen.Primary, screen, words);
         Dress(ASecondary, screen.Secondary, screen, words);
-        // the button that starts the job wears the UAC shield, as Windows' guideline asks: setup asks for permission as soon as it is pressed, for every job.
-        // Try again does not wear it: Burn keeps the elevated engine it started until setup closes (wixtoolset/wix src/burn/engine/core.cpp elevates only
-        // while there is no companion pipe), so a second try asks only when the first was refused permission, and only an action that always asks wears
-        // the shield (DESIGN_SYSTEM.md section 6)
+        // The button that starts the job wears the UAC shield, as Windows' guideline asks: setup asks for permission as soon as it is
+        // pressed. Try again does not wear it: Burn keeps the elevated engine it started until setup closes, so a second try asks only when
+        // the first was refused permission.
         ActionButton.Shield(APrimary, screen.Primary == SetupButton.Go);
         ActionButton.Shield(ASecondary, screen.Secondary == SetupButton.Go);
         // on the removal question Remove sits where a plain button would, so it wears the quiet danger look, as the confirmation window's removal does
@@ -397,8 +396,9 @@ public sealed partial class SetupWindow : Window
         button.IsCancel = what is SetupButton.Cancel or SetupButton.Close;   // Esc is always the safe way out, whichever button carries it
     }
 
-    // The blue button, which on a removal's question is Cancel, the safe answer; while a job runs, Cancel. Two exceptions, so that an Enter meant for Cancel never starts a job as
-    // the page changes under it: while the PC is looked at it is the statement, where Enter does nothing, and on a page that follows a job and offers Try again it is Close
+    // The blue button, which on a removal's question is Cancel, the safe answer; while a job runs, Cancel. Two exceptions, so that an Enter
+    // meant for Cancel never starts a job as the page changes under it: while the PC is looked at it is the statement, where Enter does
+    // nothing, and on a page that follows a job and offers Try again it is Close.
     private void FocusStart(SetupScreen screen, bool afterJob)
     {
         UIElement target = screen.Step switch
