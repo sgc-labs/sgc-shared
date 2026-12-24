@@ -44,6 +44,9 @@ public static class BrandTheme
     private static readonly Lock s_lock = new();
     private static readonly List<Follower> s_followers = [];
 
+    // or WPF paints the highlight over the words (Microsoft Learn, AppContextSwitchOverrides). It reads this once, at its first text box
+    static BrandTheme() => AppContext.SetSwitch("Switch.System.Windows.Controls.Text.UseAdornerForTextboxSelectionRendering", false);
+
     /// <summary>What reads Windows' choice (the registry and the high contrast switch; the tests swap it).</summary>
     internal static Func<BrandMode> Reader { get; set; } = ReadWindows;
 
