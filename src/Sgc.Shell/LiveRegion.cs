@@ -120,14 +120,18 @@ public static class LiveRegion
         timer.Tick += (_, _) =>
         {
             waited += OpeningStep;
-            bool heard = s_observer is not null || AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged)
-                || (waited >= OpeningTrust && AutomationInteropProvider.ClientsAreListening);
+            bool heard = WpfKnowsOne || (waited >= OpeningTrust && AutomationInteropProvider.ClientsAreListening);
             if (element.IsVisible && !heard && waited < OpeningLimit) { return; }
             timer.Stop();
             then(heard && element.IsVisible);
         };
         timer.Start();
     }
+
+    /// <summary>Whether a screen reader (or a test) hears an announcement made now.</summary>
+    internal static bool SomebodyListens => WpfKnowsOne || AutomationInteropProvider.ClientsAreListening;
+
+    private static bool WpfKnowsOne => s_observer is not null || AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged);
 
     /// <summary>How often <see cref="WhenOpened"/> looks for a listener, and how long it waits before the first look.</summary>
     internal static readonly TimeSpan OpeningStep = TimeSpan.FromMilliseconds(500);

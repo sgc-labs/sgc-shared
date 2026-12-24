@@ -20,7 +20,7 @@ namespace Sgc.Shell;
 
 /// <summary>
 /// Draws an <see cref="INotice"/> (<c>DESIGN_SYSTEM.md</c> section 6): one sentence with its links after it, centred, and below it where they do not fit. The words and
-/// what a press does are the notice's own. News is said to a screen reader as it comes, without taking the keyboard. Collapsed while there is nothing to say;
+/// what a press does are the notice's own. News is said to a screen reader as it comes, or, where it came before the window did, once the window is up and has said its state; never twice, and without taking the keyboard. Collapsed while there is nothing to say;
 /// the place it stands in, its background and its edges, belongs to the window.
 /// </summary>
 public sealed class NoticeLine : ContentControl
@@ -54,6 +54,13 @@ public sealed class NoticeLine : ContentControl
         _ = all.Children.Add(_links);
         Content = all;
         Visibility = Visibility.Collapsed;
+        Loaded += (_, _) => FollowWindow();
+        IsEnabledChanged += (_, e) =>
+        {
+            if (!(bool)e.NewValue || !_heldBack) { return; }
+            _heldBack = false;
+            if (_said is not null && IsVisible) { Say(); }
+        };
     }
 
     /// <summary>Raised when the link that had the keyboard is gone and there is no other: the window gives the keyboard a place, not on a button that an Enter still held down must not press.</summary>
@@ -91,12 +98,53 @@ public sealed class NoticeLine : ContentControl
         _links.Visibility = now is { First: null, Second: null } ? Visibility.Collapsed : Visibility.Visible;   // or its gap would push the sentence off the middle
         Visibility = now is null ? Visibility.Collapsed : Visibility.Visible;
         _text.Text = Kept(now?.Text ?? string.Empty);
-        if (now is not null && now.News != before?.News)
+        if (now is null) { _heard = null; }   // the same one, come back, is news again
+        if (now?.News != before?.News)
         {
-            _text.UpdateLayout();   // it may have been collapsed until now, and a screen reader finds only what has a place
-            LiveRegion.Announce(_text);
+            _heldBack = now is not null && ModalOwner.IsHeld(_window);   // another window is over this one, and may be saying the same: it waits until that has closed
+            if (now is not null && !_heldBack && IsVisible) { Say(); }   // before its window is up nobody could find it: that is said as the window opens
         }
         if (hadKeyboard && (now?.First != before?.First || now?.Second != before?.Second)) { MoveKeyboard(); }
+    }
+
+    private void Say()
+    {
+        _text.UpdateLayout();   // it may have been collapsed until now, and a screen reader finds only what has a place
+        LiveRegion.Announce(_text);
+        if (IsVisible && LiveRegion.SomebodyListens) { _heard = _said?.News; }
+    }
+
+    private Window? _window;
+    private bool _opening;
+    private string? _heard;   // the news a screen reader has been told
+    private bool _heldBack;   // news that came while another window was over this one
+
+    /// <summary>A notice that came before the window did, as at a start in the tray, was said to nobody: it is said once the window is up, after the window's state.</summary>
+    private void FollowWindow()
+    {
+        if (Window.GetWindow(this) is not { } window || ReferenceEquals(window, _window)) { return; }
+        if (_window is not null) { _window.IsVisibleChanged -= WindowShown; }
+        _window = window;
+        window.IsVisibleChanged += WindowShown;
+        if (window.IsVisible) { Open(window); }
+    }
+
+    private void WindowShown(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if ((bool)e.NewValue) { Open((Window)sender); }
+    }
+
+    private void Open(Window window)
+    {
+        if (_opening) { return; }
+        _opening = true;
+        LiveRegion.WhenOpened(window, heard => _ = Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, () =>
+        {
+            _opening = false;
+            if (!heard || _said is null || _said.News == _heard || !IsVisible) { return; }
+            if (ModalOwner.IsHeld(_window)) { _heldBack = true; }
+            else { Say(); }
+        }));
     }
 
     // the window's own memory of who has the keyboard, which holds while another window is used too

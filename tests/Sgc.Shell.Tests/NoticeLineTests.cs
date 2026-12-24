@@ -287,6 +287,58 @@ public sealed class NoticeLineTests
         Assert.Contains(Looks.ControlView(shown.Window), p => p.GetAutomationControlType() == AutomationControlType.Button && p.GetName() == "Leave, the thing");
     });
 
+    [Fact]
+    public void ANoticeThatCameBeforeTheWindowIsSaidOnceTheWindowIsUpAndNotEachTimeItOpens() => Sta.Run(() =>
+    {
+        Telling notice = new();
+        notice.Say(new("Something came.", Go, Leave));
+        List<UIElement> heard = [];
+        using IDisposable watch = LiveRegion.Watch(heard);
+        using Shown shown = new(notice: notice);
+        heard.Clear();   // said to nobody while the window was made
+        Assert.True(Sta.Until(() => heard.Count > 0), "the notice was not said as the window came up");
+        Assert.False(Sta.Until(() => heard.Count > 1, TimeSpan.FromSeconds(1)));
+        shown.Window.Hide();
+        shown.Window.Show();
+        Assert.False(Sta.Until(() => heard.Count > 1, TimeSpan.FromSeconds(1)));
+        shown.Window.Hide();
+        notice.Say(new("Something else came.", Go, Leave));   // while the window is in the tray
+        heard.Clear();
+        shown.Window.Show();
+        Assert.True(Sta.Until(() => heard.Count > 0), "what came while the window was away was not said");
+        Assert.All(heard, e => Assert.Same(shown.Line.Text, e));
+        Assert.False(Sta.Until(() => heard.Count > 1, TimeSpan.FromSeconds(1)));
+    });
+
+    /// <summary>About over the main window says an update's steps itself; the strip under it is not to say them at the same moment.</summary>
+    [Fact]
+    public void WhileAnotherWindowIsOverItNewsWaitsAndTheWordsStillChange() => Sta.Run(() =>
+    {
+        using Shown shown = new();
+        List<UIElement> heard = [];
+        using IDisposable watch = LiveRegion.Watch(heard);
+        using (ModalOwner.Hold(shown.Window))
+        {
+            shown.Notice.Say(new("One."));
+            shown.Notice.Say(new("Two."));
+            Looks.Settle(shown.Window);
+            Assert.Equal("Two.", shown.Line.Text.Text);
+            Assert.Empty(heard);
+        }
+        Assert.Single(heard);   // once, and what stands there now
+        using (ModalOwner.Hold(shown.Window)) { shown.Notice.Say(null); }
+        Assert.Single(heard);   // what came and went is not said
+        using (ModalOwner.Hold(shown.Window)) { }
+        Assert.Single(heard);
+    });
+
+    [Fact]
+    public void ALinkThatSaysItAllIsNamedByItsLabel()
+    {
+        Assert.Equal("Go, the thing", Go.Name);
+        Assert.Equal("Open firewall settings", new NoticeLink("Open firewall settings", string.Empty).Name);
+    }
+
     [Theory]
     [InlineData(100, 420)]
     [InlineData(100, 320)]

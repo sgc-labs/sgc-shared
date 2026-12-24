@@ -44,10 +44,10 @@ public sealed record NoticeWords(string Text, NoticeLink? First = null, NoticeLi
 
 /// <summary>A link in a notice.</summary>
 /// <param name="Label">The words of the link.</param>
-/// <param name="About">What it is about, for a screen reader, which can meet the link without its sentence.</param>
+/// <param name="About">What it is about, for a screen reader, which can meet the link without its sentence; empty where the label says it.</param>
 /// <param name="Help">What the press does, where the label does not say it; empty otherwise.</param>
 public sealed record NoticeLink(string Label, string About, string Help = "")
 {
     /// <summary>The link's spoken name. It starts with the label, so it can also be pressed by voice.</summary>
-    public string Name => $"{Label}, {About}";
+    public string Name => About.Length == 0 ? Label : $"{Label}, {About}";
 }
