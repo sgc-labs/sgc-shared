@@ -127,8 +127,8 @@ public sealed class StartWithWindows
     }
 
     /// <summary>
-    /// As <see cref="RemoveFromLoadedAccounts"/>, for the one account this process runs as: for a removal that runs with the person's own rights. What it did or could not do goes to
-    /// <paramref name="log"/>. Never throws.
+    /// As <see cref="RemoveFromLoadedAccounts"/>, for the one account this process runs as: for a removal that runs with the person's own
+    /// rights. <paramref name="log"/> is told what it did or could not do. Never throws.
     /// </summary>
     public static void RemoveFromThisAccount(string valueName, string exePath, Action<string> log)
     {
@@ -160,7 +160,9 @@ public sealed class StartWithWindows
         }
     }
 
-    /// <summary>Removes the value from one account's keys, and Windows' switch for it. False when it is not there or starts another program.</summary>
+    /// <summary>
+    /// Removes the value from one account's keys, and Windows' switch for it. False when it is not there or starts another program.
+    /// </summary>
     private static bool RemoveFrom(RegistryKey users, string account, string valueName, string target,
         string keyPath, string approvedKeyPath)
     {
@@ -177,7 +179,9 @@ public sealed class StartWithWindows
         return true;
     }
 
-    /// <summary>The length of the value Windows' Startup apps switch writes: a flag byte, three bytes, then the time it was switched (eight bytes).</summary>
+    /// <summary>
+    /// The length of the value Windows' Startup apps switch writes: a flag byte, three bytes, then the time it was switched (eight bytes).
+    /// </summary>
     private const int SwitchLength = 12;
 
     /// <summary>

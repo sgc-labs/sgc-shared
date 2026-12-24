@@ -16,8 +16,8 @@ using System.Windows.Media;
 namespace Sgc.Shell.Design;
 
 /// <summary>
-/// The bars of <see cref="TrafficChart"/>: download above one line, upload below it, on one scale. What is still counting is an outline where the bars are wide enough for it, and a time nobody counted is a gap.
-/// The marked one has a plate behind it and a line at the foot, so it shows also where there is no bar.
+/// The bars of <see cref="TrafficChart"/>: download above one line, upload below it, on one scale. What is still counting is an outline,
+/// and a time nobody counted is a gap. The marked one has a plate and a line at the foot, so it shows also where there is no bar.
 /// </summary>
 internal sealed class TrafficBars : FrameworkElement
 {
@@ -37,7 +37,7 @@ internal sealed class TrafficBars : FrameworkElement
     private int _room = 1, _marked = -1;
     private bool _counting, _low;
 
-    /// <summary>Creates the bars. The text size is set only so that they hear of a new one: they grow with the words, up to half as high again.</summary>
+    /// <summary>The text size is set only so that the bars hear of a new one: they grow with the words, up to half as high again.</summary>
     public TrafficBars() => TextScale.SetFontSize(this, 14);
 
     /// <summary>The bars above the line.</summary>
@@ -73,7 +73,7 @@ internal sealed class TrafficBars : FrameworkElement
     /// <summary>The bytes that the height above the line stands for.</summary>
     internal double Top { get; private set; } = 1000;
 
-    /// <summary>The share of the height that is above the line: three quarters, or half when more than a third as much goes up as comes down.</summary>
+    /// <summary>The share of the height above the line: half when more than a third as much goes up as comes down.</summary>
     internal double Above { get; private set; } = 0.75;
 
     private static DependencyProperty Colour(string name) =>

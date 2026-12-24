@@ -55,8 +55,7 @@ public sealed record StatusFacts
 }
 
 /// <summary>
-/// The card that shows while the pointer rests on something small, such as a meter: the state first, one figure to a row, what to do, then a second figure of another kind. It never takes
-/// the keyboard and holds nothing to press.
+/// The card that shows while the pointer rests on something small, such as a meter. It never takes the keyboard and holds nothing to press.
 /// </summary>
 public sealed class StatusCard : Control
 {

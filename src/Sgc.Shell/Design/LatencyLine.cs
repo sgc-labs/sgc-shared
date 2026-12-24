@@ -16,8 +16,8 @@ using System.Windows.Media;
 namespace Sgc.Shell.Design;
 
 /// <summary>
-/// How long the internet took to answer, under <see cref="TrafficChart"/>'s bars: a level for each stretch of time, joined where they meet, and a mark at the top where something
-/// was lost. Where nothing answered there is no line, and where nothing was measured no mark either.
+/// How long the internet took to answer, under <see cref="TrafficChart"/>'s bars, with a mark at the top where something was lost. Where
+/// nothing answered there is no line, and where nothing was measured no mark either.
 /// </summary>
 internal sealed class LatencyLine : FrameworkElement
 {

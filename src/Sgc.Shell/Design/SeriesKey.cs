@@ -15,7 +15,10 @@ using System.Windows.Media;
 
 namespace Sgc.Shell.Design;
 
-/// <summary>The dot beside "Down" or "Up" that says which bars or line are meant: download in <c>ChartUse</c>, upload in <c>ChartSecond</c>. In high contrast upload's is a ring, so the two differ by more than colour.</summary>
+/// <summary>
+/// The dot beside "Down" or "Up": download in <c>ChartUse</c>, upload in <c>ChartSecond</c>. In high contrast upload's is a ring, so the
+/// two differ by more than colour.
+/// </summary>
 public sealed class SeriesKey : FrameworkElement
 {
     /// <summary>Whether it stands for upload.</summary>
@@ -31,7 +34,7 @@ public sealed class SeriesKey : FrameworkElement
 
     private static double Across => Size * Math.Min(TextScale.Factor, 1.5);
 
-    /// <summary>Creates the key. The text size is set only so that it hears of a new one: it grows with the words, up to half as big again.</summary>
+    /// <summary>The text size is set only so that the key hears of a new one: it grows with the words, up to half as big again.</summary>
     public SeriesKey()
     {
         TextScale.SetFontSize(this, 14);

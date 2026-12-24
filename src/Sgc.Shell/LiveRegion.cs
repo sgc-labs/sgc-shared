@@ -113,8 +113,10 @@ public static class LiveRegion
         internal IRawElementProviderSimple? ProviderOf(AutomationPeer peer) => ProviderFromPeer(peer.EventsSource ?? peer);
     }
 
-    /// <summary>Announces a window's own words once, after it has opened and a screen reader is listening: at once they would be cut short by the window's title and its button.</summary>
-    /// <param name="window">The window that opens.</param>
+    /// <summary>
+    /// Announces a window's own words once a screen reader listens: said at once, they would be cut short by the window's title and its
+    /// button.
+    /// </summary>
     /// <param name="element">What is announced: a live region in it.</param>
     public static void AnnounceOnOpening(System.Windows.Window window, UIElement element)
     {

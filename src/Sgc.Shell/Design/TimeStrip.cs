@@ -15,7 +15,9 @@ using System.Windows.Controls;
 
 namespace Sgc.Shell.Design;
 
-/// <summary>The places of <see cref="TrafficChart"/>'s list, side by side: each as wide as one bar, also when there are fewer than there is room for.</summary>
+/// <summary>
+/// The places of <see cref="TrafficChart"/>'s list: each as wide as one bar, also when there are fewer than there is room for.
+/// </summary>
 internal sealed class TimeStrip : Panel
 {
     /// <summary>How many there is room for. Set on the list, and heard here.</summary>

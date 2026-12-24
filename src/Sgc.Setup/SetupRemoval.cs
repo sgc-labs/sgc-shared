@@ -13,8 +13,8 @@
 namespace Sgc.Setup;
 
 /// <summary>
-/// Something the app made on this PC that its removal may take too: a box on the Remove page (DESIGN_SYSTEM.md section 10). The answer goes to the bundle's
-/// variable, "1" or "0", which stays empty when nobody was asked, and in an update or a repair, and to <see cref="SetupFacts.AfterRemoval"/>.
+/// Something the app made on this PC that its removal may take too: a box on the Remove page (DESIGN_SYSTEM.md section 10). The answer goes
+/// to <see cref="SetupFacts.AfterRemoval"/> and to the bundle's variable, "1" or "0", which stays empty when nobody was asked.
 /// </summary>
 public sealed record SetupRemoval
 {
@@ -30,7 +30,7 @@ public sealed record SetupRemoval
     /// </summary>
     public required Func<string?> KeptLine { get; init; }
 
-    /// <summary>How the box stands when the page is first shown. Unticked for what a person made and would miss, such as their history.</summary>
+    /// <summary>How the box stands at first. Unticked for what a person made and would miss, such as their history.</summary>
     public bool Ticked { get; init; } = true;
 
     /// <summary>One more sentence at the end of Learn more while the box is ticked; empty for none.</summary>
@@ -39,7 +39,7 @@ public sealed record SetupRemoval
     /// <summary>The step while the job runs with the box ticked, in the place of the app's own line; empty for that one.</summary>
     public string Working { get; init; } = string.Empty;
 
-    /// <summary>The bundle's variable, declared in the app's bundle with an empty value; empty when the answer is not for the MSI.</summary>
+    /// <summary>The bundle's variable, declared there with an empty value; empty when the answer is not for the MSI.</summary>
     public string Variable { get; init; } = string.Empty;
 
     internal void Check()

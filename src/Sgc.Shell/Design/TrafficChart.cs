@@ -76,9 +76,9 @@ public sealed record TrafficSpan(string Name, int Room, int Page, string Each, I
 }
 
 /// <summary>
-/// Data over time as bars both ways from one line, download above it and upload below, on one scale; under them, when it was measured, how fast the internet answered.
-/// One stretch at a time is said in words, always in the same place: the one pointed at, else the one the keyboard is on, else <see cref="TrafficSpan.AtRest"/> or, with none, the one chosen last. To the keyboard and a
-/// screen reader it is one list: one stop, Left and Right one, Page Up and Page Down several, Home and End.
+/// Data over time as bars both ways from one line, and under them, when it was measured, how fast the internet answered.
+/// <para>One stretch at a time is said in words: the one pointed at, else the one the keyboard is on, else <see cref="TrafficSpan.AtRest"/>
+/// or the one chosen last. To the keyboard and a screen reader it is one list.</para>
 /// </summary>
 public sealed class TrafficChart : Control
 {
@@ -106,8 +106,8 @@ public sealed class TrafficChart : Control
     private IReadOnlyList<TrafficTime> Times => _span?.Times ?? [];
 
     /// <summary>
-    /// Shows these times. The chosen one stays chosen, and the keyboard stays on the one it is on, as long as that is still shown; a screen reader says nothing of it.
-    /// Another <see cref="TrafficSpan.Name"/> is another list, with nothing chosen.
+    /// Shows these times. The choice and the keyboard stay where they are as long as that time is still shown, and a screen reader says
+    /// nothing of it. Another <see cref="TrafficSpan.Name"/> is another list, with nothing chosen.
     /// </summary>
     public void Show(TrafficSpan span)
     {
@@ -147,7 +147,7 @@ public sealed class TrafficChart : Control
     /// <summary>For the tests: where the mouse was last heard of, or null.</summary>
     internal Point? Mouse => _mouse;
 
-    /// <summary>The mouse at a place in the window and across the chart. WPF tells of a mouse that did not move each time the window is laid out: that says nothing new.</summary>
+    /// <summary>WPF tells of a mouse that did not move each time the window is laid out: that says nothing new.</summary>
     internal void Pointer(Point? inWindow, double x)
     {
         if (inWindow is not null && inWindow == _mouse) { return; }
@@ -263,7 +263,9 @@ public sealed class TrafficChart : Control
         return -1;
     }
 
-    /// <summary>Names each item. A screen reader says a new name of the one it is on, so that one keeps its name until the keyboard goes there again.</summary>
+    /// <summary>
+    /// A screen reader says a new name of the item it is on, so that one keeps its name until the keyboard goes there again.
+    /// </summary>
     private void Names(bool quiet)
     {
         for (int i = 0; i < _listed.Count; i++)
@@ -374,7 +376,7 @@ public sealed class TrafficChart : Control
         string[] each = [.. all.Distinct()];
         int most = each.Max(static words => words.Length);
         Typeface face = new(shown.FontFamily, shown.FontStyle, shown.FontWeight, shown.FontStretch);
-        // about as many letters can still be wider
+        // about as many letters can be wider
         Put(name + "Room", each.Where(words => words.Length > most - 4).MaxBy(Wide) ?? string.Empty);
 
         double Wide(string words) =>

@@ -15,10 +15,7 @@ using System.Windows.Controls;
 
 namespace Sgc.Shell.Design;
 
-/// <summary>
-/// How much of a limit is used, in percent: the progress bar's shape in <c>Accent</c>, in <c>Warning</c> from 80 and in <c>Problem</c> from 100, where it is full. The words
-/// beside it say the same.
-/// </summary>
+/// <summary>How much of a limit is used, in percent: <c>Accent</c>, <c>Warning</c> from 80 and <c>Problem</c> from 100.</summary>
 public sealed class LimitBar : ProgressBar
 {
     /// <summary>From here it is nearly used up.</summary>
