@@ -88,6 +88,7 @@ public sealed class WindowBar : Grid
     private readonly Window _window;
     private readonly WindowChrome _chrome;
     private readonly Image _mark;
+    private readonly Border _tile;
     private readonly TextBlock _name;
     private readonly List<CaptionButton> _buttons = [];
     private bool[] _hides = new bool[4];   // the edges of the screen (left, top, right, bottom) where a taskbar hides, for a maximised window
@@ -113,8 +114,14 @@ public sealed class WindowBar : Grid
         SetResourceReference(BackgroundProperty, over switch { BarOver.Band => "Brand.Header", BarOver.Picture => "Brand.TitleBarSky", _ => "Brand.TitleBar" });
         foreach (GridLength width in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto }) { ColumnDefinitions.Add(new ColumnDefinition { Width = width }); }
 
-        _mark = new Unread { Source = mark(), Margin = new Thickness(12, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
-        _ = Children.Add(_mark);
+        _mark = new Unread { Source = mark() };
+        _tile = new Border { Child = _mark, CornerRadius = new CornerRadius(3), Margin = new Thickness(12, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+        if (over != BarOver.Band)
+        {
+            _tile.SetResourceReference(Border.BackgroundProperty, "Brand.TitleBarTile");
+            _tile.SetResourceReference(Border.PaddingProperty, "Brand.TitleBarTileEdge");
+        }
+        _ = Children.Add(_tile);
 
         _name = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap };
         _name.SetResourceReference(StyleProperty, "Brand.Style.Text.Caption");
@@ -283,7 +290,7 @@ public sealed class WindowBar : Grid
     {
         double shapes = Math.Min(Growth, MostGrowth);
         Height = Tall;
-        (_mark.Width, _mark.Height) = (MarkSize * shapes, MarkSize * shapes);
+        (_tile.Width, _tile.Height, _tile.CornerRadius) = (MarkSize * shapes, MarkSize * shapes, new CornerRadius(3 * shapes));
         foreach (CaptionButton button in _buttons) { button.MinWidth = ButtonWidth * shapes; }
         Fit();
     }
@@ -428,8 +435,8 @@ public sealed class WindowBar : Grid
             (false, true) => "Brand.TitleBarText",
             _ => "Brand.TitleBarMuted",
         });
-        if (active) { _mark.Opacity = 1; }
-        else { _mark.SetResourceReference(OpacityProperty, "Brand.HeaderMarkInactive"); }
+        if (active) { _tile.Opacity = 1; }
+        else { _tile.SetResourceReference(OpacityProperty, "Brand.HeaderMarkInactive"); }
     }
 
     private const int SizeFrameAcross = 32, SizeFrameDown = 33, PaddedBorder = 92;   // SM_CXSIZEFRAME, SM_CYSIZEFRAME, SM_CXPADDEDBORDER

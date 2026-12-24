@@ -688,6 +688,10 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
                 Assert.Equal((Token(window, lit), Token(window, "OnTitleBarClose")), (Ink(corner), Ink(close)));   // white on Windows' red
                 Assert.Equal(Token(window, set + "ButtonHover"), ((SolidColorBrush)BrandMotion.GetHoverFill(corner)!).Color);
                 Assert.Equal(Token(window, "HeaderCloseHover"), ((SolidColorBrush)BrandMotion.GetHoverFill(close)!).Color);
+                Border tile = Assert.Single(bar.Children.OfType<Border>());
+                bool tiled = mode == BrandMode.Light && over != BarOver.Band;   // a mark is made for a dark bar
+                Assert.Equal(tiled ? 14 : 16, ((FrameworkElement)tile.Child).ActualWidth, 0.7);
+                if (tiled) { Assert.True(BrandContrast.Ratio(((SolidColorBrush)tile.Background).Color, ((SolidColorBrush)bar.Background).Color) >= BrandContrast.Shape); }
                 if (mode == BrandMode.Light) { Assert.Equal(over == BarOver.Band, BrandContrast.Ratio(Colors.White, ((SolidColorBrush)bar.Background).Color) > 4.5); }
             }
             finally { window.Close(); }

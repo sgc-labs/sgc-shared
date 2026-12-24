@@ -44,6 +44,8 @@
     <SolidColorBrush x:Key="Brand.OnTitleBarButton" Color="#14181D" />
     <SolidColorBrush x:Key="Brand.OnTitleBarClose" Color="#FFFFFF" />   <!-- Close's sign on Windows' red -->
     <SolidColorBrush x:Key="Brand.FocusOnTitleBar" Color="#1B66C9" />
+    <SolidColorBrush x:Key="Brand.TitleBarTile" Color="#1E2227" />   <!-- behind the mark, whose light parts do not show on a light bar -->
+    <Thickness x:Key="Brand.TitleBarTileEdge">1</Thickness>
     <SolidColorBrush x:Key="Brand.TitleBarLine" Color="#D9DFE6" />   <!-- under the bar while the page is scrolled -->
 
     <!-- text -->
