@@ -111,7 +111,7 @@ public static class LiveRegion
     /// </summary>
     /// <param name="element">What will be announced.</param>
     /// <param name="then">Told whether somebody listens. False: nobody does, or the element is gone, so there is nothing to announce.</param>
-    internal static void WhenOpened(UIElement element, Action<bool> then)
+    public static void WhenOpened(UIElement element, Action<bool> then)
     {
         ArgumentNullException.ThrowIfNull(element);
         ArgumentNullException.ThrowIfNull(then);
