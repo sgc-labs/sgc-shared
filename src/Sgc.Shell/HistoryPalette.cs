@@ -17,18 +17,19 @@ using Sgc.Shell.Design;
 namespace Sgc.Shell;
 
 /// <summary>
-/// Colours for the History charts, from the family's tokens (DESIGN_SYSTEM section 2.1): the card the charts sit on, the text, and the two chart
-/// colours <c>ChartUse</c> and <c>ChartLimit</c>. The window's text colour says which set: light text means the dark set, so the charts follow light
-/// and dark themes. Blue marks use and yellow the allowance, a pair that stays distinct for red-green colour blindness. In high contrast every
-/// colour is Windows' own, with no blending or tinting, and amounts are also drawn as heights, not shade alone.
+/// Colours for the History charts, from the family's tokens (DESIGN_SYSTEM section 2.1). The window's text colour says which set: light
+/// text means the dark set. Blue marks use and yellow the allowance, a pair that stays distinct for red-green colour blindness. In high
+/// contrast every colour is Windows' own, and amounts are also drawn as heights, not shade alone.
 /// </summary>
 public sealed class HistoryPalette
 {
     /// <summary>How far each calendar shade (1 to 4) is blended from the surface toward the blue; shade 0 is the surface itself.</summary>
     private static readonly double[] s_blend = [0.0, 0.12, 0.24, 0.36, 0.48];
 
-    /// <summary>The light and dark sets' colours, read once from their token files (colours, not brushes, so any thread may use them).
-    /// A read that fails is not kept: the next use reads again (publication-only, which caches no exception).</summary>
+    /// <summary>
+    /// The light and dark sets' colours, read once from their token files (colours, not brushes, so any thread may use them). A read that
+    /// fails is not kept: the next use reads again.
+    /// </summary>
     private static readonly Lazy<Set> s_light = new(() => Set.Read(BrandMode.Light), LazyThreadSafetyMode.PublicationOnly),
         s_dark = new(() => Set.Read(BrandMode.Dark), LazyThreadSafetyMode.PublicationOnly);
 
@@ -72,7 +73,7 @@ public sealed class HistoryPalette
 
     /// <summary>
     /// Picks the token set from the window's text colour: light text means the dark set; missing or see-through text counts as dark text.
-    /// With <paramref name="high"/> (high contrast), uses Windows' own colours, as the high contrast set does.
+    /// With <paramref name="high"/> (high contrast), uses Windows' own colours.
     /// </summary>
     public static HistoryPalette Resolve(Color? text, bool high)
     {

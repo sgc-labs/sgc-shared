@@ -17,16 +17,15 @@ using System.Windows.Controls;
 namespace Sgc.Shell;
 
 /// <summary>
-/// A read-only status or error line (Settings, About) that a person can select and copy, such as About's address of a page it could not open.
-/// A plain read-only <see cref="TextBox"/> is an Edit to UI Automation, so readers list it as a field to type in. This one is Text, named by its text,
-/// with no Value or Text pattern, and is announced as live by the live setting where it is used.
-/// <para>Cost: readers cannot review it by character or announce the selection, though it stays a tab stop and Ctrl+C copies. UI Automation clients
-/// see the class name "StatusText", not "TextBox". A Narrator and NVDA pass (design document, section 11.2) decides whether this suits copying by ear;
-/// if not, give the peer the Text pattern back, which makes it an Edit again.</para>
+/// A read-only status or error line (Settings, About) that a person can select and copy, such as About's address of a page it could not
+/// open. A plain read-only <see cref="TextBox"/> is an Edit to UI Automation, so readers list it as a field to type in. This one is Text,
+/// named by its text.
+/// <para>Cost: with no Text pattern, readers cannot review it by character or announce the selection, though it stays a tab stop and Ctrl+C
+/// copies.</para>
 /// </summary>
 public sealed class StatusText : TextBox
 {
-    // It looks as a TextBox does (the one a person already saw here): without this a control of a new type has no template at all and draws nothing.
+    // without this a control of a new type has no template at all and draws nothing
     static StatusText() => DefaultStyleKeyProperty.OverrideMetadata(typeof(StatusText), new FrameworkPropertyMetadata(typeof(TextBox)));
 
     /// <summary>Makes the box read-only; it is still a keyboard stop, so the keyboard can reach it to select and copy.</summary>

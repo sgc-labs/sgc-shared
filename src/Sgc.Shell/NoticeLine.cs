@@ -19,9 +19,10 @@ using Sgc.Core;
 namespace Sgc.Shell;
 
 /// <summary>
-/// Draws an <see cref="INotice"/> (<c>DESIGN_SYSTEM.md</c> section 6): one sentence with its links after it, centred, and below it where they do not fit. The words and
-/// what a press does are the notice's own. News is said to a screen reader as it comes, or, where it came before the window did, once the window is up and has said its state; never twice, and without taking the keyboard. Collapsed while there is nothing to say;
-/// the place it stands in, its background and its edges, belongs to the window.
+/// Draws an <see cref="INotice"/> (<c>DESIGN_SYSTEM.md</c> section 6): one sentence with its links after it, centred, and below it where
+/// they do not fit. News is said to a screen reader once as it comes, or, where it came before the window did, once the window is up and
+/// has said its state. Collapsed while there is nothing to say; the place it stands in, its background and its edges, belongs to the
+/// window.
 /// </summary>
 public sealed class NoticeLine : ContentControl
 {
@@ -63,7 +64,10 @@ public sealed class NoticeLine : ContentControl
         };
     }
 
-    /// <summary>Raised when the link that had the keyboard is gone and there is no other: the window gives the keyboard a place, not on a button that an Enter still held down must not press.</summary>
+    /// <summary>
+    /// Raised when the link that had the keyboard is gone and there is no other: the window gives the keyboard a place, not on a button
+    /// that an Enter still held down must not press.
+    /// </summary>
     public event EventHandler? KeyboardLeft;
 
     /// <summary>What the line says now.</summary>
@@ -119,7 +123,10 @@ public sealed class NoticeLine : ContentControl
     private string? _heard;   // the news a screen reader has been told
     private bool _heldBack;   // news that came while another window was over this one
 
-    /// <summary>A notice that came before the window did, as at a start in the tray, was said to nobody: it is said once the window is up, after the window's state.</summary>
+    /// <summary>
+    /// A notice that came before the window did, as at a start in the tray, was said to nobody: it is said once the window is up, after the
+    /// window's state.
+    /// </summary>
     private void FollowWindow()
     {
         if (Window.GetWindow(this) is not { } window || ReferenceEquals(window, _window)) { return; }
@@ -151,8 +158,9 @@ public sealed class NoticeLine : ContentControl
     private bool HasKeyboard() => FocusManager.GetFocusedElement(FocusManager.GetFocusScope(this)) is { } at && (ReferenceEquals(at, _first) || ReferenceEquals(at, _second));
 
     /// <summary>
-    /// Gives the keyboard to what the notice asks for, or to the way out. While another window is used it waits for this one to be used again:
-    /// giving an element the keyboard makes its window the active one, and so does <see cref="FocusManager.SetFocusedElement"/> while no window of the program has it.
+    /// Gives the keyboard to what the notice asks for, or to the way out. While another window is used it waits for this one to be used
+    /// again: giving an element the keyboard makes its window the active one, and so does <see cref="FocusManager.SetFocusedElement"/>
+    /// while no window of the program has it.
     /// </summary>
     private void MoveKeyboard()
     {

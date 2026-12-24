@@ -17,8 +17,7 @@ namespace Sgc.Shell;
 
 /// <summary>
 /// Puts an app's icon in the tray and keeps trying while Windows does not take it: there is no taskbar yet, or it is too busy to answer.
-/// Puts it back when the taskbar it was in is gone.
-/// Use it on the UI thread.
+/// Puts it back when the taskbar it was in is gone. Use it on the UI thread.
 /// </summary>
 public sealed class TrayIconKeeper : IDisposable
 {
@@ -28,7 +27,10 @@ public sealed class TrayIconKeeper : IDisposable
     /// <summary>The same after that, and how often it looks whether the taskbar is still the one the icon was added to.</summary>
     internal static readonly TimeSpan Later = TimeSpan.FromSeconds(30);
 
-    /// <summary>How long the icon may be missing before <see cref="Missing"/>: twelve tries, enough for a slow sign-in, and short enough for a person who waits for the app.</summary>
+    /// <summary>
+    /// How long the icon may be missing before <see cref="Missing"/>: enough for a slow sign-in, and short enough for a person who waits
+    /// for the app.
+    /// </summary>
     internal static readonly TimeSpan Patience = TimeSpan.FromMinutes(1);
 
     private readonly Action _add;
@@ -70,7 +72,10 @@ public sealed class TrayIconKeeper : IDisposable
     /// <summary>Whether the icon is in the tray.</summary>
     public bool IsThere => !_disposed && _bar != 0 && _there() && Taskbar() == _bar;
 
-    /// <summary>Adds the icon now, or keeps trying. Call it to start, and again when Windows says the taskbar was made (<c>TaskbarCreated</c>). Never throws what the add throws.</summary>
+    /// <summary>
+    /// Adds the icon now, or keeps trying. Call it to start, and again when Windows says the taskbar was made (<c>TaskbarCreated</c>).
+    /// Never throws what the add throws.
+    /// </summary>
     public void Put()
     {
         if (_disposed) { return; }

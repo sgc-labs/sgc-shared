@@ -19,13 +19,10 @@
         Style="{DynamicResource Brand.Style.Window}"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False" ResizeMode="NoResize"
         FocusManager.FocusedElement="{Binding ElementName=ANo}">
-    <!-- A question, one line that says what happens, Learn more for the rest, and two buttons that say what they do
-         (DESIGN_SYSTEM.md section 5, "Question / progress"), in an app window so it follows Windows' Text size (Windows' own message box does not). The title is the
-         app's name, which the app passes in code. The text scrolls if the window is taller than the screen or the text is large; the buttons stay below it, always in
-         view. The safe button (the one that changes nothing) is the main one and has the keyboard: Enter and Esc both press it. When the action is itself the expected
-         choice (an update, a save; ConfirmCopy.GoesAheadIsMain), the action is the main button and has Enter, and the way out is the quiet one that has Esc. A notice has the one button and no
-         question. Every style is a dynamic resource: the application holds the family's look (App.xaml), and a window built without one (a test) is given it by
-         BrandWindow.Prepare. -->
+    <!-- A question, one line that says what happens, Learn more for the rest, and two buttons that say what they do (DESIGN_SYSTEM.md
+         section 5, "Question / progress"). The text scrolls; the buttons stay below it, always in view. Which button is the main one:
+         ConfirmCopy.GoesAheadIsMain. Every style is a dynamic resource: the application holds the family's look, and a window built without
+         one (a test) is given it by BrandWindow.Prepare. -->
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="*" />
@@ -33,7 +30,7 @@
         </Grid.RowDefinitions>
 
         <ScrollViewer x:Name="AScroll" Style="{DynamicResource Brand.Style.ScrollViewer}" Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-            <!-- the page fades in and rises as the window opens (DESIGN_SYSTEM section 9.2); the footer stays still -->
+            <!-- the page fades in and rises as the window opens; the footer stays still -->
             <StackPanel Margin="28,28,28,16" d:BrandMotion.Enters="True">
                 <TextBlock x:Name="AQuestion" Style="{DynamicResource Brand.Style.Text.Title}" d:Heading.Level="1" />
                 <TextBlock x:Name="ALine" Style="{DynamicResource Brand.Style.Text.Body}" Margin="0,8,0,0" />

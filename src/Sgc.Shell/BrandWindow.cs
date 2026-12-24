@@ -18,9 +18,8 @@ namespace Sgc.Shell;
 
 /// <summary>
 /// Gives each window of an app the family's look. In the app, <c>App.xaml</c> merges <c>Brand.xaml</c> and <c>BrandTheme.Follow</c> swaps
-/// its colours when Windows changes theme, so a window only uses <c>Style="{DynamicResource Brand.Style.Window}"</c> (and dynamic references
-/// for every other style) and colours its title bar. With no <c>App.xaml</c>, as in a test, <see cref="Prepare"/> gives the window
-/// the styles and one colour set of its own, so the same XAML draws the same.
+/// its colours, so a window only uses <c>Style="{DynamicResource Brand.Style.Window}"</c> and dynamic references for every other style.
+/// With no <c>App.xaml</c>, as in a test, <see cref="Prepare"/> gives the window the styles and one colour set of its own.
 /// </summary>
 public static class BrandWindow
 {
@@ -34,8 +33,9 @@ public static class BrandWindow
     public static BrandMode Mode => Contrast.IsHigh ? BrandMode.HighContrast : BrandTheme.Current;
 
     /// <summary>
-    /// The app's mark for a dark surface, for the title bar of the family's own small windows (a question, the progress window), which are given only the app's name. An app whose
-    /// windows have the family's title bar sets it once, as it starts. Without it those windows keep Windows' own title bar, as the rest of such an app has.
+    /// The app's mark for a dark surface, for the title bar of the family's own small windows (a question, the progress window), which are
+    /// given only the app's name. An app whose windows have the family's title bar sets it once, as it starts. Without it those windows
+    /// keep Windows' own title bar.
     /// </summary>
     public static Func<ImageSource>? AppMark { get; set; }
 
@@ -43,7 +43,10 @@ public static class BrandWindow
     [field: ThreadStatic]
     internal static Func<ImageSource>? AppMarkForTest { get; set; }
 
-    /// <summary>Gives a question or the progress window the family's title bar, with Close only; false when the app gave no mark, and nothing was done.</summary>
+    /// <summary>
+    /// Gives a question or the progress window the family's title bar, with Close only; false when the app gave no mark, and nothing was
+    /// done.
+    /// </summary>
     internal static bool GiveSmallBar(Window window)
     {
         if ((AppMarkForTest ?? AppMark) is not { } mark) { return false; }
@@ -52,8 +55,9 @@ public static class BrandWindow
     }
 
     /// <summary>
-    /// Call before <c>InitializeComponent</c>: a window with no application look gets the styles and the current colours as its own resources. In every window, a key that was
-    /// down already when it opened presses nothing until it has been let go, so no question is answered before it is read.
+    /// Call before <c>InitializeComponent</c>: a window with no application look gets the styles and the current colours as its own
+    /// resources. In every window, a key that was down already when it opened presses nothing until it has been let go, so no question is
+    /// answered before it is read.
     /// </summary>
     /// <param name="window">The window being built.</param>
     public static void Prepare(FrameworkElement window)
@@ -64,8 +68,8 @@ public static class BrandWindow
     }
 
     /// <summary>
-    /// Colours the window's own title bar in the brand's surface (Windows 11; the title bar's buttons and behaviour stay Windows'). <paramref name="hideTitle"/> is for a window
-    /// whose band already says the name. Call again when high contrast is switched on or off while the window is open.
+    /// Colours the window's own title bar in the brand's surface (Windows 11). Call again when high contrast is switched on or off while
+    /// the window is open.
     /// </summary>
     /// <param name="window">The window.</param>
     /// <param name="hideTitle">True when the window has its own band or banner with the name in it.</param>

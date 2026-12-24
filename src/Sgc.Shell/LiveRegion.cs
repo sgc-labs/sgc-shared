@@ -20,9 +20,8 @@ using System.Windows.Threading;
 namespace Sgc.Shell;
 
 /// <summary>
-/// Announces text changes to a screen reader. WPF's <c>AutomationProperties.LiveSetting</c> marks a live region
-/// but never raises the change itself, so a person who cannot see the window would miss it.
-/// Set every status or error text that changes while the person looks elsewhere through here.
+/// Announces text changes to a screen reader. WPF's <c>AutomationProperties.LiveSetting</c> marks a live region but never raises the change
+/// itself. Set every status or error text that changes while the person looks elsewhere through here.
 /// </summary>
 public static class LiveRegion
 {
@@ -69,7 +68,10 @@ public static class LiveRegion
     }
 
 #if NET   // 4.8 has no such event to build with; the setup window has no use for one
-    /// <summary>Tells a screen reader of something done whose words stand nowhere in the window, so that there is no text for <see cref="Announce"/> to have read.</summary>
+    /// <summary>
+    /// Tells a screen reader of something done whose words stand nowhere in the window, so that there is no text for <see cref="Announce"/>
+    /// to have read.
+    /// </summary>
     /// <param name="element">What it was done with.</param>
     /// <param name="words">What to say.</param>
     /// <param name="activity">The kind of news: a newer one of the same kind takes the place of one not yet said.</param>
@@ -87,9 +89,9 @@ public static class LiveRegion
 #endif
 
     /// <summary>
-    /// Hands an event straight to Windows, which knows who listens. WPF sends only what its own list of listeners holds, and a window can open with a screen reader running and
-    /// not have it on that list: it then said nothing for as long as it was open (setup, with NVDA). An event this Windows does not have (a notification, before Windows 10
-    /// version 1709) has no id, and is not sent.
+    /// Hands an event straight to Windows, which knows who listens. WPF sends only what its own list of listeners holds, and a window can
+    /// open with a screen reader running and not have it on that list: it then says nothing for as long as it is open. An event this
+    /// Windows does not have (a notification, before Windows 10 version 1709) is not sent.
     /// </summary>
     internal static void Send(UIElement element, AutomationEventArgs what)
     {
@@ -104,13 +106,14 @@ public static class LiveRegion
     }
 
     /// <summary>
-    /// Waits for a screen reader to be listening to a window that has just opened, then runs <paramref name="then"/> once. A new program has no listener for its
-    /// first moments, so what it announces as it opens is lost; and a screen reader drops what it is saying when a new window comes to the front, so the first look is
-    /// after <see cref="OpeningStep"/>. After <see cref="OpeningTrust"/> it is enough that Windows has a listener, whether WPF knows of it or not. Gives up after
-    /// <see cref="OpeningLimit"/>, and at once when the element is no longer on show.
+    /// Waits for a screen reader to be listening to a window that has just opened, then runs <paramref name="then"/> once. A new program
+    /// has no listener for its first moments, and a screen reader drops what it is saying when a new window comes to the front, so the
+    /// first look is after <see cref="OpeningStep"/>. After <see cref="OpeningTrust"/> it is enough that Windows has a listener, whether
+    /// WPF knows of it or not. Gives up after <see cref="OpeningLimit"/>, and at once when the element is no longer on show.
     /// </summary>
     /// <param name="element">What will be announced.</param>
-    /// <param name="then">Told whether somebody listens. False: nobody does, or the element is gone, so there is nothing to announce.</param>
+    /// <param name="then">Told whether somebody listens. False: nobody does, or the element is gone, so there is nothing to
+    /// announce.</param>
     public static void WhenOpened(UIElement element, Action<bool> then)
     {
         ArgumentNullException.ThrowIfNull(element);
@@ -137,8 +140,9 @@ public static class LiveRegion
     internal static readonly TimeSpan OpeningStep = TimeSpan.FromMilliseconds(500);
 
     /// <summary>
-    /// How long <see cref="WhenOpened"/> waits for WPF to know of a listener before it takes Windows' word for one. Windows counts any program that uses UI Automation, so a
-    /// screen reader that comes later than this misses the opening; waiting longer keeps the opening from one that WPF has lost. NVDA was known within half a second on a test PC.
+    /// How long <see cref="WhenOpened"/> waits for WPF to know of a listener before it takes Windows' word for one. Windows counts any
+    /// program that uses UI Automation, so a screen reader that comes later than this misses the opening; waiting longer keeps the opening
+    /// from one that WPF has lost.
     /// </summary>
     internal static readonly TimeSpan OpeningTrust = TimeSpan.FromSeconds(3);
 

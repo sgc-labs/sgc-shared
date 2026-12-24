@@ -25,10 +25,10 @@ using Microsoft.Win32.SafeHandles;
 namespace Sgc.Shell;
 
 /// <summary>
-/// Follows Windows' Settings &gt; Accessibility &gt; Text size, which WPF ignores. Windows stores it per user as a percentage
-/// (100 to 225) in <c>HKCU\Software\Microsoft\Accessibility\TextScaleFactor</c>; this class only reads it.
-/// A window marks its text sizes with <see cref="FontSizeProperty"/>, <see cref="LineHeightProperty"/>, <see cref="WidthProperty"/>
-/// and <see cref="ZoomProperty"/>, and they follow the setting while the app runs. <see cref="GrowsProperty"/> lets the window grow to fit, never past the screen.
+/// Follows Windows' Settings &gt; Accessibility &gt; Text size, which WPF ignores. Windows stores it per user as a percentage (100 to 225)
+/// in <c>HKCU\Software\Microsoft\Accessibility\TextScaleFactor</c>; this class only reads it. A window marks its text sizes with the
+/// attached properties below, and they follow the setting while the app runs. <see cref="GrowsProperty"/> lets the window grow to fit,
+/// never past the screen.
 /// </summary>
 public static class TextScale
 {
@@ -62,7 +62,10 @@ public static class TextScale
     public static readonly DependencyProperty WidthProperty =
         DependencyProperty.RegisterAttached("Width", typeof(double), typeof(TextScale), new PropertyMetadata(0.0, OnWidthChanged));
 
-    /// <summary>Set to a smallest height for a control that sits in a row of text (a switch, a text box): taller when Windows' Text size is bigger, so rows stay one height.</summary>
+    /// <summary>
+    /// Set to a smallest height for a control that sits in a row of text (a switch, a text box), so rows stay one height at every text
+    /// size.
+    /// </summary>
     public static readonly DependencyProperty MinHeightProperty =
         DependencyProperty.RegisterAttached("MinHeight", typeof(double), typeof(TextScale), new PropertyMetadata(0.0, OnMinHeightChanged));
 
@@ -71,8 +74,8 @@ public static class TextScale
         DependencyProperty.RegisterAttached("Zoom", typeof(bool), typeof(TextScale), new PropertyMetadata(false, OnZoomChanged));
 
     /// <summary>
-    /// Set beside <see cref="ZoomProperty"/> to the most an element zooms (1.5: at most one and a half times its size, however big the text): for a picture that
-    /// would otherwise fill the window at the biggest text size and push the words off it. 0, the default, is no limit.
+    /// Set beside <see cref="ZoomProperty"/> to the most an element zooms (1.5: one and a half times), for a picture that would otherwise
+    /// fill the window at the biggest text size. 0, the default, is no limit.
     /// </summary>
     public static readonly DependencyProperty ZoomLimitProperty =
         DependencyProperty.RegisterAttached("ZoomLimit", typeof(double), typeof(TextScale), new PropertyMetadata(0.0, OnZoomLimitChanged));
@@ -82,8 +85,9 @@ public static class TextScale
         DependencyProperty.RegisterAttached("Grows", typeof(bool), typeof(TextScale), new PropertyMetadata(false, OnGrowsChanged));
 
     /// <summary>
-    /// Set to true on a window of the family's one column (DESIGN_SYSTEM.md section 5, "Widths"): it keeps its width until the text is <see cref="WideFrom"/> percent, and is half as wide
-    /// again from there. Its height still grows with the text (<see cref="GrowsProperty"/>).
+    /// Set to true on a window of the family's one column (DESIGN_SYSTEM.md section 5, "Widths"): it keeps its width until the text is
+    /// <see cref="WideFrom"/> percent, and is half as wide again from there. Its height still grows with the text
+    /// (<see cref="GrowsProperty"/>).
     /// </summary>
     public static readonly DependencyProperty ColumnProperty =
         DependencyProperty.RegisterAttached("Column", typeof(bool), typeof(TextScale), new PropertyMetadata(false));
@@ -129,7 +133,7 @@ public static class TextScale
     /// <param name="percent">Any number.</param>
     public static int Clamp(int percent) => Math.Clamp(percent, MinPercent, MaxPercent);
 
-    /// <summary>The setting as Windows keeps it: a number in the registry. Anything else (nothing, text, a number out of range) is held to 100 to 225, or 100.</summary>
+    /// <summary>The registry's number, held to 100 to 225. Anything else (nothing, text) is 100.</summary>
     /// <param name="stored">What the registry holds, or null.</param>
     public static int Parse(object? stored) => stored is int number ? Clamp(number) : MinPercent;
 
@@ -151,10 +155,7 @@ public static class TextScale
         }
     }
 
-    /// <summary>
-    /// Reads the setting again and, if it changed, tells every window that follows it. Called when Windows says its settings changed
-    /// and when its registry key does; cheap, and safe from any thread.
-    /// </summary>
+    /// <summary>Reads the setting again and, if it changed, tells every window that follows it. Safe from any thread.</summary>
     public static void Refresh()
     {
         int now = Clamp(Reader());
@@ -399,7 +400,10 @@ public static class TextScale
 
     private static readonly DependencyProperty GrowerProperty = DependencyProperty.RegisterAttached("Grower", typeof(Grower), typeof(TextScale));
 
-    /// <summary>The size the person gave a window that grows with the text, as it is at 100% text (<see cref="Placement"/>); null when they left it at its designed size, or cannot size it.</summary>
+    /// <summary>
+    /// The size the person gave a window that grows with the text, as it is at 100% text (<see cref="Placement"/>); null when they left it
+    /// at its designed size, or cannot size it.
+    /// </summary>
     /// <param name="window">The window.</param>
     internal static Size? ChosenSize(Window window) => (window.GetValue(GrowerProperty) as Grower)?.Chosen();
 
@@ -532,8 +536,10 @@ public static class TextScale
             ScreenFollower.Of(_window).Refit(force: true);   // the Size of the rule, from what was chosen and not from what this screen let through
         }
 
-        /// <summary>Whether a size-to-content window still fits its content at <paramref name="size"/>. WPF stops fitting on a resize,
-        /// but also on a maximise, when the window still has the size its content gave it.</summary>
+        /// <summary>
+        /// Whether a size-to-content window still fits its content at <paramref name="size"/>. WPF stops fitting on a resize, but also on a
+        /// maximise, when the window still has the size its content gave it.
+        /// </summary>
         private bool FitsContent(Size size) => _designedFit != SizeToContent.Manual
             && (_window.SizeToContent == _designedFit || (_content is { } content && Designed.Is(size.Width, content.Width) && Designed.Is(size.Height, content.Height)));
 
@@ -550,17 +556,18 @@ public static class TextScale
 
         private void OnChanged(object? sender, PropertyChangedEventArgs e) => ScreenFollower.Of(_window).Refit(force: true);
 
-        /// <summary>Sizes the window for the current text size and the usable <paramref name="area"/> of its screen, from its designed size.
-        /// <paramref name="suggested"/> is unused: <see cref="Note"/> has already taken any size the person chose.</summary>
+        /// <summary>
+        /// Sizes the window for the current text size and the usable <paramref name="area"/> of its screen, from its designed size.
+        /// <paramref name="suggested"/> is unused: <see cref="Note"/> has already taken any size the person chose.
+        /// </summary>
         private void Apply(Rect area, Size? suggested)
         {
             double growth = GrowthFor(Factor);
             double across = !GetColumn(_window) ? growth : Percent >= WideFrom ? Wider : 1;
             double most = Math.Max(0, ScreenShare * area.Height);
             double widest = Math.Max(0, ScreenShare * area.Width);
-            // each size is worked out from the size the window was designed at, not from the last answer, which a clamp to a small screen may have cut;
-            // all four are worked out before any is set (a minimum above the width or height makes the window raise it by itself); the minimums grow with the text
-            // too, so a window made as small as it goes still holds its bigger words
+            // Each is worked out from the designed size, not from the last answer, which a clamp to a small screen may have cut, and all
+            // four before any is set: a minimum above the width or height makes the window raise it by itself.
             double minWidth = _minWidth.At(_window.MinWidth, _appliedAcross, across, v => Math.Min(v, widest), chosen: true);
             double minHeight = _minHeight.At(_window.MinHeight, _applied, growth, v => Math.Min(v, most), chosen: true);
             double width = _width.At(Side(_window.Width, SizeToContent.Width), _appliedAcross, across, v => Math.Clamp(v, minWidth, Math.Max(minWidth, widest)), chosen: false);
@@ -583,8 +590,10 @@ public static class TextScale
             (_applied, _appliedAcross) = (growth, across);
         }
 
-        /// <summary>Records a width or height the person chose since the last Size (letting go of a resize runs no Size). A size from the
-        /// DPI-change rectangle Windows suggested (<paramref name="suggested"/>), from a screen clamp or from the content is not theirs.</summary>
+        /// <summary>
+        /// Records a width or height the person chose since the last Size (letting go of a resize runs no Size). A size from the DPI-change
+        /// rectangle Windows suggested (<paramref name="suggested"/>), from a screen clamp or from the content is not theirs.
+        /// </summary>
         private void Note(Size now, Size? suggested)
         {
             if (_window.WindowState != WindowState.Normal) { _fitAgain = FitsContent(now); }   // it was just maximised or minimised
@@ -594,9 +603,9 @@ public static class TextScale
         }
 
         /// <summary>
-        /// One size of the window and what it was designed at: the size it has at 100%. A change by anyone else (the person resizing the window, the
-        /// window's own code) is taken as the new size at the growth it was made at; the rectangle Windows suggests for a DPI change is not (it is no one's choice, and it
-        /// is the size the window had at the old DPI, which a screen with more room should not be held to).
+        /// One size of the window and what it was designed at: the size it has at 100%. A change by anyone else (the person, the window's
+        /// own code) is taken as the new size at the growth it was made at. The rectangle Windows suggests for a DPI change is not: it is
+        /// no one's choice.
         /// </summary>
         private sealed class Designed
         {
@@ -621,7 +630,10 @@ public static class TextScale
                 return next;
             }
 
-            /// <summary>Takes <paramref name="current"/> as the size at <paramref name="applied"/> growth when it is someone's choice: it is not what was last set, and <paramref name="chosen"/>.</summary>
+            /// <summary>
+            /// Takes <paramref name="current"/> as the size at <paramref name="applied"/> growth when it is someone's choice: it is not
+            /// what was last set, and <paramref name="chosen"/>.
+            /// </summary>
             internal void Note(double current, double applied, bool chosen)
             {
                 if (double.IsNaN(current) || double.IsInfinity(current)) { return; }
@@ -632,7 +644,10 @@ public static class TextScale
                 }
             }
 
-            /// <summary>Whether a size the window has is <paramref name="size"/>: WPF rounds a window to whole device pixels, so what it holds can differ from what was set by a fraction.</summary>
+            /// <summary>
+            /// Whether a size the window has is <paramref name="size"/>. WPF rounds a window to whole device pixels, so the two can differ
+            /// by a fraction.
+            /// </summary>
             internal static bool Is(double current, double? size) => size is { } s && !double.IsNaN(s) && Math.Abs(current - s) <= 1.0;
         }
     }
@@ -651,8 +666,10 @@ public static class TextScale
         private readonly ManualResetEvent _stop = new(false);
         private readonly Thread _thread;
 
-        /// <summary>Watches <paramref name="keyPath"/> under the current user; the key may not exist until the person first changes an Accessibility setting.
-        /// <paramref name="changed"/> runs on a worker thread when a value under it is set, and about every <paramref name="retry"/> while the key is missing.</summary>
+        /// <summary>
+        /// Watches <paramref name="keyPath"/> under the current user; the key may not exist until the person first changes an Accessibility
+        /// setting, and is then looked for about every <paramref name="retry"/>. <paramref name="changed"/> runs on a worker thread.
+        /// </summary>
         internal Watcher(string keyPath, Action changed, TimeSpan retry)
         {
             (_keyPath, _changed, _retry) = (keyPath, changed, retry);

@@ -16,8 +16,8 @@ using System.Windows.Controls;
 namespace Sgc.Shell;
 
 /// <summary>
-/// The box an app's mark is drawn in. A plain Viewbox has no automation peer, so a screen reader never hears its name; this one
-/// is an image named by AutomationProperties.Name, with the shapes inside it hidden from the tree.
+/// The box an app's mark is drawn in. A plain Viewbox has no automation peer, so a screen reader never hears its name; this one is an image
+/// named by AutomationProperties.Name.
 /// </summary>
 public sealed class MarkView : Viewbox
 {

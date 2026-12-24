@@ -20,8 +20,8 @@ using Microsoft.Win32;
 namespace Sgc.Shell;
 
 /// <summary>
-/// What the tray icon has to be drawn for: the taskbar's theme, high contrast, and how many pixels Windows shows a tray icon
-/// at (16 at 100% scaling, 20 at 125%, 24 at 150%, 32 at 200%). When any of them changes the icons are drawn again.
+/// What the tray icon has to be drawn for: the taskbar's theme, high contrast, and how many pixels Windows shows a tray icon at (16 at 100%
+/// scaling, 32 at 200%).
 /// </summary>
 /// <param name="LightTaskbar">The taskbar is light (Windows' system theme is light).</param>
 /// <param name="HighContrast">A high contrast theme is on: the mark is the system's text colour on its window colour.</param>

@@ -18,10 +18,9 @@ using System.Windows.Input;
 namespace Sgc.Shell;
 
 /// <summary>
-/// Switches off the WPF content of every open app window while a question (or another window shown over it and waited for) is up.
-/// Windows disables those windows, but UI Automation (screen readers, voice control) still reports their buttons as enabled
-/// and can press them, e.g. Settings' Cancel closing Settings under its own question. With the content disabled, nothing can
-/// be invoked and screen readers are told so. A window can check <see cref="IsHeld"/> so it does not close beneath a question.
+/// Switches off the WPF content of every open app window while a question (or another window shown over it and waited for) is up. Windows
+/// disables those windows, but UI Automation (screen readers, voice control) still reports their buttons as enabled and can press them,
+/// e.g. Settings' Cancel under its own question. A window can check <see cref="IsHeld"/> so it does not close beneath a question.
 /// </summary>
 public static class ModalOwner
 {
@@ -41,12 +40,11 @@ public static class ModalOwner
     public static bool IsHeld(Window? window) => window is not null && Held.TryGetValue(window, out State? state) && state.Holds > 0;
 
     /// <summary>
-    /// Switches off the content of <paramref name="owner"/> and its whole family until the result is disposed, then puts it back,
-    /// with keyboard focus back in the owner where it still can be. The family is the top owner, every window shown under it, and any
-    /// other visible app window, because Windows disables them all and a screen reader reaches them all. The window about to be shown
-    /// is not visible yet, so it is never held. A null owner does nothing. Holds nest per window: a window comes back when its last
-    /// hold is disposed, in any order. If putting one window back throws, the others are still put back before the first error is
-    /// rethrown; if a hold fails part-way, the windows already held are released.
+    /// Switches off the content of <paramref name="owner"/> and every other visible app window until the result is disposed, then puts it
+    /// back, with keyboard focus back in the owner where it still can be. The window about to be shown is not visible yet, so it is never
+    /// held. A null owner does nothing. Holds nest per window: a window comes back when its last hold is disposed, in any order. If putting
+    /// one window back throws, the others are still put back before the first error is rethrown; if a hold fails part-way, the windows
+    /// already held are released.
     /// </summary>
     public static IDisposable Hold(Window? owner)
     {
@@ -68,7 +66,10 @@ public static class ModalOwner
         return new Everything(holds);
     }
 
-    /// <summary>The owner, every visible window under the window at the top of its owners (the main window, usually), and any other visible window of the application.</summary>
+    /// <summary>
+    /// The owner, every visible window under the window at the top of its owners (the main window, usually), and any other visible window
+    /// of the application.
+    /// </summary>
     private static List<Window> Family(Window owner)
     {
         Window top = owner;
@@ -131,13 +132,13 @@ public static class ModalOwner
             state.RestoreFocus = false;
             try
             {
-                // exactly what it was: no value of its own again when it had none (it may have been off only because the window above it was), else the one it had
+                // cleared when it had no value of its own: it may have been off only because the window above it was
                 if (ReferenceEquals(local, DependencyProperty.UnsetValue)) { content.ClearValue(UIElement.IsEnabledProperty); } else { content.SetValue(UIElement.IsEnabledProperty, local); }
             }
             finally
             {
-                // Only the window the question came from gets the keyboard back: Focus() brings its window forward, which would flash
-                // the main window (and a screen reader) to the front on every close. Other windows keep their focus until next brought forward.
+                // Only the window the question came from gets the keyboard back: Focus() brings its window forward, which would flash the
+                // main window to the front on every close.
                 if (restore && focus is UIElement { IsVisible: true, IsEnabled: true } element && window.IsVisible)
                 {
                     if (window.IsActive) { _ = element.Focus(); } else { FocusManager.SetFocusedElement(window, element); }

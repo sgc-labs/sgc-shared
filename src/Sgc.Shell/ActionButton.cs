@@ -18,11 +18,11 @@ using System.Windows.Input;
 namespace Sgc.Shell;
 
 /// <summary>
-/// The look of a window's one action button, which changes with what the action does (<c>DESIGN_SYSTEM.md</c> section 5: one main button per window, and removal is never
-/// the main button). An action that removes something wears the quiet-danger look, as a removal does wherever else it is offered (a question's "yes", setup's Remove,
-/// Settings' removal buttons). An action that gives way, because the window shows a button the state asks for more (as in a window of an older copy), is the secondary button,
-/// and that other button wears the main look. Every other action is the main, blue button. An app dresses its footer action with <see cref="Dress(Button, bool, bool, bool)"/>
-/// each time the action or the other button changes, so a removal can never be given the filled style by a forgotten case, and the window never shows two.
+/// The look of a window's one action button, which changes with what the action does (<c>DESIGN_SYSTEM.md</c> section 5: one main button
+/// per window, and removal is never the main button). A removal wears the quiet-danger look. An action that gives way, because the state
+/// asks for another button more, is the secondary button. Every other action is the main one. An app calls
+/// <see cref="Dress(Button, bool, bool, bool)"/> each time the action or the other button changes, so the window never shows two main
+/// buttons.
 /// </summary>
 public static class ActionButton
 {
@@ -56,7 +56,7 @@ public static class ActionButton
         Shield(button, asksForPermission);
     }
 
-    /// <summary>Gives the button the state asks for most the main look, or the secondary look while it is not that (a resource reference, so it follows the theme).</summary>
+    /// <summary>Gives the button the state asks for most the main look, or the secondary look while it is not that.</summary>
     /// <param name="button">A button outside the footer that can be the window's main one, such as an update's.</param>
     /// <param name="leads">True while it is the window's main button; the footer action is then dressed as giving way.</param>
     public static void Lead(Button button, bool leads)
@@ -66,9 +66,9 @@ public static class ActionButton
     }
 
     /// <summary>
-    /// Puts the UAC shield before the button's label, or takes it off (<c>DESIGN_SYSTEM.md</c> section 5, "Buttons that ask Windows for permission"). Only for an action that
-    /// always ends in Windows' permission prompt, never one that asks only sometimes: the shield promises the prompt. The label stays the button's content and its spoken name.
-    /// Where Windows gives no shield the button is left as it is.
+    /// Puts the UAC shield before the button's label, or takes it off (<c>DESIGN_SYSTEM.md</c> section 5, "Buttons that ask Windows for
+    /// permission"). Only for an action that always ends in Windows' permission prompt: the shield promises it. Where Windows gives no
+    /// shield the button is left as it is.
     /// </summary>
     /// <param name="button">The button.</param>
     /// <param name="asksForPermission">True to wear the shield, false to take it off.</param>
@@ -79,7 +79,7 @@ public static class ActionButton
     }
 
     /// <summary>
-    /// Gives a question's action its access key: Alt and its label's first letter, underlined while Alt is held (<c>DESIGN_SYSTEM.md</c> section 12). The label stays the
+    /// Gives a question's action its access key: Alt and its label's first letter (<c>DESIGN_SYSTEM.md</c> section 12). The label stays the
     /// button's content and its spoken name. The letter alone does nothing: going ahead is never one stray key.
     /// </summary>
     /// <param name="button">The button that goes ahead.</param>
@@ -89,8 +89,8 @@ public static class ActionButton
         button.ContentTemplate = (asksForPermission ? UacShield.CreateLabelTemplate(accessKey: true) : null) ?? new DataTemplate { VisualTree = CreateAccessKeyLabel() };
         AccessKeyManager.AddAccessKeyPressedHandler(button, (_, e) =>
         {
-            // WPF takes the letter alone as well when no text box has the keyboard. Enter for the main button comes the same way, and so does the question which letter a
-            // button has (no key), which is how a screen reader is told it: both are left alone
+            // WPF takes the letter alone as well when no text box has the keyboard. Enter for the main button comes the same way, and so
+            // does the question which letter a button has (no key), which is how a screen reader is told it: both are left alone
             if (e.Key is { } key && key != EnterKey && !AltIsHeld()) { e.Target = null; }
         });
     }

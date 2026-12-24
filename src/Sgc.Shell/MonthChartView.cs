@@ -22,10 +22,9 @@ using Sgc.Core;
 namespace Sgc.Shell;
 
 /// <summary>
-/// The 12-month chart in History: one bar per period, oldest first, with the allowance as a dashed line when set.
-/// Drawn like the 30-day chart (rounded bars on a baseline, scale at top, label under each bar); hovering a bar shows <see cref="MonthBar.Tip"/>.
-/// Partial periods (where history began part way, and the current one) get a lighter fill and dashed outline, so colour alone is not the only cue.
-/// Screen readers get the summary as the name and the bars as help text; <see cref="AllText"/> is the same text for Copy as text.
+/// The 12-month chart in History: one bar per period, oldest first, with the allowance as a dashed line when set. Partial periods (where
+/// history began part way, and the current one) get a lighter fill and dashed outline, so colour alone is not the only cue. Screen readers
+/// get the summary as the name and the bars as help text; <see cref="AllText"/> is the same text for Copy as text.
 /// </summary>
 public sealed class MonthChartView : FrameworkElement
 {

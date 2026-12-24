@@ -16,9 +16,9 @@ using System.Windows.Controls;
 namespace Sgc.Shell;
 
 /// <summary>
-/// A footer row: the first child at the start and the buttons at the end, on one line while they fit. Otherwise the
-/// buttons move below the first child, still at the end, and wrap among themselves, so nothing is cut off.
-/// Collapsed children take no room; children of different heights are centred on their line.
+/// A footer row: the first child at the start and the buttons at the end, on one line while they fit. Otherwise the buttons move below the
+/// first child, still at the end, and wrap among themselves, so nothing is cut off. Children of different heights are centred on their
+/// line.
 /// </summary>
 public sealed class EdgeRow : Panel
 {
@@ -35,16 +35,16 @@ public sealed class EdgeRow : Panel
     }
 
     /// <summary>
-    /// Put the rest below the first child though they would fit, at the start and 4 below: <see cref="EdgeRowList"/> sets it so its rows match.
-    /// A list's rows are a name and its value, so on two lines the value reads under the name, not across from it.
+    /// Put the rest below the first child though they would fit, at the start and 4 below: <see cref="EdgeRowList"/> sets it so its rows
+    /// match. A list's rows are a name and its value, so on two lines the value reads under the name.
     /// </summary>
     internal static readonly DependencyProperty StackedProperty =
         DependencyProperty.Register("Stacked", typeof(bool), typeof(EdgeRow),
             new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsArrange));
 
     /// <summary>
-    /// A stacked row of a list that another row follows keeps <see cref="ListStep"/> clear below it, so the next name
-    /// does not read as the end of this row's value: the space between rows is twice the space inside one.
+    /// A stacked row of a list that another row follows keeps <see cref="ListStep"/> clear below it, or the next name would read as the end
+    /// of this row's value.
     /// </summary>
     internal static readonly DependencyProperty FollowedProperty =
         DependencyProperty.Register("Followed", typeof(bool), typeof(EdgeRow),

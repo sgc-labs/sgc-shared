@@ -21,14 +21,14 @@ using System.Windows.Interop;
 namespace Sgc.Shell;
 
 /// <summary>
-/// Makes a window's text reachable from the keyboard and fit for the screen. A scroll viewer that cannot take focus
-/// moves only with a mouse wheel, so keyboard-only users on a small screen could not read the rest.
+/// Makes a window's text reachable from the keyboard and fit for the screen. A scroll viewer that cannot take focus moves only with a mouse
+/// wheel, so keyboard-only users on a small screen could not read the rest.
 /// </summary>
 public static class ScrollAccess
 {
     /// <summary>
-    /// Lets the keyboard reach a scroll viewer exactly while there is something to scroll to (Tab to it, then the arrow, Page and
-    /// Home/End keys move it), and gives it a name for a screen reader. While everything fits it is not a stop, so Tab skips it.
+    /// Lets the keyboard reach a scroll viewer exactly while there is something to scroll to, and gives it a name for a screen reader.
+    /// While everything fits it is not a stop, so Tab skips it.
     /// </summary>
     /// <param name="viewer">The scroll viewer.</param>
     /// <param name="name">What a screen reader calls it, such as "About Sample App, scrolling text".</param>
@@ -37,24 +37,23 @@ public static class ScrollAccess
         ArgumentNullException.ThrowIfNull(viewer);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         AutomationProperties.SetName(viewer, name);
-        // the scroll bar is managed only for a viewer that was given Auto; one whose XAML says Hidden (it scrolls with keys and wheel and wants no bar) or Visible is left as it is
+        // one whose XAML says Hidden (it scrolls with keys and wheel and wants no bar) or Visible is left as it is
         bool managesBar = viewer.VerticalScrollBarVisibility == ScrollBarVisibility.Auto;
         Update(viewer, managesBar);
         viewer.ScrollChanged += (_, _) => Update(viewer, managesBar);
         viewer.SizeChanged += (_, e) =>
         {
-            // A new height asks the question afresh, without the bar. A bar narrows the text, narrower text can be a line longer, and that line alone would keep the bar up:
-            // one that a shorter layout on the way here put up would stay on a viewer that holds all its text. Taking it away changes the width of the view, so
-            // ScrollChanged follows and decides. Only for a height: a viewer as wide as its content changes width with the bar, and would go round for ever.
+            // A new height asks the question afresh, without the bar: a bar narrows the text, narrower text can be a line longer, and that
+            // line alone would keep the bar up. ScrollChanged follows and decides. Only for a height: a viewer as wide as its content
+            // changes width with the bar, and would go round for ever.
             if (managesBar && e.HeightChanged && viewer.ComputedVerticalScrollBarVisibility == Visibility.Visible) { viewer.VerticalScrollBarVisibility = ScrollBarVisibility.Hidden; }
             else { Update(viewer, managesBar); }
         };
     }
 
     /// <summary>
-    /// Keeps a window, unless it is maximised, no taller or wider than the usable area of its screen, so its lower part and buttons stay on screen. If it grows
-    /// after opening (a "Learn more" opens, a progress window ends) or moves to another screen, it is moved up or left just far enough.
-    /// The rule lives in <see cref="ScreenFollower"/>.
+    /// Keeps a window, unless it is maximised, no taller or wider than the usable area of its screen. If it grows after opening (a "Learn
+    /// more" opens) or moves to another screen, it is moved up or left just far enough. The rule lives in <see cref="ScreenFollower"/>.
     /// </summary>
     public static void FitToScreen(Window window)
     {
@@ -62,10 +61,7 @@ public static class ScrollAccess
         ScreenFollower.Of(window).Limit();
     }
 
-    /// <summary>
-    /// Usable area of the window's screen in the window's own units, or the main screen's while the window is not shown.
-    /// For sizing a window to its own screen, not the main one.
-    /// </summary>
+    /// <summary>Usable area of the window's screen in the window's own units, or the main screen's while the window is not shown.</summary>
     internal static Rect WorkAreaOf(Window window)
     {
         ArgumentNullException.ThrowIfNull(window);
@@ -86,13 +82,14 @@ public static class ScrollAccess
     }
 
     /// <summary>
-    /// Where a window may be moved to in the usable area <paramref name="area"/>: one kept in front ends before a taskbar that hides at the right or the bottom (<see cref="HiddenTaskbar"/>). Any other
-    /// may stay flush: it does not keep the taskbar in, and Windows Snap or FancyZones may have put it there. The left and the top stay, as a window is only ever moved towards them. This is for a
-    /// place, never for a largest size: with a largest size below the usable area, Windows maximises a window short of the screen's edges (seen in WindowBarTests). So a window that is itself as
-    /// large as the usable area still covers that edge.
+    /// Where a window may be moved to in the usable area <paramref name="area"/>: one kept in front ends before a taskbar that hides at the
+    /// right or the bottom (<see cref="HiddenTaskbar"/>). Any other may stay flush: it does not keep the taskbar in, and Windows Snap or
+    /// FancyZones may have put it there. This is for a place, never for a largest size: with one below the usable area, Windows maximises a
+    /// window short of the screen's edges. So a window as large as the usable area still covers that edge.
     /// </summary>
     /// <param name="window">The window.</param>
-    /// <param name="area">The usable area in the window's units. Its screen is the one that counts: a window that has just grown may be mostly on the next one.</param>
+    /// <param name="area">The usable area in the window's units. Its screen is the one that counts: a window that has just grown may be
+    /// mostly on the next one.</param>
     internal static Rect RoomIn(Window window, Rect area)
     {
         const int ExtendedStyle = -20, Topmost = 0x8;   // GWL_EXSTYLE, WS_EX_TOPMOST: Windows gives it to the windows that one kept in front owns too
@@ -108,8 +105,8 @@ public static class ScrollAccess
     }
 
     /// <summary>
-    /// Converts a screen's usable area from device pixels to the window's units (DIPs at its current DPI): at 125%, 1366 by 728 becomes 1093 by 582.
-    /// The position is scaled too, so a screen to the right starts where the window's Left says it does.
+    /// Converts a screen's usable area from device pixels to the window's units (DIPs at its current DPI): at 125%, 1366 by 728 becomes
+    /// 1093 by 582. The position is scaled too, so a screen to the right starts where the window's Left says it does.
     /// </summary>
     /// <param name="fromDevice">The window's transform from device pixels to its units.</param>
     internal static Rect WorkInUnits(int left, int top, int right, int bottom, System.Windows.Media.Matrix fromDevice)
@@ -124,15 +121,15 @@ public static class ScrollAccess
     private static Func<Window, Rect?>? s_workAreaOf;
 
     /// <summary>
-    /// For the tests: a screen that stands in for the real one, for the windows it answers for (null for the others, which are on the real one), set once by a test project. It is
-    /// what a window out of sight is on (a roomy screen, so that a window drawn whole is not held to the small real screen of the PC the tests run on), and, when the tests run on
-    /// the small screen of GitHub's runner emulated (<c>SGC_EMULATE_SMALL_SCREEN=1</c>), that screen. A made-up area on this thread (<see cref="UseWorkArea"/>) is stronger than it. Null in the product.
+    /// For the tests: a screen that stands in for the real one, for the windows it answers for (null for the others), set once by a test
+    /// project, so that a window is not held to the small real screen of the PC the tests run on. A made-up area on this thread
+    /// (<see cref="UseWorkArea"/>) is stronger than it. Null in the product.
     /// </summary>
     internal static Func<Window, Rect?>? TestScreenOf { get; set; }
 
     /// <summary>
-    /// For the tests: whether a made-up usable area (<see cref="UseWorkArea"/>) is in use on this thread. The size a window on a made-up screen can really reach is that screen's, which is the
-    /// tests' business, not the real screen's Windows limits it to (Sgc.TestSupport's ScreenLimits).
+    /// For the tests: whether a made-up usable area (<see cref="UseWorkArea"/>) is in use on this thread. The size a window can really
+    /// reach is then that screen's, not the real one's.
     /// </summary>
     internal static bool MadeUpWorkAreaInUse => s_workAreaOf is not null;
 
@@ -150,8 +147,9 @@ public static class ScrollAccess
     }
 
     /// <summary>
-    /// The Place of the rule in <see cref="ScreenFollower"/>: moves a window up or left, if need be, so that all a person sees of it (not its invisible borders) is in <paramref name="workArea"/> (in the window's own units,
-    /// device-independent pixels). A window that is not on the area at its top left (one that is deliberately out of sight) is left where it is.
+    /// The Place of the rule in <see cref="ScreenFollower"/>: moves a window up or left, if need be, so that all a person sees of it is in
+    /// <paramref name="workArea"/> (in the window's own units). A window that is not on the area at its top left is out of sight on purpose
+    /// and is left where it is.
     /// </summary>
     /// <param name="window">The window.</param>
     /// <param name="workArea">The usable area of the screen.</param>
@@ -170,7 +168,10 @@ public static class ScrollAccess
         if (left + width > room.Right + 0.5) { window.Left = Math.Max(room.Left, room.Right - width); }
     }
 
-    /// <summary>The usable area, made larger on each side by the window's invisible border there: where the window's own rectangle may be while all a person sees of it is in the area.</summary>
+    /// <summary>
+    /// The usable area made larger by the window's invisible borders: where its own rectangle may be while all a person sees of it is in
+    /// the area.
+    /// </summary>
     private static Rect AreaWithBorders(Window window, Rect workArea)
     {
         if (PresentationSource.FromVisual(window)?.CompositionTarget is not { } target) { return workArea; }
@@ -210,18 +211,20 @@ public static class ScrollAccess
     }
 
     /// <summary>
-    /// How much content, in DIPs, may be out of view before a viewer counts as scrollable. Layout rounds to whole pixels, so a viewer that fits
-    /// can still report a fraction of a pixel; a tab stop and scroll bar for that would be noise. One unit hides at most a descender, never a word.
+    /// How much content, in DIPs, may be out of view before a viewer counts as scrollable. Layout rounds to whole pixels, so a viewer that
+    /// fits can still report a fraction of one. One unit hides at most a descender.
     /// </summary>
     internal const double ScrollTolerance = 1.0;
 
     /// <summary>
-    /// Layout does its sums in floating point, so an overhang of exactly one unit can come out as 1.0000000000000002; this much more is still "exactly one". Far smaller than anything
-    /// a person could see (a thousandth of a unit), far larger than the rounding of a sum.
+    /// Layout does its sums in floating point, so an overhang of exactly one unit can come out as 1.0000000000000002; this much more is
+    /// still "exactly one".
     /// </summary>
     internal const double ScrollEpsilon = 0.001;
 
-    /// <summary>Whether <paramref name="overhang"/> units of content out of view is something to scroll to: more than <see cref="ScrollTolerance"/>, which itself is not.</summary>
+    /// <summary>
+    /// Whether <paramref name="overhang"/> units of content out of view is something to scroll to: more than <see cref="ScrollTolerance"/>.
+    /// </summary>
     /// <param name="overhang">The viewer's ScrollableHeight.</param>
     public static bool NeedsScrolling(double overhang) => overhang > ScrollTolerance + ScrollEpsilon;
 
@@ -230,13 +233,13 @@ public static class ScrollAccess
         bool scrolls = NeedsScrolling(viewer.ScrollableHeight);
         viewer.Focusable = scrolls;
         viewer.IsTabStop = scrolls;
-        // the scroll bar follows the same rule: WPF's own "Auto" draws one for a fraction of a pixel (the wheel still works when it is hidden)
+        // WPF's own "Auto" draws a bar for a fraction of a pixel (the wheel still works when it is hidden)
         if (managesBar) { viewer.VerticalScrollBarVisibility = scrolls ? ScrollBarVisibility.Auto : ScrollBarVisibility.Hidden; }
     }
 
     /// <summary>
-    /// Set to true on an expander to scroll its content into view when opened. Near the foot of a scrolling window it would open below the fold,
-    /// unseen by the user and the screen reader. <see cref="ScrollOpenedIntoView"/> says what is shown.
+    /// Set to true on an expander to scroll its content into view when opened: near the foot of a scrolling window it would open below the
+    /// fold, unseen. <see cref="ScrollOpenedIntoView"/> says what is shown.
     /// </summary>
     public static readonly DependencyProperty RevealWhenOpenedProperty =
         DependencyProperty.RegisterAttached("RevealWhenOpened", typeof(bool), typeof(ScrollAccess), new PropertyMetadata(false, OnRevealChanged));
@@ -273,20 +276,16 @@ public static class ScrollAccess
     }
 
     /// <summary>
-    /// Scrolls the viewer that holds an opened expander so that what it opened is seen, once, by working out where it should stand and going there. What is seen: the whole of the
-    /// expander, header and text, when that fits in the viewer; when it does not but the text alone does, the text down to its last line at the foot of the viewer, with as much of the
-    /// header above it as is left, unless that would hide more than half of the header (the header holds the keyboard, and a focus that is mostly out of sight is lost), and then the
-    /// header's top is put at the viewer's top and the end of the text may be below the fold, to be scrolled to; when the text alone is taller than the viewer, the header at the top
-    /// with the first line of the text under it, and the rest by scrolling. A viewer that already shows what it should is not moved, and one that scrolls is never moved past its ends.
-    /// When the text cannot be told from the rest of the expander, the header's top is put at the viewer's top, the one place that shows the header whatever the text is.
+    /// Scrolls the viewer that holds an opened expander, once, so that what it opened is seen: the whole expander when it fits; else the
+    /// text down to its last line, unless that would hide more than half of the header; else the header's top at the viewer's top, also
+    /// when the text cannot be told from the rest of the expander.
     /// </summary>
     /// <remarks>
-    /// Not <c>BringIntoView</c>, which this used to call on the expander and then, with the keyboard on the header, on the header: the second request is worked out against a scroll position the
-    /// first has set but layout has not yet applied, and takes the view back to where it was, so the text of a "Learn more" opened with the keyboard or a click (both leave the header focused)
-    /// stayed half under the footer (found on the packed 0.9.8 build). One computed position has no second request to undo it. After a click or a key the keyboard is on the header, the control
-    /// that was pressed, and stays there, so Enter or Space closes it again and a screen reader goes on from it into what opened. When a screen reader or code opens it through UI
-    /// Automation, the keyboard stays where the person had it, unless the scroll would take that mostly out of sight in the same viewer: then it is put on the header, where the new
-    /// text begins, without the request to be brought into view that WPF makes for an element given the keyboard (the position worked out here shows the header).
+    /// Not <c>BringIntoView</c> on the expander and then on the header: the second request is worked out against a scroll position the
+    /// first has set but layout has not yet applied, and takes the view back to where it was.
+    /// <para>After a click or a key the keyboard stays on the header, so Enter or Space closes it again. When a screen reader or code opens
+    /// it through UI Automation, the keyboard stays where the person had it, unless the scroll would take that mostly out of sight in the
+    /// same viewer: then it goes to the header.</para>
     /// </remarks>
     /// <param name="expander">The expander, opened.</param>
     internal static void ScrollOpenedIntoView(Expander expander)
@@ -301,7 +300,7 @@ public static class ScrollAccess
         if (viewer?.Template?.FindName("PART_ScrollContentPresenter", viewer) is not FrameworkElement presenter) { return; }
         viewer.UpdateLayout();   // the text that was just made visible is measured, whatever has or has not run before this
         double view = viewer.ViewportHeight;
-        // where it stands now, in the coordinates of the part of the viewer that shows the content: what is between 0 and the viewport's height is seen
+        // in the coordinates of the part of the viewer that shows the content: what is between 0 and the viewport's height is seen
         Rect whole = expander.TransformToAncestor(presenter).TransformBounds(new Rect(expander.RenderSize));
         Rect? text = OpenedText(expander, presenter);
         // how far down to go from where it stands now (up, when it is below zero)
@@ -314,9 +313,8 @@ public static class ScrollAccess
     }
 
     /// <summary>
-    /// If the reveal's scroll (<paramref name="down"/> units) would mostly hide the focused element elsewhere in the same viewer (a screen reader or code
-    /// opened it), moves the keyboard to the expander's header, since an out-of-sight focus is lost. Leaves focus alone on the header or opened text,
-    /// outside the viewer, or at least half in sight.
+    /// If the reveal's scroll (<paramref name="down"/> units) would mostly hide the focused element elsewhere in the same viewer (a screen
+    /// reader or code opened it), moves the keyboard to the expander's header, since an out-of-sight focus is lost.
     /// </summary>
     private static void KeepTheKeyboardInSight(Expander expander, FrameworkElement presenter, double down, double view)
     {
@@ -327,9 +325,9 @@ public static class ScrollAccess
         double shown = Math.Max(0, Math.Min(at.Bottom, view) - Math.Max(at.Top, 0));
         if (shown * 2 >= at.Height - ScrollEpsilon) { return; }
         if (HeaderOf(expander, expander) is not { } header) { return; }
-        // the window's choice of what has the keyboard, which moves the keyboard too when the window has it (and takes nothing from another window when it does not). Not Focus():
-        // that gives the header the keyboard before it is the window's choice, and WPF then asks for it to be brought into view, a second request that would undo the position
-        // worked out here, which shows the header
+        // Not Focus(): that gives the header the keyboard before it is the window's choice, and WPF then asks for it to be brought into
+        // view, a second request that would undo the position worked out here. This also takes nothing from another window that has the
+        // keyboard.
         FocusManager.SetFocusedElement(FocusManager.GetFocusScope(header), header);
     }
 
@@ -355,7 +353,10 @@ public static class ScrollAccess
         return hidden > (header / 2) + ScrollEpsilon ? whole.Top : move;
     }
 
-    /// <summary>Where the opened text is, in the coordinates of <paramref name="space"/>: the content itself when it is an element, else what the template shows it in; null when neither can be found.</summary>
+    /// <summary>
+    /// Where the opened text is, in the coordinates of <paramref name="space"/>: the content itself when it is an element, else what the
+    /// template shows it in; null when neither can be found.
+    /// </summary>
     private static Rect? OpenedText(Expander expander, FrameworkElement space)
     {
         FrameworkElement? shown = expander.Content as FrameworkElement ?? ContentPresenterOf(expander, expander.Content);

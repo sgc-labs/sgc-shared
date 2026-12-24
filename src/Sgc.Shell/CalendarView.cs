@@ -24,12 +24,12 @@ using Sgc.Core;
 namespace Sgc.Shell;
 
 /// <summary>
-/// The calendar in History: one month at a time, each day shaded by how much the PC used and marked with a small triangle
-/// when it had an outage, a legend underneath, and buttons for the month before and after. The shade is also a bar rising from the foot of
-/// the day, so the amount never rests on colour alone, and in a high contrast theme only the bar and Windows' own colours are used.
-/// Every day is a button a screen reader names ('3 November, 4.20 gigabytes, 1 outage') and says more about on hover (the tooltip), and the
-/// arrow keys move between days (up and down by a week, past the end of a month into the next, Page Up and Page Down by a month, Home and End
-/// to the first and last day). Clicking a day, or Enter on it, raises <see cref="DaySelected"/>: History shows that day's hours.
+/// The calendar in History: one month at a time, each day shaded by how much the PC used and marked with a small triangle when it had an
+/// outage. The shade is also a bar rising from the foot of the day, so the amount never rests on colour alone, and in a high contrast theme
+/// only the bar is used.
+/// <para>Every day is a button a screen reader names ('3 November, 4.20 gigabytes, 1 outage'). The arrow keys move between days (up and
+/// down by a week), Page Up and Page Down by a month, Home and End to the first and last day. Clicking a day, or Enter on it, raises
+/// <see cref="DaySelected"/>.</para>
 /// </summary>
 public sealed class CalendarView : UserControl
 {
@@ -176,7 +176,7 @@ public sealed class CalendarView : UserControl
         if (e.Property == ForegroundProperty) { Recolour(); }   // the theme changed: the shades are worked out from the text colour
     }
 
-    // The colours of now on the days and the legend already there: the days are not made again, so the one that has the keyboard keeps it.
+    // The days are not made again, so the one that has the keyboard keeps it.
     private void Recolour()
     {
         HistoryPalette p = Palette();
@@ -229,8 +229,8 @@ public sealed class CalendarView : UserControl
     {
         if (_month is not CalendarMonth m) { return; }
         HistoryPalette p = Palette();
-        // a new month is announced (WPF raises no live-region change by itself); the first month shown, and the same month shown
-        // again, are not: the person did not change them
+        // WPF raises no live-region change by itself. The first month shown, and the same month shown again, are not announced: the person
+        // did not change them.
         bool newMonth = _title.Text.Length > 0 && !string.Equals(_title.Text, m.Title, StringComparison.Ordinal);
         _title.Text = m.Title;
         AutomationProperties.SetName(_title, m.Title);

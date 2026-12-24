@@ -19,12 +19,10 @@ using Sgc.Core;
 namespace Sgc.Shell;
 
 /// <summary>
-/// A tray app's own mark with a small health badge at the bottom right. The mark is the app's hand-drawn pixel map for the size
-/// Windows shows (16, 20, 24 or 32 pixels at 100%, 125%, 150% and 200% scaling), written pixel for pixel so no edge is blurred by
-/// Windows shrinking a larger picture; the badge is drawn smoothly on top, on a white disc (the system's window colour in high
-/// contrast) so it can be told from the mark on a dark or a light taskbar. The badge's colour is never the only signal: each level
-/// has its own shape, and the tooltip says the same in words. While an app is still checking it has no state to show,
-/// and the mark is drawn alone, with no badge (DESIGN_SYSTEM section 12: checking has no state shape).
+/// A tray app's own mark with a small health badge at the bottom right. The mark is the app's pixel map for the size Windows shows, written
+/// pixel for pixel so no edge is blurred. The badge sits on a white disc (the window colour in high contrast) so it can be told from the
+/// mark on a dark or a light taskbar, and each level has its own shape. While an app is still checking, the mark is drawn alone
+/// (DESIGN_SYSTEM section 12).
 /// </summary>
 public static class TrayIconPainter
 {
@@ -39,9 +37,8 @@ public static class TrayIconPainter
     private const int Samples = 8;
 
     /// <summary>
-    /// The badge colour for a level: the light-set state colour (DESIGN_SYSTEM section 2.2), as the badge always sits on a white disc.
-    /// Copies of <c>Brand.Good</c>, <c>Brand.Paused</c>, <c>Brand.Warning</c> and <c>Brand.Problem</c> in <c>BrandLight.xaml</c>, since the tray has no window resources; a test fails if they differ.
-    /// Each is at least 3:1 on white; Paused is over 5:1, as on a light taskbar the disc does not stand out.
+    /// The badge colour for a level: the light-set state colour (DESIGN_SYSTEM section 2.2), as the badge sits on a white disc. Copied from
+    /// <c>BrandLight.xaml</c>, since the tray has no window resources; a test fails if they differ.
     /// </summary>
     public static Color DotColour(SummaryLevel level) => level switch
     {
@@ -52,8 +49,8 @@ public static class TrayIconPainter
     };
 
     /// <summary>
-    /// The icon for a level and look, as a frozen bitmap <see cref="TrayLook.Size"/> pixels square. Each level has its own shape so states
-    /// read without colour: filled circle for working, ring for paused, triangle for warning, diamond for problem.
+    /// The icon for a level and look, as a frozen bitmap <see cref="TrayLook.Size"/> pixels square. Each level has its own shape, so states
+    /// read without colour.
     /// </summary>
     public static BitmapSource Render(TrayMarkSet marks, SummaryLevel level, TrayLook look) => Picture(marks, level, look);
 
@@ -68,9 +65,9 @@ public static class TrayIconPainter
         TrayMarkLook set = look.HighContrast ? marks.HighContrast : look.LightTaskbar ? marks.Light : marks.Dark;
         float[] px = new float[size * size * 4];   // premultiplied red, green, blue, alpha, each 0 to 1
 
-        // Each pixel takes each map pixel in the share of it that the map pixel covers. At a whole multiple of the map (16, 20, 24, 32, 48) that is one
-        // map pixel whole, as nearest-neighbour gave; between (28 at 175%, 36 at 225%) every map column counts the same, where nearest-neighbour drew some twice
-        // and some once, so the ring came out lumpy. The map pixels of one picture do not overlap, so their shares add up.
+        // Each pixel takes each map pixel in the share of it that the map pixel covers. Nearest-neighbour drew some map columns twice and
+        // some once between whole multiples (28 at 175%, 36 at 225%), so the ring came out lumpy. The map pixels of one picture do not
+        // overlap, so their shares add up.
         TrayPixelMap map = set.MapFor(size);
         double step = map.Size / (double)size;   // map pixels per pixel
         for (int y = 0; y < size; y++)
@@ -136,8 +133,8 @@ public static class TrayIconPainter
     }
 
     /// <summary>
-    /// The same picture as a Windows icon. The tray library cannot take a bitmap drawn in memory (it crashed the app at start),
-    /// nor one with no file address, so the icon is handed over whole. It owns its handle; make a few, once.
+    /// The same picture as a Windows icon. The tray library cannot take a bitmap drawn in memory (it crashed the app at start), nor one
+    /// with no file address. It owns its handle; make a few, once.
     /// </summary>
     public static System.Drawing.Icon RenderIcon(TrayMarkSet marks, SummaryLevel level, TrayLook look) => ToIcon(Render(marks, level, look));
 
@@ -186,7 +183,7 @@ public static class TrayIconPainter
         }
     }
 
-    /// <summary>Adds a colour on <paramref name="share"/> of a pixel (0 to 1) that nothing else in the same picture covers: shares side by side add up.</summary>
+    /// <summary>Adds a colour on <paramref name="share"/> of a pixel (0 to 1) that nothing else in the same picture covers.</summary>
     private static void Add(float[] px, int at, Color colour, float share)
     {
         float a = colour.A / 255f * share;

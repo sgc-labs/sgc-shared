@@ -17,9 +17,8 @@ using System.Windows.Controls.Primitives;
 namespace Sgc.Shell;
 
 /// <summary>
-/// Lays out a footer's buttons (DESIGN_SYSTEM section 5) in order at the row's end, the last (primary) one rightmost.
-/// If they do not fit on one line, they wrap onto more end-aligned lines with <see cref="Gap"/> between lines too; nothing is cut off.
-/// Collapsed buttons take no room, and buttons are centred vertically on their line. The row supplies the gap, so buttons need no margins.
+/// Lays out a footer's buttons (DESIGN_SYSTEM section 5) in order at the row's end, the last (primary) one rightmost. If they do not fit on
+/// one line, they wrap onto more end-aligned lines; nothing is cut off. The row supplies the gap, so buttons need no margins.
 /// </summary>
 public sealed class ButtonRow : Panel
 {
@@ -57,7 +56,10 @@ public sealed class ButtonRow : Panel
         set => SetValue(ClosedUpProperty, value);
     }
 
-    /// <summary>The space under a line of links: an outline stands 2 inside a link's height, so with 4 more two of them keep 8 (<c>DESIGN_SYSTEM.md</c> section 5).</summary>
+    /// <summary>
+    /// The space under a line of links: an outline stands 2 inside a link's height, so with 4 more two of them keep 8
+    /// (<c>DESIGN_SYSTEM.md</c> section 5).
+    /// </summary>
     internal const double UnderLinks = 4;
 
     private double Under(List<UIElement> line) => !ClosedUp ? Gap : line.Any(c => c is ButtonBase) ? UnderLinks : 0;

@@ -18,12 +18,11 @@ using System.Windows.Input;
 namespace Sgc.Shell;
 
 /// <summary>
-/// A question with two buttons named for what they do, or a notice with Close and an optional fix button.
-/// The text is the question, one line on what happens, and Learn more (<see cref="ConfirmCopy"/>).
-/// It is an app window, not a Windows message box, so it follows Windows' Text size.
-/// The button that changes nothing is the default and has focus; Enter and Esc both press it, as in a message box, and going ahead takes a click or Tab and Space.
-/// A question whose going ahead is the safe, expected action (<see cref="ConfirmCopy.GoesAheadIsMain"/>) is the other way round: going ahead is the default and has
-/// focus, so Enter presses it, and Esc still changes nothing. The title is the app name passed in.
+/// A question with two buttons named for what they do, or a notice with Close and an optional fix button. An app window, not a Windows
+/// message box, so it follows Windows' Text size.
+/// <para>The button that changes nothing is the default and has focus; Enter and Esc both press it, and going ahead takes a click or Tab
+/// and Space. Where going ahead is the safe, expected action (<see cref="ConfirmCopy.GoesAheadIsMain"/>) it is the default and has focus,
+/// and Esc still changes nothing.</para>
 /// </summary>
 public partial class ConfirmWindow : Window
 {
@@ -68,15 +67,13 @@ public partial class ConfirmWindow : Window
         ActionButton.WithAccessKey(AYes, copy.AsksForPermission);   // the shield before the label, where going ahead always ends in Windows' permission prompt
         AutomationProperties.SetName(AYes, copy.Yes);
         AutomationProperties.SetName(ANo, copy.No);
-        // The question and its line are announced as the window opens, and nowhere else: as the window's description too they were given twice.
-        // Each button says only what it does, so moving between them does not re-read the question.
+        // The question and its line are announced as the window opens, and nowhere else: as the window's description too they were given
+        // twice.
         AutomationProperties.SetHelpText(AYes, copy.AsksForPermission ? AsksForPermissionHelp : GoesAheadHelp);
         AutomationProperties.SetHelpText(ANo, copy.NoHelp ?? ChangesNothingHelp);
         AutomationProperties.SetName(this, Title);
-        // Announce the question and its line once, together; two announcements cut each other short.
-        // A live region is read by its name, so the question's name carries both. The cost: walking the
-        // window reads the line twice, and a heading list reads the whole paragraph.
-        // A notice has no question, so its line is announced instead.
+        // Announced together, as two announcements cut each other short. A live region is read by its name, so the question's name carries
+        // both. The cost: walking the window reads the line twice. A notice has no question, so its line is announced instead.
         TextBlock spoken = AQuestion.Visibility == Visibility.Visible ? AQuestion : ALine;
         AutomationProperties.SetLiveSetting(spoken, AutomationLiveSetting.Polite);
         if (ReferenceEquals(spoken, AQuestion))
@@ -112,9 +109,9 @@ public partial class ConfirmWindow : Window
     public static ConfirmWindow Notice(string appName, string text) => Notice(appName, string.Empty, text, null);
 
     /// <summary>
-    /// Builds a notice with a statement line (what happened, in the title's place), the sentence under it and, when there is a fix, a button that does it
-    /// (<c>DESIGN_SYSTEM.md</c> section 11: every fix is a button). The fix is then the main button and has the keyboard; Close beside it closes the notice, and Esc
-    /// presses Close. <see cref="Chosen"/> says whether the fix was pressed.
+    /// Builds a notice with a statement line (what happened), the sentence under it and, when there is a fix, a button that does it
+    /// (<c>DESIGN_SYSTEM.md</c> section 11). The fix is then the main button and has the keyboard, and Esc presses Close.
+    /// <see cref="Chosen"/> says whether the fix was pressed.
     /// </summary>
     /// <param name="appName">The app's name, which is the window's title.</param>
     /// <param name="statement">What happened, in a few words; empty for none.</param>
@@ -138,8 +135,8 @@ public partial class ConfirmWindow : Window
     }
 
     /// <summary>
-    /// Turns the question around for an action that is the safe, expected choice (an update, a put-back, a save): the action is the one main button, rightmost,
-    /// and Enter presses it, and the way out ("Not now") is the quiet button before it that Esc presses (<c>DESIGN_SYSTEM.md</c> section 5, one main button per window).
+    /// Turns the question around for an action that is the safe, expected choice (an update, a put-back, a save): the action is the main
+    /// button, rightmost, and Enter presses it; Esc presses the way out, the quiet button before it (<c>DESIGN_SYSTEM.md</c> section 5).
     /// </summary>
     private void MakeGoingAheadTheMainButton()
     {

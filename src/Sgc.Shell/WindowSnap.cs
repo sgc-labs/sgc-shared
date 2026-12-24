@@ -19,14 +19,16 @@ using PixelRect = Sgc.Shell.Placement.PixelRect;
 namespace Sgc.Shell;
 
 /// <summary>
-/// Makes a window dropped near another window of the family, or near an edge of its screen, move itself flush against it (DESIGN_SYSTEM.md section 5).
-/// Set <c>shell:WindowSnap.Snaps="True"</c> in XAML beside <c>Placement.Remembers</c>. Nothing is resized, and dragging one window never moves another.
+/// Makes a window dropped near another window of the family, or near an edge of its screen, move itself flush against it (DESIGN_SYSTEM.md
+/// section 5). Set <c>shell:WindowSnap.Snaps="True"</c> in XAML beside <c>Placement.Remembers</c>. Nothing is resized, and dragging one
+/// window never moves another.
 /// </summary>
 /// <remarks>
-/// The snap runs once, when the person lets go of a move by mouse or keyboard, after <see cref="ScreenFollower"/> has fitted the window to its screen. Alt held while letting go turns it off for that drop
-/// (Shift and Ctrl belong to FancyZones), and Enter pressed with Alt ends a move by keyboard the same way. A window that Windows Snap or FancyZones placed is left alone, and so are one that was sized, one that was put back with Esc, and one that is maximised.
-/// The family is known by a mark each of these windows carries, a window property, which a program may read whatever its rights. It is not proof: a program that copies the mark gains
-/// only that a window of ours lines up beside it. Only the window that was dropped is ever moved, never the other one. A window that cannot be read is no neighbour.
+/// The snap runs once, when the person lets go of a move by mouse or keyboard, after <see cref="ScreenFollower"/> has fitted the window to
+/// its screen. Alt held while letting go turns it off for that drop (Shift and Ctrl belong to FancyZones). Left alone: a window that
+/// Windows Snap or FancyZones placed, one that was sized, one that was put back with Esc, and one that is maximised.
+/// <para>The family is known by a window property each of these windows carries, which any program may read or copy. A copied mark gains
+/// only that a window of ours lines up beside it.</para>
 /// </remarks>
 public static class WindowSnap
 {
@@ -78,7 +80,9 @@ public static class WindowSnap
         return (bool)element.GetValue(SnapsProperty);
     }
 
-    /// <summary>For the tests: the usable area of a window's screen, whether the off key is held, and whether Windows Snap placed the window, on this thread until the returned object is disposed.</summary>
+    /// <summary>
+    /// For the tests: answers for the screen, the off key and Windows Snap on this thread until the returned object is disposed.
+    /// </summary>
     /// <param name="areaOf">The usable area in device pixels, from the window's handle.</param>
     /// <param name="offKey">Whether the off key is held.</param>
     /// <param name="arranged">Whether Windows Snap placed the window.</param>
@@ -90,11 +94,13 @@ public static class WindowSnap
     }
 
     /// <summary>
-    /// Where a window belongs that was dropped at <paramref name="dropped"/>: the same rectangle if nothing is near. Every rectangle is a visible frame in device pixels.
+    /// Where a window belongs that was dropped at <paramref name="dropped"/>: the same rectangle if nothing is near. Every rectangle is a
+    /// visible frame in device pixels.
     /// </summary>
     /// <remarks>
-    /// Sideways and up or down are decided apart, each by the nearest edge within reach: the screen's, or a neighbour's that faces the window. Beside a neighbour the tops line up if they are close,
-    /// and above or below one the left sides do, before a screen edge is looked at. No move takes the window further out of the usable area than it was.
+    /// Sideways and up or down are decided apart, each by the nearest edge within reach: the screen's, or a neighbour's that faces the
+    /// window. Beside a neighbour the tops line up if they are close, and above or below one the left sides do, before a screen edge is
+    /// looked at. No move takes the window further out of the usable area than it was.
     /// </remarks>
     /// <param name="dropped">The window's frame.</param>
     /// <param name="area">The usable area of its screen.</param>
@@ -112,17 +118,18 @@ public static class WindowSnap
     }
 
     /// <summary>
-    /// Whether Windows Snap or FancyZones placed the window. Windows says so of its own (IsWindowArranged, Windows 10 version 1903 and later); FancyZones marks a window it put in a zone with one of two properties
-    /// (PowerToys, FancyZonesWindowProperties.cpp), and takes them off when it sees the window moved again. It is told of the drop through a message of its own, so it mostly places the window after the snap,
-    /// and its place is the one that stays; the marks count when it was first. One it left behind when it was closed or switched off keeps this window from snapping until the window is opened again.
+    /// Whether Windows Snap or FancyZones placed the window. Windows says so of its own (IsWindowArranged, Windows 10 version 1903 and
+    /// later); FancyZones marks a window in a zone with one of two properties (PowerToys, FancyZonesWindowProperties.cpp). FancyZones
+    /// mostly places the window after the snap, and its place stays; the marks count when it was first. One it left behind as it was closed
+    /// keeps this window from snapping until the window is opened again.
     /// </summary>
     /// <param name="window">The window's handle.</param>
     internal static bool PlacedByOthers(IntPtr window) => IsArranged(window)
         || NativeMethods.GetProp(window, "FancyZones_zones") != 0 || NativeMethods.GetProp(window, "FancyZones_zones_max128") != 0;
 
     /// <summary>
-    /// The visible frames of the family's other windows that a person can see on the same screen: not minimised, hidden, maximised, on another virtual desktop, or wholly behind one other window.
-    /// Windows lists the windows from the front to the back.
+    /// The visible frames of the family's other windows that a person can see on the same screen: not minimised, hidden, maximised, on
+    /// another virtual desktop, or wholly behind one other window. In Windows' order, front to back.
     /// </summary>
     /// <param name="window">The window they are beside.</param>
     internal static IReadOnlyList<PixelRect> Neighbours(IntPtr window)
@@ -162,7 +169,10 @@ public static class WindowSnap
         watcher.Turn((bool)e.NewValue);
     }
 
-    /// <summary>The nearest move that brings an edge of the window against the facing edge of a neighbour, and that neighbour; none when the screen's own edge is nearer.</summary>
+    /// <summary>
+    /// The nearest move that brings an edge of the window against the facing edge of a neighbour, and that neighbour; none when the
+    /// screen's own edge is nearer.
+    /// </summary>
     private static (int? Move, PixelRect? Neighbour) Meet(Line mine, Line room, IReadOnlyList<PixelRect> neighbours, int reach, Func<PixelRect, Line> along, Func<PixelRect, int> shared)
     {
         (int? best, PixelRect? with) = (null, null);
@@ -296,16 +306,17 @@ public static class WindowSnap
                 return;
             }
             if (Outer(_handle) is not { } now || (now.Left == _taken.Left && now.Top == _taken.Top)) { return; }   // where it was: put back with Esc
-            // dropped as it came onto a screen of another scale, its size is still to be set. FancyZones may have placed it by then, and marks it only afterwards: one that something else has moved is left alone
+            // dropped as it came onto a screen of another scale, its size is still to be set. FancyZones marks a window only after placing
+            // it, so one that something else has moved by then is left alone
             ScreenFollower follower = ScreenFollower.Of(_window);
             if (follower.IsSettling) { follower.WhenFitted(() => { if (_on) { Snap(); } }); }
             else { Snap(); }
         }
 
         /// <summary>
-        /// Alt was for the drop: letting go of it afterwards must not open the window's menu or show the access keys. WPF is not told of it. Windows is, or it would take the next Alt for the end
-        /// of this one, and the menu it then asks for (DefWindowProc: WM_SYSCOMMAND, SC_KEYMENU) is refused. The next press of Alt is an ordinary one, except that
-        /// WPF, which never heard of the release, may show no access keys for it after a click in between.
+        /// Alt was for the drop: letting go of it afterwards must not open the window's menu or show the access keys. WPF is not told of
+        /// it. Windows is, or it would take the next Alt for the end of this one, and the menu it then asks for (WM_SYSCOMMAND, SC_KEYMENU)
+        /// is refused. After a click in between, WPF may show no access keys for the next press.
         /// </summary>
         private void KeepAltQuiet(ref MSG message, ref bool handled)
         {

@@ -11,9 +11,8 @@
 // such a combination shall include the source code for the parts of those libraries used
 // as well as that of the covered work.
 
-// Built for .NET Framework 4.8 only (Sgc.Shell.csproj): the few newer pieces of .NET the shared window code uses, so one source builds for both
-// .NET 11 (every app) and 4.8 (a setup window, which runs on the .NET Framework Windows already has). None of it changes what the code does: each is the
-// plain equivalent of the .NET 11 type or call. Kept to what the code needs; a new use of a newer call fails the 4.8 build until it is added here.
+// Built for .NET Framework 4.8 only (Sgc.Shell.csproj): the few newer pieces of .NET the shared window code uses, so one source builds for
+// .NET 11 (every app) and 4.8 (a setup window). Each is the plain equivalent of the .NET 11 type or call.
 
 // C# records and init-only setters, required members, and the argument name a guard reports, need these to exist; .NET 5 and 7 have them.
 namespace System.Runtime.CompilerServices
@@ -54,7 +53,8 @@ namespace Sgc.Shell
     internal sealed class Lock;
 }
 
-// In System, as the types they extend are, so every file finds them without a using of its own (Sgc.Shell and Sgc.Setup both compile this file).
+// In System, as the types they extend are, so every file finds them without a using of its own (Sgc.Shell and Sgc.Setup both compile this
+// file).
 namespace System
 {
     using System.Collections.Generic;
@@ -96,8 +96,8 @@ namespace System
         extension(System.IO.Path)
         {
             /// <summary>
-            /// As .NET Core 2.1's on Windows: true for a path fixed to one drive or share (<c>C:\…</c>, <c>\\server\…</c>, <c>\\?\…</c>), false for one that
-            /// depends on the current folder or drive (<c>C:x</c>, <c>\x</c>, <c>x</c>).
+            /// As .NET Core 2.1's on Windows: true for a path fixed to one drive or share (<c>C:\…</c>, <c>\\server\…</c>, <c>\\?\…</c>),
+            /// false for one that depends on the current folder or drive (<c>C:x</c>, <c>\x</c>, <c>x</c>).
             /// </summary>
             public static bool IsPathFullyQualified(string path)
             {
@@ -125,8 +125,8 @@ namespace System
             public bool Contains(string value, StringComparison comparisonType) => text.IndexOf(value, comparisonType) >= 0;
 
             /// <summary>
-            /// Matches .NET Core 2.0's ordinal Replace: replaces every <paramref name="oldValue"/>, left to right. Other comparisons
-            /// throw, because a culture-aware match can differ in length from <paramref name="oldValue"/>.
+            /// Matches .NET Core 2.0's ordinal Replace. Other comparisons throw, because a culture-aware match can differ in length from
+            /// <paramref name="oldValue"/>.
             /// </summary>
             public string Replace(string oldValue, string? newValue, StringComparison comparisonType)
             {

@@ -19,13 +19,15 @@ using System.Windows.Threading;
 namespace Sgc.Shell;
 
 /// <summary>
-/// The keyboard on a tray icon (DESIGN_SYSTEM.md section 8). Windows 10 tells of Enter, Space and Shift+F10 on an icon with messages of their own (Microsoft Learn,
-/// Shell_NotifyIcon), and the apps' tray package acts only on the mouse's. Windows 11 sent the mouse's for Enter and Space, and opens the menu as a right click does (tried on
-/// build 26300; Learn does not say so). This takes both kinds and acts once for each press: Windows 10 sends Enter twice, and the menu's message can follow a right click.
+/// The keyboard on a tray icon (DESIGN_SYSTEM.md section 8). Windows 10 tells of Enter, Space and Shift+F10 on an icon with messages of
+/// their own (Microsoft Learn, Shell_NotifyIcon), and the apps' tray package acts only on the mouse's. Windows 11 sends the mouse's for
+/// Enter and Space, and opens the menu as a right click does (seen on build 26300, not documented). This takes both kinds and acts once for
+/// each press: Windows 10 sends Enter twice, and the menu's message can follow a right click.
 /// </summary>
 /// <remarks>
-/// The app hands on four events of its <c>TaskbarIcon</c>: <c>TrayLeftMouseUp</c> to <see cref="Click"/>, <c>TrayKeyboardKeySelect</c> to <see cref="Select"/>,
-/// <c>TrayKeyboardContextMenu</c> to <see cref="Menu"/>, and <c>PreviewTrayContextMenuOpen</c>, whose event it marks handled when <see cref="MenuOpens"/> says no.
+/// The app hands on four events of its <c>TaskbarIcon</c>: <c>TrayLeftMouseUp</c> to <see cref="Click"/>, <c>TrayKeyboardKeySelect</c> to
+/// <see cref="Select"/>, <c>TrayKeyboardContextMenu</c> to <see cref="Menu"/>, and <c>PreviewTrayContextMenuOpen</c>, whose event it marks
+/// handled when <see cref="MenuOpens"/> says no.
 /// </remarks>
 public sealed class TrayKeys
 {
@@ -33,8 +35,9 @@ public sealed class TrayKeys
     internal static readonly TimeSpan OnePress = TimeSpan.FromMilliseconds(300);
 
     /// <summary>
-    /// How long after a key's message another one can still be the same key, held down: the person's own delay before Windows repeats a key, or the time between two repeats where that is
-    /// longer, and a fifth more, as both vary with the keyboard (Microsoft Learn, SystemParametersInfo, SPI_GETKEYBOARDDELAY and SPI_GETKEYBOARDSPEED).
+    /// How long after a key's message another one can still be the same key, held down: the person's own delay before Windows repeats a
+    /// key, or the time between two repeats where that is longer, and a fifth more, as both vary with the keyboard (Microsoft Learn,
+    /// SPI_GETKEYBOARDDELAY and SPI_GETKEYBOARDSPEED).
     /// </summary>
     /// <param name="delay">0 for about 250 ms, to 3 for about a second.</param>
     /// <param name="speed">0 for about 2.5 repeats a second, to 31 for about 30.</param>
@@ -128,8 +131,8 @@ public sealed class TrayKeys
         PlaceOf(icon) is { } at && !PointerAway(icon) ? new(at.Left, at.Top, at.Right, at.Bottom) : null;
 
     /// <summary>
-    /// Where the menu of an icon goes when no pointer says so: the icon's top left corner, where Windows says a key's mouse message is (Learn, NOTIFYICONDATA), or by the clock when Windows does not know the icon.
-    /// In the units the tray package takes.
+    /// Where the menu of an icon goes when no pointer says so: the icon's top left corner, where Windows says a key's mouse message is
+    /// (Microsoft Learn, NOTIFYICONDATA), or by the clock when Windows does not know the icon. In the units the tray package takes.
     /// </summary>
     internal static System.Drawing.Point MenuPoint(Guid icon)
     {
@@ -166,7 +169,10 @@ public sealed class TrayKeys
             return !same;
         }
 
-        /// <summary>Does what the press asks for. It may take longer than <see cref="OnePress"/>: the press's second message can come while it runs, or wait until it is done.</summary>
+        /// <summary>
+        /// Does what the press asks for. It may take longer than <see cref="OnePress"/>: the press's second message can come while it runs,
+        /// or wait until it is done.
+        /// </summary>
         internal void Run(Action act)
         {
             _running = true;

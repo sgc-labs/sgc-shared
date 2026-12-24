@@ -17,29 +17,29 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Working" Width="420" SizeToContent="Height" MinHeight="150" shell:TextScale.Column="True" ResizeMode="NoResize" WindowStartupLocation="CenterOwner"
         Style="{DynamicResource Brand.Style.Window}" ShowInTaskbar="False">
-    <!-- The family's progress window (docs\design\puddle-jumper-design.md section 11.4). Working: the step in one sentence and a hairline bar, no
-         button (nothing the keyboard could do). Done or not finished: one statement with the state's small shape before it, as setup's results have, the reason under it (a long one as one short line, with the whole reason behind a closed Learn more), and the footer with Close
-         (and Fix it when the helper offers one). It grows with what it says (a long reason on a small screen scrolls rather than being cut off). Close is
-         the only way out once the run ends: Enter and Esc both press it and it takes the keyboard. Every style is a dynamic resource: an app that holds the
-         family's look has it already, and for one that does not the window is given it in code. -->
+    <!-- The family's progress window. Working: the step in one sentence and a hairline bar, no button. Done or not finished: one statement,
+         the reason under it and the footer with Close (and Fix it when the helper offers one). Every style is a dynamic resource: an app
+         that holds the family's look has it already, and for one that does not the window is given it in code. -->
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <ScrollViewer x:Name="AScroll" Style="{DynamicResource Brand.Style.ScrollViewer}" Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-            <!-- the page fades in and rises as the window opens (DESIGN_SYSTEM section 9.2); the footer stays still -->
+            <!-- the page fades in and rises as the window opens; the footer stays still -->
             <StackPanel Margin="28,32,28,24" d:BrandMotion.Enters="True">
-                <!-- the end of the run: a shape as well as a colour (circle: done, diamond: it did not finish), told to a screen reader as it appears -->
+                <!-- told to a screen reader as it appears -->
                 <d:StatusHero x:Name="AHero" Visibility="Collapsed" />
                 <!-- the statement's name says the line too, so a screen reader hears it once -->
                 <d:SaidByStatement x:Name="ALineSaid" Margin="0,4,0,0" Visibility="Collapsed">
                     <TextBlock x:Name="ALine" Style="{DynamicResource Brand.Style.Text.Body}" TextWrapping="Wrap" TextAlignment="Center" />
                 </d:SaidByStatement>
                 <TextBlock x:Name="ASay" Style="{DynamicResource Brand.Style.Text.Subtitle}" AutomationProperties.LiveSetting="Polite" />
-                <!-- While Windows' question has gone unanswered for a while (ElevatedProgressModel.WaitingHint): where to find it. Told once; gone without a word once it is answered. -->
+                <!-- Where to find Windows' question when it has gone unanswered for a while (ElevatedProgressModel.WaitingHint). Told
+                     once. -->
                 <TextBlock x:Name="AHint" Style="{DynamicResource Brand.Style.Text.Secondary}" Margin="0,8,0,0" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" />
-                <!-- A reason too long to be on show (ElevatedProgressModel.Detail): the line above is the short one, and the whole reason is here, closed until opened. -->
+                <!-- A reason too long to be on show (ElevatedProgressModel.Detail): the line above is the short one, and the whole reason
+                     is here. -->
                 <d:Disclosure x:Name="AMore" Header="Learn more" Style="{DynamicResource Brand.Style.Disclosure}" Margin="0,12,0,0" HorizontalContentAlignment="Center"
                           AutomationProperties.Name="Learn more" Visibility="Collapsed">
                     <TextBlock x:Name="AWhy" Style="{DynamicResource Brand.Style.Text.Secondary}" TextAlignment="Center" HorizontalAlignment="Center" />
@@ -48,8 +48,8 @@
             </StackPanel>
         </ScrollViewer>
         <Border x:Name="AFooter" Grid.Row="1" Style="{DynamicResource Brand.Style.FooterBar}" Visibility="Collapsed">
-            <!-- A refusal the person can fix has one button for the fix, the primary one, rightmost (Enter presses it); Close is still there, beside it
-                 and secondary, and Esc presses it. Close on its own is the window's one expected choice, so it is primary then (DESIGN_SYSTEM section 5). The buttons wrap rather than run off the window when the text is large. -->
+            <!-- A refusal the person can fix has one button for it, the primary one (Enter), and Close beside it (Esc). Close on its own is
+                 primary (DESIGN_SYSTEM section 5). -->
             <shell:ButtonRow>
                 <Button x:Name="AClose" Content="Close" Style="{DynamicResource Brand.Style.Button.Primary}" Visibility="Collapsed"
                         IsDefault="True" IsCancel="True" AutomationProperties.HelpText="Closes this window." />

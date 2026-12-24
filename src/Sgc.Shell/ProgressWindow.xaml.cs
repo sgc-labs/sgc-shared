@@ -20,11 +20,10 @@ using Sgc.Shell.Design;
 namespace Sgc.Shell;
 
 /// <summary>
-/// Progress window shown while an app's elevated helper runs: the current step and a thin bar, with no buttons until the run ends.
-/// At the end it shows one statement with a done or not-finished shape, the reason (shortened, full text behind "Learn more")
-/// and a Close button. The end is always announced to screen readers.
-/// It displays an <see cref="ElevatedProgressModel"/>, which the app feeds from <see cref="ElevatedLauncher"/>.
-/// It uses the app's look if the application has one, else its own in the current Windows colours.
+/// Progress window shown while an app's elevated helper runs: the current step and a thin bar, with no buttons until the run ends. At the
+/// end it shows one statement, the reason (shortened, full text behind "Learn more") and a Close button. It displays an
+/// <see cref="ElevatedProgressModel"/>, which the app feeds from <see cref="ElevatedLauncher"/>. It uses the app's look if the application
+/// has one, else its own.
 /// </summary>
 public partial class ProgressWindow : Window
 {
@@ -105,8 +104,8 @@ public partial class ProgressWindow : Window
     }
 
     /// <summary>
-    /// Starts the one wait after which the window says where Windows' question is (<see cref="ElevatedProgressModel.WaitingHintAfter"/>), when it is first shown
-    /// and only while it waits. The timer's callback comes back to the window's thread.
+    /// Starts the one wait after which the window says where Windows' question is (<see cref="ElevatedProgressModel.WaitingHintAfter"/>),
+    /// when it is first shown and only while it waits.
     /// </summary>
     private void StartHintClock()
     {
@@ -141,10 +140,9 @@ public partial class ProgressWindow : Window
     }
 
     /// <summary>
-    /// Shows the end of the run; call on the window's thread. The bar fills on success, the reason shows on failure, and Close appears.
-    /// On failure with both <paramref name="fix"/> and <paramref name="onFix"/>, a fix button appears and takes the keyboard;
-    /// pressing it closes this window and calls <paramref name="onFix"/>. A <paramref name="note"/> is the statement's line on success, whose shape is then the warning's: done, with
-    /// something to look at.
+    /// Shows the end of the run; call on the window's thread. On failure with both <paramref name="fix"/> and <paramref name="onFix"/>, a
+    /// fix button appears and takes the keyboard; pressing it closes this window and calls <paramref name="onFix"/>. A
+    /// <paramref name="note"/> is the statement's line on success, whose shape is then the warning's.
     /// </summary>
     public void End(ElevatedResult result, ElevatedFix? fix = null, Action<ElevatedFix>? onFix = null, string? note = null)
     {
@@ -180,8 +178,8 @@ public partial class ProgressWindow : Window
         AClose.Visibility = model.Finished ? Visibility.Visible : Visibility.Collapsed;
         AFix.Visibility = model.Finished && _fix is not null ? Visibility.Visible : Visibility.Collapsed;
         ABar.Value = model.Fraction;
-        // a screen reader is told each new step; the window has nothing the keyboard could be on until it ends. The end is told by the statement (ShowEnd), so the
-        // sentence, hidden then, is set without a word: the end is heard once.
+        // A screen reader is told each new step, as the window has nothing the keyboard could be on until it ends. The statement tells the
+        // end (ShowEnd), so the sentence, hidden then, is set without a word.
         if (model.Finished || _opening) { ASay.Text = model.OnShow; }
         else { LiveRegion.Say(ASay, model.OnShow); }
         if (model.Finished && !wasFinished)
@@ -192,10 +190,9 @@ public partial class ProgressWindow : Window
     }
 
     /// <summary>
-    /// What the window shows once the run ends: the statement with its small shape (a circle and what is done, or a diamond and what was not done, from <see cref="Headlines"/>: a shape as well as a colour), the reason
-    /// under a failure as the statement's line (a long one as a short line, with the whole reason behind "Learn more" and in what a screen reader hears), and no bar. While it runs, the step and the bar only.
-    /// The end is told to a screen reader here, whatever else is on show: the statement is the one thing that changes (the sentence is hidden then, and
-    /// what is not shown is not in what a screen reader sees), so it is announced itself, after it is on show.
+    /// What the window shows once the run ends: the statement (<see cref="Headlines"/>), the reason under a failure (a long one as a short
+    /// line, whole behind "Learn more" and in what a screen reader hears), and no bar. The sentence is hidden then, so the statement itself
+    /// is announced, after it is on show.
     /// </summary>
     private void ShowEnd(ElevatedProgressModel model, bool announce)
     {
@@ -203,8 +200,7 @@ public partial class ProgressWindow : Window
         AHero.Level = !model.Succeeded ? SummaryLevel.Problem : model.Note is null ? SummaryLevel.Good : SummaryLevel.Warning;
         AHero.Status = model.Succeeded ? FinishedStatus : NotFinishedStatus;   // what ended, not whether something is working: "Working" would be said of a window that has stopped
         AHero.Headline = model.Succeeded ? _headlines.Done : _headlines.Failed;
-        // a failure's reason is the statement's own line, drawn as the main window's line under its headline is; a reason too long to be on show is a short line,
-        // and a screen reader hears all of it. Set before the statement is on show, so the end is one announcement.
+        // Set before the statement is on show, so the end is one announcement.
         AHero.Line = model.Succeeded ? model.Note ?? string.Empty : model.OnShow;
         AHero.SpokenLine = model.Succeeded ? string.Empty : model.Detail ?? string.Empty;
         ALine.Text = AHero.Line;
@@ -230,18 +226,17 @@ public partial class ProgressWindow : Window
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
-        if (!_ownBar) { BrandTitleBar.Apply(this, BrandTheme.Current); }   // the family's bar follows by itself; the title bar in the band's colour (Windows 11), with its title (the window has no band of its own): in the set Windows asks for now, not when the window was made
-        // Windows' theme or high contrast switched while the window is open (it is open for the length of Windows' permission prompt and the helper's steps): the title bar is
-        // Windows' own or the brand's at once, and a window that wears a look of its own (the app has none) gets the colours Windows asks for now. An app that holds the look
-        // has its body followed by the app.
+        if (!_ownBar) { BrandTitleBar.Apply(this, BrandTheme.Current); }   // in the set Windows asks for now, not when the window was made
+        // The window is open for the length of Windows' prompt and the helper's steps, so the theme can change meanwhile. The app follows
+        // for its own look; a window that wears one of its own follows here.
         _following = BrandTheme.FollowWhile(_ownLook ? Resources : null, mode => { if (!_ownBar) { BrandTitleBar.Apply(this, mode); } });
         ShowCloseCommand();   // held open before it was made: the Close greys now
         StartHintClock();   // shown now: Windows' question is about to be asked
     }
 
     /// <summary>
-    /// While true, the window refuses to close (Alt+F4, title bar Close) until the run ends, since it is the only place that shows the outcome.
-    /// <see cref="ElevatedFlow"/> sets it for a run; a standalone window (a picture, a test) closes normally.
+    /// While true, the window refuses to close (Alt+F4, title bar Close) until the run ends, since it is the only place that shows the
+    /// outcome. <see cref="ElevatedFlow"/> sets it for a run.
     /// </summary>
     internal bool HeldOpen
     {
@@ -256,8 +251,8 @@ public partial class ProgressWindow : Window
     private bool _heldOpen;
 
     /// <summary>
-    /// Greys the title bar's Close (and the window menu's) while the window is held open, so it does not look like it would close it.
-    /// Windows draws its own title bar's Close from the window menu's Close command. A window not made yet is set when it is made. The family's title bar has a Close of its own.
+    /// Greys the title bar's Close (and the window menu's) while the window is held open. Windows draws its own title bar's Close from the
+    /// window menu's Close command. A window not made yet is set when it is made. The family's title bar has a Close of its own.
     /// </summary>
     private void ShowCloseCommand()
     {

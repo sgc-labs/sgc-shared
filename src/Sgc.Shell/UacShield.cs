@@ -23,13 +23,11 @@ using System.Windows.Media.Imaging;
 namespace Sgc.Shell;
 
 /// <summary>
-/// The Windows UAC shield (the stock "security shield" icon, SIID_SHIELD = 77 of SHSTOCKICONID), which Windows' own guideline puts on a button whose task
-/// asks for permission straight away: "If all paths of a wizard and page flow require elevation, display the UAC shield at the task's entry point"
-/// (Microsoft Learn, "User Account Control", Windows UX guidelines). A button wears it when pressing it always makes Windows ask: the setup's job button, a
-/// question's "yes" that ends in the permission prompt (<see cref="ConfirmCopy.AsksForPermission"/>), a footer action that does so (<see cref="ActionButton.Dress"/>).
-/// It is the system's own picture, so it follows Windows' theme, and it is read at each screen's own size, so no screen is shown a small picture stretched:
-/// <c>SHGetStockIconInfo</c> with <c>SHGSI_ICONLOCATION</c> says which file and icon Windows uses for the shield, and <c>SHDefExtractIconW</c> reads that icon at the
-/// size asked for (both Microsoft Learn, shellapi.h and shlobj_core.h; Windows Vista and Windows XP and later).
+/// The Windows UAC shield (SIID_SHIELD), which Windows' guideline puts on a button whose task asks for permission straight away (Microsoft
+/// Learn, "User Account Control", Windows UX guidelines). A button wears it when pressing it always makes Windows ask.
+/// <para>It is the system's own picture, read at each screen's own size, so none is stretched: <c>SHGetStockIconInfo</c> with
+/// <c>SHGSI_ICONLOCATION</c> says which file and icon Windows uses, and <c>SHDefExtractIconW</c> reads that icon at the size asked
+/// for.</para>
 /// </summary>
 public static class UacShield
 {
@@ -46,12 +44,12 @@ public static class UacShield
     private static (string File, int Index)? s_where;
     private static bool s_located;
 
-    /// <summary>The shield at 100% (16 by 16), or null when Windows will not give it (a button then has no shield, and nothing else changes).</summary>
+    /// <summary>The shield at 100% (16 by 16), or null when Windows will not give it; a button then has no shield.</summary>
     public static ImageSource? Picture => PictureAt(1.0);
 
     /// <summary>
-    /// The shield read at the device pixels of a screen at <paramref name="scale"/> (1 for 100%, 1.5 for 150%): <see cref="Side"/> times the scale, rounded, so drawn
-    /// <see cref="Side"/> wide it is shown pixel for pixel. Frozen, so any thread may draw it; read once per size. Null when Windows will not give it.
+    /// The shield read at the device pixels of a screen at <paramref name="scale"/> (1.5 for 150%), so drawn <see cref="Side"/> wide it is
+    /// shown pixel for pixel. Frozen, so any thread may draw it; read once per size. Null when Windows will not give it.
     /// </summary>
     public static ImageSource? PictureAt(double scale)
     {
@@ -71,10 +69,9 @@ public static class UacShield
     public static int PixelsAt(double scale) => Math.Max(1, (int)Math.Round(Side * Usable(scale), MidpointRounding.AwayFromZero));
 
     /// <summary>
-    /// Whether a button's shield wears a keyline: a thin outline round the shield's own shape, in the colour of the button's label. The primary button's style sets it,
-    /// since the shield's blue half is lost on the accent fill, and in high contrast every button's style does, so the outline is drawn in the theme's own colours;
-    /// the label's colour stands out from the button's fill by the design's text contrast (<see cref="Design.BrandContrast"/>), so the shield's edge always does.
-    /// Inherited, so the shield inside the button's label template reads it.
+    /// Whether a button's shield wears a keyline: a thin outline round the shield's own shape, in the colour of the button's label. The
+    /// primary button's style sets it, since the shield's blue half is lost on the accent fill, and in high contrast every button's style
+    /// does. Inherited, so the shield inside the button's label template reads it.
     /// </summary>
     public static readonly DependencyProperty EdgedProperty = DependencyProperty.RegisterAttached(
         "Edged", typeof(bool), typeof(UacShield), new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.Inherits | FrameworkPropertyMetadataOptions.AffectsRender));
@@ -93,13 +90,16 @@ public static class UacShield
         element.SetValue(EdgedProperty, value);
     }
 
-    /// <summary>The keyline's width in device pixels on a screen at <paramref name="scale"/>: one at 100%, two at 150% and 200%, so it is about one pixel wide at any scale.</summary>
+    /// <summary>
+    /// The keyline's width in device pixels on a screen at <paramref name="scale"/>: one at 100%, two at 150% and 200%, so it looks about
+    /// one pixel wide at any scale.
+    /// </summary>
     public static int EdgePixelsAt(double scale) => Math.Max(1, (int)Math.Round(Usable(scale), MidpointRounding.AwayFromZero));
 
     /// <summary>
-    /// The keyline's shape at <paramref name="scale"/>: the shield's own shape grown by <see cref="EdgePixelsAt"/> device pixels on every side (a round pen, so corners stay
-    /// round), on a square that many pixels wider each way than <see cref="PictureAt"/>. White, so only its alpha counts: it is used as a mask over the label's colour.
-    /// Frozen; read once per size; null when Windows gives no shield.
+    /// The keyline's shape at <paramref name="scale"/>: the shield's own shape grown by <see cref="EdgePixelsAt"/> device pixels on every
+    /// side, on a square that much bigger. White, so only its alpha counts: it is a mask over the label's colour. Frozen; read once per
+    /// size; null when Windows gives no shield.
     /// </summary>
     public static BitmapSource? EdgeAt(double scale)
     {
@@ -149,8 +149,9 @@ public static class UacShield
     }
 
     /// <summary>
-    /// The content template of a button that wears the shield: the shield (<see cref="UacShieldMark"/>), 16 by 16 and eight pixels before the label, which is still
-    /// the button's content and its spoken name. A template belongs to the thread that made it, so each button gets its own. Null when Windows gives no shield.
+    /// The content template of a button that wears the shield: the shield (<see cref="UacShieldMark"/>), eight pixels before the label,
+    /// which is still the button's content and its spoken name. A template belongs to the thread that made it, so each button gets its own.
+    /// Null when Windows gives no shield.
     /// </summary>
     public static DataTemplate? CreateLabelTemplate() => CreateLabelTemplate(accessKey: false);
 
@@ -223,9 +224,9 @@ public static class UacShield
 }
 
 /// <summary>
-/// The UAC shield as drawn on a button (<see cref="UacShield.CreateLabelTemplate"/>): <see cref="UacShield.Side"/> by <see cref="UacShield.Side"/>, drawn from the picture
-/// Windows gives at the device pixels of the screen it is on, and drawn again from the right picture when the window moves to a screen at another scale. Where the
-/// button asks for it (<see cref="UacShield.EdgedProperty"/>) a keyline in the label's colour is drawn round the shield's shape first, just outside its square.
+/// The UAC shield as drawn on a button (<see cref="UacShield.CreateLabelTemplate"/>), from the picture Windows gives at the device pixels
+/// of the screen it is on, and drawn again when the window moves to a screen at another scale. Where the button asks for it
+/// (<see cref="UacShield.EdgedProperty"/>) the keyline is drawn first, just outside its square.
 /// </summary>
 public sealed class UacShieldMark : FrameworkElement
 {
@@ -271,7 +272,7 @@ public sealed class UacShieldMark : FrameworkElement
         if (UacShield.PictureAt(scale) is not { } picture) { return; }
         if (Edge is { } edge && UacShield.EdgeAt(scale) is { } shape)
         {
-            // the grown shape as a mask over the label's colour, on the same device pixels as the shield and that many pixels further out on every side
+            // the grown shape as a mask over the label's colour, on the same device pixels as the shield
             double grow = UacShield.EdgePixelsAt(scale) / scale;
             Rect around = new(-grow, -grow, UacShield.Side + (2 * grow), UacShield.Side + (2 * grow));
             drawingContext.PushOpacityMask(new ImageBrush(shape));

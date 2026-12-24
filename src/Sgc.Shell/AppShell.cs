@@ -59,11 +59,13 @@ public interface IShellTray : IDisposable
 
 /// <summary>What <see cref="AppShell{TWindow}"/> reaches the outside through. The app passes the real ones; a test swaps each.</summary>
 /// <typeparam name="TWindow">The app's main window, as the shell and the app's tray entries use it.</typeparam>
-/// <param name="AcquireSingleInstance">Takes the one-copy lock, or null when another copy has it. Its first callback is to be called on the UI thread when a second copy asks this one
-/// to show itself, its second when the app's setup asks it to close (<see cref="SingleInstance.TryAcquire(string, Action, Action)"/>).</param>
+/// <param name="AcquireSingleInstance"> Takes the one-copy lock, or null when another copy has it
+/// (<see cref="SingleInstance.TryAcquire(string, Action, Action)"/>). Its callbacks are to be called on the UI thread: the first when a
+/// second copy asks this one to show itself, the second when the app's setup asks it to close. </param>
 /// <param name="CreateWindow">Makes the main window (not shown).</param>
-/// <param name="CreateTray">Makes the tray icon; its entries reach the window through the shell it is given (<see cref="AppShell{TWindow}.ShowWindow"/>, <see cref="AppShell{TWindow}.ShowWindowThen"/>, <see cref="AppShell{TWindow}.CloseApp"/>).</param>
-/// <param name="WatchLook">Calls back, on the UI thread, when Windows' theme, high contrast or scaling may have changed; dispose it to stop.</param>
+/// <param name="CreateTray">Makes the tray icon; its entries reach the window through the shell it is given.</param>
+/// <param name="WatchLook">Calls back, on the UI thread, when Windows' theme, high contrast or scaling may have changed; dispose it to
+/// stop.</param>
 /// <param name="RefreshStartup">Points the start-with-Windows choice, if it is on, at this program.</param>
 /// <param name="Shutdown">Ends the app.</param>
 /// <param name="ClosedToTrayNote">What the person is told, in the app's own words, the first time the window is closed to the tray.</param>
@@ -98,9 +100,9 @@ public static class AppShell
 }
 
 /// <summary>
-/// Startup and shutdown for a family tray app, separate from its WPF application. Only one copy runs; a second shows the first one's window.
-/// The window shows unless started at sign-in with <see cref="StartWithWindows.TrayArgument"/>. Closing it hides it to the tray (the person is told once).
-/// Close in the tray menu, or Windows logging off, ends the app and never holds it up.
+/// Startup and shutdown for a family tray app, separate from its WPF application. Only one copy runs; a second shows the first one's
+/// window. The window shows unless started at sign-in with <see cref="StartWithWindows.TrayArgument"/>. Closing it hides it to the tray
+/// (the person is told once). Close in the tray menu, or Windows logging off, ends the app.
 /// </summary>
 public sealed class AppShell<TWindow> : IDisposable
     where TWindow : class, IShellWindow
@@ -149,8 +151,8 @@ public sealed class AppShell<TWindow> : IDisposable
     }
 
     /// <summary>
-    /// True when the window asks for the state itself, so the tray need not. A hidden or minimised window does not count (a minimised
-    /// window stops its timer), so the tray keeps asking and its badge and tooltip stay true. False before the window is made.
+    /// True when the window asks for the state itself, so the tray need not. A minimised window stops its timer and does not count, so the
+    /// tray keeps asking and its badge and tooltip stay true.
     /// </summary>
     public bool WindowOpen => _window is { } window && AppShell.IsOpen(window);
 
@@ -166,7 +168,10 @@ public sealed class AppShell<TWindow> : IDisposable
         _window.Activate();
     }
 
-    /// <summary>Shows the window, restored and in front, then runs <paramref name="then"/> on it, so a tray entry opens things over the window rather than over nothing.</summary>
+    /// <summary>
+    /// Shows the window, restored and in front, then runs <paramref name="then"/> on it, so a tray entry opens things over the window
+    /// rather than over nothing.
+    /// </summary>
     public void ShowWindowThen(Action<TWindow> then)
     {
         ArgumentNullException.ThrowIfNull(then);
@@ -186,8 +191,8 @@ public sealed class AppShell<TWindow> : IDisposable
     }
 
     /// <summary>
-    /// The app's setup asked it to close, to remove it or put another version in its place: ends it as <see cref="CloseApp"/> does, but the windows'
-    /// places are not saved as they close (<see cref="Placement.StopSaving"/>), so no file is written after a removal has taken it away.
+    /// The app's setup asked it to close: ends it as <see cref="CloseApp"/> does, but the windows' places are not saved
+    /// (<see cref="Placement.StopSaving"/>), so no file is written after a removal has taken it away.
     /// </summary>
     private void CloseForSetup()
     {
@@ -196,9 +201,9 @@ public sealed class AppShell<TWindow> : IDisposable
     }
 
     /// <summary>
-    /// Hands over to another copy of the app and ends this one. Releases the one-copy lock first, or the other copy would find it held,
-    /// ask this copy to show itself and end. If the other copy fails to start, retakes the lock and carries on. If a third copy took the
-    /// lock meanwhile, it was asked to show itself and this copy ends too, so no copy runs without the lock.
+    /// Hands over to another copy of the app and ends this one. Releases the one-copy lock first, or the other copy would find it held, ask
+    /// this copy to show itself and end. If the other copy fails to start, retakes the lock and carries on. If a third copy took the lock
+    /// meanwhile, this copy ends too, so no copy runs without the lock.
     /// </summary>
     /// <param name="startOther">Starts the other copy; returns true if it started.</param>
     /// <returns>True when this copy is ending: the other copy started, or another copy now holds the lock and shows the window.</returns>

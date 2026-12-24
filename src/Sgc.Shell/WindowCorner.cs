@@ -37,16 +37,22 @@ public enum ScreenSpot
 }
 
 /// <summary>
-/// Sends a window to a corner or the middle of a screen, once and at the size it has (DESIGN_SYSTEM.md section 5). It is not tied to the place: the person can drag it away, and
-/// <see cref="Placement"/> remembers where it was left like any other place. What counts is the frame a person sees, so its invisible borders leave no gap.
-/// Only that window moves. A corner where a person can see another window of the family is not covered while there is room beside it.
+/// Sends a window to a corner or the middle of a screen, once and at the size it has (DESIGN_SYSTEM.md section 5). It is not tied to the
+/// place: the person can drag it away. What counts is the frame a person sees, so its invisible borders leave no gap. A corner where a
+/// person can see another window of the family is not covered while there is room beside it.
 /// </summary>
 public static class WindowCorner
 {
-    /// <summary>How far a window's edge may be from where the sent one's would go and still count as there, in device-independent pixels: enough for one sent with another gap.</summary>
+    /// <summary>
+    /// How far a window's edge may be from where the sent one's would go and still count as there, in device-independent pixels: enough for
+    /// one sent with another gap.
+    /// </summary>
     private const double Near = 16;
 
-    /// <summary>The room the family leaves between a sent window and the edges of a corner, in device-independent pixels: none, as between two of its windows that meet.</summary>
+    /// <summary>
+    /// The room between a sent window and the edges of a corner, in device-independent pixels: none, as between two of the family's windows
+    /// that meet.
+    /// </summary>
     private const double FamilyGap = 0;
 
     /// <summary>Sends a window to a place on the screen it is on. A maximised window goes back to its own size first; one that is minimised, closed, or maximised and hidden is left alone.</summary>
@@ -63,7 +69,10 @@ public static class WindowCorner
     internal static void Send(Window window, ScreenSpot spot, Action there) =>
         Send(window, spot, FamilyGap, WindowSnap.UsableArea(new WindowInteropHelper(window).Handle), there);
 
-    /// <summary>Sends a window to a place on the main screen: for one opened for the first time, with no place of its own yet. Call it once the window is shown: before that there is nothing to move.</summary>
+    /// <summary>
+    /// Sends a window to a place on the main screen: for one opened for the first time, with no place of its own yet. Call it once the
+    /// window is shown.
+    /// </summary>
     /// <param name="window">The window.</param>
     /// <param name="spot">Where to.</param>
     /// <param name="gap">The room to leave at the edges of a corner, in device-independent pixels.</param>
@@ -73,7 +82,10 @@ public static class WindowCorner
         Send(window, spot, gap, Placement.UsableAreaOf(new PixelRect(0, 0, 100, 100)));   // the main screen's top left is always 0, 0 (Microsoft Learn, The Virtual Screen)
     }
 
-    /// <summary>Moves a window that reaches past the usable area of its screen back inside it, and no other: for one that changed size by itself, or came back after the screens changed.</summary>
+    /// <summary>
+    /// Moves a window that reaches past the usable area of its screen back inside it: for one that changed size by itself, or came back
+    /// after the screens changed.
+    /// </summary>
     /// <param name="window">The window.</param>
     public static void KeepInside(Window window)
     {
@@ -83,10 +95,14 @@ public static class WindowCorner
         Move(handle, seen, seen.PulledInto(area));
     }
 
-    /// <summary>Where a frame goes, in device pixels. One bigger than the area begins at its top left; the gap gives way before the window leaves the area.</summary>
+    /// <summary>
+    /// Where a frame goes, in device pixels. One bigger than the area begins at its top left; the gap gives way before the window leaves
+    /// the area.
+    /// </summary>
     /// <remarks>
-    /// A corner another window of the family sits in is not covered: the frame goes on along the same side of the screen, past every window that is against that side, or along the top or bottom
-    /// when there is no room or a window beside the line is in the way, or into the corner after all when there is no room there either.
+    /// A corner another window of the family sits in is not covered: the frame goes on along the same side of the screen, past every window
+    /// against that side, or along the top or bottom when there is no room or a window beside the line is in the way, or into the corner
+    /// after all when there is no room there either.
     /// </remarks>
     /// <param name="seen">The window's visible frame.</param>
     /// <param name="area">The usable area.</param>
@@ -101,7 +117,8 @@ public static class WindowCorner
         int width = seen.Right - seen.Left, height = seen.Bottom - seen.Top;
         PixelRect corner = seen.At(atLeft ? area.Left + gap : area.Right - gap - width, atTop ? area.Top + gap : area.Bottom - gap - height).PulledInto(area);
         if (!family.Any(each => AtSide(each) && AtEnd(each))) { return corner; }
-        // those against the side first: the order Windows lists them in, the last one used at the front, must not change where the window goes
+        // those against the side first: the order Windows lists them in, the last one used at the front, must not change where the window
+        // goes
         PixelRect[] inLine = [.. family.Where(AtSide), .. family.Where(each => AtEnd(each) && !AtSide(each))];
         return Past(each => AtSide(each) ? corner.At(corner.Left, atTop ? each.Bottom : each.Top - height) : null) ?? Past(each => corner.At(atLeft ? each.Right : each.Left - width, corner.Top)) ?? corner;
 

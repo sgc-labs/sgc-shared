@@ -25,7 +25,10 @@ public static class Contrast
     /// <summary>True while a high contrast theme is on: colours are then Windows' own and nothing is dimmed or tinted.</summary>
     public static bool IsHigh => s_forced ?? SystemParameters.HighContrast;
 
-    /// <summary>Windows' text colour in high contrast, for what is drawn once and not from the window's own resources. While a test stands in for a dark theme it is the light one of Windows' own two.</summary>
+    /// <summary>
+    /// Windows' text colour in high contrast, for what is drawn once and not from the window's own resources. A test that stands in for a
+    /// dark theme gets a light one.
+    /// </summary>
     public static System.Windows.Media.Color Text => s_forced is true && !SystemParameters.HighContrast ? SystemColors.WindowColor : SystemColors.WindowTextColor;
 
     /// <summary>True for the <see cref="SystemParameters"/> property that <see cref="IsHigh"/> reads.</summary>
@@ -56,9 +59,8 @@ public static class Contrast
 }
 
 /// <summary>
-/// Secondary text (a note, small print): the theme's text colour at three quarters strength.
-/// High contrast themes get full strength, because text there must be exactly the Windows colour and dimmed text is unreadable.
-/// Follows theme switches while a window is open.
+/// Secondary text (a note, small print): the theme's text colour at three quarters strength, or full strength in high contrast, where text
+/// must be exactly the Windows colour. Follows theme switches while a window is open.
 /// </summary>
 public static class SecondaryText
 {

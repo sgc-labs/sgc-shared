@@ -19,42 +19,32 @@ using Microsoft.Win32;
 namespace Sgc.Shell;
 
 /// <summary>
-/// The one place that decides how a window sits on the screen it is on. There is one of these to a window; the text size's
-/// growth (<see cref="TextScale.GrowsProperty"/>) and <see cref="ScrollAccess.FitToScreen"/> both go through it, so the two can never disagree.
+/// The one place that decides how a window sits on the screen it is on; one to a window. The text size's growth
+/// (<see cref="TextScale.GrowsProperty"/>) and <see cref="ScrollAccess.FitToScreen"/> both go through it.
 /// </summary>
 /// <remarks>
-/// <para>
-/// THE RULE. The usable area is the area of the screen the window is on (its own monitor, found from its handle; the main screen's only until it has one).
-/// Every time that area may have changed, in this order:
-/// </para>
+/// <para>Each time the usable area of the window's own screen may have changed, in this order:</para>
 /// <list type="number">
-/// <item><description><b>Size.</b> A window that grows with the text size works out its Width, Height, MinWidth and MinHeight from the size it was designed at, held to 92% of the area.
-/// This is the only place a window's own size is set, and it never moves the window.</description></item>
-/// <item><description><b>Limit.</b> MaxHeight and MaxWidth are the area's height and width, both ways (a bigger screen raises them again), never below the window's own minimums, and
-/// never above a maximum the window was designed with. The window is never taller or wider than the screen it is on, whatever size was asked for. A maximised window has only the maximum it was designed with: Windows fits it to
-/// the screen itself, with its frame beyond the edges.</description></item>
-/// <item><description><b>Place.</b> A window that is visible and partly outside the area is moved up or left, just far enough that all a person sees of it is in: its invisible borders
-/// (<see cref="HiddenBorder"/>) may reach past the edge, so a window flush against it stays there, except that one kept in front ends before a taskbar that hides at the right or the bottom (<see cref="HiddenTaskbar"/>). One that is not on the area at
-/// its top left (deliberately out of sight) is left alone, and so is a maximised one: the place it goes back to is the person's, and it is held to the screen when it does.</description></item>
+/// <item><description><b>Size.</b> A window that grows with the text size works out its Width, Height, MinWidth and MinHeight from the size
+/// it was designed at, held to 92% of the area. This is the only place a window's own size is set, and it never moves the
+/// window.</description></item>
+/// <item><description><b>Limit.</b> MaxHeight and MaxWidth are the area's, never below the window's own minimums, and never above a maximum
+/// the window was designed with. A maximised window has only the maximum it was designed with, as Windows fits it to the screen
+/// itself.</description></item>
+/// <item><description><b>Place.</b> A window partly outside the area is moved up or left, just far enough that all a person sees of it is
+/// in; its invisible borders (<see cref="HiddenBorder"/>) may reach past the edge, and one kept in front ends before a taskbar that hides
+/// (<see cref="HiddenTaskbar"/>). One that is not on the area at its top left is out of sight on purpose and is left alone, and so is a
+/// maximised one.</description></item>
 /// </list>
-/// <para>
-/// Where Size and Limit disagree, Limit wins (the window is the smaller of the two); Place never changes a size. The area may have changed when the window has a handle,
-/// when it moves to another screen, when its DPI changes (and again when Windows' own DPI message is done), when the display settings or the taskbar change, when the text
-/// size changes, when it grows after it opens, when the person lets go of a drag, when it is shown again after being minimised, and when it is loaded.
-/// </para>
-/// <para>
-/// While the person drags or sizes the window, and while it is minimised, nothing is resized or moved (a window changing size under the hand that holds it is the worst
-/// of both); what changed meanwhile is applied when they let go or it is shown again. The Size runs only when the text size or the area changed: letting go after a
-/// resize of their own runs the Limit and the Place only, so a size they chose (up to the whole screen) is never taken back to the 92% held for the text size. The
-/// rectangle Windows suggests for a DPI change is not a size the person chose either: the Size after it works from the design, not from it, while the window keeps that size; a
-/// size the person chose before the DPI change is taken as theirs before the rectangle replaces it, and one they make after it is theirs too.
-/// </para>
-/// <para>
-/// A drag is known to have begun from Windows' WM_ENTERSIZEMOVE and to have ended from its WM_EXITSIZEMOVE. If the end is ever missed, the window would never be fitted again;
-/// so each time a fit is asked for during a drag, Windows is asked whether a move or size loop still holds the window (its own record, which a keyboard move has too, unlike the
-/// mouse button), and one that has ended is let go of then. Clearing the mark when the window changes state or loses the focus would not do: dragging a maximised window
-/// out of its maximum changes its state inside the move, and another window can take the focus mid-drag.
-/// </para>
+/// <para>Where Size and Limit disagree, Limit wins; Place never changes a size.</para>
+/// <para>While the person drags or sizes the window, and while it is minimised, nothing is resized or moved; what changed meanwhile is
+/// applied when they let go or it is shown again. The Size runs only when the text size or the area changed, so a size the person chose (up
+/// to the whole screen) is never taken back to the 92%. The rectangle Windows suggests for a DPI change is not a size the person
+/// chose.</para>
+/// <para>A drag begins with WM_ENTERSIZEMOVE and ends with WM_EXITSIZEMOVE. If the end were missed, the window would never be fitted again,
+/// so each time a fit is asked for during a drag, Windows is asked whether a move or size loop still holds the window. Clearing the mark
+/// when the window changes state or loses the focus would not do: dragging a maximised window out of its maximum changes its state inside
+/// the move, and another window can take the focus mid-drag.</para>
 /// </remarks>
 internal sealed class ScreenFollower
 {
@@ -123,7 +113,10 @@ internal sealed class ScreenFollower
     /// <summary>Whether a DPI change has queued a fit that has not run yet, so the window's size may still change.</summary>
     internal bool IsSettling => _fitsToCome > 0;
 
-    /// <summary>Runs <paramref name="then"/> once those fits are done, unless anything but a fit has moved the window by then, or the person holds it again.</summary>
+    /// <summary>
+    /// Runs <paramref name="then"/> once those fits are done, unless anything but a fit has moved the window by then, or the person holds
+    /// it again.
+    /// </summary>
     /// <param name="then">What to run. It replaces one that still waits.</param>
     internal void WhenFitted(Action then)
     {
@@ -138,12 +131,14 @@ internal sealed class ScreenFollower
         Refit(force: true);
     }
 
-    /// <summary>Holds the window to its screen, calling <paramref name="size"/> with the usable area now and whenever it may change.</summary>
-    /// <param name="size">Sets the size from the area. A non-null second argument is the size WPF took from Windows' DPI-change rectangle; a width or height still at it is worked out from the design.</param>
-    /// <param name="note">
-    /// Records the given size as the person's if they chose it (it differs from the last Size and from the suggestion). Called before each Size, while the old screen's limits still apply;
-    /// before a DPI change replaces the size; and on maximise or minimise, with the restore size. Not called while maximised or minimised.
-    /// </param>
+    /// <summary>
+    /// Holds the window to its screen, calling <paramref name="size"/> with the usable area now and whenever it may change.
+    /// </summary>
+    /// <param name="size"> Sets the size from the area. A non-null second argument is the size WPF took from Windows' DPI-change rectangle;
+    /// a width or height still at it is worked out from the design. </param>
+    /// <param name="note"> Records the given size as the person's if they chose it (it differs from the last Size and from the suggestion).
+    /// Called before each Size, while the old screen's limits still apply; before a DPI change replaces the size; and on maximise or
+    /// minimise, with the restore size. </param>
     internal void Grow(Action<Rect, Size?> size, Action<Size, Size?> note)
     {
         _size = size;
@@ -185,13 +180,19 @@ internal sealed class ScreenFollower
         Fit(area, size: true);
     }
 
-    /// <summary>True while the person drags or sizes the window, or while it is minimised (its position is on no screen, so its screen is Windows' guess).</summary>
+    /// <summary>
+    /// True while the person drags or sizes the window, or while it is minimised: it is then on no screen, and its screen is Windows'
+    /// guess.
+    /// </summary>
     private bool Away() => _moving || _window.WindowState == WindowState.Minimized;
 
-    /// <summary>True if the window is marked as dragged but no move or size loop holds it, so WM_EXITSIZEMOVE was missed. Asked only when a fit is wanted, so it never ends a live mouse or keyboard drag.</summary>
+    /// <summary>True if the window is marked as dragged but no move or size loop holds it, so WM_EXITSIZEMOVE was missed.</summary>
     private bool DragEndedUnseen() => _moving && !s_held(_window);
 
-    /// <summary>Whether the window's thread is in a move or size loop for this window. True when that cannot be told, so the drag waits for its own end.</summary>
+    /// <summary>
+    /// Whether the window's thread is in a move or size loop for this window. True when that cannot be told, so the drag waits for its own
+    /// end.
+    /// </summary>
     internal static bool HeldByWindows(Window window)
     {
         IntPtr handle = new WindowInteropHelper(window).Handle;
@@ -252,7 +253,10 @@ internal sealed class ScreenFollower
         internal static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
     }
 
-    /// <summary>The rule for <paramref name="area"/>; the Size only when <paramref name="size"/> (the text size or the area changed), so a size the person chose is not taken back.</summary>
+    /// <summary>
+    /// The rule for <paramref name="area"/>; the Size only when <paramref name="size"/> (the text size or the area changed), so a size the
+    /// person chose is not taken back.
+    /// </summary>
     private void Fit(Rect area, bool size)
     {
         _last = area;
@@ -282,9 +286,9 @@ internal sealed class ScreenFollower
     }
 
     /// <summary>
-    /// After a state change, runs any pending Size, then Limit and Place, since content may have grown while away (a Learn more opened by a poll, a message).
-    /// It does not end a drag: dragging out of maximised changes state mid-move, and a fit would resize under the person's hand.
-    /// A window leaving maximised is fitted after Windows' message; until then WPF still reports the whole screen's size and Place would push it to the corner.
+    /// After a state change, runs any pending Size, then Limit and Place, since content may have grown while away. It does not end a drag:
+    /// dragging out of maximised changes state mid-move. A window leaving maximised is fitted after Windows' message; until then WPF still
+    /// reports the whole screen's size and Place would push it to the corner.
     /// </summary>
     private void OnStateChanged()
     {
@@ -304,7 +308,10 @@ internal sealed class ScreenFollower
         }
     }
 
-    /// <summary>The Limit and the Place, for a window whose size changed on its own (content that grew): the Size is the text's business, not the content's.</summary>
+    /// <summary>
+    /// The Limit and the Place, for a window whose size changed on its own (content that grew): the Size is the text's business, not the
+    /// content's.
+    /// </summary>
     private void Settle()
     {
         if (_busy || !_limits) { return; }
@@ -326,10 +333,11 @@ internal sealed class ScreenFollower
 
     private void Limit(Rect area, bool raiseOnly)
     {
-        // a maximum that anyone else has set since (the window's own code) is the window's own from then on, as the sizes the text size works from are
+        // a maximum that the window's own code has set since is the window's own from then on, as the sizes the text size works from are
         if (_window.MaxHeight != _setMaxHeight) { _ownMaxHeight = _window.MaxHeight; }
         if (_window.MaxWidth != _setMaxWidth) { _ownMaxWidth = _window.MaxWidth; }
-        // Windows itself fits a maximised window to its screen, with its frame beyond the edges: held to the area, its content would stop a frame's width short of the right and the bottom
+        // Windows fits a maximised window to its screen with its frame beyond the edges: held to the area, it would stop a frame's width
+        // short
         bool whole = _window.WindowState == WindowState.Maximized;
         double height = whole ? _ownMaxHeight : Math.Max(_window.MinHeight, Math.Min(_ownMaxHeight, area.Height));
         double width = whole ? _ownMaxWidth : Math.Max(_window.MinWidth, Math.Min(_ownMaxWidth, area.Width));
@@ -339,10 +347,9 @@ internal sealed class ScreenFollower
     }
 
     /// <summary>
-    /// The DPI changed: the window is fitted now, and once more when Windows' own message is done, because WPF sets the rectangle Windows suggested in that message and the size
-    /// from the rule must be the last. First, a size the person chose (a resize they let go of, which the Size has not seen yet) is taken as theirs while the window still has it.
-    /// The rectangle is Windows' guess, not the person's choice: the size it gave the window is noted when the message is done, and the Size after it works from the design
-    /// for as long as the window keeps that size, so a resize of their own after it (still in the same drag) is theirs again.
+    /// The DPI changed: the window is fitted now, and once more when Windows' own message is done, because WPF sets the rectangle Windows
+    /// suggested in that message and the size from the rule must be the last. A size the person chose that the Size has not seen yet is
+    /// taken as theirs first. The size the rectangle gave is noted, and the Size works from the design for as long as the window keeps it.
     /// </summary>
     private void OnDpiChanged()
     {
@@ -397,8 +404,8 @@ internal sealed class ScreenFollower
     }
 
     /// <summary>
-    /// The person let go of the window after dragging or sizing it: it is held to its screen and put in view now, not while they hold it. The Size is worked out again only if
-    /// something that decides it changed meanwhile (the screen it is now on has another usable area, or the text size or DPI changed), never to take back a size they chose.
+    /// The person let go of the window after dragging or sizing it: it is held to its screen and put in view now. The Size is worked out
+    /// again only if the usable area, the text size or the DPI changed meanwhile, never to take back a size they chose.
     /// </summary>
     internal void LetGo()
     {

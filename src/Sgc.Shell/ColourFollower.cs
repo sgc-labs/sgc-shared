@@ -16,16 +16,14 @@ using Sgc.Shell.Design;
 namespace Sgc.Shell;
 
 /// <summary>
-/// Redraws views that draw in Windows' own colours when Windows changes them. A drawing keeps the colours
-/// it was made with. If the view's text colour stays the same (a colour set on the view, or a theme with
-/// the same text colour), no property changes, so nothing would redraw it.
+/// Redraws views that draw in Windows' own colours when Windows changes them. A drawing keeps the colours it was made with, and if the
+/// view's text colour stays the same, no property changes, so nothing would redraw it.
 /// </summary>
 internal static class ColourFollower
 {
     /// <summary>
-    /// Calls <paramref name="redraw"/> on each Windows theme or contrast change while <paramref name="view"/> is in an open
-    /// window, and once when it joins one, since the colours may have changed meanwhile. Stops listening when the view leaves
-    /// the window, the window closes or its thread ends, so this never keeps the view alive.
+    /// Calls <paramref name="redraw"/> on each Windows theme or contrast change while <paramref name="view"/> is in an open window, and
+    /// once when it joins one, since the colours may have changed meanwhile. It never keeps the view alive.
     /// </summary>
     internal static void RedrawWhileLoaded(FrameworkElement view, Action redraw)
     {

@@ -15,8 +15,10 @@ using System.Runtime.InteropServices;
 namespace Sgc.Shell;
 
 /// <summary>
-/// The invisible borders of a window, in the units Windows gives this thread its rectangle in (device pixels in the apps): how far the rectangle Windows gives for it (GetWindowRect, and WPF's Left, Top and size) reaches beyond the frame a person sees.
-/// They are there to be grabbed for sizing (Microsoft Learn, GetWindowRect): several pixels at the left, right and bottom of a window with a title bar, and the same on one that cannot be sized.
+/// The invisible borders of a window, there to be grabbed for sizing: how far the rectangle Windows gives for it (Microsoft Learn,
+/// GetWindowRect) and WPF's Left, Top and size reach beyond the frame a person sees. Several pixels at the left, right and bottom of a
+/// window with a title bar, also on one that cannot be sized. In the units Windows gives this thread its rectangle in (device pixels in the
+/// apps).
 /// </summary>
 /// <param name="Left">At the left.</param>
 /// <param name="Top">At the top.</param>
@@ -41,7 +43,10 @@ internal readonly record struct HiddenBorder(int Left, int Top, int Right, int B
         int Scaled(int pixels) => (int)Math.Round(pixels * scale);
     }
 
-    /// <summary>The window's rectangle in device pixels, as the frame is given. A program that Windows scales is given made-up numbers for the one and not for the other (Microsoft Learn, GetWindowRect).</summary>
+    /// <summary>
+    /// The window's rectangle in device pixels, as the frame is given. A program that Windows scales is given made-up numbers for the one
+    /// and not for the other (Microsoft Learn, GetWindowRect).
+    /// </summary>
     private static bool InDevicePixels(IntPtr window, out NativeRect rect)
     {
         IntPtr before = IntPtr.Zero;

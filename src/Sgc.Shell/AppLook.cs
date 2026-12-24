@@ -31,12 +31,15 @@ public enum ThemeChoice
 }
 
 /// <summary>
-/// The two choices a person has about an app's own windows: its theme, and whether they stay in front of other apps' windows. The app keeps the choices, and calls this as it starts and
-/// after a change; this puts them to work, at once, in every open window. A Windows contrast theme always wins over the choice of a theme.
+/// The two choices a person has about an app's own windows: its theme, and whether they stay in front of other apps' windows. The app keeps
+/// the choices, and calls this as it starts and after a change. A Windows contrast theme always wins over the choice of a theme.
 /// </summary>
 public static class AppLook
 {
-    /// <summary>Set to True on an app's main window so that it follows <see cref="KeepOnTop"/>. The windows it owns come with it: Windows makes them topmost with their owner, and ends it with their owner.</summary>
+    /// <summary>
+    /// Set to True on an app's main window so that it follows <see cref="KeepOnTop"/>. The windows it owns come with it: Windows makes them
+    /// topmost with their owner.
+    /// </summary>
     public static readonly DependencyProperty KeepsOnTopProperty =
         DependencyProperty.RegisterAttached("KeepsOnTop", typeof(bool), typeof(AppLook), new PropertyMetadata(false, OnKeepsOnTopChanged));
 
@@ -115,8 +118,9 @@ public static class AppLook
     }
 
     /// <summary>
-    /// Puts a window and those it owns among the windows in front, each over its owner as before. Windows does it for one window only when others are owned: asked for the owner, it marks the
-    /// owned one and leaves the owner behind (seen on Windows 11, and not what SetWindowPos's page says). Taking them all back needs one call, which WPF makes.
+    /// Puts a window and those it owns among the windows in front, each over its owner as before. Asked for the owner, Windows marks the
+    /// owned one and leaves the owner behind (seen on Windows 11, and not what SetWindowPos's page says). Taking them all back needs one
+    /// call, which WPF makes.
     /// </summary>
     private static void BringForward(Window window)
     {

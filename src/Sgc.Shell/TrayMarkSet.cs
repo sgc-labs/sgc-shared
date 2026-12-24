@@ -15,8 +15,8 @@ using System.Windows.Media;
 namespace Sgc.Shell;
 
 /// <summary>
-/// One hand-drawn pixel map of a tray mark: a square grid of characters, one per pixel, '.' for nothing. The text may be framed
-/// with '|' at each end of a row, as the files beside an app's logo are.
+/// One hand-drawn pixel map of a tray mark: a square grid of characters, one per pixel, '.' for nothing. The text may be framed with '|' at
+/// each end of a row, as the files beside an app's logo are.
 /// </summary>
 public sealed class TrayPixelMap
 {
@@ -80,9 +80,8 @@ public sealed class TrayMarkLook
     public Color ColourOf(char c) => _palette[c];
 
     /// <summary>
-    /// Picks the map for <paramref name="size"/> pixels: the largest that divides it evenly (48 uses 24 doubled, not 16 tripled),
-    /// else the nearest, the smaller on a tie. The painter gives each pixel the share of each map pixel it covers, so whole
-    /// multiples keep hard edges and in-between sizes (28, 36) weight every map column the same.
+    /// Picks the map for <paramref name="size"/> pixels: the largest that divides it evenly (48 uses 24 doubled, not 16 tripled), else the
+    /// nearest, the smaller on a tie.
     /// </summary>
     public TrayPixelMap MapFor(int size)
     {
