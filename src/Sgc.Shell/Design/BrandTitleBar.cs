@@ -47,7 +47,7 @@ public static class BrandTitleBar
     /// <summary>The page in the light set, <c>#F3F5F8</c>.</summary>
     internal const int LightPage = 0xF8F5F3;
 
-    /// <summary>The picture's sky in the light set, <c>#E1E9F3</c>.</summary>
+    /// <summary>The picture's sky and About's band in the light set, <c>#E1E9F3</c>.</summary>
     internal const int LightSky = 0xF3E9E1;
 
     /// <summary>The title text's colour on both, <c>#14181D</c>.</summary>
@@ -131,8 +131,8 @@ public static class BrandTitleBar
             IntPtr handle = new WindowInteropHelper(window).Handle;
             if (handle == IntPtr.Zero) { return; }
             BrandMode now = mode();
-            bool brand = now != BrandMode.HighContrast, dark = brand && (now == BrandMode.Dark || over == BarOver.Band);
-            int surface = dark ? Surface : over == BarOver.Picture ? LightSky : LightPage;
+            bool brand = now != BrandMode.HighContrast, dark = now == BrandMode.Dark;
+            int surface = dark ? Surface : over == BarOver.Page ? LightPage : LightSky;
             if (darken) { _ = Dwm(handle, UseImmersiveDarkMode, dark ? 1 : 0); }
             if (colours)
             {

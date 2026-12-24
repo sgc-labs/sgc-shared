@@ -121,12 +121,12 @@ public sealed partial class BrandTokenTests
         ["DangerText"] = ["Window", "Card", "Well"],     // the outline of a removal button (its label is checked as text as well); Well when hovered
         ["Focus"] = ["Window", "Card"],
         ["FocusOnHeader"] = ["Header"],
-        ["HeaderMuted"] = ["Header", "HeaderHover", "HeaderPressed"],   // the edged button on the dark band (About, under the version)
+        ["HeaderMuted"] = ["Header", "HeaderHover", "HeaderPressed"],   // the edged button on the band (About, under the version)
         ["OnAccent"] = ["Accent"],                       // the tick in a ticked box
         ["Paused"] = ["Window", "Card"],                 // the hero's shapes, and its ring while checking (on the card's edge, over the window)
         ["Warning"] = ["Window", "Card"],
         ["Problem"] = ["Window", "Card"],
-        ["PausedOnHeader"] = ["Header"],                 // a state mark on the dark band: the ring and the two edged shapes
+        ["PausedOnHeader"] = ["Header"],                 // a state mark on the band: the ring and the two edged shapes
         ["WarningOnHeader"] = ["Header"],
         ["ProblemOnHeader"] = ["Header"],
         ["QuietEdge"] = ["Window", "Card", "Well"],      // the outline of a quiet button
@@ -276,7 +276,7 @@ public sealed partial class BrandTokenTests
             Assert.True(ratio >= least, $"{mode}: Brand.TextDisabled on Brand.{surface}: {ratio:0.00}");
             Assert.True(BrandContrast.Ratio(Of("TextSecondary"), Of(surface)) > ratio + 1, $"{mode}: off text is as strong as a note on Brand.{surface}");
         }
-        // the dark band's buttons go off too, and there the quiet colour they are told from is its own
+        // the band's buttons go off too, and there the quiet colour they are told from is its own
         double band = BrandContrast.Ratio(Of("TextDisabled"), Of("Header"));
         Assert.True(band >= least, $"{mode}: Brand.TextDisabled on Brand.Header: {band:0.00}");
         Assert.True(BrandContrast.Ratio(Of("HeaderText"), Of("Header")) > band + 1, $"{mode}: off text is as strong as a link on Brand.Header");

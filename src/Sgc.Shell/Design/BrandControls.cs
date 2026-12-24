@@ -24,7 +24,7 @@ using Sgc.Core;
 namespace Sgc.Shell.Design;
 
 /// <summary>
-/// The dark band at the top of a window: the app's mark and name on the brand surface, with the app's own links (Settings, About) at the other end,
+/// The band at the top of a window: the app's mark and name on the brand surface, with the app's own links (Settings, About) at the other end,
 /// and the gate's blue-to-orange hairline under it. The mark is the app's (<see cref="Mark"/>), never the library's: the shared library holds no
 /// app's logo. Style: <c>Brand.Header</c>. In high contrast it is the window's own colours with a line under it.
 /// </summary>
@@ -798,11 +798,11 @@ public sealed class StateMark : Control
         set => SetValue(CheckingProperty, value);
     }
 
-    /// <summary>Whether it sits on the dark band (<c>Brand.Header</c>), where it takes the <c>Brand.*OnHeader</c> colours.</summary>
+    /// <summary>Whether it sits on the band (<c>Brand.Header</c>), where it takes the <c>Brand.*OnHeader</c> colours.</summary>
     public static readonly DependencyProperty OnHeaderProperty =
         DependencyProperty.Register(nameof(OnHeader), typeof(bool), typeof(StateMark), new PropertyMetadata(false));
 
-    /// <summary>True on the dark band (an About window's band), so the shape stands out from it in light as in dark; false, the default, on the window or a card.</summary>
+    /// <summary>True on the band (About's), so the shape stands out from it in light and in dark; false, the default, on the window or a card.</summary>
     public bool OnHeader
     {
         get => (bool)GetValue(OnHeaderProperty);

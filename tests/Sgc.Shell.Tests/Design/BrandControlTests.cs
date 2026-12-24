@@ -534,7 +534,7 @@ public sealed class BrandControlTests
     public void OnWindows10TheTitleBarIsWindowsOwnDarkOneWithNoTitleOrIconAndIsNotColoured(int build, bool darkens) => Sta.Run(() =>
     {
         // Windows 10 takes no caption colours, so its title bar stayed white over the dark band
-        // in light and dark mode and repeated the band's name and icon.
+        // and repeated the band's name and icon.
         List<(IntPtr Window, int Attribute, int Value, int Result)> set = [];
         using IDisposable windows10 = BrandTitleBar.Pretend(build, set);
         Assert.False(BrandTitleBar.IsSupported);
@@ -543,7 +543,7 @@ public sealed class BrandControlTests
         {
             window.Show();
             IntPtr handle = new System.Windows.Interop.WindowInteropHelper(window).Handle;
-            (BrandMode mode, int dark)[] steps = [(BrandMode.Light, 1), (BrandMode.Dark, 1), (BrandMode.HighContrast, 0), (BrandMode.Dark, 1)];
+            (BrandMode mode, int dark)[] steps = [(BrandMode.Light, 0), (BrandMode.Dark, 1), (BrandMode.HighContrast, 0), (BrandMode.Dark, 1)];
             foreach ((BrandMode mode, int dark) in steps)
             {
                 set.Clear();

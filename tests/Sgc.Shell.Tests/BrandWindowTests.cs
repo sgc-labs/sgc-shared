@@ -214,7 +214,7 @@ public sealed class BrandWindowTests
     public void AWindowMadeBeforeHighContrastIsSwitchedAndShownAfterItHasTheTitleBarOfTheSetWindowsAsksForWhenItIsShown() => Sta.Run(() =>
     {
         List<(IntPtr Window, int Attribute, int Value, int Result)> set = [];
-        using IDisposable watch = BrandTitleBar.Watch(set);
+        using IDisposable watch = BrandTitleBar.Watch(set), light = BrandTheme.Force(BrandMode.Light);
         Shown(on: true);
         Shown(on: false);
 
@@ -225,7 +225,7 @@ public sealed class BrandWindowTests
             {
                 w = new Window();
                 BrandWindow.Prepare(w);
-                BrandWindow.ColourTitleBar(w, hideTitle: true);   // over a band: dark in the light set too
+                BrandWindow.ColourTitleBar(w, hideTitle: true);
             }
             try
             {
@@ -234,7 +234,7 @@ public sealed class BrandWindowTests
                 IntPtr handle = new System.Windows.Interop.WindowInteropHelper(w).Handle;
                 (IntPtr, int, int, int)[] its = set.Where(s => s.Window == handle && s.Attribute == BrandTitleBar.AttributeCaptionColor).ToArray();
                 Assert.NotEmpty(its);
-                Assert.All(its, s => Assert.Equal(on ? BrandTitleBar.Default : BrandTitleBar.Surface, s.Item3));   // never drawn in the set it was made in
+                Assert.All(its, s => Assert.Equal(on ? BrandTitleBar.Default : BrandTitleBar.LightSky, s.Item3));   // never drawn in the set it was made in
             }
             finally { w.Close(); }
         }

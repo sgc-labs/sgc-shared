@@ -18,7 +18,7 @@ using System.Windows.Media;
 namespace Sgc.Shell;
 
 /// <summary>
-/// The dark band at the top of a page that scrolls (About), carried on behind the scroll bar to the window's edge. Without it the light page shows beside the band as soon as
+/// The band at the top of a page that scrolls (About), carried on behind the scroll bar to the window's edge. Without it the page shows beside the band as soon as
 /// there is a scroll bar. Placed under the scroll area, in the same cell; it takes no room of its own. Beside the band the bar has its thumb and no track.
 /// </summary>
 public sealed class ScrolledBand : FrameworkElement

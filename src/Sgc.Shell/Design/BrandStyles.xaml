@@ -133,7 +133,7 @@
         </Setter>
     </Style>
 
-    <!-- the same ring on the dark band: the band is dark in every set, and the light set's ring (a dark blue) has only 2.9 to 1 on it -->
+    <!-- the same ring on the band -->
     <Style x:Key="Brand.Style.FocusVisual.OnHeader">
         <Setter Property="Control.Template">
             <Setter.Value>
@@ -268,7 +268,7 @@
         </Style.Triggers>
     </Style>
 
-    <!-- a link in the dark header (Settings, About): full-strength words, and when it is reached (pointer over it, the keyboard on it, pressed) a fill and its words underlined -->
+    <!-- a link in the band: full-strength words, and when it is reached (pointer over it, the keyboard on it, pressed) a fill and its words underlined -->
     <Style x:Key="Brand.Style.Button.Header" TargetType="Button" BasedOn="{StaticResource Brand.Style.Button.Base}">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Foreground" Value="{DynamicResource Brand.HeaderText}" />
@@ -298,7 +298,7 @@
         </Style.Triggers>
     </Style>
 
-    <!-- a small button on the dark band, for something to press there and then (About, under the version): the header link with an edge and full-strength words, so it reads as a button -->
+    <!-- a small button on the band, for something to press there and then (About, under the version): the header link with an edge and full-strength words, so it reads as a button -->
     <Style x:Key="Brand.Style.Button.Header.Edged" TargetType="Button" BasedOn="{StaticResource Brand.Style.Button.Header}">
         <Setter Property="Foreground" Value="{DynamicResource Brand.HeaderText}" />
         <Setter Property="BorderBrush" Value="{DynamicResource Brand.HeaderMuted}" />
@@ -310,7 +310,7 @@
         </Style.Triggers>
     </Style>
 
-    <!-- the primary button on the dark band (About, when there is a newer version): the accent has under 3 to 1 on the band in the light set, so it gets an edge there, and the band's own focus ring -->
+    <!-- the primary button on the band, with the band's edge and focus ring -->
     <Style x:Key="Brand.Style.Button.Header.Primary" TargetType="Button" BasedOn="{StaticResource Brand.Style.Button.Primary}">
         <Setter Property="BorderBrush" Value="{DynamicResource Brand.HeaderMuted}" />
         <Setter Property="d:BrandMotion.HoverEdge" Value="{DynamicResource Brand.HeaderMuted}" />
@@ -518,7 +518,7 @@
                             <Setter TargetName="AGood" Property="Visibility" Value="Collapsed" />
                             <Setter TargetName="AWarning" Property="Visibility" Value="Collapsed" />
                         </Trigger>
-                        <!-- on the dark band: the colours that stand out from it in every theme -->
+                        <!-- on the band: the colours that stand out from it in every theme -->
                         <Trigger Property="OnHeader" Value="True">
                             <Setter TargetName="AProblem" Property="Fill" Value="{DynamicResource Brand.ProblemOnHeader}" />
                             <Setter TargetName="AProblem" Property="Stroke" Value="{DynamicResource Brand.ProblemOnHeader}" />
@@ -554,7 +554,7 @@
         </Setter>
     </Style>
 
-    <!-- ===== brand header: the mark and name on the brand's dark surface, the app's links at the end, and the gate's hairline under it ===== -->
+    <!-- ===== brand header: the mark and name on the band's colour, the app's links at the end, and the gate's hairline under it ===== -->
     <Style x:Key="Brand.Style.Header" TargetType="d:BrandHeader">
         <Setter Property="IsTabStop" Value="False" />
         <Setter Property="Focusable" Value="False" />

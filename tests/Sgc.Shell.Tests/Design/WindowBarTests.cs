@@ -691,12 +691,12 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
         typeof(Window).GetMethod(on ? "OnActivated" : "OnDeactivated", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(window, [EventArgs.Empty]);
     }
 
-    /// <summary>The bar takes the colour of what is under it, and its name and signs are the ones for that colour. About's band is dark in the light set too, and so is the bar on it.</summary>
+    /// <summary>The bar takes the colour of what is under it, and its name and signs are the ones for that colour. About's band has the picture's colour.</summary>
     [Theory]
-    [InlineData(BarOver.Page, "TitleBar", "TitleBar", "OnTitleBarButton")]
-    [InlineData(BarOver.Picture, "TitleBarSky", "TitleBar", "OnTitleBarButton")]
-    [InlineData(BarOver.Band, "Header", "Header", "OnHeaderButton")]
-    public void TheBarTakesTheColourOfWhatIsUnderIt(BarOver over, string surface, string set, string lit) => Sta.Run(() =>
+    [InlineData(BarOver.Page, "TitleBar")]
+    [InlineData(BarOver.Picture, "TitleBarSky")]
+    [InlineData(BarOver.Band, "Header")]
+    public void TheBarTakesTheColourOfWhatIsUnderIt(BarOver over, string surface) => Sta.Run(() =>
     {
         foreach (BrandMode mode in (BrandMode[])[BrandMode.Light, BrandMode.Dark, BrandMode.HighContrast])
         {
@@ -712,22 +712,22 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
                 {
                     Activate(window, active);
                     Looks.Settle(window);
-                    Assert.Equal(Token(window, set + (active ? "Text" : "Muted")), ((SolidColorBrush)name.Foreground).Color);
-                    Assert.All((Button[])[corner, close], b => Assert.Equal(Token(window, set + (active ? "Text" : "Inactive")), Ink(b)));
+                    Assert.Equal(Token(window, active ? "TitleBarText" : "TitleBarMuted"), ((SolidColorBrush)name.Foreground).Color);
+                    Assert.All((Button[])[corner, close], b => Assert.Equal(Token(window, active ? "TitleBarText" : "TitleBarInactive"), Ink(b)));
                 }
                 foreach (Button button in (Button[])[corner, close])
                 {
                     button.SetValue((DependencyPropertyKey)Pointed.GetValue(null)!, true);
                     Looks.Settle(window);
                 }
-                Assert.Equal((Token(window, lit), Token(window, "OnTitleBarClose")), (Ink(corner), Ink(close)));   // white on Windows' red
-                Assert.Equal(Token(window, set + "ButtonHover"), ((SolidColorBrush)BrandMotion.GetHoverFill(corner)!).Color);
+                Assert.Equal((Token(window, "OnTitleBarButton"), Token(window, "OnTitleBarClose")), (Ink(corner), Ink(close)));   // white on Windows' red
+                Assert.Equal(Token(window, "TitleBarButtonHover"), ((SolidColorBrush)BrandMotion.GetHoverFill(corner)!).Color);
                 Assert.Equal(Token(window, "HeaderCloseHover"), ((SolidColorBrush)BrandMotion.GetHoverFill(close)!).Color);
                 Border tile = Assert.Single(bar.Children.OfType<Border>());
-                bool tiled = mode == BrandMode.Light && over != BarOver.Band;   // a mark is made for a dark bar
+                bool tiled = mode == BrandMode.Light;   // a mark is made for a dark bar
                 Assert.Equal(tiled ? 14 : 16, ((FrameworkElement)tile.Child).ActualWidth, 0.7);
                 if (tiled) { Assert.True(BrandContrast.Ratio(((SolidColorBrush)tile.Background).Color, ((SolidColorBrush)bar.Background).Color) >= BrandContrast.Shape); }
-                if (mode == BrandMode.Light) { Assert.Equal(over == BarOver.Band, BrandContrast.Ratio(Colors.White, ((SolidColorBrush)bar.Background).Color) > 4.5); }
+                if (mode == BrandMode.Light) { Assert.True(BrandContrast.Ratio(Colors.White, ((SolidColorBrush)bar.Background).Color) < 1.5); }
             }
             finally { window.Close(); }
         }
@@ -737,7 +737,7 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
     [Theory]
     [InlineData(BarOver.Page, BrandTitleBar.LightPage)]
     [InlineData(BarOver.Picture, BrandTitleBar.LightSky)]
-    [InlineData(BarOver.Band, BrandTitleBar.Surface)]
+    [InlineData(BarOver.Band, BrandTitleBar.LightSky)]
     public void AnOpenWindowFollowsLightAndDark(BarOver over, int light) => Sta.Run(() =>
     {
         foreach (bool older in (bool[])[false, true])
@@ -756,18 +756,17 @@ public sealed class WindowBarTests(Xunit.Abstractions.ITestOutputHelper output)
                     BrandTheme.Use(window, BrandTheme.Current);
                     BrandTheme.WindowsChanged();
                     Looks.Settle(window);
-                    bool darkBar = dark || over == BarOver.Band;
-                    Assert.Equal(darkBar ? 1 : 0, Last(BrandTitleBar.AttributeUseImmersiveDarkMode));
+                    Assert.Equal(dark ? 1 : 0, Last(BrandTitleBar.AttributeUseImmersiveDarkMode));
                     Color bar = ((SolidColorBrush)WindowBar.GetBar(window)!.Background).Color;
                     if (older) { Assert.DoesNotContain(set, s => s.Attribute is BrandTitleBar.AttributeCaptionColor or BrandTitleBar.AttributeBorderColor); }
                     else
                     {
                         int asked = Last(BrandTitleBar.AttributeCaptionColor);
-                        Assert.Equal((dark ? BrandTitleBar.Surface : light, darkBar ? BrandTitleBar.Text : BrandTitleBar.LightText, darkBar ? BrandTitleBar.Edge : BrandTitleBar.Default),
+                        Assert.Equal((dark ? BrandTitleBar.Surface : light, dark ? BrandTitleBar.Text : BrandTitleBar.LightText, dark ? BrandTitleBar.Edge : BrandTitleBar.Default),
                             (asked, Last(BrandTitleBar.AttributeTextColor), Last(BrandTitleBar.AttributeBorderColor)));
                         Assert.Equal(bar, Color.FromRgb((byte)asked, (byte)(asked >> 8), (byte)(asked >> 16)));   // the two never differ
                     }
-                    Assert.Equal(darkBar, BrandContrast.Ratio(Colors.White, bar) > 4.5);
+                    Assert.Equal(dark, BrandContrast.Ratio(Colors.White, bar) > 4.5);
                 }
             }
             finally

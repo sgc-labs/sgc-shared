@@ -33,7 +33,7 @@ public enum BarOver
     /// <summary>The picture (<see cref="RingPicture"/>), in a main window and in setup.</summary>
     Picture,
 
-    /// <summary>About's band, which is dark in the light set too.</summary>
+    /// <summary>About's band, which has the picture's colour.</summary>
     Band,
 }
 
@@ -111,16 +111,13 @@ public sealed class WindowBar : Grid
             ResizeBorderThickness = sizes ? SystemParameters.WindowResizeBorderThickness : default,
         };
 
-        SetResourceReference(BackgroundProperty, over switch { BarOver.Band => "Brand.Header", BarOver.Picture => "Brand.TitleBarSky", _ => "Brand.TitleBar" });
+        SetResourceReference(BackgroundProperty, over == BarOver.Page ? "Brand.TitleBar" : "Brand.TitleBarSky");
         foreach (GridLength width in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto }) { ColumnDefinitions.Add(new ColumnDefinition { Width = width }); }
 
         _mark = new Unread { Source = mark() };
         _tile = new Border { Child = _mark, CornerRadius = new CornerRadius(3), Margin = new Thickness(12, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
-        if (over != BarOver.Band)
-        {
-            _tile.SetResourceReference(Border.BackgroundProperty, "Brand.TitleBarTile");
-            _tile.SetResourceReference(Border.PaddingProperty, "Brand.TitleBarTileEdge");
-        }
+        _tile.SetResourceReference(Border.BackgroundProperty, "Brand.TitleBarTile");
+        _tile.SetResourceReference(Border.PaddingProperty, "Brand.TitleBarTileEdge");
         _ = Children.Add(_tile);
 
         _name = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap };
@@ -133,7 +130,7 @@ public sealed class WindowBar : Grid
         SetColumn(right, 2);
         _ = Children.Add(right);
 #if NET
-        if (moves) { _ = right.Children.Add(Dressed(new MoveWindowButton())); }   // setup, the one net48 program, has no such button
+        if (moves) { _ = right.Children.Add(new MoveWindowButton()); }   // setup, the one net48 program, has no such button
 #endif
         if (window.ResizeMode != ResizeMode.NoResize) { Put(right, CaptionPart.Minimise); }
         if (sizes) { Put(right, CaptionPart.Maximise); }
@@ -263,23 +260,9 @@ public sealed class WindowBar : Grid
 
     private void Put(StackPanel into, CaptionPart part)
     {
-        CaptionButton button = Dressed(new CaptionButton(_window, part));
+        CaptionButton button = new(_window, part);
         _buttons.Add(button);
         _ = into.Children.Add(button);
-    }
-
-    /// <summary>Over the band a button takes the band's colours. Close keeps its own on the red (<see cref="CaptionButton"/>).</summary>
-    private T Dressed<T>(T button) where T : Button
-    {
-        if (_over != BarOver.Band) { return button; }
-        button.SetResourceReference(InkProperty, "Brand.HeaderText");
-        button.SetResourceReference(QuietInkProperty, "Brand.HeaderInactive");
-        button.SetResourceReference(RingInkProperty, "Brand.FocusOnHeader");
-        if (button is CaptionButton { Part: CaptionPart.Close }) { return button; }
-        button.SetResourceReference(LitInkProperty, "Brand.OnHeaderButton");
-        button.SetResourceReference(BrandMotion.HoverFillProperty, "Brand.HeaderButtonHover");
-        button.SetResourceReference(BrandMotion.PressFillProperty, "Brand.HeaderButtonPressed");
-        return button;
     }
 
     /// <summary>A line marks the bar off while the page that touches it is scrolled: they are one colour in the light set. A list further down, or a menu's, is no such page.</summary>
@@ -431,13 +414,7 @@ public sealed class WindowBar : Grid
     private void Lit()
     {
         bool active = _window.IsActive;
-        _name.SetResourceReference(TextBlock.ForegroundProperty, (_over == BarOver.Band, active) switch
-        {
-            (true, true) => "Brand.HeaderText",
-            (true, false) => "Brand.HeaderMuted",
-            (false, true) => "Brand.TitleBarText",
-            _ => "Brand.TitleBarMuted",
-        });
+        _name.SetResourceReference(TextBlock.ForegroundProperty, active ? "Brand.TitleBarText" : "Brand.TitleBarMuted");
         if (active) { _tile.Opacity = 1; }
         else { _tile.SetResourceReference(OpacityProperty, "Brand.HeaderMarkInactive"); }
     }

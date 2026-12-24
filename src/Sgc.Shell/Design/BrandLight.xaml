@@ -20,20 +20,16 @@
     <SolidColorBrush x:Key="Brand.Window" Color="#F3F5F8" />
     <SolidColorBrush x:Key="Brand.Card" Color="#FFFFFF" />
     <SolidColorBrush x:Key="Brand.Well" Color="#E9EDF2" />
-    <SolidColorBrush x:Key="Brand.Header" Color="#1E2227" />
+    <SolidColorBrush x:Key="Brand.Header" Color="#E1E9F3" />   <!-- as the picture's sky -->
     <SolidColorBrush x:Key="Brand.HeaderRim" Color="#2B3037" />
-    <SolidColorBrush x:Key="Brand.HeaderHover" Color="#2B3037" />
-    <SolidColorBrush x:Key="Brand.HeaderPressed" Color="#383E47" />
-    <SolidColorBrush x:Key="Brand.HeaderButtonHover" Color="#2B3037" />
-    <SolidColorBrush x:Key="Brand.HeaderButtonPressed" Color="#383E47" />
-    <SolidColorBrush x:Key="Brand.OnHeaderButton" Color="#F2F4F6" />
-    <SolidColorBrush x:Key="Brand.HeaderInactive" Color="#8B9299" />
+    <SolidColorBrush x:Key="Brand.HeaderHover" Color="#D1D8E2" />
+    <SolidColorBrush x:Key="Brand.HeaderPressed" Color="#C4CCD5" />
     <SolidColorBrush x:Key="Brand.HeaderCloseHover" Color="#C42B1C" />   <!-- Close with the pointer on it: Windows' own red -->
     <SolidColorBrush x:Key="Brand.HeaderClosePressed" Color="#B42A1D" />
     <Thickness x:Key="Brand.HeaderLine">0</Thickness>   <!-- the line under the title bar: only high contrast needs one -->
     <sys:Double x:Key="Brand.HeaderMarkInactive">0.6</sys:Double>   <!-- the mark in the title bar while another window is in use -->
 
-    <!-- the title bar: the colour of what is under it, so the page or the picture runs up to the window's edge; over About's band it takes the Header set -->
+    <!-- the title bar: the colour of what is under it, so the page or the picture runs up to the window's edge -->
     <SolidColorBrush x:Key="Brand.TitleBar" Color="#F3F5F8" />
     <SolidColorBrush x:Key="Brand.TitleBarSky" Color="#E1E9F3" />   <!-- over the picture -->
     <SolidColorBrush x:Key="Brand.TitleBarText" Color="#14181D" />
@@ -52,8 +48,8 @@
     <SolidColorBrush x:Key="Brand.Text" Color="#14181D" />
     <SolidColorBrush x:Key="Brand.TextSecondary" Color="#3D4753" />
     <SolidColorBrush x:Key="Brand.TextDisabled" Color="#7C8591" />
-    <SolidColorBrush x:Key="Brand.HeaderText" Color="#F2F4F6" />
-    <SolidColorBrush x:Key="Brand.HeaderMuted" Color="#A3A9AF" />
+    <SolidColorBrush x:Key="Brand.HeaderText" Color="#14181D" />
+    <SolidColorBrush x:Key="Brand.HeaderMuted" Color="#5B6675" />
     <SolidColorBrush x:Key="Brand.AccentText" Color="#165CB8" />
     <SolidColorBrush x:Key="Brand.DangerText" Color="#B42828" />
 
@@ -63,7 +59,7 @@
     <SolidColorBrush x:Key="Brand.AccentPressed" Color="#124790" />
     <SolidColorBrush x:Key="Brand.OnAccent" Color="#FFFFFF" />
     <SolidColorBrush x:Key="Brand.Focus" Color="#1B66C9" />
-    <SolidColorBrush x:Key="Brand.FocusOnHeader" Color="#79B6FF" />
+    <SolidColorBrush x:Key="Brand.FocusOnHeader" Color="#1B66C9" />
     <SolidColorBrush x:Key="Brand.QuietEdge" Color="#165CB8" />   <!-- the outline of a quiet button: its label's colour, so it reads as a button -->
     <SolidColorBrush x:Key="Brand.Ring" Color="Transparent" />
     <SolidColorBrush x:Key="Brand.RingDisabled" Color="Transparent" />   <!-- the edge of a quiet button that is off -->
@@ -84,11 +80,11 @@
     <SolidColorBrush x:Key="Brand.Paused" Color="#5B6675" />
     <SolidColorBrush x:Key="Brand.Warning" Color="#9A5B00" />
     <SolidColorBrush x:Key="Brand.Problem" Color="#C23030" />
-    <!-- the states on the header band, which is dark in both themes: the dark theme's colours -->
-    <SolidColorBrush x:Key="Brand.GoodOnHeader" Color="#3DBB78" />
-    <SolidColorBrush x:Key="Brand.PausedOnHeader" Color="#9AA5B4" />
-    <SolidColorBrush x:Key="Brand.WarningOnHeader" Color="#E8A93A" />
-    <SolidColorBrush x:Key="Brand.ProblemOnHeader" Color="#FF7B7B" />
+    <!-- the states on the header band -->
+    <SolidColorBrush x:Key="Brand.GoodOnHeader" Color="#1C7C45" />
+    <SolidColorBrush x:Key="Brand.PausedOnHeader" Color="#5B6675" />
+    <SolidColorBrush x:Key="Brand.WarningOnHeader" Color="#9A5B00" />
+    <SolidColorBrush x:Key="Brand.ProblemOnHeader" Color="#C23030" />
     <SolidColorBrush x:Key="Brand.GoodTint" Color="#381C7C45" />
     <SolidColorBrush x:Key="Brand.PausedTint" Color="#385B6675" />
     <SolidColorBrush x:Key="Brand.WarningTint" Color="#389A5B00" />
@@ -103,7 +99,7 @@
     <!-- the logo's own two colours, for the header's hairline and the progress bar only -->
     <SolidColorBrush x:Key="Brand.Blue" Color="#338CED" />
     <SolidColorBrush x:Key="Brand.Orange" Color="#E76624" />
-    <SolidColorBrush x:Key="Brand.Star" Color="#A3A9AF" />
+    <SolidColorBrush x:Key="Brand.Star" Color="#8FA2B9" />
     <LinearGradientBrush x:Key="Brand.Hairline" StartPoint="0,0" EndPoint="1,0">
         <GradientStop Offset="0" Color="#338CED" />
         <GradientStop Offset="1" Color="#E76624" />
