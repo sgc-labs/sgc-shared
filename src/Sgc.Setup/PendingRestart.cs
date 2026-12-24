@@ -30,8 +30,8 @@ public static class PendingRestart
     private static readonly string[] Temporary = [".tmp", ".rbf"];
 
     /// <summary>
-    /// Whether a file inside <paramref name="folder"/> waits for a restart. An entry whose file is not there has nothing left to do.
-    /// A list that cannot be read counts as empty.
+    /// Whether a file inside <paramref name="folder"/> waits for a restart. An entry whose file is not there holds nobody up:
+    /// what it would do to a new file, <see cref="LosesFilesIn"/> says after the job. A list that cannot be read counts as empty.
     /// </summary>
     /// <param name="folder">The full path of the app's own folder.</param>
     public static bool WaitsForFilesIn(string folder) => WaitingIn(Read(), folder).Any(File.Exists);
