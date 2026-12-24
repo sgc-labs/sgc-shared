@@ -121,6 +121,9 @@ namespace System
             /// <summary>As .NET Core 2.0's: an ordinal comparison of the last character.</summary>
             public bool EndsWith(char value) => text.Length > 0 && text[text.Length - 1] == value;
 
+            /// <summary>As .NET Core 2.1's.</summary>
+            public bool Contains(string value, StringComparison comparisonType) => text.IndexOf(value, comparisonType) >= 0;
+
             /// <summary>
             /// Matches .NET Core 2.0's ordinal Replace: replaces every <paramref name="oldValue"/>, left to right. Other comparisons
             /// throw, because a culture-aware match can differ in length from <paramref name="oldValue"/>.
