@@ -137,7 +137,7 @@ public enum ElevatedWhy
     /// <summary>A file or folder of the relay was held open by another program, or changed each time it was looked at.</summary>
     RelayFilesNotOpened,
 
-    /// <summary>The relay's folders were open to others until lately, so a program that has run since then may still be able to change what is in them.</summary>
+    /// <summary>The relay's folders were open to others until lately, so a program that has run since then may still be able to change what is in them; or Windows has something to finish at its next start.</summary>
     RelayNeedsWindowsRestart,
 
     /// <summary>An organisation's policy sets Windows Firewall, so a rule made here may do nothing.</summary>
@@ -163,6 +163,18 @@ public enum ElevatedWhy
 
     /// <summary>The numbers and settings are open to another account on this PC, and one account at a time has them. New at the end.</summary>
     AnotherAccountHasSettings,
+
+    /// <summary>A Tor that the app did not set up is on this PC, running or not, so no bridge is set up beside it. New at the end, with the three after it, for setting up and removing a bridge.</summary>
+    RelayOtherTor,
+
+    /// <summary>A bridge is already set up on this PC.</summary>
+    RelayBridgeAlready,
+
+    /// <summary>Part of a bridge the app set up earlier is still on this PC. The app's "Remove the bridge" takes it away.</summary>
+    RelayOldBridgeLeft,
+
+    /// <summary>The folder the bridge would have holds something the app did not put there.</summary>
+    RelayFolderTaken,
 }
 
 /// <summary>
@@ -253,7 +265,7 @@ public static class ElevatedReasons
             "The relay's folders could not be protected. Nothing was changed."),
         (ElevatedWhy.RelayFilesNotOpened, "relay-files-not-opened", "Another program may be using the relay's files, so nothing was changed. Try\u00A0again later.",
             "Nothing was changed. The relay's files may be in use."),
-        (ElevatedWhy.RelayNeedsWindowsRestart, "relay-needs-windows-restart", "Windows has to restart before the relay can have this, so nothing was changed. Restart the PC, then try\u00A0again.",
+        (ElevatedWhy.RelayNeedsWindowsRestart, "relay-needs-windows-restart", "Windows has to restart first, so nothing was changed. Restart the PC, then try\u00A0again.",
             "Nothing was changed. Restart the PC, then try\u00A0again."),
         (ElevatedWhy.RelayFirewallManaged, "relay-firewall-managed", "Your organisation controls Windows Firewall on this PC, so nothing was changed. Ask whoever looks after this PC to let the relay through.",
             "Nothing was changed. Your organisation controls Windows Firewall."),
@@ -272,6 +284,15 @@ public static class ElevatedReasons
             "Nothing was changed. Wait a minute, then try\u00A0again."),
         (ElevatedWhy.AnotherAccountHasSettings, "another-account-has-settings", "Another Windows account has {app}'s settings, so nothing was changed. Sign in to that account to open them.",
             "Nothing was changed. Sign in to the account that has the settings."),
+        // Setting up and removing a bridge. No path can be named: a sentence with a backslash is refused (ElevatedMessage.IsSentence). "Remove the bridge" is the app's own button
+        (ElevatedWhy.RelayOtherTor, "relay-other-tor", "Another Tor is already on this PC, so nothing was changed. {app} leaves it as it is.",
+            "Another Tor is already on this PC. Nothing was changed."),
+        (ElevatedWhy.RelayBridgeAlready, "relay-bridge-already", "This PC has a bridge already, so nothing was changed.",
+            "This PC has a bridge already. Nothing was changed."),
+        (ElevatedWhy.RelayOldBridgeLeft, "relay-old-bridge-left", "An old bridge is left on this PC, so nothing was changed. Press Remove the bridge, then try\u00A0again.",
+            "Nothing was changed. Press Remove the bridge, then try\u00A0again."),
+        (ElevatedWhy.RelayFolderTaken, "relay-folder-taken", "Something else is in the bridge's folder, so nothing was changed. Ask whoever looks after this PC to check it.",
+            "Nothing was changed. Something else is in the bridge's folder."),
     ];
 
     /// <summary>Every reason that has a sentence (all but <see cref="ElevatedWhy.None"/>).</summary>

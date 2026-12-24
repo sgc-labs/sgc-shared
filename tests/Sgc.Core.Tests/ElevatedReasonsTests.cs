@@ -61,9 +61,9 @@ public sealed class ElevatedReasonsTests
         ElevatedWhy.RelayFirewallRuleInTheWay, ElevatedWhy.RelayNoFiguresYet, ElevatedWhy.RelayNoBridgeLineYet, ElevatedWhy.RelayDownloadNotTaken,
     ];
 
-    /// <summary>The five of them that say what was refused without the word: Tor's own answer, a port, two of the firewall's, and a download.</summary>
+    /// <summary>The six of them that say what was refused without the word: Tor's own answer, a port, a restart of Windows, two of the firewall's, and a download.</summary>
     private static readonly ElevatedWhy[] ForARelayWithoutTheWord =
-        [ElevatedWhy.RelaySettingsNotAccepted, ElevatedWhy.RelayPortTaken, ElevatedWhy.RelayFirewallBlocksAll, ElevatedWhy.RelayFirewallRuleInTheWay, ElevatedWhy.RelayDownloadNotTaken];
+        [ElevatedWhy.RelaySettingsNotAccepted, ElevatedWhy.RelayPortTaken, ElevatedWhy.RelayNeedsWindowsRestart, ElevatedWhy.RelayFirewallBlocksAll, ElevatedWhy.RelayFirewallRuleInTheWay, ElevatedWhy.RelayDownloadNotTaken];
 
     [Fact]
     public void NoSentenceUsesWordsABeginnerWouldNotKnowAndOnlyTheInstallAgainOnesSendThePersonToTheDownloadPage()
@@ -76,8 +76,8 @@ public sealed class ElevatedReasonsTests
             {
                 Assert.DoesNotContain(word, sentence, StringComparison.OrdinalIgnoreCase);
             }
-            // one refusal is about a bridge and nothing else: its line is what the person asked for, by the button's own words
-            Assert.Equal(why == ElevatedWhy.RelayNoBridgeLineYet, sentence.Contains("bridge", StringComparison.OrdinalIgnoreCase));
+            // four refusals are about a bridge and nothing else: the person asked for one, by the button's own words
+            Assert.Equal(why is ElevatedWhy.RelayNoBridgeLineYet or ElevatedWhy.RelayBridgeAlready or ElevatedWhy.RelayOldBridgeLeft or ElevatedWhy.RelayFolderTaken, sentence.Contains("bridge", StringComparison.OrdinalIgnoreCase));
             // "relay" is only for the refusals of an app that looks after one, where it is the word its own window uses
             Assert.Equal(ForARelay.Except(ForARelayWithoutTheWord).Contains(why), sentence.Contains("relay", StringComparison.OrdinalIgnoreCase));
             // a sentence that sends the person to the download page is one the launcher gives that button with, and only those

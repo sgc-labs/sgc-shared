@@ -70,6 +70,12 @@ public enum SupportOp
 
     /// <summary>Replacing a Tor relay's Tor with a newer one.</summary>
     UpdateTor,
+
+    /// <summary>Setting up a Tor bridge on this PC.</summary>
+    SetUpBridge,
+
+    /// <summary>Taking the Tor bridge the app set up off this PC.</summary>
+    RemoveBridge,
 }
 
 /// <summary>Which step of an operation (the steps' own fixed sentences, by name).</summary>
@@ -257,6 +263,42 @@ public enum SupportStep
 
     /// <summary>"Putting the new Tor in place".</summary>
     PlaceNewTor,
+
+    /// <summary>"Checking this PC".</summary>
+    CheckPcForBridge,
+
+    /// <summary>"Checking the download".</summary>
+    CheckTorDownload,
+
+    /// <summary>"Clearing what an unfinished setup left, if needed".</summary>
+    ClearUnfinishedBridge,
+
+    /// <summary>"Putting Tor in its own folder".</summary>
+    PlaceTor,
+
+    /// <summary>"Letting the bridge through Windows Firewall".</summary>
+    LetBridgeThroughFirewall,
+
+    /// <summary>"Adding the bridge to Windows".</summary>
+    AddBridge,
+
+    /// <summary>"Starting the bridge".</summary>
+    StartBridge,
+
+    /// <summary>"Finding the bridge".</summary>
+    FindBridge,
+
+    /// <summary>"Stopping the bridge".</summary>
+    StopBridge,
+
+    /// <summary>"Taking the bridge out of Windows".</summary>
+    RemoveBridge,
+
+    /// <summary>"Taking its rules out of Windows Firewall".</summary>
+    RemoveBridgeRules,
+
+    /// <summary>"Deleting the bridge and its keys".</summary>
+    DeleteBridge,
 }
 
 /// <summary>What kind of failure a step had: the kind of exception, never its message (which can hold a path, a name or an address).</summary>
@@ -418,6 +460,12 @@ public static class SupportVocabulary
     /// <summary>The name the helper knows updating a Tor relay's Tor by.</summary>
     public const string UpdateTorOperationName = "update-tor";
 
+    /// <summary>The name the helper knows setting up a Tor bridge by.</summary>
+    public const string SetUpBridgeOperationName = "set-up-bridge";
+
+    /// <summary>The name the helper knows removing the Tor bridge by.</summary>
+    public const string RemoveBridgeOperationName = "remove-bridge";
+
     /// <summary>The sentence of the step that deletes the logs kept so far (<c>SnowflakeSettingsChange.DeleteLogsStep</c> is this).</summary>
     public const string DeleteLogsStepSentence = "Deleting the logs kept so far";
 
@@ -439,6 +487,8 @@ public static class SupportVocabulary
         [StatsAccessOperationName] = SupportOp.StatsAccess,
         [CopyBridgeLineOperationName] = SupportOp.CopyBridgeLine,
         [UpdateTorOperationName] = SupportOp.UpdateTor,
+        [SetUpBridgeOperationName] = SupportOp.SetUpBridge,
+        [RemoveBridgeOperationName] = SupportOp.RemoveBridge,
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     private static readonly FrozenDictionary<string, SupportStep> Steps = new Dictionary<string, SupportStep>(StringComparer.Ordinal)
@@ -503,6 +553,18 @@ public static class SupportVocabulary
         ["Copying the bridge line for your account"] = SupportStep.CopyBridgeLineParts,
         ["Checking the new Tor"] = SupportStep.CheckNewTor,
         ["Putting the new Tor in place"] = SupportStep.PlaceNewTor,
+        ["Checking this PC"] = SupportStep.CheckPcForBridge,
+        ["Checking the download"] = SupportStep.CheckTorDownload,
+        ["Clearing what an unfinished setup left, if needed"] = SupportStep.ClearUnfinishedBridge,
+        ["Putting Tor in its own folder"] = SupportStep.PlaceTor,
+        ["Letting the bridge through Windows Firewall"] = SupportStep.LetBridgeThroughFirewall,
+        ["Adding the bridge to Windows"] = SupportStep.AddBridge,
+        ["Starting the bridge"] = SupportStep.StartBridge,
+        ["Finding the bridge"] = SupportStep.FindBridge,
+        ["Stopping the bridge"] = SupportStep.StopBridge,
+        ["Taking the bridge out of Windows"] = SupportStep.RemoveBridge,
+        ["Taking its rules out of Windows Firewall"] = SupportStep.RemoveBridgeRules,
+        ["Deleting the bridge and its keys"] = SupportStep.DeleteBridge,
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     /// <summary>Sentences an earlier version showed for a step, still recognised in older logs. Never shown, never listed as a current step: <see cref="SentenceOf"/> answers with the current one.</summary>

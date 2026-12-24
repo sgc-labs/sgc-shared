@@ -151,6 +151,8 @@ public static partial class SupportReport
         SupportOp.StatsAccess => "Changing who may read the relay's figures",
         SupportOp.CopyBridgeLine => "Copying the relay's bridge line",
         SupportOp.UpdateTor => "Updating Tor",
+        SupportOp.SetUpBridge => "Setting up the bridge",
+        SupportOp.RemoveBridge => "Removing the bridge",
         _ => "Something else",
     };
 
@@ -209,6 +211,10 @@ public static partial class SupportReport
         ElevatedWhy.ProxyBusy => "sharing was starting or stopping.",
         ElevatedWhy.FileInUse => $"a file {AppIdentity.Name} needs was in use.",
         ElevatedWhy.AnotherAccountHasSettings => $"another account on this PC had {AppIdentity.Name}'s settings.",
+        ElevatedWhy.RelayOtherTor => "another Tor was on this PC.",
+        ElevatedWhy.RelayBridgeAlready => "a bridge was there already.",
+        ElevatedWhy.RelayOldBridgeLeft => "part of an older bridge was left.",
+        ElevatedWhy.RelayFolderTaken => "something else was in the bridge's folder.",
         ElevatedWhy.NoProxy => "sharing was not on this PC.",
         ElevatedWhy.ListsMissing => "the list of countries that comes with the app was missing or not usable.",
         ElevatedWhy.Busy => $"another change to {AppIdentity.Name} was being made.",
@@ -229,7 +235,7 @@ public static partial class SupportReport
         ElevatedWhy.RelayPortTaken => "a port asked for could not be used.",
         ElevatedWhy.RelayFoldersNotProtected => "the relay's folders could not be protected.",
         ElevatedWhy.RelayFilesNotOpened => "the relay's files could not be opened, or kept changing.",
-        ElevatedWhy.RelayNeedsWindowsRestart => "the PC had not restarted since the relay's folders were protected.",
+        ElevatedWhy.RelayNeedsWindowsRestart => "the PC had to restart first.",
         ElevatedWhy.RelayFirewallManaged => "an organisation controls Windows Firewall.",
         ElevatedWhy.RelayFirewallBlocksAll => "Windows Firewall blocked all incoming connections.",
         ElevatedWhy.RelayFirewallRuleInTheWay => "another rule in Windows Firewall was in the way.",

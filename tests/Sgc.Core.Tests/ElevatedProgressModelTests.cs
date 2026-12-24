@@ -121,6 +121,8 @@ public sealed class ElevatedProgressModelTests
         [ElevatedWhy.RelaySettingsNotAccepted] = "Tor did not accept the new settings.",
         [ElevatedWhy.RelayPortTaken] = "That port cannot be used.",
         [ElevatedWhy.RelayFoldersNotProtected] = "The relay's folders could not be protected.",
+        [ElevatedWhy.RelayOtherTor] = "Another Tor is already on this PC.",
+        [ElevatedWhy.RelayBridgeAlready] = "This PC has a bridge already.",
     };
 
     /// <summary>The refusals whose reason is on show after "Nothing was changed.": they have only someone to ask, or to wait, which is behind Learn more.</summary>
@@ -137,6 +139,7 @@ public sealed class ElevatedProgressModelTests
         [ElevatedWhy.RelayFirewallRuleInTheWay] = "Another Windows Firewall rule is in the way.",
         [ElevatedWhy.RelayNoFiguresYet] = "The relay has no figures yet.",
         [ElevatedWhy.RelayDownloadNotTaken] = "The new Tor could not be checked.",
+        [ElevatedWhy.RelayFolderTaken] = "Something else is in the bridge's folder.",
     };
 
     [Fact]
@@ -171,9 +174,9 @@ public sealed class ElevatedProgressModelTests
     [Fact]
     public void LearnMoreIsThereOnlyWhenTheWholeReasonSaysMoreThanTheLine()
     {
-        // these nine differ from their lines only in "so": Learn more would open on what was just read
+        // these ten differ from their lines only in "so": Learn more would open on what was just read
         Assert.Equal([ElevatedWhy.ProxyExists, ElevatedWhy.SpeedLimitInTheWay, ElevatedWhy.NotThisProxy, ElevatedWhy.NoProxy, ElevatedWhy.RelayNotFound,
-            ElevatedWhy.RelayNeedsRestart, ElevatedWhy.RelaySettingsNotAccepted, ElevatedWhy.RelayPortTaken, ElevatedWhy.RelayFoldersNotProtected], ElevatedReasons.All.Where(w => !ElevatedReasons.SaysMoreThanItsLine(w)));
+            ElevatedWhy.RelayNeedsRestart, ElevatedWhy.RelaySettingsNotAccepted, ElevatedWhy.RelayPortTaken, ElevatedWhy.RelayFoldersNotProtected, ElevatedWhy.RelayBridgeAlready], ElevatedReasons.All.Where(w => !ElevatedReasons.SaysMoreThanItsLine(w)));
     }
 
     [Fact]

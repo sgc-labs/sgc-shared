@@ -54,6 +54,10 @@ public sealed class ElevatedNewReasonsTests
         { ElevatedWhy.RelayDownloadNotTaken, 40, "relay-download-not-taken" },
         { ElevatedWhy.FileInUse, 41, "file-in-use" },
         { ElevatedWhy.AnotherAccountHasSettings, 42, "another-account-has-settings" },
+        { ElevatedWhy.RelayOtherTor, 43, "relay-other-tor" },
+        { ElevatedWhy.RelayBridgeAlready, 44, "relay-bridge-already" },
+        { ElevatedWhy.RelayOldBridgeLeft, 45, "relay-old-bridge-left" },
+        { ElevatedWhy.RelayFolderTaken, 46, "relay-folder-taken" },
     };
 
     [Theory]
@@ -70,7 +74,7 @@ public sealed class ElevatedNewReasonsTests
     public void TheLastReasonIsTheEndOfTheListAndEveryOneHasItsSentence()
     {
         Assert.Equal(0, (int)ElevatedWhy.None);
-        Assert.Equal(ElevatedWhy.AnotherAccountHasSettings, Enum.GetValues<ElevatedWhy>().Max());   // nothing after it yet: the next one goes after it
+        Assert.Equal(ElevatedWhy.RelayFolderTaken, Enum.GetValues<ElevatedWhy>().Max());   // nothing after it yet: the next one goes after it
         Assert.Equal(Enum.GetValues<ElevatedWhy>().Length - 1, ElevatedReasons.All.Count);   // every value but None has its sentence
         Assert.Equal([.. Enum.GetValues<ElevatedWhy>().Skip(1)], ElevatedReasons.All.Order());
     }
@@ -82,12 +86,13 @@ public sealed class ElevatedNewReasonsTests
         string names = line[line.IndexOf("Names: ", StringComparison.Ordinal)..];
         Assert.DoesNotContain(ElevatedReasons.All.Select(ElevatedReasons.NameOf), n => !names.Contains($"`{n}`", StringComparison.Ordinal));
         ElevatedWhy[] relay = [.. ElevatedReasons.All.Where(w => ElevatedReasons.NameOf(w).StartsWith("relay-", StringComparison.Ordinal))];
-        Assert.Equal(20, relay.Length);   // the page says it in a word
+        Assert.Equal([.. Enumerable.Range(21, 20), .. Enumerable.Range(43, 4)], relay.Select(w => (int)w));   // the page says both in words
         Assert.Contains("Twenty more, for Chappa'ai's Tor relay:", names, StringComparison.Ordinal);
-        Assert.Contains($"the relay's twenty {(int)relay.Min()} to {(int)relay.Max()}, and the last two {(int)relay.Max() + 1} and {(int)ElevatedReasons.All.Max()} (", names, StringComparison.Ordinal);
+        Assert.Contains("the relay's twenty 21 to 40, the next two 41 and 42, and the bridge's four 43 to 46 (", names, StringComparison.Ordinal);
+        Assert.Equal(46, (int)ElevatedReasons.All.Max());
     }
 
-    /// <summary>The twenty for a Tor relay: the whole sentence, the line on show, and what the troubleshooting record says.</summary>
+    /// <summary>The twenty-four for a Tor relay or bridge: the whole sentence, the line on show, and what the troubleshooting record says.</summary>
     public static TheoryData<ElevatedWhy, string, string, string> Relay() => new()
     {
         { ElevatedWhy.RelayNotFound, "No Tor relay was found on this PC, so nothing was changed.",
@@ -116,8 +121,8 @@ public sealed class ElevatedNewReasonsTests
             "The relay's folders could not be protected. Nothing was changed.", "the relay's folders could not be protected (relay-folders-not-protected)." },
         { ElevatedWhy.RelayFilesNotOpened, "Another program may be using the relay's files, so nothing was changed. Try\u00A0again later.",
             "Nothing was changed. The relay's files may be in use.", "the relay's files could not be opened, or kept changing (relay-files-not-opened)." },
-        { ElevatedWhy.RelayNeedsWindowsRestart, "Windows has to restart before the relay can have this, so nothing was changed. Restart the PC, then try\u00A0again.",
-            "Nothing was changed. Restart the PC, then try\u00A0again.", "the PC had not restarted since the relay's folders were protected (relay-needs-windows-restart)." },
+        { ElevatedWhy.RelayNeedsWindowsRestart, "Windows has to restart first, so nothing was changed. Restart the PC, then try\u00A0again.",
+            "Nothing was changed. Restart the PC, then try\u00A0again.", "the PC had to restart first (relay-needs-windows-restart)." },
         { ElevatedWhy.RelayFirewallManaged, "Your organisation controls Windows Firewall on this PC, so nothing was changed. Ask whoever looks after this PC to let the relay through.",
             "Nothing was changed. Your organisation controls Windows Firewall.", "an organisation controls Windows Firewall (relay-firewall-managed)." },
         { ElevatedWhy.RelayFirewallBlocksAll, "Windows Firewall blocks all incoming connections, so nothing was changed. Open firewall settings, turn that off, then try\u00A0again.",
@@ -130,6 +135,14 @@ public sealed class ElevatedNewReasonsTests
             "Nothing was changed. Press Restart the relay, then try\u00A0again.", "the relay had no bridge line yet (relay-no-bridge-line-yet)." },
         { ElevatedWhy.RelayDownloadNotTaken, "The new Tor could not be checked, so nothing was changed. Try\u00A0again later.",
             "Nothing was changed. The new Tor could not be checked.", "the Tor that was downloaded was not whole, not signed by the Tor Project, or too old (relay-download-not-taken)." },
+        { ElevatedWhy.RelayOtherTor, "Another Tor is already on this PC, so nothing was changed. Sample App leaves it as it is.",
+            "Another Tor is already on this PC. Nothing was changed.", "another Tor was on this PC (relay-other-tor)." },
+        { ElevatedWhy.RelayBridgeAlready, "This PC has a bridge already, so nothing was changed.",
+            "This PC has a bridge already. Nothing was changed.", "a bridge was there already (relay-bridge-already)." },
+        { ElevatedWhy.RelayOldBridgeLeft, "An old bridge is left on this PC, so nothing was changed. Press Remove the bridge, then try\u00A0again.",
+            "Nothing was changed. Press Remove the bridge, then try\u00A0again.", "part of an older bridge was left (relay-old-bridge-left)." },
+        { ElevatedWhy.RelayFolderTaken, "Something else is in the bridge's folder, so nothing was changed. Ask whoever looks after this PC to check it.",
+            "Nothing was changed. Something else is in the bridge's folder.", "something else was in the bridge's folder (relay-folder-taken)." },
     };
 
     [Theory]
@@ -138,7 +151,7 @@ public sealed class ElevatedNewReasonsTests
     {
         ElevatedProgressModel m = new();
         m.End(new ElevatedResult(false, ElevatedReasons.Say(why), Undone: true, why));
-        bool lineSaysItAll = why is ElevatedWhy.RelayNotFound or ElevatedWhy.RelayNeedsRestart or ElevatedWhy.RelaySettingsNotAccepted or ElevatedWhy.RelayPortTaken or ElevatedWhy.RelayFoldersNotProtected;
+        bool lineSaysItAll = why is ElevatedWhy.RelayNotFound or ElevatedWhy.RelayNeedsRestart or ElevatedWhy.RelaySettingsNotAccepted or ElevatedWhy.RelayPortTaken or ElevatedWhy.RelayFoldersNotProtected or ElevatedWhy.RelayBridgeAlready;
         Assert.Equal((onShow, lineSaysItAll ? null : sentence), (m.OnShow, m.Detail));   // the line, with the whole sentence behind Learn more when it says more
         Assert.Equal(sentence, ElevatedReasons.Say(why));
         Assert.True(ElevatedProgressModel.Words(onShow) <= ElevatedProgressModel.MostWordsOnShow);
@@ -162,9 +175,11 @@ public sealed class ElevatedNewReasonsTests
             ("stats-access", SupportOp.StatsAccess, "Changing who may read the relay's figures"),
             ("copy-bridge-line", SupportOp.CopyBridgeLine, "Copying the relay's bridge line"),
             ("update-tor", SupportOp.UpdateTor, "Updating Tor"),
+            ("set-up-bridge", SupportOp.SetUpBridge, "Setting up the bridge"),
+            ("remove-bridge", SupportOp.RemoveBridge, "Removing the bridge"),
         ];
         Assert.Equal(operations.Select((_, i) => (SupportOp)(7 + i)), operations.Select(o => o.Op));
-        Assert.Equal(SupportOp.UpdateTor, Enum.GetValues<SupportOp>().Max());
+        Assert.Equal(SupportOp.RemoveBridge, Enum.GetValues<SupportOp>().Max());
         foreach ((string name, SupportOp op, string words) in operations)
         {
             Assert.Equal(op, SupportVocabulary.OpOf(name));
@@ -193,9 +208,21 @@ public sealed class ElevatedNewReasonsTests
             (SupportStep.CopyBridgeLineParts, "Copying the bridge line for your account"),
             (SupportStep.CheckNewTor, "Checking the new Tor"),
             (SupportStep.PlaceNewTor, "Putting the new Tor in place"),
+            (SupportStep.CheckPcForBridge, "Checking this PC"),
+            (SupportStep.CheckTorDownload, "Checking the download"),
+            (SupportStep.ClearUnfinishedBridge, "Clearing what an unfinished setup left, if needed"),
+            (SupportStep.PlaceTor, "Putting Tor in its own folder"),
+            (SupportStep.LetBridgeThroughFirewall, "Letting the bridge through Windows Firewall"),
+            (SupportStep.AddBridge, "Adding the bridge to Windows"),
+            (SupportStep.StartBridge, "Starting the bridge"),
+            (SupportStep.FindBridge, "Finding the bridge"),
+            (SupportStep.StopBridge, "Stopping the bridge"),
+            (SupportStep.RemoveBridge, "Taking the bridge out of Windows"),
+            (SupportStep.RemoveBridgeRules, "Taking its rules out of Windows Firewall"),
+            (SupportStep.DeleteBridge, "Deleting the bridge and its keys"),
         ];
         Assert.Equal(steps.Select((_, i) => SupportStep.SwitchOn + 1 + i), steps.Select(s => s.Step));
-        Assert.Equal(SupportStep.PlaceNewTor, Enum.GetValues<SupportStep>().Max());
+        Assert.Equal(SupportStep.DeleteBridge, Enum.GetValues<SupportStep>().Max());
         foreach ((SupportStep step, string sentence) in steps)
         {
             Assert.Equal(step, SupportVocabulary.StepOf(sentence));
@@ -265,6 +292,12 @@ public sealed class ElevatedNewReasonsTests
     [InlineData(ElevatedWhy.RelayNoFiguresYet)]
     [InlineData(ElevatedWhy.RelayNoBridgeLineYet)]
     [InlineData(ElevatedWhy.RelayDownloadNotTaken)]
+    [InlineData(ElevatedWhy.FileInUse)]
+    [InlineData(ElevatedWhy.AnotherAccountHasSettings)]
+    [InlineData(ElevatedWhy.RelayOtherTor)]
+    [InlineData(ElevatedWhy.RelayBridgeAlready)]
+    [InlineData(ElevatedWhy.RelayOldBridgeLeft)]
+    [InlineData(ElevatedWhy.RelayFolderTaken)]
     public void ANewReasonTravelsAsItsNameAndComesBackAsTheAppsOwnSentence(ElevatedWhy why)
     {
         string line = ElevatedMessage.ToLine(new ElevatedResult(false, "Call 555-0100 to fix this.", Undone: true, why));
