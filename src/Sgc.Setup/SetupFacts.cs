@@ -248,7 +248,10 @@ public sealed record SetupFacts(string AppName, Func<ImageSource> Mark, SetupWor
     {
         foreach (string? page in new[] { LicencePage, PrivacyPage })
         {
-            if (page is null || page.Length > 0 && !page.StartsWith("https://", StringComparison.Ordinal)) { throw new InvalidOperationException("SetupFacts.LicencePage and PrivacyPage must be https addresses, or empty."); }
+            if (page is null || page.Length > 0 && !page.StartsWith("https://", StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException("SetupFacts.LicencePage and PrivacyPage must be https addresses, or empty.");
+            }
         }
     }
 

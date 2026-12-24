@@ -20,8 +20,8 @@ using Sgc.Shell.Design;
 namespace Sgc.Setup.Tests;
 
 /// <summary>
-/// A sample app's setup words and the list of every screen, shared by the setup window's tests (.NET 11) and the .NET Framework 4.8 run of the same window
-/// (tests\Sgc.Setup.Net48Run, which compiles this file too: so it is written for both).
+/// A sample app's setup words and the list of every screen, shared by the setup window's tests (.NET 11) and the .NET Framework 4.8 run of
+/// the same window (tests\Sgc.Setup.Net48Run, which compiles this file too: so it is written for both).
 /// </summary>
 internal static class SampleSetup
 {
@@ -34,36 +34,50 @@ internal static class SampleSetup
     private static readonly SetupJob[] AllJobs = (SetupJob[])Enum.GetValues(typeof(SetupJob));
 #pragma warning restore CA2263
 
-    // sample words of the length an app's are, so the pictures show the window as a person sees it: one statement, a short line, the facts, Learn more
+    // sample words of the length an app's are, so the pictures show the window as a person sees it:
+    // one statement, a short line, the facts, Learn more
     public static readonly SetupWords Words = new()
     {
         Checking = Page("Checking this PC…"),
         Install = Page("Install Sample App?", "It is for everyone who uses this PC.",
             ["Sample App does one useful thing on this PC.", "It reads nothing of yours.", "Nothing changes until you start it."],
-            ["Sample App is free software under the GNU General Public License, version 3 or later.", "Removing it later removes everything it put on this PC."], "Install"),
+            ["Sample App is free software under the GNU General Public License, version 3 or later.",
+                "Removing it later removes everything it put on this PC."], "Install"),
         Update = Page("Update Sample App?", "Sample App closes while it updates.", more: ["Your settings are kept."], primary: "Update"),
-        Repair = Page("Repair Sample App?", "Already installed. Repair puts back missing files.", more: ["Your settings are kept."], primary: "Repair"),
+        Repair = Page("Repair Sample App?", "Already installed. Repair puts back missing files.",
+            more: ["Your settings are kept."], primary: "Repair"),
         Remove = Page("Remove Sample App?", "Everything it put on this PC goes too.", primary: "Remove"),
         Working = Jobs(j => Page($"{Verb(j)} Sample App", $"{Verb(j)} files")),
-        Done = Jobs(j => j == SetupJob.Remove ? Page("Sample App is removed", "Nothing it put on this PC is left.") : Page($"Sample App is {Past(j)}", "Open it to start.", primary: "Open Sample App")),
+        Done = Jobs(j => j == SetupJob.Remove
+            ? Page("Sample App is removed", "Nothing it put on this PC is left.")
+            : Page($"Sample App is {Past(j)}", "Open it to start.", primary: "Open Sample App")),
         // a job Windows finishes only with a restart: nothing to open yet, only Close
         RestartNeeded = Jobs(j => Page($"Restart this PC to finish the {Noun(j)}", j == SetupJob.Remove ? "" : "Then open Sample App.")),
         Failed = Jobs(j => j == SetupJob.Remove
-            ? Page("Sample App was not removed", "Open it to check what it still does.", more: ["Windows stopped it (error {code})."], primary: "Open Sample App")
-            : Page($"Sample App was not {Past(j)}", j == SetupJob.Repair ? "It is still installed." : "Nothing on this PC was changed.", more: ["Windows stopped it (error {code})."])),
+            ? Page("Sample App was not removed", "Open it to check what it still does.",
+                more: ["Windows stopped it (error {code})."], primary: "Open Sample App")
+            : Page($"Sample App was not {Past(j)}", j == SetupJob.Repair ? "It is still installed." : "Nothing on this PC was changed.",
+                more: ["Windows stopped it (error {code})."])),
         Cancelled = Page("Nothing was changed"),
-        // once Windows began changing the PC, Sample App's installer may have closed it: these never say nothing was changed, and offer to open it again
-        CancelledMidJob = Jobs(j => Page($"The {Noun(j)} was stopped", "Sample App may have been closed.", more: ["The version you had is still installed."], primary: "Open Sample App")),
-        FailedMidJob = Jobs(j => Page($"Sample App was not {Past(j)}", "Sample App may have been closed.", more: ["Windows stopped it (error {code})."], primary: "Open Sample App")),
+        // once Windows began changing the PC, Sample App's installer may have closed it:
+        // these never say nothing was changed, and offer to open it again
+        CancelledMidJob = Jobs(j => Page($"The {Noun(j)} was stopped", "Sample App may have been closed.",
+            more: ["The version you had is still installed."], primary: "Open Sample App")),
+        FailedMidJob = Jobs(j => Page($"Sample App was not {Past(j)}", "Sample App may have been closed.",
+            more: ["Windows stopped it (error {code})."], primary: "Open Sample App")),
         RemoveCancelled = Page("Sample App was not removed", "Open it to check what it still does.", primary: "Open Sample App"),
         RemoveStoppedWithoutApp = "It may have stopped working.",
-        Blocked = Jobs(j => Page($"Sample App was not {Past(j)}", "Nothing on this PC was changed.", more: ["This PC's settings refused it (error {code}). Ask an administrator of this PC."])),
+        Blocked = Jobs(j => Page($"Sample App was not {Past(j)}", "Nothing on this PC was changed.",
+            more: ["This PC's settings refused it (error {code}). Ask an administrator of this PC."])),
         // Windows Installer was busy with another installation: no removal, which keeps its failed page
         Busy = new Dictionary<SetupJob, SetupPage>
         {
-            [SetupJob.Install] = Page("Sample App was not installed", "Windows is busy with another installation.", more: ["Let it finish, then try again (error {code})."]),
-            [SetupJob.Update] = Page("Sample App was not updated", "Windows is busy with another installation.", more: ["Let it finish, then try again (error {code})."]),
-            [SetupJob.Repair] = Page("Sample App was not repaired", "Windows is busy with another installation.", more: ["Let it finish, then try again (error {code})."]),
+            [SetupJob.Install] = Page("Sample App was not installed", "Windows is busy with another installation.",
+                more: ["Let it finish, then try again (error {code})."]),
+            [SetupJob.Update] = Page("Sample App was not updated", "Windows is busy with another installation.",
+                more: ["Let it finish, then try again (error {code})."]),
+            [SetupJob.Repair] = Page("Sample App was not repaired", "Windows is busy with another installation.",
+                more: ["Let it finish, then try again (error {code})."]),
         },
         WindowFailed = Page("Sample App's setup could not open its window", "Nothing was changed."),
         FrameworkNeeded = Page("Sample App needs .NET Framework 4.8", "Open Microsoft's page to get it?"),
@@ -88,14 +102,17 @@ internal static class SampleSetup
     // a stand-in mark and a stand-in craft: the library holds no app's
     public static readonly SetupFacts Facts = new(App, Mark, Words, @"Sample App\SampleApp.exe")
     {
-        Craft = look => new GeometryDrawing(look.Mode == BrandMode.HighContrast ? look.Ink : Brushes.SteelBlue, null, Geometry.Parse("M 50,0 L -50,-36 L -30,0 L -50,36 Z")),   // a dart, about 100 long
+        // a dart, about 100 long
+        Craft = look => new GeometryDrawing(look.Mode == BrandMode.HighContrast ? look.Ink : Brushes.SteelBlue, null,
+            Geometry.Parse("M 50,0 L -50,-36 L -30,0 L -50,36 Z")),
         LicencePage = "https://example.com/licence",
         PrivacyPage = "https://example.com/privacy",
     };
 
     private static DrawingImage Mark()
     {
-        DrawingImage mark = new(new GeometryDrawing(null, new Pen(Brushes.LightSkyBlue, 3), new EllipseGeometry(new Point(14, 14), 12, 12)));
+        DrawingImage mark = new(new GeometryDrawing(null, new Pen(Brushes.LightSkyBlue, 3),
+            new EllipseGeometry(new Point(14, 14), 12, 12)));
         mark.Freeze();
         return mark;
     }
@@ -188,8 +205,8 @@ internal static class SampleSetup
     ];
 
     /// <summary>
-    /// A removal stopped or failed once Windows began changing the PC, with the app's program there to open, and a stopped one without it. The plain ones of
-    /// <see cref="Screens"/> are those before that, without the program.
+    /// A removal stopped or failed once Windows began changing the PC, with the app's program there to open, and a stopped one without it.
+    /// The plain ones of <see cref="Screens"/> are those before that, without the program.
     /// </summary>
     public static IReadOnlyList<(SetupStep Step, SetupJob Job, bool ProgramThere)> RemovalScreens { get; } =
     [
@@ -198,15 +215,19 @@ internal static class SampleSetup
         (SetupStep.Cancelled, SetupJob.Remove, false),
     ];
 
-    /// <summary>A begun screen's name in the pictures: <c>setup-{step}-{job}-begun</c>, and <c>-open</c> after it when it offers to open the app.</summary>
+    /// <summary>A begun screen's name in the pictures: <c>setup-{step}-{job}-begun</c>,
+    /// and <c>-open</c> after it when it offers to open the app.</summary>
     public static string BegunName(SetupStep step, SetupJob job, bool programThere) =>
         ("setup-" + step + "-" + job + "-begun" + (programThere ? "-open" : "")).ToLowerInvariant();
 
     private static Dictionary<SetupJob, SetupPage> Jobs(Func<SetupJob, SetupPage> page) => AllJobs.ToDictionary(j => j, page);
 
-    private static string Verb(SetupJob job) => job switch { SetupJob.Install => "Installing", SetupJob.Update => "Updating", SetupJob.Repair => "Repairing", _ => "Removing" };
+    private static string Verb(SetupJob job) =>
+        job switch { SetupJob.Install => "Installing", SetupJob.Update => "Updating", SetupJob.Repair => "Repairing", _ => "Removing" };
 
-    private static string Noun(SetupJob job) => job switch { SetupJob.Install => "install", SetupJob.Update => "update", SetupJob.Repair => "repair", _ => "removal" };
+    private static string Noun(SetupJob job) =>
+        job switch { SetupJob.Install => "install", SetupJob.Update => "update", SetupJob.Repair => "repair", _ => "removal" };
 
-    private static string Past(SetupJob job) => job switch { SetupJob.Install => "installed", SetupJob.Update => "updated", SetupJob.Repair => "repaired", _ => "removed" };
+    private static string Past(SetupJob job) =>
+        job switch { SetupJob.Install => "installed", SetupJob.Update => "updated", SetupJob.Repair => "repaired", _ => "removed" };
 }

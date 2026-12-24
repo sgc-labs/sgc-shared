@@ -32,7 +32,10 @@ public sealed partial class SetupApplication
         try
         {
             SetupPage say = _facts.Words.FrameworkNeeded;
-            if (Ask(say.Headline + Environment.NewLine + Environment.NewLine + say.Line, _facts.AppName)) { _ = Opened(FrameworkCheck.DownloadPage); }
+            if (Ask(say.Headline + Environment.NewLine + Environment.NewLine + say.Line, _facts.AppName))
+            {
+                _ = Opened(FrameworkCheck.DownloadPage);
+            }
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
@@ -66,7 +69,8 @@ public sealed partial class SetupApplication
         base.OnDetectRelatedMsiPackage(args);
         bool earlier = SetupFlow.ReplacesEarlier(args.Operation, args.PerMachine);
         if (earlier) { _older = true; }
-        Log($"found {args.ProductCode} {args.Version} ({args.Operation}, {(args.PerMachine ? "for the whole PC" : "for one person")}){(earlier ? ": an earlier version this replaces" : "")}");
+        Log($"found {args.ProductCode} {args.Version} ({args.Operation}, {(args.PerMachine ? "for the whole PC" : "for one person")})"
+            + $"{(earlier ? ": an earlier version this replaces" : "")}");
     }
 
     /// <inheritdoc />
@@ -84,7 +88,12 @@ public sealed partial class SetupApplication
     private void Decide(int status)
     {
         Fault?.Invoke("detect");
-        if (Ended()) { TryLog("the run was ended while checking: nothing more is done"); return; }   // cancelled before Burn finished
+        // cancelled before Burn finished
+        if (Ended())
+        {
+            TryLog("the run was ended while checking: nothing more is done");
+            return;
+        }
         LaunchAction requested = _command?.Action ?? LaunchAction.Install;
         if (status < 0)
         {
@@ -112,7 +121,8 @@ public sealed partial class SetupApplication
             engine.Plan(requested, BundleScope.Default);
             return;
         }
-        SetupDetection found = new(requested, _thisInstalled, _older, _newer, WindowsUpdates.MissingOnThisPc(), EarlierInstalls.AnyOnThisPc(_facts.EarlierUpgradeCodes),
+        SetupDetection found = new(requested, _thisInstalled, _older, _newer, WindowsUpdates.MissingOnThisPc(),
+            EarlierInstalls.AnyOnThisPc(_facts.EarlierUpgradeCodes),
             WindowsUpdates.TooOldOnThisPc(), RestartWaits(AppFolder));
         _job = SetupFlow.JobFor(found);
         // a removal asked for on the repair page is tried again as one
@@ -132,15 +142,24 @@ public sealed partial class SetupApplication
         }
         if (failed && !unseen)
         {
-            if (!SetupFlow.GoesOnWithoutTheWindow(_job)) { StopWithoutTheWindow(); return; }
+            if (!SetupFlow.GoesOnWithoutTheWindow(_job))
+            {
+                StopWithoutTheWindow();
+                return;
+            }
             unseen = true;   // a removal, from Windows' list of installed apps: it goes on without the window
         }
         if (refusal != SetupRefusal.None)
         {
-            if (unseen) { CloseWindow(); return; }
+            if (unseen)
+            {
+                CloseWindow();
+                return;
+            }
             OnWindow(w =>
             {
-                w.Present(SetupScreens.For(SetupStep.Refused, _job, refusal, _facts.Words, programThere: refusal == SetupRefusal.NewerInstalled && ProgramThere(ProgramFile)));
+                w.Present(SetupScreens.For(SetupStep.Refused, _job, refusal, _facts.Words,
+                    programThere: refusal == SetupRefusal.NewerInstalled && ProgramThere(ProgramFile)));
                 Fault?.Invoke("refused");
             });
             return;
@@ -148,7 +167,11 @@ public sealed partial class SetupApplication
         bool again = _retrying && _job == _retryJob;
         _retrying = false;
         StartedByApp byTheApp = _byTheApp && !unseen ? SetupFlow.ByTheApp(found, ProgramThere(ProgramFile)) : StartedByApp.Ask;
-        if (byTheApp == StartedByApp.OpenTheApp) { AlreadyInstalled(); return; }
+        if (byTheApp == StartedByApp.OpenTheApp)
+        {
+            AlreadyInstalled();
+            return;
+        }
         if (unseen || byTheApp == StartedByApp.Update) { Begin(); }
         else if (again && (_job != SetupJob.Remove || _facts.Removal is null)) { Begin(_wanted, _removeToo); }   // with what they chose
         else

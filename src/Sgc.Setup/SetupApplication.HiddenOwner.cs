@@ -42,7 +42,8 @@ public sealed partial class SetupApplication
                 TaskCompletionSource<IntPtr> made = new(TaskCreationOptions.RunContinuationsAsynchronously);
                 Thread thread = new(() =>
                 {
-                    IntPtr window = NativeMethods.CreateWindowExW(0, "STATIC", string.Empty, NativeMethods.WsPopup, 0, 0, 0, 0, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+                    IntPtr window = NativeMethods.CreateWindowExW(0, "STATIC", string.Empty, NativeMethods.WsPopup, 0, 0, 0, 0, IntPtr.Zero,
+                        IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
                     _ = made.TrySetResult(window);
                     if (window == IntPtr.Zero) { return; }
                     while (NativeMethods.GetMessageW(out NativeMethods.Msg message, IntPtr.Zero, 0, 0) > 0)

@@ -87,22 +87,26 @@ public sealed partial class SetupApplication : BootstrapperApplication
     }
 
     /// <summary>With a stand-in for Burn's engine and command line, run in this process (tests/Sgc.Setup.Net48Run).</summary>
-    internal SetupApplication(SetupFacts facts, IEngine engine, IBootstrapperCommand command) : this(facts) => OnCreate(new CreateEventArgs(engine, command));
+    internal SetupApplication(SetupFacts facts, IEngine engine, IBootstrapperCommand command) : this(facts) =>
+        OnCreate(new CreateEventArgs(engine, command));
 
     /// <summary>Called at named points, where a test makes something happen; null in a real run.</summary>
     internal Action<string>? Fault { get; set; }
 
     /// <summary>Windows' own message box, which needs nothing of WPF, since WPF may be what failed. A test's stand-in.</summary>
-    internal Action<string, string> Notice { get; set; } = (text, title) => _ = NativeMethods.MessageBoxW(IntPtr.Zero, text, title, NativeMethods.MessageBoxOkError);
+    internal Action<string, string> Notice { get; set; } = (text, title) =>
+        _ = NativeMethods.MessageBoxW(IntPtr.Zero, text, title, NativeMethods.MessageBoxOkError);
 
     /// <summary>The same for something that is no fault: the options <c>/?</c> asks for. A test's stand-in.</summary>
-    internal Action<string, string> Tell { get; set; } = (text, title) => _ = NativeMethods.MessageBoxW(IntPtr.Zero, text, title, NativeMethods.MessageBoxOkInformation);
+    internal Action<string, string> Tell { get; set; } = (text, title) =>
+        _ = NativeMethods.MessageBoxW(IntPtr.Zero, text, title, NativeMethods.MessageBoxOkInformation);
 
     /// <summary>The PC's .NET Framework <c>Release</c> value, or null when there is none. A test's stand-in.</summary>
     internal Func<int?> FrameworkRelease { get; set; } = FrameworkCheck.ReadRelease;
 
     /// <summary>A yes-or-no question before the window exists, in Windows' own message box. True for Yes. A test's stand-in.</summary>
-    internal Func<string, string, bool> Ask { get; set; } = (text, title) => NativeMethods.MessageBoxW(IntPtr.Zero, text, title, NativeMethods.MessageBoxYesNoWarningNoFirst) == NativeMethods.IdYes;
+    internal Func<string, string, bool> Ask { get; set; } = (text, title) =>
+        NativeMethods.MessageBoxW(IntPtr.Zero, text, title, NativeMethods.MessageBoxYesNoWarningNoFirst) == NativeMethods.IdYes;
 
     /// <summary>
     /// Starts a program or opens a page as the person signed in, never with the setup's own rights. It waits at most
@@ -179,7 +183,8 @@ public sealed partial class SetupApplication : BootstrapperApplication
             _ourVersion = engine.GetVariableVersion("WixBundleVersion");
             // Burn takes up an unfinished run by itself at the next sign-in, with the same command line, and nobody has just pressed Update
             // then
-            bool appStarted = _command?.Resume is ResumeType.None or ResumeType.Arp && Sgc.Core.SetupStart.IsByTheApp(_command?.CommandLine);
+            bool appStarted = _command?.Resume is ResumeType.None or ResumeType.Arp
+                && Sgc.Core.SetupStart.IsByTheApp(_command?.CommandLine);
             _byTheApp = display == Display.Full && appStarted;
             _seenPassive = _passive && appStarted;
             Log($"display {display}, action {_command?.Action}, version {_ourVersion}{(_byTheApp ? ", started by the app" : "")}");
@@ -225,7 +230,11 @@ public sealed partial class SetupApplication : BootstrapperApplication
             // end it
             while (!_over.Task.Wait(250))
             {
-                if (!ui.IsAlive && _decided && !_finishing && (!_started || _exit != Undecided)) { TryLog("the window is gone and nothing is left to wait for"); break; }
+                if (!ui.IsAlive && _decided && !_finishing && (!_started || _exit != Undecided))
+                {
+                    TryLog("the window is gone and nothing is left to wait for");
+                    break;
+                }
             }
             _ = ui.Join(TimeSpan.FromSeconds(30));   // the window closing; the code to quit with is known either way
         }

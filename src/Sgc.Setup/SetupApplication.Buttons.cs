@@ -38,19 +38,31 @@ public sealed partial class SetupApplication
                 bool removeToo = _window?.RemovalPicked == true;
                 Guarded(() => Begin(wanted, removeToo));   // Burn refusing the plan ends the run, never leaves it on Working
                 break;
-            case SetupButton.TryAgain: Guarded(TryAgain); break;
+            case SetupButton.TryAgain:
+                Guarded(TryAgain);
+                break;
             case SetupButton.AskRemove:
                 LookAgain();
                 _job = SetupJob.Remove;
                 _window?.OfferRemoval(WhatMayStay());
                 _window?.Present(SetupScreens.For(SetupStep.Ready, _job, SetupRefusal.None, _facts.Words));
                 break;
-            case SetupButton.Cancel: CancelOrClose(); break;
+            case SetupButton.Cancel:
+                CancelOrClose();
+                break;
             // the window's process is elevated when the setup .exe ran as administrator
-            case SetupButton.Open: OpenThenClose(ProgramFile, _facts.AppName); break;
-            case SetupButton.OpenAppsList: OpenThenClose(AppsListPage, _facts.Words.SettingsName); break;
-            case SetupButton.OpenWindowsUpdate: OpenThenClose(WindowsUpdates.SettingsPage, _facts.Words.SettingsName); break;
-            default: CloseWindow(); break;
+            case SetupButton.Open:
+                OpenThenClose(ProgramFile, _facts.AppName);
+                break;
+            case SetupButton.OpenAppsList:
+                OpenThenClose(AppsListPage, _facts.Words.SettingsName);
+                break;
+            case SetupButton.OpenWindowsUpdate:
+                OpenThenClose(WindowsUpdates.SettingsPage, _facts.Words.SettingsName);
+                break;
+            default:
+                CloseWindow();
+                break;
         }
     }
 
@@ -78,7 +90,11 @@ public sealed partial class SetupApplication
     // update failed
     private void OpenThenClose(string target, string name, bool stays = false)
     {
-        if (_window is not { } window || _ui is not { } ui) { CloseWindow(); return; }
+        if (_window is not { } window || _ui is not { } ui)
+        {
+            CloseWindow();
+            return;
+        }
         window.Waiting(true);
         _ = Task.Run(() =>
         {
@@ -92,7 +108,11 @@ public sealed partial class SetupApplication
                     Fault?.Invoke("opened-again");
                     return;
                 }
-                if (result.Started) { CloseWindow(); return; }
+                if (result.Started)
+                {
+                    CloseWindow();
+                    return;
+                }
                 w.Present(SetupScreens.NotOpened(w.Screen, name, result.Outcome == Sgc.Core.ShellStartOutcome.TimedOut, _facts.Words));
                 w.Waiting(false);
                 Fault?.Invoke("not-opened");
@@ -106,7 +126,10 @@ public sealed partial class SetupApplication
         Sgc.Core.ShellStartResult result;
 #pragma warning disable CA1031   // a stand-in that fails is a start that did not happen, never an exception on a thread nobody waits on
         try { result = OpenAsThePerson(target); }
-        catch (Exception e) when (e is not OutOfMemoryException) { result = new(Sgc.Core.ShellStartOutcome.Refused, $"did not start {target}: {e.GetType().Name}: {e.Message}"); }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            result = new(Sgc.Core.ShellStartOutcome.Refused, $"did not start {target}: {e.GetType().Name}: {e.Message}");
+        }
 #pragma warning restore CA1031
         TryLog($"open as the person signed in: {result.Outcome}: {result.Detail}");
         return result;

@@ -24,8 +24,8 @@ namespace Sgc.Setup.Net48Run;
 
 /// <summary>
 /// Stands in for Burn so <see cref="SetupApplication"/> runs in this process. Like Burn, it calls the setup back one call at a time
-/// on its own thread through <see cref="IBootstrapperApplication"/> and refuses to apply with no window or a destroyed one; every other step succeeds.
-/// It changes nothing on the PC and records the plan, the window handle passed to Apply, and the exit code.
+/// on its own thread through <see cref="IBootstrapperApplication"/> and refuses to apply with no window or a destroyed one; every other
+/// step succeeds. It changes nothing on the PC and records the plan, the window handle passed to Apply, and the exit code.
 /// <c>otherVersion</c> is another installed version: an earlier one makes the run an update, a newer one has it refused.
 /// </summary>
 internal sealed class StandInEngine(bool installed, string? otherVersion = null) : IEngine, IDisposable
@@ -91,7 +91,10 @@ internal sealed class StandInEngine(bool installed, string? otherVersion = null)
 
     private Thread StartPump(IBootstrapperApplication setup)
     {
-        Thread pump = new(() => { foreach (Action<IBootstrapperApplication> call in _calls.GetConsumingEnumerable()) { call(setup); } }) { IsBackground = true, Name = "Stand-in engine" };
+        Thread pump = new(() =>
+        {
+            foreach (Action<IBootstrapperApplication> call in _calls.GetConsumingEnumerable()) { call(setup); }
+        }) { IsBackground = true, Name = "Stand-in engine" };
         pump.Start();
         return pump;
     }
@@ -110,7 +113,10 @@ internal sealed class StandInEngine(bool installed, string? otherVersion = null)
             return;
         }
         _ = s.OnDetectBegin(false, installed ? RegistrationType.Full : RegistrationType.None, 1, ref cancel);
-        if (otherVersion is { } other) { _ = s.OnDetectRelatedBundle("{00000000-0000-0000-0000-000000000000}", RelationType.Upgrade, "", true, other, false, ref cancel); }
+        if (otherVersion is { } other)
+        {
+            _ = s.OnDetectRelatedBundle("{00000000-0000-0000-0000-000000000000}", RelationType.Upgrade, "", true, other, false, ref cancel);
+        }
         _ = s.OnDetectComplete(0, false);
     });
 
@@ -131,15 +137,17 @@ internal sealed class StandInEngine(bool installed, string? otherVersion = null)
         });
     }
 
-    // as Burn 7.0.1 does (src/burn/engine/externalengine.cpp, ExternalEngineApply): no window, or one that is gone, is refused with E_INVALIDARG, which the
-    // managed interface throws
+    // as Burn 7.0.1 does (src/burn/engine/externalengine.cpp, ExternalEngineApply): no window, or one that is gone, is refused with
+    // E_INVALIDARG, which the managed interface throws
     public void Apply(IntPtr hwndParent)
     {
         if (hwndParent == IntPtr.Zero || !IsWindow(hwndParent))
         {
             Refused = true;
 #pragma warning disable CA2201   // what the COM interop throws for Burn's failed HRESULT: the stand-in throws the same
-            throw new COMException(hwndParent == IntPtr.Zero ? "BA passed NULL hwndParent to Apply." : "BA passed invalid hwndParent to Apply.", unchecked((int)0x80070057));
+            throw new COMException(hwndParent == IntPtr.Zero
+                ? "BA passed NULL hwndParent to Apply."
+                : "BA passed invalid hwndParent to Apply.", unchecked((int)0x80070057));
 #pragma warning restore CA2201
         }
         AppliedWith = hwndParent;
@@ -147,7 +155,8 @@ internal sealed class StandInEngine(bool installed, string? otherVersion = null)
         Accepted.Set();
         Later(s =>
         {
-            // Burn asks at the start of the job, and at each progress report, whether to cancel: then it rolls back and ends with ERROR_CANCELLED
+            // Burn asks at the start of the job, and at each progress report, whether to cancel:
+            // then it rolls back and ends with ERROR_CANCELLED
             _ = ApplyHold?.Wait(TimeSpan.FromSeconds(30));
             bool cancel = false;
             _ = s.OnApplyBegin(1, ref cancel);
@@ -161,8 +170,8 @@ internal sealed class StandInEngine(bool installed, string? otherVersion = null)
             if (!cancel && !RefuseElevation && PackageWorks) { PlayPackage(s, ref cancel); }
             if (!cancel && !RefuseElevation && JobEnds is not null)
             {
-                // the package runs, then Windows Installer stops it (the person's Cancel: ERROR_INSTALL_USEREXIT; a failure: ERROR_INSTALL_FAILURE) and rolls it back;
-                // a package cancelled as it begins is not run, so nothing is rolled back
+                // the package runs, then Windows Installer stops it (the person's Cancel: ERROR_INSTALL_USEREXIT; a failure:
+                // ERROR_INSTALL_FAILURE) and rolls it back; a package cancelled as it begins is not run, so nothing is rolled back
                 BeforePackage?.Invoke();
                 _ = s.OnExecutePackageBegin("SamplePackage", true, ActionState.Repair, INSTALLUILEVEL.None, false, ref cancel);
                 if (!cancel)
@@ -176,21 +185,28 @@ internal sealed class StandInEngine(bool installed, string? otherVersion = null)
             BOOTSTRAPPER_APPLYCOMPLETE_ACTION action = BOOTSTRAPPER_APPLYCOMPLETE_ACTION.None;
             _ = Interlocked.Decrement(ref _applying);   // the job is over once Burn reports it: a quit from here on is in order
             // Burn 7.0.1 turns a refused permission prompt into ERROR_INSTALL_USEREXIT (src/burn/engine/elevation.cpp, ElevationElevate)
-            int status = RefuseElevation || JobEnds == "cancelled" ? unchecked((int)0x80070642) : JobEnds == "failed" ? unchecked((int)0x80070643)
+            int status = RefuseElevation || JobEnds == "cancelled" ? unchecked((int)0x80070642)
+                : JobEnds == "failed" ? unchecked((int)0x80070643)
                 : cancel ? unchecked((int)0x800704C7) : 0;
-            _ = s.OnApplyComplete(status, NeedsRestart ? ApplyRestart.RestartRequired : ApplyRestart.None, BOOTSTRAPPER_APPLYCOMPLETE_ACTION.None, ref action);
+            _ = s.OnApplyComplete(status, NeedsRestart ? ApplyRestart.RestartRequired : ApplyRestart.None,
+                BOOTSTRAPPER_APPLYCOMPLETE_ACTION.None, ref action);
         });
     }
 
-    // A package that does its work, then the earlier setup's entry taken off, in the order Burn 7.0.1 reports them (src/burn/engine/apply.cpp, ExecuteMsiPackage
-    // and ExecuteRelatedBundle), with the starts of two of Windows Installer's actions. As there, a cancel at any of the package's questions, or at the report after it, fails the job
+    // A package that does its work, then the earlier setup's entry taken off, in the order Burn 7.0.1 reports them
+    // (src/burn/engine/apply.cpp, ExecuteMsiPackage and ExecuteRelatedBundle), with the starts of two of Windows Installer's actions. As
+    // there, a cancel at any of the package's questions, or at the report after it, fails the job
     private void PlayPackage(IBootstrapperApplication s, ref bool cancel)
     {
         string at = "package-begins";
         _ = s.OnExecutePackageBegin("SamplePackage", true, ActionState.Install, INSTALLUILEVEL.None, false, ref cancel);
         ActionStart(s, "InstallFiles");
         WhilePackageWorks?.Invoke();
-        if (!cancel) { at = "package-works"; _ = s.OnExecuteProgress("SamplePackage", 60, 60, ref cancel); }
+        if (!cancel)
+        {
+            at = "package-works";
+            _ = s.OnExecuteProgress("SamplePackage", 60, 60, ref cancel);
+        }
         if (!cancel)
         {
             AsPackageCloses?.Invoke();
@@ -206,9 +222,21 @@ internal sealed class StandInEngine(bool installed, string? otherVersion = null)
             _ = s.OnProgress(80, 80, ref cancel);
         }
         PackageEnd(s, "SamplePackage", cancel);
-        if (!cancel) { at = "entry-begins"; _ = s.OnExecutePackageBegin("EarlierSetup", true, ActionState.Uninstall, INSTALLUILEVEL.None, false, ref cancel); }
-        if (!cancel) { at = "entry-works"; _ = s.OnExecuteProgress("EarlierSetup", 50, 90, ref cancel); }
-        if (!cancel) { at = "entry-done"; _ = s.OnProgress(100, 100, ref cancel); }
+        if (!cancel)
+        {
+            at = "entry-begins";
+            _ = s.OnExecutePackageBegin("EarlierSetup", true, ActionState.Uninstall, INSTALLUILEVEL.None, false, ref cancel);
+        }
+        if (!cancel)
+        {
+            at = "entry-works";
+            _ = s.OnExecuteProgress("EarlierSetup", 50, 90, ref cancel);
+        }
+        if (!cancel)
+        {
+            at = "entry-done";
+            _ = s.OnProgress(100, 100, ref cancel);
+        }
         if (at.StartsWith("entry", StringComparison.Ordinal)) { PackageEnd(s, "EarlierSetup", cancel); }
         CancelledAt = cancel ? at : null;
     }
@@ -216,14 +244,16 @@ internal sealed class StandInEngine(bool installed, string? otherVersion = null)
     private static void ActionStart(IBootstrapperApplication s, string action)
     {
         Result result = Result.None;
-        _ = s.OnExecuteMsiMessage("SamplePackage", InstallMessage.ActionStart, 0, "Action 0:00:00: " + action + ". ", 3, [action, string.Empty, string.Empty], Result.None, ref result);
+        _ = s.OnExecuteMsiMessage("SamplePackage", InstallMessage.ActionStart, 0, "Action 0:00:00: " + action + ". ", 3,
+            [action, string.Empty, string.Empty], Result.None, ref result);
         if (result != Result.None) { throw new InvalidOperationException("the setup answered an action's start with " + result); }
     }
 
     private static void PackageEnd(IBootstrapperApplication s, string package, bool cancelled)
     {
         BOOTSTRAPPER_EXECUTEPACKAGECOMPLETE_ACTION action = BOOTSTRAPPER_EXECUTEPACKAGECOMPLETE_ACTION.None;
-        _ = s.OnExecutePackageComplete(package, cancelled ? unchecked((int)0x80070642) : 0, ApplyRestart.None, BOOTSTRAPPER_EXECUTEPACKAGECOMPLETE_ACTION.None, ref action);
+        _ = s.OnExecutePackageComplete(package, cancelled ? unchecked((int)0x80070642) : 0, ApplyRestart.None,
+            BOOTSTRAPPER_EXECUTEPACKAGECOMPLETE_ACTION.None, ref action);
     }
 
     private int _applying;
@@ -234,7 +264,8 @@ internal sealed class StandInEngine(bool installed, string? otherVersion = null)
     /// <summary>When set, the job waits for it before it reports progress, as a long one does, so a test can act while it runs.</summary>
     public ManualResetEventSlim? ApplyHold { get; set; }
 
-    /// <summary>When set, the plan waits for it before it is reported complete, so a test can act between the start and the apply.</summary>
+    /// <summary>When set, the plan waits for it before it is reported complete,
+    /// so a test can act between the start and the apply.</summary>
     public ManualResetEventSlim? PlanHold { get; set; }
 
     /// <summary>Whether Burn refuses to plan, as when its pipe has failed.</summary>
@@ -243,7 +274,8 @@ internal sealed class StandInEngine(bool installed, string? otherVersion = null)
     /// <summary>Whether the person says no to Windows' permission prompt when the job begins, so the job ends with nothing done.</summary>
     public bool RefuseElevation { get; set; }
 
-    /// <summary>"cancelled" or "failed": the job's package begins to run, so Windows has begun changing the PC, and then ends that way and is rolled back.</summary>
+    /// <summary>"cancelled" or "failed": the job's package begins to run, so Windows has begun changing the PC,
+    /// and then ends that way and is rolled back.</summary>
     public string? JobEnds { get; set; }
 
     /// <summary>Run just before Burn begins the package, as the person's Cancel can land while the files are made ready.</summary>
@@ -264,16 +296,19 @@ internal sealed class StandInEngine(bool installed, string? otherVersion = null)
     /// <summary>Run just before Windows Installer starts that package's closing step.</summary>
     public Action? AsPackageCloses { get; set; }
 
-    /// <summary>Run once Windows Installer's closing step has begun, while the package still reports progress; the setup cannot tell when in it the commit falls.</summary>
+    /// <summary>Run once Windows Installer's closing step has begun, while the package still reports progress;
+    /// the setup cannot tell when in it the commit falls.</summary>
     public Action? OncePackageCommitted { get; set; }
 
     /// <summary>Run once that package has done its work, before Burn's next question.</summary>
     public Action? AsPackageEnds { get; set; }
 
-    /// <summary>The question of that job the setup answered with a cancel, or null: after the package has done its work there must be none.</summary>
+    /// <summary>The question of that job the setup answered with a cancel, or null:
+    /// after the package has done its work there must be none.</summary>
     public string? CancelledAt { get; private set; }
 
-    /// <summary>What the setup answered when Burn asked, as it rolled the package back, whether to cancel: a rollback must never be cancelled, or the PC is left half-changed.</summary>
+    /// <summary>What the setup answered when Burn asked, as it rolled the package back, whether to cancel: a rollback must never be
+    /// cancelled, or the PC is left half-changed.</summary>
     public bool? RollbackCancelled { get; private set; }
 
     /// <summary>Whether the setup quit while a job Burn had accepted was still running: a setup must never do that.</summary>
@@ -294,22 +329,26 @@ internal sealed class StandInEngine(bool installed, string? otherVersion = null)
                 BOOTSTRAPPER_SHUTDOWN_ACTION action = default;
                 Stopwatch took = Stopwatch.StartNew();
                 _ = s.OnShutdown(ref action);
-                ShutDown = (Volatile.Read(ref answered) ? "after-answer" : "before-answer") + (took.Elapsed < TimeSpan.FromSeconds(4) ? " freed" : " held");
+                ShutDown = (Volatile.Read(ref answered) ? "after-answer" : "before-answer")
+                    + (took.Elapsed < TimeSpan.FromSeconds(4) ? " freed" : " held");
                 _ = down.TrySetResult(true);
                 if (!Volatile.Read(ref answered)) { Thread.Sleep(2000); }   // a setup that falls over the lost answer has the time to
                 _quit.Set();
             });
-            if (down.Task.Wait(answer)) { Marshal.ThrowExceptionForHR(unchecked((int)0x8007006D)); }   // the pipe is closed (ERROR_BROKEN_PIPE)
+            // the pipe is closed (ERROR_BROKEN_PIPE)
+            if (down.Task.Wait(answer)) { Marshal.ThrowExceptionForHR(unchecked((int)0x8007006D)); }
             Volatile.Write(ref answered, true);
             return;
         }
         _quit.Set();
     }
 
-    /// <summary>How long Burn takes to answer <c>Quit</c> while it already shuts down (nothing: it shuts down after the answer); a shutdown that ends first loses the answer. Null for no shutdown.</summary>
+    /// <summary>How long Burn takes to answer <c>Quit</c> while it already shuts down (nothing: it shuts down after the answer); a shutdown
+    /// that ends first loses the answer. Null for no shutdown.</summary>
     public TimeSpan? Answer { get; set; }
 
-    /// <summary>Whether the setup let the shutdown go on after it had its answer to <c>Quit</c> or before, and at once (freed) or only after 4 seconds or more (held), or null.</summary>
+    /// <summary>Whether the setup let the shutdown go on after it had its answer to <c>Quit</c> or before, and at once (freed) or only
+    /// after 4 seconds or more (held), or null.</summary>
     public string? ShutDown { get; private set; }
 
 
@@ -322,7 +361,8 @@ internal sealed class StandInEngine(bool installed, string? otherVersion = null)
 
     public int CompareVersions(string version1, string version2) => string.CompareOrdinal(version1, version2);
 
-    // Burn's folder variables end with a backslash; the stand-in's is the usual one, never looked at on this PC (the setup's look at it is a stand-in too)
+    // Burn's folder variables end with a backslash; the stand-in's is the usual one,
+    // never looked at on this PC (the setup's look at it is a stand-in too)
     public string FormatString(string format) => format.Replace("[ProgramFiles64Folder]", @"C:\Program Files\");
 
     public bool ContainsVariable(string name) => false;
@@ -338,11 +378,14 @@ internal sealed class StandInEngine(bool installed, string? otherVersion = null)
     public string GetVariableString(string name) => throw Unknown();
     public string GetRelatedBundleVariable(string bundleId, string name) => throw Unknown();
     public void LaunchApprovedExe(IntPtr hwndParent, string approvedExeForElevationId, string arguments) => throw Unknown();
-    public void LaunchApprovedExe(IntPtr hwndParent, string approvedExeForElevationId, string arguments, int waitForInputIdleTimeout) => throw Unknown();
-    public void SetUpdate(string localSource, string downloadSource, long size, UpdateHashType hashType, string hash, string updatePackageId) => throw Unknown();
+    public void LaunchApprovedExe(IntPtr hwndParent, string approvedExeForElevationId, string arguments, int waitForInputIdleTimeout) =>
+        throw Unknown();
+    public void SetUpdate(string localSource, string downloadSource, long size, UpdateHashType hashType, string hash,
+        string updatePackageId) => throw Unknown();
     public void SetUpdateSource(string url, string authorizationHeader) => throw Unknown();
     public void SetLocalSource(string packageOrContainerId, string payloadId, string path) => throw Unknown();
-    public void SetDownloadSource(string packageOrContainerId, string payloadId, string url, string user, string password, string authorizationHeader) => throw Unknown();
+    public void SetDownloadSource(string packageOrContainerId, string payloadId, string url, string user, string password,
+        string authorizationHeader) => throw Unknown();
     public void SetVariableNumeric(string name, long value) => throw Unknown();
     public void SetVariableString(string name, SecureString value, bool formatted) => throw Unknown();
     public void SetVariableString(string name, string value, bool formatted)
@@ -360,7 +403,8 @@ internal sealed class StandInEngine(bool installed, string? otherVersion = null)
 }
 
 /// <summary>The command line Burn gives the setup: the action and how much is shown.</summary>
-internal sealed class StandInCommand(LaunchAction action, Display display, RelationType relation = RelationType.None, string commandLine = "", ResumeType resume = ResumeType.None) : IBootstrapperCommand
+internal sealed class StandInCommand(LaunchAction action, Display display, RelationType relation = RelationType.None,
+    string commandLine = "", ResumeType resume = ResumeType.None) : IBootstrapperCommand
 {
     public LaunchAction Action => action;
     public Display Display => display;

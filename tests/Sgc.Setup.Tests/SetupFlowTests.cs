@@ -10,7 +10,8 @@ namespace Sgc.Setup.Tests;
 /// <summary>What a run of the setup does and refuses, and what it tells whoever started it.</summary>
 public sealed class SetupFlowTests
 {
-    private static SetupDetection Found(LaunchAction asked = LaunchAction.Install, bool same = false, bool older = false, bool newer = false, bool updates = false, bool earlier = false,
+    private static SetupDetection Found(LaunchAction asked = LaunchAction.Install, bool same = false, bool older = false,
+        bool newer = false, bool updates = false, bool earlier = false,
         bool tooOld = false, bool restart = false) =>
         new(asked, same, older, newer, updates, earlier, tooOld, restart);
 
@@ -20,11 +21,13 @@ public sealed class SetupFlowTests
         Assert.Equal(SetupJob.Install, SetupFlow.JobFor(Found()));
         Assert.Equal(SetupJob.Update, SetupFlow.JobFor(Found(older: true)));
         Assert.Equal(SetupJob.Repair, SetupFlow.JobFor(Found(same: true)));
-        Assert.Equal(SetupJob.Repair, SetupFlow.JobFor(Found(same: true, older: true)));   // this version is there: putting it right comes first
+        // this version is there: putting it right comes first
+        Assert.Equal(SetupJob.Repair, SetupFlow.JobFor(Found(same: true, older: true)));
     }
 
-    // a product the MSI's Upgrade table replaces is an earlier version even with no earlier setup program registered (an app's earlier installer, under an
-    // upgrade code the MSI takes over): the run is an update. Only for the whole PC, the one context a per-machine install finds and removes
+    // a product the MSI's Upgrade table replaces is an earlier version even with no earlier setup program registered (an app's earlier
+    // installer, under an upgrade code the MSI takes over): the run is an update.
+    // Only for the whole PC, the one context a per-machine install finds and removes
     [Theory]
     [InlineData(RelatedOperation.MajorUpgrade, true, true)]
     [InlineData(RelatedOperation.MajorUpgrade, false, false)]
@@ -35,7 +38,8 @@ public sealed class SetupFlowTests
     public void AProductTheMsiReplacesForTheWholePcIsAnEarlierVersion(RelatedOperation operation, bool perMachine, bool earlier)
     {
         Assert.Equal(earlier, SetupFlow.ReplacesEarlier(operation, perMachine));
-        Assert.Equal(earlier ? SetupJob.Update : SetupJob.Install, SetupFlow.JobFor(Found(older: SetupFlow.ReplacesEarlier(operation, perMachine))));
+        Assert.Equal(earlier ? SetupJob.Update : SetupJob.Install,
+            SetupFlow.JobFor(Found(older: SetupFlow.ReplacesEarlier(operation, perMachine))));
     }
 
     [Theory]
@@ -50,7 +54,8 @@ public sealed class SetupFlowTests
     [Theory]
     [InlineData(LaunchAction.Repair)]
     [InlineData(LaunchAction.Modify)]
-    public void WindowsAskingForARepairOrAChangeGetsARepair(LaunchAction asked) => Assert.Equal(SetupJob.Repair, SetupFlow.JobFor(Found(asked, same: true)));
+    public void WindowsAskingForARepairOrAChangeGetsARepair(LaunchAction asked) =>
+        Assert.Equal(SetupJob.Repair, SetupFlow.JobFor(Found(asked, same: true)));
 
     [Fact]
     public void ANewerVersionInstalledRefusesAnInstallOrAnUpdateButNeverARemoval()
@@ -89,7 +94,8 @@ public sealed class SetupFlowTests
         foreach (SetupJob job in new[] { SetupJob.Install, SetupJob.Update, SetupJob.Repair })
         {
             Assert.Equal(SetupRefusal.WindowsTooOld, SetupFlow.RefusalFor(job, Found(tooOld: true)));
-            Assert.Equal(SetupRefusal.WindowsTooOld, SetupFlow.RefusalFor(job, Found(newer: true, earlier: true, updates: true, tooOld: true)));
+            Assert.Equal(SetupRefusal.WindowsTooOld,
+                SetupFlow.RefusalFor(job, Found(newer: true, earlier: true, updates: true, tooOld: true)));
         }
         Assert.Equal(SetupRefusal.None, SetupFlow.RefusalFor(SetupJob.Remove, Found(LaunchAction.Uninstall, tooOld: true)));
     }
@@ -100,7 +106,8 @@ public sealed class SetupFlowTests
         foreach (SetupJob job in new[] { SetupJob.Install, SetupJob.Update, SetupJob.Repair })
         {
             Assert.Equal(SetupRefusal.RemoveEarlier, SetupFlow.RefusalFor(job, Found(earlier: true)));
-            Assert.Equal(SetupRefusal.RemoveEarlier, SetupFlow.RefusalFor(job, Found(earlier: true, updates: true)));   // it goes first: once removed, the updates are asked for
+            // it goes first: once removed, the updates are asked for
+            Assert.Equal(SetupRefusal.RemoveEarlier, SetupFlow.RefusalFor(job, Found(earlier: true, updates: true)));
         }
         Assert.Equal(SetupRefusal.NewerInstalled, SetupFlow.RefusalFor(SetupJob.Install, Found(newer: true, earlier: true)));
         Assert.Equal(SetupRefusal.None, SetupFlow.RefusalFor(SetupJob.Remove, Found(LaunchAction.Uninstall, earlier: true)));
@@ -118,13 +125,15 @@ public sealed class SetupFlowTests
 
     [Fact]
     public void WindowsInstallerSaysNoForAnUpgradeCodeNothingHas() =>
-        Assert.False(EarlierInstalls.AnyOnThisPc(["{3D8E1A52-5C1B-4F11-9E07-6C2A0B8F4D19}"]));   // made up for this test: no product on any PC has it
+        // made up for this test: no product on any PC has it
+        Assert.False(EarlierInstalls.AnyOnThisPc(["{3D8E1A52-5C1B-4F11-9E07-6C2A0B8F4D19}"]));
 
     [Fact]
     public void EachJobAsksWindowsForItsOwnAction()
     {
         Assert.Equal(LaunchAction.Install, SetupFlow.ActionFor(SetupJob.Install));
-        Assert.Equal(LaunchAction.Install, SetupFlow.ActionFor(SetupJob.Update));   // an upgrade is an install that replaces the older bundle
+        // an upgrade is an install that replaces the older bundle
+        Assert.Equal(LaunchAction.Install, SetupFlow.ActionFor(SetupJob.Update));
         Assert.Equal(LaunchAction.Repair, SetupFlow.ActionFor(SetupJob.Repair));
         Assert.Equal(LaunchAction.Uninstall, SetupFlow.ActionFor(SetupJob.Remove));
     }
@@ -136,7 +145,8 @@ public sealed class SetupFlowTests
         Assert.Equal(1150, SetupFlow.ExitCodeFor(SetupRefusal.WindowsUpdates));   // ERROR_OLD_WIN_VERSION
         Assert.Equal(1150, SetupFlow.ExitCodeFor(SetupRefusal.WindowsTooOld));
         Assert.Equal(350, SetupFlow.ExitCodeFor(SetupRefusal.RestartFirst));   // ERROR_FAIL_NOACTION_REBOOT
-        Assert.Equal(1638, SetupFlow.ExitCodeFor(SetupRefusal.RemoveEarlier));   // ERROR_PRODUCT_VERSION: another version of this product is installed
+        // ERROR_PRODUCT_VERSION: another version of this product is installed
+        Assert.Equal(1638, SetupFlow.ExitCodeFor(SetupRefusal.RemoveEarlier));
         Assert.Equal(0, SetupFlow.ExitCodeFor(SetupRefusal.None));
     }
 
@@ -156,14 +166,16 @@ public sealed class SetupFlowTests
     {
         Assert.True(SetupFlow.WasCancelled(unchecked((int)0x80004004), cancelPassedOn: true));   // E_ABORT after the Cancel button
         Assert.True(SetupFlow.WasCancelled(unchecked((int)0x80070642), cancelPassedOn: false));
-        Assert.True(SetupFlow.WasCancelled(SetupFlow.CancelledStatus, cancelPassedOn: false));   // the status of a run cancelled before it applied
+        // the status of a run cancelled before it applied
+        Assert.True(SetupFlow.WasCancelled(SetupFlow.CancelledStatus, cancelPassedOn: false));
         Assert.Equal(SetupFlow.Cancelled, SetupFlow.ExitCodeFor(SetupFlow.CancelledStatus, false));
         Assert.True(SetupFlow.WasCancelled(unchecked((int)0x800704C7), cancelPassedOn: false));
         Assert.False(SetupFlow.WasCancelled(unchecked((int)0x80070643), cancelPassedOn: false));
         Assert.False(SetupFlow.WasCancelled(0, cancelPassedOn: true));   // it finished before the press took
     }
 
-    /// <summary>A Cancel stops the job until its package has begun, then only the running package itself, and never once that package closes: Burn would uninstall what was just installed.</summary>
+    /// <summary>A Cancel stops the job until its package has begun, then only the running package itself, and never once that package
+    /// closes: Burn would uninstall what was just installed.</summary>
     [Theory]
     [InlineData(false, false, false, true)]   // before the package begins
     [InlineData(true, false, true, true)]     // the package's own progress while it runs
@@ -189,8 +201,9 @@ public sealed class SetupFlowTests
     }
 
     /// <summary>
-    /// .NET Framework 4.8 is there from its Release value 528040 on (Microsoft Learn, "How to: Determine which .NET Framework versions are installed"); 4.7.2
-    /// (Windows 10 LTSC 1809), one less, or none at all is missing. A run without it ends with Windows' code for an app this Windows does not support.
+    /// .NET Framework 4.8 is there from its Release value 528040 on (Microsoft Learn, "How to: Determine which .NET Framework versions are
+    /// installed"); 4.7.2 (Windows 10 LTSC 1809), one less, or none at all is missing.
+    /// A run without it ends with Windows' code for an app this Windows does not support.
     /// </summary>
     [Fact]
     public void DotNetFramework48IsThereFromItsFirstReleaseValueOn()
@@ -201,7 +214,8 @@ public sealed class SetupFlowTests
         Assert.False(FrameworkCheck.IsMissing(528040));
         Assert.False(FrameworkCheck.IsMissing(533320));   // 4.8.1
         Assert.Equal(1654, SetupFlow.FrameworkMissing);   // ERROR_INSTALL_REJECTED
-        Assert.False(FrameworkCheck.IsMissing(FrameworkCheck.ReadRelease()));   // the .NET 11 build is never a setup program: it has nothing to check
+        // the .NET 11 build is never a setup program: it has nothing to check
+        Assert.False(FrameworkCheck.IsMissing(FrameworkCheck.ReadRelease()));
     }
 
     /// <summary>
@@ -209,7 +223,8 @@ public sealed class SetupFlowTests
     /// not .NET's message, which waits for an answer even in a quiet run. Net48RunTests checks the built program.
     /// </summary>
     [Fact]
-    public void TheSharedSetupConfigNamesDotNetFramework4AndNoSku() => SetupProgramConfig.AssertNamesDotNetFramework4AndNoSku(Repo.File("src/Sgc.Setup/Setup.App.config"));
+    public void TheSharedSetupConfigNamesDotNetFramework4AndNoSku() =>
+        SetupProgramConfig.AssertNamesDotNetFramework4AndNoSku(Repo.File("src/Sgc.Setup/Setup.App.config"));
 
     // the code of the run, whichever of its files holds it
     private static string TheRun() =>
@@ -225,17 +240,20 @@ public sealed class SetupFlowTests
     public void TheQuestionAboutTheFrameworkHasNoAsItsDefault()
     {
         Type native = typeof(SetupApplication).GetNestedType("NativeMethods", System.Reflection.BindingFlags.NonPublic)!;
-        uint flags = (uint)native.GetField("MessageBoxYesNoWarningNoFirst", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!
+        uint flags = (uint)native.GetField("MessageBoxYesNoWarningNoFirst",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!
             .GetRawConstantValue()!;
         Assert.Equal(0x4u, flags & 0xFu);   // MB_YESNO
         Assert.Equal(0x30u, flags & 0xF0u);   // MB_ICONWARNING
         Assert.Equal(0x100u, flags & 0xF00u);   // MB_DEFBUTTON2: the second button, No
         Assert.Equal(0u, flags & ~0xFFFu);   // nothing else: no system modality, no top-most, no service notification
         string run = TheRun();
-        Assert.Contains("NativeMethods.MessageBoxYesNoWarningNoFirst) == NativeMethods.IdYes", run, StringComparison.Ordinal);   // the question uses it
+        // the question uses it
+        Assert.Contains("NativeMethods.MessageBoxYesNoWarningNoFirst) == NativeMethods.IdYes", run, StringComparison.Ordinal);
     }
 
-    /// <summary>The run decides it from the job, before it asks Burn to plan anything: no other path in the run turns a failed window into a quiet run.</summary>
+    /// <summary>The run decides it from the job, before it asks Burn to plan anything:
+    /// no other path in the run turns a failed window into a quiet run.</summary>
     [Fact]
     public void ARunWhoseWindowFailedNeverBecomesQuiet()
     {
@@ -245,9 +263,9 @@ public sealed class SetupFlowTests
     }
 
     /// <summary>
-    /// Files in use: the app's MSI closes its own app, so the window answers Ignore, go on, to each message. Never OK: to the Restart Manager message
-    /// OK has Restart Manager close and later restart programs, a second closer beside the MSI's (Microsoft Learn, "Using Restart Manager with an External UI").
-    /// After Cancel, Cancel, so a press during the run still stops it here.
+    /// Files in use: the app's MSI closes its own app, so the window answers Ignore, go on, to each message. Never OK: to the Restart
+    /// Manager message OK has Restart Manager close and later restart programs, a second closer beside the MSI's (Microsoft Learn, "Using
+    /// Restart Manager with an External UI"). After Cancel, Cancel, so a press during the run still stops it here.
     /// </summary>
     [Theory]
     [InlineData(FilesInUseType.Msi)]   // INSTALLMESSAGE_FILESINUSE, seen in Puddle Jumper's quiet runs
@@ -262,8 +280,8 @@ public sealed class SetupFlowTests
     }
 
     /// <summary>
-    /// Go on past Restart Manager's message, and Windows then needs a restart: Microsoft Learn says IDIGNORE to that message needs one at the end.
-    /// The run ends with 3010, the last page asks for the restart with only Close, and a passive window stays open on it.
+    /// Go on past Restart Manager's message, and Windows then needs a restart: Microsoft Learn says IDIGNORE to that message needs one at
+    /// the end. The run ends with 3010, the last page asks for the restart with only Close, and a passive window stays open on it.
     /// </summary>
     [Theory]
     [InlineData(SetupJob.Update)]
@@ -274,7 +292,8 @@ public sealed class SetupFlowTests
         Assert.Equal(Result.Ignore, SetupFlow.FilesInUseAnswer(FilesInUseType.MsiRm, cancels: false));
         Assert.Equal(SetupFlow.RestartRequired, SetupFlow.ExitCodeFor(0, restartRequired: true));
         Assert.False(SetupFlow.PassiveCloses(cancelled: false, 0, restartRequired: true));
-        SetupScreen done = SetupScreens.For(SetupStep.Done, job, SetupRefusal.None, SetupScreensTests.Words, SetupFlow.RestartRequired, restartRequired: true);
+        SetupScreen done = SetupScreens.For(SetupStep.Done, job, SetupRefusal.None, SetupScreensTests.Words,
+            SetupFlow.RestartRequired, restartRequired: true);
         Assert.Equal(SetupScreens.RestartStatus, done.Status);
         Assert.Equal(SummaryLevel.Warning, done.Level);
         Assert.Equal(SetupButton.Close, done.Primary);
@@ -287,20 +306,22 @@ public sealed class SetupFlowTests
         Assert.Contains("SetupFlow.PassiveCloses(cancelled, status, restartRequired)", run, StringComparison.Ordinal);
     }
 
-    /// <summary>The run gives Windows Installer exactly that answer, and nothing in the run answers OK or says it closes anything.</summary>
+    /// <summary>The run gives Windows Installer exactly that answer,
+    /// and nothing in the run answers OK or says it closes anything.</summary>
     [Fact]
     public void TheRunAnswersFilesInUseWithTheDecidedAnswer()
     {
         string run = TheRun();
-        Assert.Contains("Result answer = SetupFlow.FilesInUseAnswer(args.Source, CancelsNow(askedByPackage: true));", run, StringComparison.Ordinal);
+        Assert.Contains("Result answer = SetupFlow.FilesInUseAnswer(args.Source, CancelsNow(askedByPackage: true));",
+            run, StringComparison.Ordinal);
         Assert.Contains("args.Result = answer;", run, StringComparison.Ordinal);
         Assert.DoesNotContain("Result.Ok", run, StringComparison.Ordinal);
         Assert.DoesNotContain("closing them", run, StringComparison.Ordinal);
     }
 
     /// <summary>
-    /// A run the app started goes straight to an update, opens the app when this version is there already, and otherwise asks as any run does: the person chose an
-    /// update in the app, never an install, a repair or a removal.
+    /// A run the app started goes straight to an update, opens the app when this version is there already, and otherwise asks as any run
+    /// does: the person chose an update in the app, never an install, a repair or a removal.
     /// </summary>
     [Theory]
     [InlineData(LaunchAction.Install, false, true, true, StartedByApp.Update)]
@@ -312,10 +333,12 @@ public sealed class SetupFlowTests
     [InlineData(LaunchAction.Modify, true, false, true, StartedByApp.Ask)]
     [InlineData(LaunchAction.Uninstall, true, false, true, StartedByApp.Ask)]
     [InlineData(LaunchAction.Uninstall, false, true, true, StartedByApp.Ask)]
-    public void ARunTheAppStartedSkipsOnlyWhatThePersonAlreadyChose(LaunchAction requested, bool thisInstalled, bool older, bool programThere, StartedByApp does) =>
+    public void ARunTheAppStartedSkipsOnlyWhatThePersonAlreadyChose(LaunchAction requested, bool thisInstalled, bool older,
+        bool programThere, StartedByApp does) =>
         Assert.Equal(does, SetupFlow.ByTheApp(new SetupDetection(requested, thisInstalled, older, false, false), programThere));
 
-    /// <summary>The app comes back whenever its own update may have closed it, done or not; never when nothing was changed, and never while a restart is owed.</summary>
+    /// <summary>The app comes back whenever its own update may have closed it, done or not;
+    /// never when nothing was changed, and never while a restart is owed.</summary>
     [Theory]
     [InlineData(SetupJob.Update, true, true, false, true)]
     [InlineData(SetupJob.Update, false, true, false, true)]

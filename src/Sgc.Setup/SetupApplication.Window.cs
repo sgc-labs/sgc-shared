@@ -63,7 +63,10 @@ public sealed partial class SetupApplication
         {
             try
             {
-                app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Sgc.Shell;component/Design/Brand.xaml") });
+                app.Resources.MergedDictionaries.Add(new ResourceDictionary
+                {
+                    Source = new Uri("pack://application:,,,/Sgc.Shell;component/Design/Brand.xaml")
+                });
                 TextScale.Watch();
                 look = BrandTheme.FollowWhile(app.Resources);
                 Fault?.Invoke("window");
@@ -105,7 +108,12 @@ public sealed partial class SetupApplication
         lock (_gate)
         {
             if (!_started) { if (_exit == Undecided) { _exit = SetupFlow.Cancelled; } }
-            else if (_exit == Undecided) { late = _tooLate; _cancel |= !late; close = false; }
+            else if (_exit == Undecided)
+            {
+                late = _tooLate;
+                _cancel |= !late;
+                close = false;
+            }
             else { close = !_finishing; }
         }
         if (late) { TryLog("Cancel, or the close box, came too late to stop the job: it goes on to its end"); }
@@ -133,7 +141,11 @@ public sealed partial class SetupApplication
             else { stop = true; }
         }
         if (close) { CloseWindow(); }
-        else if (goOn) { TryLog("the window is gone: the removal goes on without it"); Guarded(() => Begin()); }
+        else if (goOn)
+        {
+            TryLog("the window is gone: the removal goes on without it");
+            Guarded(() => Begin());
+        }
         else if (stop) { Guarded(StopWithoutTheWindow); }
     }
 
@@ -142,7 +154,10 @@ public sealed partial class SetupApplication
     private void OnWindowFailure(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
         TryLog("the window failed: " + e.Exception);
-        if (e.Exception is COMException { HResult: unchecked((int)0x88980406) }) { RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly; }
+        if (e.Exception is COMException { HResult: unchecked((int)0x88980406) })
+        {
+            RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
+        }
         e.Handled = true;
     }
 

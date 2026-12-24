@@ -89,7 +89,8 @@ public enum SetupRefusal
 /// <param name="EarlierInstalled">An earlier install made by another installer is on the PC.</param>
 /// <param name="WindowsTooOld">Windows is older than any the app starts on.</param>
 /// <param name="RestartWaits">Windows still has files of the app to delete or replace at its next restart.</param>
-public sealed record SetupDetection(LaunchAction Requested, bool ThisInstalled, bool OlderInstalled, bool NewerInstalled, bool WindowsMissingUpdates, bool EarlierInstalled = false,
+public sealed record SetupDetection(LaunchAction Requested, bool ThisInstalled, bool OlderInstalled, bool NewerInstalled,
+    bool WindowsMissingUpdates, bool EarlierInstalled = false,
     bool WindowsTooOld = false, bool RestartWaits = false);
 
 /// <summary>The setup's decisions, apart from Burn and the window.</summary>
@@ -160,7 +161,8 @@ public static class SetupFlow
     /// products in the install's own context, and the family installs for the whole PC, so a per-user product does not count (Microsoft
     /// Learn, "Upgrade table", "FindRelatedProducts action").
     /// </summary>
-    public static bool ReplacesEarlier(RelatedOperation operation, bool perMachine) => operation == RelatedOperation.MajorUpgrade && perMachine;
+    public static bool ReplacesEarlier(RelatedOperation operation, bool perMachine) =>
+        operation == RelatedOperation.MajorUpgrade && perMachine;
 
     public static SetupJob JobFor(SetupDetection found)
     {

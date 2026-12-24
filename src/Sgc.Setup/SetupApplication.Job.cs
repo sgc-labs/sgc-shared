@@ -32,7 +32,11 @@ public sealed partial class SetupApplication
         lock (_gate)
         {
             if (_started) { return; }
-            if (_over.Task.IsCompleted || _exit != Undecided) { TryLog("the run was ended first: nothing is started"); return; }
+            if (_over.Task.IsCompleted || _exit != Undecided)
+            {
+                TryLog("the run was ended first: nothing is started");
+                return;
+            }
             _started = true;
             _wanted = wanted;
             _removeToo = removeToo;
@@ -71,8 +75,17 @@ public sealed partial class SetupApplication
         int status = args.Status;
         Guarded(() =>
         {
-            if (status < 0) { Finish(status, false); return; }
-            if (_cancel) { TryLog("cancelled before the job was applied"); Finish(SetupFlow.CancelledStatus, false); return; }
+            if (status < 0)
+            {
+                Finish(status, false);
+                return;
+            }
+            if (_cancel)
+            {
+                TryLog("cancelled before the job was applied");
+                Finish(SetupFlow.CancelledStatus, false);
+                return;
+            }
             engine.Apply(Owner());
         });
     }
@@ -149,7 +162,9 @@ public sealed partial class SetupApplication
     protected override void OnExecuteBegin(ExecuteBeginEventArgs args)
     {
         base.OnExecuteBegin(args);
-        OnWindow(w => w.Step(_removeToo == true && _facts.Removal is { Working.Length: > 0 } removal ? removal.Working : _facts.Words.Working[_job].Line));
+        OnWindow(w => w.Step(_removeToo == true && _facts.Removal is { Working.Length: > 0 } removal
+            ? removal.Working
+            : _facts.Words.Working[_job].Line));
     }
 
     /// <summary>
@@ -163,7 +178,8 @@ public sealed partial class SetupApplication
         // never cancel a rollback: that would skip it and leave the PC half-changed
         if (args.ShouldExecute) { args.Cancel |= CancelsNow(); }
         if (!args.Cancel || !args.ShouldExecute) { _changeBegan = true; }
-        TryLog($"package {args.PackageId}: {(args.Cancel && args.ShouldExecute ? "cancelled before it runs" : args.ShouldExecute ? "runs" : "rolls back")} ({args.Action})");
+        string does = !args.ShouldExecute ? "rolls back" : args.Cancel ? "cancelled before it runs" : "runs";
+        TryLog($"package {args.PackageId}: {does} ({args.Action})");
         if (args.ShouldExecute && !args.Cancel)
         {
             // what an app's removal deletes Windows Installer does not put back, so stopping half-way would bring the app back without it
@@ -191,7 +207,10 @@ public sealed partial class SetupApplication
     {
         ArgumentNullException.ThrowIfNull(args);
         base.OnExecuteMsiMessage(args);
-        if (args.MessageType == InstallMessage.ActionStart && args.Data is { Count: > 0 } data && data[0] == "InstallFinalize") { TooLateToCancel("Windows Installer began its closing step"); }
+        if (args.MessageType == InstallMessage.ActionStart && args.Data is { Count: > 0 } data && data[0] == "InstallFinalize")
+        {
+            TooLateToCancel("Windows Installer began its closing step");
+        }
     }
 
     /// <summary>
@@ -264,7 +283,11 @@ public sealed partial class SetupApplication
         OnWindow(w => w.Progress(percent));
         if (!CancelsNow(askedByPackage: true)) { return; }
         args.Cancel = true;
-        if (!_cancelSaid) { _cancelSaid = true; TryLog($"cancel passed on while package {args.PackageId} runs, at {args.ProgressPercentage}%"); }
+        if (!_cancelSaid)
+        {
+            _cancelSaid = true;
+            TryLog($"cancel passed on while package {args.PackageId} runs, at {args.ProgressPercentage}%");
+        }
     }
 
     /// <summary>

@@ -59,13 +59,18 @@ public sealed partial class SetupApplication
         try
         {
             // what an earlier Velopack release left in the person's own profile
-            if (_started && !_noScreens && !cancelled && status >= 0 && _facts.EarlierVelopackAppId is { } velopackId) { _ = Sgc.Core.VelopackLeftovers.RemoveForThisPerson(velopackId, TryLog); }
+            if (_started && !_noScreens && !cancelled && status >= 0 && _facts.EarlierVelopackAppId is { } velopackId)
+            {
+                _ = Sgc.Core.VelopackLeftovers.RemoveForThisPerson(velopackId, TryLog);
+            }
             // not when a newer version's setup runs this one to take the old version away
-            if (_started && !_noScreens && !cancelled && status >= 0 && _job == SetupJob.Remove && _command?.Relation is not RelationType.Upgrade && _facts.WindowPlacesApp is { } places)
+            if (_started && !_noScreens && !cancelled && status >= 0 && _job == SetupJob.Remove
+                && _command?.Relation is not RelationType.Upgrade && _facts.WindowPlacesApp is { } places)
             {
                 RemovePlaces(places, TryLog);
             }
-            if (_started && !_noScreens && !cancelled && status >= 0 && _job == SetupJob.Remove && _removeToo is null && _command?.Relation is not RelationType.Upgrade && Left() is { } left)
+            if (_started && !_noScreens && !cancelled && status >= 0 && _job == SetupJob.Remove && _removeToo is null
+                && _command?.Relation is not RelationType.Upgrade && Left() is { } left)
             {
                 TryLog("left by the removal: " + left.Said);
                 lock (_gate) { if (_exit == 0) { _exit = left.ExitCode; } }
@@ -91,16 +96,21 @@ public sealed partial class SetupApplication
         // what was there
         bool begun = _changeBegan;
         SetupJob job = _job;
-        bool programThere = step != SetupStep.Done && (job == SetupJob.Remove || begun && job is (SetupJob.Update or SetupJob.Repair)) && ProgramThere(ProgramFile);
+        bool programThere = step != SetupStep.Done
+            && (job == SetupJob.Remove || begun && job is (SetupJob.Update or SetupJob.Repair))
+            && ProgramThere(ProgramFile);
         TryLog($"Windows began changing the PC: {begun}; the program is there to open: {programThere}");
         SetupFacts? seen = null;   // what decided that a passive run's page stays, so the page says what was seen then
         if (close || passive)
         {
             seen = Looked(_ => { });
             SetupWords words = (seen ?? _facts).Words;
-            SetupScreen Unseen() => SetupScreens.For(step, job, SetupRefusal.None, words, exit, begun, programThere, restartRequired, filesLost);
+            SetupScreen Unseen() =>
+                SetupScreens.For(step, job, SetupRefusal.None, words, exit, begun, programThere, restartRequired, filesLost);
             // a passive run closes by itself: only one the app started has somebody there to see the page
-            if (close || _command?.Relation is RelationType.Upgrade || !(_seenPassive && _started && step == SetupStep.Done && words.Done.TryGetValue(job, out SetupPage? page) && page.Stays))
+            if (close
+                || _command?.Relation is RelationType.Upgrade
+                || !(_seenPassive && _started && step == SetupStep.Done && words.Done.TryGetValue(job, out SetupPage? page) && page.Stays))
             {
                 // not the words of an earlier version's setup that a newer one runs to take it off, as the app stays
                 if (_started && !_noScreens && _command?.Relation is not RelationType.Upgrade) { LogPage(Unseen); }
@@ -110,7 +120,10 @@ public sealed partial class SetupApplication
         }
         // an app that started its own update is opened again: updated, and the window closes; or as it was, and the page that says why
         // stays
-        bool bringBack = _byTheApp && !filesLost && SetupFlow.BringsTheAppBack(job, step == SetupStep.Done, begun, restartRequired) && ProgramThere(ProgramFile);
+        bool bringBack = _byTheApp
+            && !filesLost
+            && SetupFlow.BringsTheAppBack(job, step == SetupStep.Done, begun, restartRequired)
+            && ProgramThere(ProgramFile);
         OnWindow(w =>
         {
             w.Waiting(false);
@@ -120,7 +133,8 @@ public sealed partial class SetupApplication
                 w.Use(seen.Words);
                 _facts = seen;
             }
-            SetupScreen last = SetupScreens.For(step, job, SetupRefusal.None, _facts.Words, exit, begun, programThere, restartRequired, filesLost);
+            SetupScreen last = SetupScreens.For(step, job, SetupRefusal.None, _facts.Words, exit, begun,
+                programThere, restartRequired, filesLost);
             w.Present(last);
             LogPage(() => last);
             if (notSaved.Count > 0) { w.SayNotSaved(notSaved); }
@@ -133,7 +147,11 @@ public sealed partial class SetupApplication
     {
 #pragma warning disable CA1031   // whatever the app's look does wrong: the removal itself went well
         try { return _facts.LeftByRemoval?.Invoke(); }
-        catch (Exception e) when (e is not OutOfMemoryException) { TryLog("could not look for what the removal left: " + e); return null; }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            TryLog("could not look for what the removal left: " + e);
+            return null;
+        }
 #pragma warning restore CA1031
     }
 
@@ -183,9 +201,13 @@ public sealed partial class SetupApplication
         try
         {
             SetupPage page = screen().Page;
-            TryLog("last page: " + string.Join(" | ", new[] { page.Headline, page.Line }.Concat(page.Facts).Where(words => words.Length > 0)));
+            TryLog("last page: "
+                + string.Join(" | ", new[] { page.Headline, page.Line }.Concat(page.Facts).Where(words => words.Length > 0)));
         }
-        catch (Exception e) when (e is not OutOfMemoryException) { TryLog("the last page's words could not be written here: " + e.GetType().Name); }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            TryLog("the last page's words could not be written here: " + e.GetType().Name);
+        }
 #pragma warning restore CA1031
     }
 }
