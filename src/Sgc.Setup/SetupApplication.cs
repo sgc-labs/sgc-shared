@@ -804,6 +804,7 @@ public sealed class SetupApplication : BootstrapperApplication
             // an app's own removal steps delete what Windows Installer does not put back, so stopping one half-way would bring the app back without it
             if (_job == SetupJob.Remove) { TooLateToCancel("what a removal deletes is not put back"); }
             CloseTheApp();
+            WaitForHeldFiles();
         }
     }
 
@@ -847,6 +848,27 @@ public sealed class SetupApplication : BootstrapperApplication
         catch (Exception e) when (e is not OutOfMemoryException)
         {
             TryLog("ending the open app before the package runs failed: " + e);
+        }
+    }
+
+    /// <summary>
+    /// Gives other programs a short time to let the app's files go: one that Windows Installer cannot take away needs a restart.
+    /// A file that stays held stops nothing.
+    /// </summary>
+    private void WaitForHeldFiles()
+    {
+        void Say(string what, IReadOnlyList<string> files) => TryLog(what + ": " + string.Join(", ", files));
+        try
+        {
+            IReadOnlyList<string> held = HeldFiles.Wait(AppFolder, TimeSpan.FromSeconds(5), files => Say("held by another program", files));
+            if (held.Count > 0)
+            {
+                Say("still held when the package runs", held);
+            }
+        }
+        catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException)
+        {
+            TryLog("could not look for held files: " + e);
         }
     }
 
@@ -1117,6 +1139,9 @@ public sealed class SetupApplication : BootstrapperApplication
     }
 
     private string ProgramFile => System.IO.Path.Combine(engine.FormatString("[ProgramFiles64Folder]"), _facts.ProgramPath);
+
+    private string AppFolder =>
+        System.IO.Path.Combine(engine.FormatString("[ProgramFiles64Folder]"), _facts.ProgramPath.Split('\\')[0]);
 
     private void OnWindow(Action<SetupWindow> act)
     {
