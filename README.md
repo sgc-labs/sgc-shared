@@ -41,7 +41,8 @@ On Windows, with the .NET SDK named in `global.json`:
 dotnet build Sgc.sln -c Release -warnaserror
 ```
 
-Each change must pass the full check, which looks for the SDK in `%LOCALAPPDATA%\Microsoft\dotnet`:
+Each change must pass the full check. It looks for the SDK in `%LOCALAPPDATA%\Microsoft\dotnet`, and needs Python 3.11 or
+later with the `py` launcher, for the tests of the tools in `tools/claude`:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\check.ps1
