@@ -81,6 +81,7 @@
 !/Sgc.sln
 !/global.json
 !/Directory.Build.props
+!/nuget.config
 !/src/
 !/src/**
 bin/

@@ -109,6 +109,19 @@ public sealed class DependencyRuleTests
     private static bool Has(string kind, string project) => Directory.Exists(Path.Combine(RepoRoot.Path, kind, project));
 
     [Fact]
+    public void EveryRestoreUsesTheOnePackageSource()
+    {
+        XElement config = XDocument.Load(Path.Combine(RepoRoot.Library, "nuget.config")).Root!;
+        XElement sources = config.Element("packageSources")!;
+        Assert.Equal(["clear", "add"], sources.Elements().Select(e => e.Name.LocalName));   // cleared first: a clear after it would take it away again
+        Assert.Equal(("nuget.org", "https://api.nuget.org/v3/index.json"), ((string?)sources.Element("add")!.Attribute("key"), (string?)sources.Element("add")!.Attribute("value")));
+        foreach (string section in new[] { "disabledPackageSources", "packageSourceMapping", "fallbackPackageFolders", "auditSources" })
+        {
+            Assert.Equal("clear", Assert.Single(config.Element(section)!.Elements()).Name.LocalName);
+        }
+    }
+
+    [Fact]
     public void TheRuleReadsTheRealProjectsIncludingWhatTheHelpersImport()
     {
         Dictionary<string, string[]> references = ReadSrc(RepoRoot.Path);
