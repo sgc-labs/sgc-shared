@@ -208,6 +208,22 @@ public sealed class DayChartTests
         Assert.Equal(chart.Says(1), Words(chart, "ADay"));
     });
 
+    [Fact]
+    public void ADayTheKeyboardIsPutOnIsTheOneSaid() => InEnglish(() =>
+    {
+        DayChart chart = Chart(Month());
+        using PartSheet sheet = new(chart, BrandMode.Light, 560);
+        ListBox list = List(chart);
+        double slot = list.ActualWidth / DayChart.Slots;
+        chart.Pointer(new Point(slot * 20.5, 40), slot * 20.5);
+        Assert.True(((ListBoxItem)list.Items[12]).Focus());   // as a screen reader does
+        Assert.Equal(12, list.SelectedIndex);
+        Assert.Equal(chart.Says(12), Words(chart, "ADay"));
+        Assert.Equal([(IInputElement)list.Items[12]], Looks.TabStops(sheet.Window));
+        Assert.True(Looks.Press(sheet.Window, Key.Right));
+        Assert.Equal(chart.Says(13), Words(chart, "ADay"));
+    });
+
     /// <summary>WPF tells of the mouse again each time the window is laid out, also when it lies still.</summary>
     [Fact]
     public void AMouseLyingStillDoesNotTakeTheDayFromTheKeyboard() => InEnglish(() =>

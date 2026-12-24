@@ -102,6 +102,7 @@ public sealed class DayChart : Control
             _list.PreviewKeyDown += OnListKey;
             _list.MouseMove += (_, e) => Pointer(e.GetPosition(null), e.GetPosition(_list).X);
             _list.MouseLeave += (_, _) => Pointer(null, -1);
+            _list.GotKeyboardFocus += (_, e) => Reached(e.NewFocus);
             _list.IsKeyboardFocusWithinChanged += (_, e) => FocusMoved((bool)e.NewValue);
             _list.RequestBringIntoView += OnBringIntoView;
         }
@@ -223,6 +224,14 @@ public sealed class DayChart : Control
         // the ring is for the keyboard: a press with the mouse marks the day, and that is enough
         if (_focus is not null) { _focus.Visibility = here && InputManager.Current.MostRecentInputDevice is not MouseDevice ? Visibility.Visible : Visibility.Hidden; }
         Say();
+    }
+
+    // a screen reader can put the keyboard on a day without choosing it
+    private void Reached(IInputElement on)
+    {
+        if (_filling || on is not ListBoxItem item || _list!.Items.IndexOf(item) is not (>= 0 and int at) || at == _list.SelectedIndex) { return; }
+        _pointed = -1;
+        _list.SelectedIndex = at;
     }
 
     private void OnListKey(object sender, KeyEventArgs e)
