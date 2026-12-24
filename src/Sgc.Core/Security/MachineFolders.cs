@@ -25,9 +25,8 @@ public enum MachineFolder
 }
 
 /// <summary>
-/// Same as Get-MachineFolder in tools\ChappaaiAdmin.ps1: all-users folders from HKLM, system drive
-/// from the Windows folder. Never from environment variables: a user can set them, an elevated child
-/// inherits them, and .NET's CommonApplicationData and CommonPrograms follow them (security invariant 3).
+/// All-users folders from HKLM, and the system drive from the Windows folder. Never from environment variables: a user can set them, an
+/// elevated child inherits them, and .NET's CommonApplicationData and CommonPrograms follow them (security invariant 3).
 /// </summary>
 public static class MachineFolders
 {
@@ -47,9 +46,8 @@ public static class MachineFolders
     }
 
     /// <summary>
-    /// The path from Windows' unexpanded records. %SystemDrive% becomes the drive of <paramref name="windowsFolder"/>;
-    /// %ProgramData% (inside the Start menu record) becomes the ProgramData path resolved here. No other
-    /// token is expanded, and no environment variable is read.
+    /// The path from Windows' unexpanded records. %SystemDrive% becomes the drive of <paramref name="windowsFolder"/>, and %ProgramData%
+    /// (inside the Start menu record) the ProgramData path resolved here. Nothing else is expanded.
     /// </summary>
     internal static string Resolve(MachineFolder folder, string? programDataRaw, string? commonProgramsRaw, string windowsFolder)
     {

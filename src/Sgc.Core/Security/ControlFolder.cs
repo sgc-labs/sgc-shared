@@ -15,10 +15,9 @@ using System.Text.RegularExpressions;
 namespace Sgc.Core;
 
 /// <summary>
-/// New-ControlFolder and Use-ControlFolder from tools\ChappaaiAdmin.ps1: tor's control
-/// cookie gets a folder of its own inside tor's data folder, openable by Administrators, SYSTEM and tor's own
-/// service identity only. (The data folder's own files are open to LocalService too, which tor's shutdown
-/// writes need, and so would be the cookie, and with it control of tor.)
+/// A folder of its own for tor's control cookie, inside tor's data folder, openable by Administrators, SYSTEM and tor's own service
+/// identity only. The data folder's files are open to LocalService too, which tor's shutdown writes need, and the cookie would give it
+/// control of tor.
 /// </summary>
 public static partial class ControlFolder
 {
@@ -26,24 +25,23 @@ public static partial class ControlFolder
     private const string CookieName = "control_auth_cookie";
 
     /// <summary>
-    /// Makes dataDir\control with its permissions set at creation, or sets them on the one that is there, and
-    /// everything inside it, object by object through handles. tor (and, before the lock-down, LocalService or
-    /// the account) can rename things in the data folder, so a check by name and then a change by name would
-    /// let it swap "control" for a link to, say, System32 in between: here the data folder is opened once
-    /// without following a link, and "control" is opened relative to it, or created there; a link or a file
-    /// in its place is refused and nothing is changed. Needs an elevated process.
+    /// Makes dataDir\control with its permissions set at creation, or sets them on the one that is there and everything inside it. tor can
+    /// rename things in the data folder, and could swap "control" for a link to, say, System32 between a check by name and a change by
+    /// name. So "control" is opened relative to the data folder's handle, and a link or a file in its place is refused with nothing
+    /// changed. Needs an elevated process.
     /// </summary>
     /// <param name="dataDir">tor's data folder.</param>
     /// <param name="serviceSid">tor's service SID (S-1-5-80 and five numbers).</param>
     /// <returns>Where the cookie goes: dataDir\control\control_auth_cookie.</returns>
     /// <exception cref="ArgumentException">Not a service SID, or the data folder is not a full path.</exception>
-    /// <exception cref="UnsafePathException">A link is the data folder, "control" or something inside it, or a file is called "control".</exception>
+    /// <exception cref="UnsafePathException">A link is the data folder, "control" or something inside it, or a file is called
+    /// "control".</exception>
     /// <exception cref="UnauthorizedAccessException">The process is not elevated.</exception>
     public static string Create(string dataDir, string serviceSid) => Make(dataDir, serviceSid, mustBeNew: false);
 
     /// <summary>
-    /// Makes dataDir\control as <see cref="Create"/> does, with the same permissions, but only when nothing has that name yet: a folder, a file or a link that is
-    /// there is left as it was. For a caller that must know that there was none before. Needs an elevated process.
+    /// As <see cref="Create"/>, but only when nothing has that name yet; what is there is left as it was. For a caller that must know that
+    /// there was none before.
     /// </summary>
     /// <param name="dataDir">tor's data folder.</param>
     /// <param name="serviceSid">tor's service SID (S-1-5-80 and five numbers).</param>
@@ -88,8 +86,8 @@ public static partial class ControlFolder
     }
 
     /// <summary>
-    /// SDDL for one object in the control folder: Administrators and SYSTEM full control, tor's service identity modify,
-    /// and the owner (LocalService, for what tor creates) only read-permissions, never change. Folders pass these on.
+    /// SDDL for one object in the control folder: Administrators and SYSTEM full control, tor's service identity modify, and the owner
+    /// (LocalService, for what tor creates) only read-permissions, never change. Folders pass these on.
     /// </summary>
     internal static string SddlFor(string serviceSid, bool directory)
     {

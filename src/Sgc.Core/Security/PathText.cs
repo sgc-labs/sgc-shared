@@ -15,20 +15,21 @@ using System.Runtime.InteropServices;
 namespace Sgc.Core;
 
 /// <summary>
-/// What can be said of a path from its text alone, with nothing on disk or on the network looked at. Path.GetFullPath is not used for a path that has
-/// not been checked, because it looks a name with "~" in it up on disk to spell it in full.
+/// What can be said of a path from its text alone. Path.GetFullPath is not used for a path that has not been checked, because it looks a
+/// name with "~" in it up on disk to spell it in full.
 /// </summary>
 internal static class PathText
 {
     /// <summary>
-    /// True for a drive's letter and root ("C:\"), or two separators (a network or device name). .NET calls "\??\" and "\?\" full too, but Windows works
-    /// those out from the current drive.
+    /// True for a drive's letter and root ("C:\"), or two separators (a network or device name). .NET calls "\??\" and "\?\" full too, but
+    /// Windows works those out from the current drive.
     /// </summary>
     public static bool IsFull(string path) =>
         path.Length > 2 && ((IsLetter(path[0]) && path[1] == ':' && IsSeparator(path[2])) || (IsSeparator(path[0]) && IsSeparator(path[1])));
 
-    /// <summary>The full form of a path: "." and ".." taken out and "/" turned round (Microsoft Learn, GetFullPathNameW: it does not verify that the path exists).</summary>
-    /// <exception cref="ArgumentException">Not a full path. It is never resolved against the current folder: an elevated process inherits that from whoever started it.</exception>
+    /// <summary>The full form of a path: "." and ".." taken out and "/" turned round.</summary>
+    /// <exception cref="ArgumentException">Not a full path. It is never resolved against the current folder: an elevated process inherits
+    /// that from whoever started it.</exception>
     public static string Full(string path)
     {
         if (!IsFull(path) || path.Contains('\0')) { throw new ArgumentException($"Not a full path: {path}", nameof(path)); }
@@ -36,8 +37,8 @@ internal static class PathText
     }
 
     /// <summary>
-    /// True when <paramref name="path"/>, which anyone may have written, names the same file as <paramref name="trusted"/>, a full path of this app's own:
-    /// the same text in any case, or with some of its names in their short 8.3 form. Only <paramref name="trusted"/> is looked at on disk, for its short names.
+    /// True when <paramref name="path"/>, which anyone may have written, names the same file as <paramref name="trusted"/>, a full path of
+    /// this app's own, in any case or with short 8.3 names. Only <paramref name="trusted"/> is looked at on disk, for its short names.
     /// </summary>
     public static bool IsSame(string path, string trusted)
     {

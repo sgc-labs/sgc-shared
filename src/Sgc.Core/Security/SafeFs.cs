@@ -17,13 +17,9 @@ using Microsoft.Win32.SafeHandles;
 namespace Sgc.Core;
 
 /// <summary>
-/// ChappaaiSafeFs from tools\ChappaaiAdmin.ps1: file and folder work for code that runs elevated or as a
-/// service, on paths another account can change (security invariant 2). A link (junction, symbolic
-/// link or mount point) is never followed: a path is opened one name at a time from the
-/// drive root down, each name relative to its folder's handle, and a link at any level is refused before
-/// anything beyond it is opened; everything inside is opened the same way, so swapping a name for a link after a check changes nothing. A file with more
-/// than one name is refused. Permissions are read and written through the handle (Windows does not
-/// spread them to anything else), and a folder can be locked before anything inside it is opened.
+/// File and folder work for code that runs elevated or as a service, on paths another account can change (security invariant 2). A path is
+/// opened one name at a time from the drive root, each relative to its folder's handle, and a link (junction, symbolic link or mount point)
+/// at any level is refused. So swapping a name for a link after a check changes nothing. A file with more than one name is refused.
 /// </summary>
 public static partial class SafeFs
 {
@@ -43,15 +39,15 @@ public static partial class SafeFs
     private const int MaxDepth = 64;
     private const int PathNotFound = 3, OperationAborted = 995;
 
-    /// <summary>How often a file or folder another program holds a lock on (an oplock) is tried again, and the wait between, in milliseconds: one second in all.</summary>
+    /// <summary>How often a file or folder held with an oplock is tried again, and the milliseconds between: one second in all.</summary>
     internal const int HeldTries = 20, HeldWait = 50;
 
-    /// <summary>ERROR_OPLOCK_BREAK_IN_PROGRESS: the error of every call here that was given up after that second. What a call waits for that long is a program that holds an oplock.</summary>
+    /// <summary>ERROR_OPLOCK_BREAK_IN_PROGRESS, the error of every call here given up after that second.</summary>
     internal const int StillHeld = 742;
 
     /// <summary>
-    /// Turns on the Backup, Restore and TakeOwnership privileges for this process, so permissions can be
-    /// read and set on things the account has no entry for. Elevated processes hold them (switched off).
+    /// Turns on the Backup, Restore and TakeOwnership privileges, so permissions can be read and set on things the account has no entry
+    /// for.
     /// </summary>
     /// <exception cref="UnauthorizedAccessException">The process is not elevated.</exception>
     public static void EnablePrivileges() => Privileges.On();
@@ -60,16 +56,13 @@ public static partial class SafeFs
     private static readonly PrivilegeSwitch Privileges = new(SetPrivileges);
 
     /// <summary>
-    /// Turns the three privileges <see cref="EnablePrivileges"/> turned on off until the returned scope is disposed, then back on.
-    /// A program started inside the scope (sc.exe, netsh.exe) gets the process's token as it is then, so it has no backup and
-    /// restore rights, which skip permission checks on anything they open. Scopes may overlap, on any threads: the privileges
-    /// stay off while any is open and come back when the last one closes. Does nothing if they were never switched on.
+    /// Turns the privileges of <see cref="EnablePrivileges"/> off until the returned scope is disposed. A program started inside the scope
+    /// (sc.exe, netsh.exe) gets a token without them, so it cannot skip permission checks. Scopes may overlap, on any threads: the last one
+    /// to close turns them back on. Does nothing if they were never on.
     /// </summary>
     public static IDisposable WithoutPrivileges() => Privileges.Off();
 
-    /// <summary>
-    /// The rule for the three privileges, apart from Windows so a test can follow it: on once asked for, and held off while any scope is open.
-    /// </summary>
+    /// <summary>The rule for the three privileges, apart from Windows so a test can follow it: held off while any scope is open.</summary>
     /// <param name="set">Switches them on (true) or off.</param>
     internal sealed class PrivilegeSwitch(Action<bool> set)
     {
@@ -140,30 +133,28 @@ public static partial class SafeFs
     }
 
     /// <summary>
-    /// Opens a full path one name at a time, from the drive root down: each name is opened relative to the handle of the folder
-    /// above it, and a link at any level is refused before anything beyond it is opened. Local drives only.
+    /// Opens a full path one name at a time from the drive root, each relative to its folder's handle. A link at any level is refused.
+    /// Local drives only.
     /// </summary>
     /// <remarks>
-    /// Then Windows is asked for the path of what was opened, and each name in it must be the one asked for, in any case. That catches a name that only stands
-    /// for another. A name with a "~" in it is let by, because it may be the 8.3 short form of the real one: a short name is another name for the same file or folder,
-    /// not a link, and some programs give a path that way. Which file it stands for is not checked here: a caller that needs one certain file compares
-    /// <see cref="SafeNode.FileId"/> or <see cref="RealPath"/>. Nor is a short name always one Windows chose: Microsoft's pages differ on whether an account that may
-    /// delete a file may also set its short name. A short form without a "~" is refused. On a drive with short names switched off, a path with a "~" is only found
-    /// if that is the real name, or the short name of a file made before that nobody has taken off since.
+    /// Windows is then asked for the path of what was opened, and each name must be the one asked for, in any case. A name with "~" is let
+    /// by, because it may be an 8.3 short name, which some programs give; one without "~" is refused. Which file it stands for is not
+    /// checked: a caller that needs one certain file compares <see cref="SafeNode.FileId"/> or <see cref="RealPath"/>. A short name may not
+    /// be one Windows chose: Microsoft's pages differ on whether an account that may delete a file may also set its short name.
     /// </remarks>
     /// <param name="path">The full path.</param>
     /// <param name="directory">True for a folder, false for a file.</param>
     /// <param name="access">What to open it for.</param>
     /// <param name="denyDelete">Keep anyone else from deleting or renaming it while it is open; they may still read and write.</param>
-    /// <exception cref="UnsafePathException">A link, a hard-linked file, the wrong kind, a path off the local drives, or a name in it that is not a plain one.</exception>
+    /// <exception cref="UnsafePathException">A link, a hard-linked file, the wrong kind, a path off the local drives, or a name in it that
+    /// is not a plain one.</exception>
     /// <exception cref="IOException">It cannot be opened (missing, or access denied).</exception>
     public static SafeNode OpenRoot(string path, bool directory, SafeAccess access = SafeAccess.None, bool denyDelete = false) =>
         OpenFromDrive(path, directory, access, denyDelete ? ShareRead | ShareWrite : ShareAll, null);
 
     /// <summary>
-    /// Opens a drive's root for its attributes and permissions alone, to judge it and to open what is in it from there. Windows' sharing rules do not count such
-    /// an open (MS-FSA, "Algorithm to Check Sharing Access"), so a program that holds the root, as one may on a drive that lets everyone change its root, cannot
-    /// keep it from being opened. What is in it cannot be listed through this handle, and nothing is held by it.
+    /// Opens a drive's root for its attributes and permissions alone. Windows' sharing rules do not count such an open (MS-FSA, "Algorithm
+    /// to Check Sharing Access"), so a program that holds the root cannot stop it. The handle cannot list the root, and holds nothing.
     /// </summary>
     /// <param name="drive">A letter, a colon and a backslash.</param>
     /// <exception cref="ArgumentException">Not a drive's root.</exception>
@@ -178,9 +169,8 @@ public static partial class SafeFs
     }
 
     /// <summary>
-    /// Opens a folder in a folder for its attributes and permissions alone, never following a link: to judge it, with <paramref name="toChange"/> to give it others, and to
-    /// open by name what is in it. As for a drive's root (<see cref="OpenDriveRoot"/>), a program that holds the folder for itself alone cannot keep it from being
-    /// opened so. What is in it cannot be listed through this handle, and nothing is held by it.
+    /// Opens a folder in a folder for its attributes and permissions alone, never following a link. As with <see cref="OpenDriveRoot"/>, a
+    /// program that holds the folder cannot stop it. The handle cannot list the folder, and holds nothing.
     /// </summary>
     /// <param name="parent">The folder it is in.</param>
     /// <param name="name">Its name there.</param>
@@ -191,24 +181,25 @@ public static partial class SafeFs
     public static SafeNode OpenFolderForPermissions(SafeNode parent, string name, bool toChange = false) =>
         Child(parent, name, wantDirectory: true, Meta | (toChange ? (uint)SafeAccess.SetSecurity : 0u), FileOpen, null);
 
-    /// <summary>What <see cref="AdminOnly.OpenChecked"/> lets others do with the last name while it is open. A file opened to be read is shared with no
-    /// writer: one who opened it before its permissions were put right could still write, and then the open is refused.</summary>
+    /// <summary>
+    /// What <see cref="AdminOnly.OpenChecked"/> lets others do with the last name while it is open. A file opened to be read is shared with
+    /// no writer: one who opened it before its permissions were put right could still write.
+    /// </summary>
     internal static uint CheckedShare(bool directory, SafeAccess access, bool denyDelete) =>
         ShareAll & ~(denyDelete ? ShareDelete : 0u) & ~(!directory && access == SafeAccess.Read ? ShareWrite : 0u);
 
     /// <summary>Shared with everyone, for a look only.</summary>
     internal const uint ShareWithAll = ShareAll;
 
-    /// <summary>
-    /// The one way a path is opened (<see cref="OpenRoot"/> and every check in <see cref="AdminOnly"/> come here).
-    /// </summary>
+    /// <summary>The one way a path is opened (<see cref="OpenRoot"/> and every check in <see cref="AdminOnly"/> come here).</summary>
     /// <param name="path">The full path.</param>
-    /// <param name="directory">True for a folder, false for a file, null for whichever it is.</param>
+    /// <param name="directory">True for a folder, false for a file, null for either.</param>
     /// <param name="access">What to open the last name for.</param>
     /// <param name="lastShare">What others may do with the last name while it is open.</param>
-    /// <param name="checkFolder">Given each folder above the last name (its handle and its path), the drive root first, before the next name
-    /// in it is opened. A reason ends the walk there. Null to check nothing but links.</param>
-    /// <exception cref="UnsafePathException">As for <see cref="OpenRoot"/>, or with the reason <paramref name="checkFolder"/> gave.</exception>
+    /// <param name="checkFolder">Given each folder above the last name, the drive root first, before the next name in it is opened. A
+    /// reason ends the walk there. Null to check nothing but links.</param>
+    /// <exception cref="UnsafePathException">As for <see cref="OpenRoot"/>, or with the reason <paramref name="checkFolder"/>
+    /// gave.</exception>
     internal static SafeNode OpenFromDrive(string path, bool? directory, SafeAccess access, uint lastShare, Func<SafeNode, string, string?>? checkFolder)
     {
         string full = FullPath(path);
@@ -218,13 +209,13 @@ public static partial class SafeFs
         string[] names = full[drive.Length..].Split('\\', StringSplitOptions.RemoveEmptyEntries);
         foreach (string name in names)
         {
-            // Windows drops a space or a dot at the end of a name in a path but not in a name opened on its own, so the two could be different files.
+            // Windows drops a space or a dot at the end of a name in a path, but not of a name opened on its own: the two could be
+            // different files.
             if (!IsPlainName(name) || name[^1] is ' ' or '.') { throw new UnsafePathException($"{full} holds a name that is not a plain one; refused."); }
         }
         uint lastAccess = (uint)access | Meta | (directory == true ? ListDirectory : 0u);
-        // A folder on the way is asked for its attributes only, and its permissions when they are checked. Windows lets anyone who may list the
-        // folder above read its attributes (Microsoft Learn, MS-FSA, "Algorithm to Check Access to an Existing File"), so a folder this account may read
-        // still opens below one it may not. Below two such folders, one in the other, it does not.
+        // Attributes only: anyone who may list the folder above can read them (MS-FSA, "Algorithm to Check Access to an Existing File"), so
+        // a folder this account may read still opens below one it may not. Below two such folders it does not.
         uint folderAccess = FileReadAttributes | (checkFolder is null ? 0u : ReadControl);
         SafeNode node = names.Length == 0 ? OpenDrive(drive, directory, lastAccess, lastShare) : OpenDrive(drive, true, folderAccess, ShareAll);
         try
@@ -270,11 +261,15 @@ public static partial class SafeFs
         return node;
     }
 
-    /// <summary>The one open that starts from a path and not from a folder's handle, for the root of a drive. The native call, because CreateFileW has no way to ask for an answer at once.</summary>
+    /// <summary>
+    /// Opens a drive's root, the one open that starts from a path. The native call, because CreateFileW cannot ask for an answer at once.
+    /// </summary>
     internal static SafeFileHandle OpenByPath(string path, uint access, uint share) =>
         NtOpen(NativeCall.OpenDrive, null, NtPathPrefix + path, access | Synchronize, FileOpen, OptionReparsePoint | OptionBackupIntent | OptionSynchronous, null, "open", share, path);
 
-    /// <summary>A folder on the way to the last name. Its handle is only looked at and opened from, so it is not opened for waiting (OptionSynchronous needs a right the folder may not give).</summary>
+    /// <summary>
+    /// A folder on the way to the last name. Not opened for waiting: OptionSynchronous needs a right the folder may not give.
+    /// </summary>
     private static SafeNode StepInto(SafeNode parent, string name, string at, uint access, string full)
     {
         SafeNode node;
@@ -301,7 +296,9 @@ public static partial class SafeFs
         if (!IsSamePlace(real, Path.GetPathRoot(full)!, names)) { throw new UnsafePathException($"{full} leads to {real ?? "somewhere else"}; refused."); }
     }
 
-    /// <summary>Whether Windows' own path for what was opened is the one asked for, name by name. A name asked for with "~" in it may be the short form of the real one.</summary>
+    /// <summary>
+    /// Whether Windows' own path for what was opened is the one asked for. A name with "~" may be the short form of the real one.
+    /// </summary>
     internal static bool IsSamePlace(string? real, string drive, string[] names)
     {
         if (real is null || !real.StartsWith(drive, StringComparison.OrdinalIgnoreCase)) { return false; }
@@ -311,15 +308,15 @@ public static partial class SafeFs
     }
 
     /// <summary>Opens a child by name relative to its parent's handle, never following a link.</summary>
-    /// <param name="exclusive">True to share it with no one: fails while anyone else has it open, and keeps others out while it is open.</param>
+    /// <param name="exclusive">Share it with no one. Fails while anyone else has it open.</param>
     /// <exception cref="ArgumentException">The name is not a single plain name.</exception>
     /// <exception cref="UnsafePathException">It is a link, a hard-linked file, or the wrong kind.</exception>
     public static SafeNode OpenChild(SafeNode parent, string name, bool directory, SafeAccess access = SafeAccess.None, bool exclusive = false) =>
         Child(parent, name, directory, (uint)access | Meta | (directory ? ListDirectory : 0u), FileOpen, null, exclusive ? 0u : ShareAll);
 
     /// <summary>
-    /// Opens a child, never following a link, so that nobody can change, delete or rename it until this is closed. A file is opened for reading and others may
-    /// read and start it too; in a folder others may still make and change files. Fails while anyone has the file open for writing.
+    /// Opens a child, never following a link, so that nobody can change, delete or rename it until this is closed. Others may read and
+    /// start a file, and make and change files in a folder. Fails while anyone has the file open for writing.
     /// </summary>
     /// <exception cref="ArgumentException">The name is not a single plain name.</exception>
     /// <exception cref="UnsafePathException">It is a link, a hard-linked file, or the wrong kind.</exception>
@@ -343,12 +340,13 @@ public static partial class SafeFs
     public static string? RealPath(SafeNode node) => FinalPath(Live(node));
 
     /// <summary>
-    /// Creates a child with its permissions set at creation, so it never exists with inherited ones.
-    /// Fails if the name exists. Files are opened for reading and writing.
+    /// Creates a child with its permissions set at creation, so it never exists with inherited ones. Fails if the name exists. Files are
+    /// opened for reading and writing.
     /// </summary>
     /// <param name="securityDescriptor">The permissions (from <see cref="FromSddl"/>), or null to inherit them.</param>
     /// <param name="exclusive">True to share it with no one while it is open.</param>
-    /// <param name="toRename">True for a file that <see cref="RenameChild(SafeNode, SafeNode, string, string, bool)"/> is to put in place through this handle.</param>
+    /// <param name="toRename">True for a file that <see cref="RenameChild(SafeNode, SafeNode, string, string, bool)"/> is to put in place
+    /// through this handle.</param>
     public static SafeNode CreateChild(SafeNode parent, string name, bool directory, byte[]? securityDescriptor, bool exclusive = false, bool toRename = false) =>
         Child(parent, name, directory, Meta | (directory ? ListDirectory : (WriteData | ReadData)) | (toRename ? DeleteAccess : 0u), FileCreate, securityDescriptor, exclusive ? 0u : ShareAll);
 
@@ -389,19 +387,17 @@ public static partial class SafeFs
     }
 
     /// <summary>
-    /// A folder's contents, and with <paramref name="includeSelf"/> the folder, deleted through handles.
-    /// A link inside is deleted as a link and what it points to is never touched; read-only files go too.
-    /// The folder must have been opened with <see cref="SafeAccess.Delete"/>.
+    /// Deletes a folder's contents, and with <paramref name="includeSelf"/> the folder, through handles. A link inside is deleted as a
+    /// link; read-only files go too. The folder must have been opened with <see cref="SafeAccess.Delete"/>.
     /// </summary>
     /// <remarks>
-    /// Done with an explicit stack of open folders, never by calling itself, so a tree of any depth cannot overflow the stack of an elevated process,
-    /// and a proxy that nests folders deeper than the old limit cannot make a removal fail for ever. A path cannot pass 32,767 characters, so no tree
-    /// is deeper than about 16,000 folders; one reported deeper than <see cref="MostDeleteDepth"/> is refused as not a real folder tree.
+    /// It never calls itself, so a deep tree cannot overflow the stack of an elevated process. A path cannot pass 32,767 characters, so no
+    /// real tree is deeper than about 16,000 folders; one deeper than <see cref="MostDeleteDepth"/> is refused.
     /// </remarks>
     /// <exception cref="IOException">The tree is more than 20,000 folders deep.</exception>
     public static void DeleteTree(SafeNode directory, bool includeSelf)
     {
-        // Each open folder is on the stack with the names inside it and how many have been dealt with; a folder is marked deleted when it has no names left.
+        // Next is how many of the folder's names have been dealt with; a folder is marked deleted when none is left.
         Stack<(SafeNode Node, IReadOnlyList<SafeEntry> Entries, int Next, bool Owned)> stack = new();
         stack.Push((directory, ListChildren(directory), 0, false));
         try
@@ -452,10 +448,11 @@ public static partial class SafeFs
     /// <summary>The most folders <see cref="DeleteTree"/> will hold open at once.</summary>
     internal const int MostDeleteDepth = 20000;
 
-    /// <summary>One name in a folder deleted as it is: a link is deleted as a link, a folder must be empty.</summary>
+    /// <summary>Deletes one name in a folder: a link is deleted as a link, a folder must be empty.</summary>
     /// <param name="parent">The folder.</param>
     /// <param name="name">The name in it.</param>
-    /// <param name="evenRunning">False to refuse a program that is running. When true, one with no other name was still refused when tried (Windows 11, December 2026). Where only the classic delete works, that is so for false as well.</param>
+    /// <param name="evenRunning">False to refuse a program that is running. Windows 11 refuses one with no other name even when true, and
+    /// where only the classic delete works, false makes no difference.</param>
     public static void DeleteChild(SafeNode parent, string name, bool evenRunning = true)
     {
         using SafeFileHandle handle = OpenRaw(parent, name);
@@ -463,12 +460,12 @@ public static partial class SafeFs
     }
 
     /// <summary>
-    /// Renames a file to another name in the same folder in one step on disk, both names relative to the folder's handle.
-    /// The file must not be a link or have other names. A file at the new name is replaced only with
-    /// <paramref name="replace"/>, and is never followed if it is a link. The file is the one at that name now: for one just written, use the other
+    /// Renames a file in its folder in one step on disk. The file must not be a link or have other names. A link at the new name is
+    /// replaced, never followed. The file is the one at that name now: for one just written, use
     /// <see cref="RenameChild(SafeNode, SafeNode, string, string, bool)"/>.
     /// </summary>
-    /// <exception cref="IOException">Nothing was renamed: the file is missing, held by another program, or the new name is taken by a running program or while <paramref name="replace"/> is false.</exception>
+    /// <exception cref="IOException">Nothing was renamed: the file is missing, held by another program, or the new name is taken by a
+    /// running program or while <paramref name="replace"/> is false.</exception>
     /// <exception cref="RenameNotConfirmedException">It was renamed, but what is at the new name could not be confirmed.</exception>
     public static void RenameChild(SafeNode parent, string from, string to, bool replace)
     {
@@ -478,20 +475,20 @@ public static partial class SafeFs
     }
 
     /// <summary>
-    /// Renames a file that is held open, through its own handle, so what gets the new name is the file that was written and read back through that handle and never
-    /// another one put at its name since. Otherwise as the other <see cref="RenameChild(SafeNode, string, string, bool)"/>.
+    /// Renames a file through its own open handle, so what gets the new name is the file that was written, never another one put at its
+    /// name since. Otherwise as <see cref="RenameChild(SafeNode, string, string, bool)"/>.
     /// </summary>
     /// <param name="parent">The folder.</param>
-    /// <param name="file">The file, made with <c>toRename</c> (<see cref="CreateChild"/>). It stays open, and until the caller closes it a program that opens
-    /// it at its new name to read, change or start it is refused, unless it shares it for reading, writing and deleting (with <c>exclusive</c>, even then): close it
-    /// before anything is told to read or start it.
-    /// Made with <c>exclusive</c>, nobody can have written its content meanwhile; what else an account may do to it is up to its permissions.</param>
+    /// <param name="file">The file, made with <c>toRename</c> (<see cref="CreateChild"/>). Close it before anything is told to read or
+    /// start it: until then only a program that shares it for reading, writing and deleting can open it (with <c>exclusive</c>,
+    /// none).</param>
     /// <param name="from">Its name in the folder.</param>
     /// <param name="to">Its new name there.</param>
     /// <param name="replace">Whether a file at the new name is replaced.</param>
     /// <exception cref="UnsafePathException">What is at <paramref name="from"/> is not this file. Nothing was renamed.</exception>
-    /// <exception cref="IOException">Nothing was renamed: the new name is taken, in use (32, or <see cref="StillHeld"/> after about a second), or a folder or a read-only
-    /// file (5, as for one in use that may be closed soon); or the file was not made for this (5).</exception>
+    /// <exception cref="IOException">Nothing was renamed: the new name is taken, in use (32, or <see cref="StillHeld"/> after about a
+    /// second), or a folder or a read-only file (5, as for one in use that may be closed soon); or the file was not made for this
+    /// (5).</exception>
     /// <exception cref="RenameNotConfirmedException">It was renamed, but what is at the new name could not be confirmed.</exception>
     public static void RenameChild(SafeNode parent, SafeNode file, string from, string to, bool replace)
     {
@@ -513,9 +510,8 @@ public static partial class SafeFs
     private static void Rename(SafeNode parent, SafeNode file, string from, string to, bool replace)
     {
         SafeFileHandle folder = Live(parent);
-        // The new name is relative to the folder's handle (RootDirectory), so no path is looked up again:
-        // a folder swapped for a link, or renamed, after opening changes nothing.
-        // A file or link already at that name is replaced as it is, never followed.
+        // The new name is relative to the folder's handle (RootDirectory), so a folder swapped for a link after opening changes nothing. A
+        // link already at that name is replaced, never followed.
         bool added = false;
         try
         {
@@ -545,8 +541,10 @@ public static partial class SafeFs
         throw new RenameNotConfirmedException($"{from} was renamed to {to}, but another file is there now.");
     }
 
-    /// <summary>What Windows is given for a rename: the declared structure, as this process lays it out, and the name written over its last field. The size is the one Windows asks for
-    /// (Microsoft Learn, FILE_RENAME_INFORMATION): the whole structure and the name.</summary>
+    /// <summary>
+    /// What Windows is given for a rename: the structure, and the name written over its last field. The size is that of the whole structure
+    /// and the name (Microsoft Learn, FILE_RENAME_INFORMATION).
+    /// </summary>
     internal static byte[] RenameInformation(IntPtr folder, string to, bool replace)
     {
         byte[] name = System.Text.Encoding.Unicode.GetBytes(to);
@@ -575,8 +573,9 @@ public static partial class SafeFs
     /// <summary>How many times the read is tried while the permissions keep growing between sizing the buffer and reading into it.</summary>
     internal const int SecurityReadTries = 3;
 
-    /// <summary>Sizes the buffer, then reads. The permissions can change in between, so error 122 (buffer too small)
-    /// sizes it again, up to <see cref="SecurityReadTries"/> tries in all.</summary>
+    /// <summary>
+    /// Sizes the buffer, then reads. The permissions can change in between, so error 122 (buffer too small) sizes it again.
+    /// </summary>
     internal static byte[] ReadSecurity(SecurityRead read)
     {
         const int InsufficientBuffer = 122;
@@ -598,8 +597,8 @@ public static partial class SafeFs
     {
         ArgumentNullException.ThrowIfNull(descriptor);
         if (descriptor.Length < 4) { throw new ArgumentException("Not a security descriptor.", nameof(descriptor)); }
-        // Windows keeps a DACL's "auto-inherited" flag (0x0400) only when the write asks for it (0x0100):
-        // without this an undo is not byte-exact (measured 29 Nov 2026).
+        // Windows keeps a DACL's "auto-inherited" flag (0x0400) only when the write asks for it (0x0100); without this an undo is not
+        // byte-exact.
         byte[] copy = (byte[])descriptor.Clone();
         ushort control = BitConverter.ToUInt16(copy, 2);
         if ((control & 0x0400) != 0)
@@ -614,9 +613,8 @@ public static partial class SafeFs
     }
 
     /// <summary>
-    /// Sets permissions on a node and everything inside it (Set-SafeTreeCore): parent first, so a folder is
-    /// locked before anything inside it is opened, and each object through its own handle. A link inside is
-    /// refused. The root must have been opened with <see cref="SafeAccess.SetSecurity"/>.
+    /// Sets permissions on a node and everything inside it, parent first, so a folder is locked before anything inside it is opened. A link
+    /// inside is refused. The root must have been opened with <see cref="SafeAccess.SetSecurity"/>.
     /// </summary>
     /// <param name="root">The node to start from.</param>
     /// <param name="rootName">The root's path, for messages only.</param>
@@ -680,7 +678,7 @@ public static partial class SafeFs
         }
     }
 
-    /// <summary>A file's whole content through its handle; it must have been opened with <see cref="SafeAccess.Read"/> or <see cref="SafeAccess.ReadWrite"/>.</summary>
+    /// <summary>A file's whole content; opened with <see cref="SafeAccess.Read"/> or <see cref="SafeAccess.ReadWrite"/>.</summary>
     /// <exception cref="IOException">The file is over <paramref name="maxBytes"/>.</exception>
     public static byte[] ReadAll(SafeNode file, int maxBytes)
     {
@@ -698,7 +696,10 @@ public static partial class SafeFs
         return got == bytes.Length ? bytes : bytes[..got];
     }
 
-    /// <summary>The first bytes of a file (at most <paramref name="count"/>, fewer when the file is shorter) through its handle, however big the file is; it must have been opened with <see cref="SafeAccess.Read"/> or <see cref="SafeAccess.ReadWrite"/>.</summary>
+    /// <summary>
+    /// The first <paramref name="count"/> bytes of a file, fewer when it is shorter; opened with <see cref="SafeAccess.Read"/> or
+    /// <see cref="SafeAccess.ReadWrite"/>.
+    /// </summary>
     public static byte[] ReadHead(SafeNode file, int count)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(count);
@@ -717,8 +718,7 @@ public static partial class SafeFs
     /// <summary>Replaces a file's whole content through its handle and flushes it to disk; it must have been opened with <see cref="SafeAccess.ReadWrite"/>.</summary>
     public static void ReplaceAll(SafeNode file, ReadOnlySpan<byte> data)
     {
-        // Overwrite, then cut to length; never empty first. A kill, power loss or full disk in between
-        // leaves the new start (perhaps with the old end), not an empty or short file.
+        // Overwrite, then cut to length: a kill, power loss or full disk in between leaves the new start, not an empty or short file.
         SafeFileHandle handle = LiveFile(file);
         RandomAccess.Write(handle, data, 0);
         RandomAccess.SetLength(handle, data.Length);
@@ -730,8 +730,8 @@ public static partial class SafeFs
         e is FileNotFoundException or DirectoryNotFoundException or IOException { InnerException: System.ComponentModel.Win32Exception { NativeErrorCode: 2 or 3 } };
 
     /// <summary>
-    /// A reason when the full path is a network name (\\server\share or \\?\...) or on a mapped network drive,
-    /// otherwise null. Looked at before anything opens the path, so the network is never touched for it.
+    /// A reason when the full path is a network name (\\server\share or \\?\...) or on a mapped network drive, otherwise null. Asked before
+    /// anything opens the path, so the network is never touched for it.
     /// </summary>
     internal static string? NotLocalReason(string fullPath)
     {
@@ -848,8 +848,8 @@ public static partial class SafeFs
                 pin = GCHandle.Alloc(descriptor, GCHandleType.Pinned);
                 attributes.SecurityDescriptor = pin.AddrOfPinnedObject();
             }
-            // A program that holds an oplock on a file is told of the open and can make it wait for as long as it likes. This option gives an answer at
-            // once instead (Microsoft Learn, NtCreateFile), so no one can keep an elevated process waiting here; the holder gets a moment to let go.
+            // The holder of an oplock can make an open wait for as long as it likes. This option gives an answer at once (Microsoft Learn,
+            // NtCreateFile), so no one can keep an elevated process waiting here.
             int status;
             SafeFileHandle handle;
             for (int left = tries; ; left--)
@@ -887,9 +887,9 @@ public static partial class SafeFs
     private const int InvalidFunction = 1, NotSupported = 50, InvalidParameter = 87;
 
     /// <summary>
-    /// Deletes the name the handle was opened by. A POSIX delete first: the name goes when this handle closes, even while another account holds a handle
-    /// that may only look at the file, so the name is free and its folder can go. Where Windows or the file system does not
-    /// take it (error 1, 50 or 87: an older Windows 10, or a file system such as FAT), the classic delete, which leaves the name until the last handle closes.
+    /// Deletes the name the handle was opened by. A POSIX delete first: the name goes when this handle closes, even while another account
+    /// holds the file to look at it. Where that is not taken (error 1, 50 or 87: an older Windows 10, FAT), the classic delete, which
+    /// leaves the name until the last handle closes.
     /// </summary>
     private static void MarkDeleted(SafeFileHandle handle, string what, bool evenRunning = true)
     {
@@ -913,15 +913,16 @@ public static partial class SafeFs
         throw new IOException($"Cannot delete {what} (error {error}).", new Win32Exception(error));
     }
 
-    /// <summary>The Win32 error for the NTSTATUS of a call that changes something, 0 when it did (NT_SUCCESS in ntdef.h: any status that is not negative).</summary>
+    /// <summary>The Win32 error for an NTSTATUS, 0 for success (NT_SUCCESS in ntdef.h: any status that is not negative).</summary>
     internal static int ErrorOf(int status) => status >= 0 ? 0 : NativeMethods.RtlNtStatusToDosError(status);
 
     /// <summary>
-    /// Makes one call that deletes, renames or sets permissions. Such a call waits for a program that holds an oplock on the file, for as long as that program likes, though the
-    /// open before it did not. After about a second the call is ended (Microsoft Learn, CancelSynchronousIo) and the error is <see cref="StillHeld"/>, as for an open.
+    /// Makes one call that deletes, renames or sets permissions. Such a call waits for the holder of an oplock, though the open before it
+    /// did not. After about a second it is ended (Microsoft Learn, CancelSynchronousIo) and the error is <see cref="StillHeld"/>.
     /// </summary>
-    /// <param name="call">One Windows call and nothing else: ending it ends whatever this thread is waiting for. It gives 0 or the Win32 error.</param>
-    /// <param name="givesStatus">It gives an NTSTATUS instead, which is made a Win32 error once the call can no longer be ended.</param>
+    /// <param name="call">One Windows call and nothing else, because ending it ends whatever this thread waits for. It gives 0 or the Win32
+    /// error.</param>
+    /// <param name="givesStatus">It gives an NTSTATUS instead, made a Win32 error once the call can no longer be ended.</param>
     private static int WithoutWaiting(Func<int> call, bool givesStatus = false)
     {
         const uint ThreadTerminate = 0x0001;   // the right CancelSynchronousIo asks for; the thread is not ended
@@ -934,7 +935,8 @@ public static partial class SafeFs
         }
         Lock gate = new();
         bool over = false, ended = false;
-        // Again and again until it is over: the first may come just before the call starts to wait. Never after: the next call on this thread is not this one's.
+        // Repeated, because the first may come just before the call starts to wait. Never after it: the next call on this thread is not
+        // this one's.
         using Timer timer = new(_ =>
         {
             lock (gate)

@@ -18,8 +18,8 @@ using Microsoft.Win32.SafeHandles;
 namespace Sgc.Core;
 
 /// <summary>
-/// Opens keys in a person's own part of the registry, where the person can put a registry link anywhere. A link that ends the path is opened as it is; Windows follows one
-/// higher up whatever is asked, so the opened key is asked for its own name.
+/// Opens keys in a person's own part of the registry, where the person can put a link anywhere. One that ends the path is opened as it is;
+/// Windows follows one higher up whatever is asked, so the opened key is asked for its own name.
 /// </summary>
 internal static class UnlinkedKeys
 {

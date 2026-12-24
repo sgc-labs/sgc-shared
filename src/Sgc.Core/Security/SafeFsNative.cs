@@ -66,7 +66,10 @@ public static partial class SafeFs
         }
 #pragma warning restore CS0649
 
-        /// <summary>FILE_RENAME_INFORMATION (ntifs.h), to the first letter of the name; the other letters follow it. Where each part is depends on how long a handle is, so it is never written down as a number.</summary>
+        /// <summary>
+        /// FILE_RENAME_INFORMATION (ntifs.h), to the first letter of the name; the others follow it. Offsets depend on how long a handle
+        /// is.
+        /// </summary>
         [StructLayout(LayoutKind.Sequential)]
         internal struct FileRenameInformation
         {

@@ -54,8 +54,8 @@ public static partial class SafeFs
     }
 
     /// <summary>
-    /// For tests only: on the thread that makes one, and until it is disposed, one Windows call fails with a chosen error or something happens just before a call, and each handle opened is kept so that
-    /// a test can see it closed. Nothing in src makes one (a test holds it to that); without one every method here does nothing.
+    /// For tests only: on this thread, until disposed, one Windows call fails with a chosen error or something happens just before a call,
+    /// and each handle opened is kept so a test can see it closed. Nothing in src makes one; without one every method here does nothing.
     /// </summary>
     internal sealed class Faults : IDisposable
     {
@@ -66,7 +66,7 @@ public static partial class SafeFs
         private readonly List<NativeCall> _calls = [];
         private readonly List<SafeHandle> _handles = [];
 
-        /// <param name="at">Which call fails, counted from 0 over every call of <see cref="NativeCall"/>; -1 for none, to see the calls alone.</param>
+        /// <param name="at">Which call fails, counted from 0 over every <see cref="NativeCall"/>; -1 for none.</param>
         /// <param name="error">The Win32 error it fails with.</param>
         public Faults(int at = -1, int error = 0)
         {
@@ -84,7 +84,7 @@ public static partial class SafeFs
         /// <summary>Every handle so far, also one that came with a failure and is not valid.</summary>
         public IReadOnlyList<SafeHandle> Handles => _handles;
 
-        /// <summary>True when the call that is about to be made has to fail: it is then not made, and the thread's last error is the chosen one.</summary>
+        /// <summary>True when the next call has to fail: it is then not made, and the thread's last error is the chosen one.</summary>
         public static bool Fails(NativeCall call)
         {
             if (_here is not { } here) { return false; }

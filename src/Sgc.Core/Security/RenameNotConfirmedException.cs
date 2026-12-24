@@ -13,8 +13,8 @@
 namespace Sgc.Core;
 
 /// <summary>
-/// A file was renamed, but what is at its new name now could not be looked at or is another file. Every other failure of a rename means that it did not happen.
-/// It never looks like a file that is missing or in use, so nobody tries the rename again.
+/// A file was renamed, but what is at its new name could not be looked at or is another file. Never taken for a file that is missing or in
+/// use, so nobody tries the rename again; every other failure of a rename means it did not happen.
 /// </summary>
 public class RenameNotConfirmedException : IOException
 {

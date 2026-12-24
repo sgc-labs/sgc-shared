@@ -40,10 +40,7 @@ public enum SafeAccess : uint
 /// <param name="IsLink">A reparse point: a junction, a symbolic link or a mount point. Never to be followed.</param>
 public readonly record struct SafeEntry(string Name, bool IsDirectory, bool IsLink);
 
-/// <summary>
-/// A file or folder held open by handle (ChappaaiNode in ChappaaiAdmin.ps1). It was not a link, and for
-/// a file had one name only, when it was opened. Dispose it when done.
-/// </summary>
+/// <summary>A file or folder held open by handle. When it was opened it was not a link, and a file had one name only.</summary>
 public sealed class SafeNode : IDisposable
 {
     internal SafeNode(SafeFileHandle handle, bool isDirectory, uint linkCount, string fileId)
