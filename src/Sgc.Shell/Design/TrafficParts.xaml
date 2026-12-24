@@ -70,7 +70,7 @@
                                 <TextBlock x:Name="ASaysRoom" Style="{DynamicResource Brand.Style.Text.Body}" TextWrapping="Wrap" Visibility="Hidden" />
                                 <TextBlock x:Name="ASays" Style="{DynamicResource Brand.Style.Text.Body}" TextWrapping="Wrap" VerticalAlignment="Top" />
                             </Grid>
-                            <Grid x:Name="AMorePart" Margin="0,2,0,0">
+                            <Grid x:Name="AMorePart" Margin="0,4,0,0">
                                 <TextBlock x:Name="AMoreRoom" Style="{DynamicResource Brand.Style.Text.Secondary}" TextWrapping="Wrap" Visibility="Hidden" />
                                 <TextBlock x:Name="AMore" Style="{DynamicResource Brand.Style.Text.Secondary}" TextWrapping="Wrap" VerticalAlignment="Top" />
                             </Grid>
