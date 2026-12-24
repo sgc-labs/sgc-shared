@@ -161,7 +161,7 @@
                                 <TextBlock Text="{TemplateBinding State}" Style="{DynamicResource Brand.Style.Text.Subtitle}" TextWrapping="Wrap" />
                             </DockPanel>
                             <StackPanel x:Name="AToday">
-                                <TextBlock Text="Today" Style="{DynamicResource Brand.Style.Text.Secondary}" Margin="0,12,0,0" />
+                                <TextBlock Text="{TemplateBinding FiguresTitle}" Style="{DynamicResource Brand.Style.Text.Secondary}" TextWrapping="Wrap" Margin="0,12,0,0" />
                                 <ItemsControl ItemsSource="{TemplateBinding Figures}" Focusable="False">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>

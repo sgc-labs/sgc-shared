@@ -132,6 +132,10 @@ public sealed class TrayPartsTests
         AutomationPeer heard = Assert.Single(Looks.ControlView(sheet.Window), p => p.GetName().Length > 0);
         Assert.Equal("Name of the app, Helping 3 people now. Today: Connections 8, Passed on 1.2 GB", heard.GetName());
         Assert.Equal(AutomationControlType.ToolTip, heard.GetAutomationControlType());
+        card.FiguresTitle = "Today, up to 14:00";
+        sheet.Window.UpdateLayout();
+        Assert.Equal("Name of the app, Helping 3 people now. Today, up to 14:00: Connections 8, Passed on 1.2 GB", heard.GetName());
+        Assert.Contains(PartSheet.Every(card).OfType<TextBlock>(), t => t.Text == "Today, up to 14:00");
         Assert.Empty(Looks.TabStops(sheet.Window));
         Assert.DoesNotContain(PartSheet.Every(card), e => e is ButtonBase or UIElement { Focusable: true });
     });

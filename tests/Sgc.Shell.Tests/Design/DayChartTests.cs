@@ -98,8 +98,8 @@ public sealed class DayChartTests
         DayChart chart = Chart(Month());
         using PartSheet sheet = new(chart, BrandMode.Light, 560);
         Assert.Equal("Last 30 days", Words(chart, "AHeading"));
-        Assert.Equal("150", Words(chart, "AConnectionsTop"));
-        Assert.Equal("3 GB", Words(chart, "ADataTop"));
+        Assert.Equal("Scale 0 to 150", Words(chart, "AConnectionsTop"));
+        Assert.Equal("Scale 0 to 3 GB", Words(chart, "ADataTop"));
         Assert.Equal("24 Nov", Words(chart, "AFrom"));
         Assert.Equal("Today", Words(chart, "ATo"));
         Assert.Equal("Today so far, 8 connections, 1.2 GB data used", Words(chart, "ADay"));
