@@ -123,6 +123,10 @@ public sealed class TrayKeys
         PlaceOf(icon) is { } at && NativeMethods.GetCursorPos(out NativeMethods.Spot pointer)
         && (pointer.X < at.Left || pointer.X >= at.Right || pointer.Y < at.Top || pointer.Y >= at.Bottom);
 
+    /// <summary>The icon's place in the screen's pixels. Null when Windows does not know the icon, or names a place where the pointer is not.</summary>
+    internal static Placement.PixelRect? IconPointedAt(Guid icon) =>
+        PlaceOf(icon) is { } at && !PointerAway(icon) ? new(at.Left, at.Top, at.Right, at.Bottom) : null;
+
     /// <summary>
     /// Where the menu of an icon goes when no pointer says so: the icon's top left corner, where Windows says a key's mouse message is (Learn, NOTIFYICONDATA), or by the clock when Windows does not know the icon.
     /// In the units the tray package takes.
