@@ -101,7 +101,7 @@ public static class Formats
         decimal d = FrameworkNumber.ToDecimal(v);                    // 15 digits, as the .NET Framework did: a typed 2.3 is 2.3
         decimal p = Math.Abs(v) >= 1 ? 100m : 10000m;
         decimal t = decimal.Truncate(d * p) / p;
-        if (t == 0 && v != 0) { return d.ToString("0.##########", CultureInfo.CurrentCulture); }
+        if (t is 0 && v is not 0) { return d.ToString("0.##########", CultureInfo.CurrentCulture); }
         return t.ToString("#,0.####", CultureInfo.CurrentCulture);
     }
 

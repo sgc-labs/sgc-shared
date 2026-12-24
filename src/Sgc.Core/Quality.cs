@@ -34,7 +34,7 @@ public static class Quality
         for (int i = samples.Count - 1; i >= 0; i--)
         {
             if (samples[i][0] < sinceTicks) { break; }
-            if (samples[i][1] != -2) { s.Add(samples[i][1]); }
+            if (samples[i][1] is not -2) { s.Add(samples[i][1]); }
         }
         if (s.Count == 0) { return null; }
         s.Reverse();
