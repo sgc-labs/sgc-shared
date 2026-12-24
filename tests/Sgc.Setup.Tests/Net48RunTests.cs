@@ -258,9 +258,12 @@ public sealed class Net48RunTests
     [InlineData("Install Full installed --ask-remove --press --program-there --words throws", "quit 0 plan Uninstall apply handle notices 0 last Done Close \"Sample App is removed\" words-asked 2")]
     [InlineData("Install Full new --press --job-ends failed --try-again --words new", "quit 0 plan Install apply handle notices 0 last Done Open \"Sample App is installed now\" first Failed TryAgain Close words-asked 3")]
     [InlineData("Install Full new --press --program-there --words new", "quit 0 plan Install apply handle notices 0 last Done Open \"Sample App is installed now\" words-asked 1")]
-    // a passive run closes by itself, but not on a last page that a person has to have seen; one that shows no page closes all the same
+    // a passive run closes by itself, but one that the app started not on a last page that a person has to have seen
     [InlineData("Uninstall Passive installed --program-there --words new", "quit 0 plan Uninstall apply handle notices 0 last none words-asked 1")]
-    [InlineData("Uninstall Passive installed --program-there --words stays", "quit 0 plan Uninstall apply handle notices 0 last Done Close \"Sample App is removed now\" words-asked 1")]
+    [InlineData("Uninstall Passive installed --program-there --words stays", "quit 0 plan Uninstall apply handle notices 0 last none words-asked 1")]
+    [InlineData("Uninstall Passive installed --by-app --program-there --words stays", "quit 0 plan Uninstall apply handle notices 0 last Done Close \"Sample App is removed now\" words-asked 1")]
+    [InlineData("Uninstall Passive installed --by-app --program-there --words new", "quit 0 plan Uninstall apply handle notices 0 last none words-asked 1")]
+    [InlineData("Uninstall Passive installed --by-app --program-there --words stays --upgrade", "quit 0 plan Uninstall apply handle notices 0 last none words-asked 1")]
     [InlineData("Uninstall None installed --program-there --words stays", "quit 0 plan Uninstall apply handle notices 0 last none words-asked 1")]
     [InlineData("Install Full new --press --job-ends failed --try-again --then-detect-fails", "quit 0 plan Install apply handle notices 0 last Done Open \"Sample App is installed\" first Failed TryAgain Close")]
     [InlineData("Uninstall Full installed --detect-fails", "quit -2147467259 plan none apply none notices 0 last Failed Close \"Sample App was not removed\"")]
@@ -399,6 +402,7 @@ public sealed class Net48RunTests
     [InlineData("Uninstall None installed --words new", "Sample App is removed now")]
     [InlineData("Uninstall Passive installed --words new", "Sample App is removed now")]
     [InlineData("Uninstall Passive installed --program-there --words stays", "Sample App is removed now")]
+    [InlineData("Uninstall Passive installed --by-app --program-there --words stays", "Sample App is removed now")]
     [InlineData("Uninstall Full installed --press --program-there --words new", "Sample App is removed now")]
     [InlineData("Uninstall None installed --words throws", "Sample App is removed")]
     [InlineData("Uninstall None installed --job-ends failed", "Sample App was not removed")]

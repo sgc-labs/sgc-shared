@@ -51,6 +51,7 @@ public sealed class SetupApplication : BootstrapperApplication
     private volatile bool _cancel;
     private volatile bool _finishing;   // the job is over and what follows it is being done: nothing ends the run until it is (under _gate)
     private volatile bool _changeBegan;   // Burn began running a package: Windows began changing the PC, and an app's MSI may have closed the app
+    private volatile bool _seenPassive;   // a passive run the app started: somebody is there to see its last page
     private volatile bool _byTheApp;   // the app started this run and its window is on show: the person has already chosen to install (SetupFlow.ByTheApp)
     private volatile bool _tooLate;   // Windows Installer began its closing step, the package ended, or a removal's package began: from then on Cancel does nothing (under _gate)
     private volatile bool _cancelPassedOn;   // Burn or Windows Installer was told to cancel: pressed is not enough, a late press stops nothing
@@ -177,7 +178,9 @@ public sealed class SetupApplication : BootstrapperApplication
             // Burn passes on what it does not know itself. A quiet or passive run shows no page to skip and opens no app, so it goes on as if the switch were not there.
             // Nor does it count while an earlier run is unfinished: Burn takes that up by itself at the next sign-in, with the same command line, and nobody has just pressed
             // Update. A person who has pressed it then sees the page, one press more
-            _byTheApp = display == Display.Full && _command?.Resume is ResumeType.None or ResumeType.Arp && Sgc.Core.SetupStart.IsByTheApp(_command?.CommandLine);
+            bool appStarted = _command?.Resume is ResumeType.None or ResumeType.Arp && Sgc.Core.SetupStart.IsByTheApp(_command?.CommandLine);
+            _byTheApp = display == Display.Full && appStarted;
+            _seenPassive = _passive && appStarted;
             Log($"display {display}, action {_command?.Action}, version {_ourVersion}{(_byTheApp ? ", started by the app" : "")}");
             if (_command?.Action == LaunchAction.Help)
             {
@@ -984,8 +987,8 @@ public sealed class SetupApplication : BootstrapperApplication
             seen = Looked(_ => { });
             SetupWords words = (seen ?? _facts).Words;
             SetupScreen Unseen() => SetupScreens.For(step, job, SetupRefusal.None, words, exit, begun, programThere, restartRequired);
-            // a passive run closes by itself, but not on a page that a person has to have seen
-            if (close || _command?.Relation is RelationType.Upgrade || !(_started && step == SetupStep.Done && words.Done.TryGetValue(job, out SetupPage? page) && page.Stays))
+            // a passive run closes by itself: only one the app started has somebody there to see the page
+            if (close || _command?.Relation is RelationType.Upgrade || !(_seenPassive && _started && step == SetupStep.Done && words.Done.TryGetValue(job, out SetupPage? page) && page.Stays))
             {
                 // nobody sees a last page, so the log has its words; not those of an earlier version's setup that a newer one runs to take it off, as the app stays
                 if (_started && !_noScreens && _command?.Relation is not RelationType.Upgrade) { LogPage(Unseen); }

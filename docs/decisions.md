@@ -23,7 +23,7 @@ The family's design and architecture decisions, newest first: what was decided, 
 
 **Cancel ends as a removal's package begins.** An app's removal steps delete settings and records, and Windows Installer puts back none of it, so a stopped removal would bring the app back with the person's choices gone. Before the package begins, Cancel still stops everything. An install, an update and a repair can be cancelled as before.
 
-**Setup's log has the last page's words of every job it ran,** also in a quiet run, which shows no page. What a removal could not take away is said there, as the helper that takes it cannot tell setup anything. A passive run closes by itself, but stays open on a page that says so (`SetupPage.Stays`).
+**Setup's log has the last page's words of every job it ran,** also in a quiet run, which shows no page. What a removal could not take away is said there, as the helper that takes it cannot tell setup anything. A passive run closes by itself, but one that the app started (`SetupStart.ByTheApp`) stays open on a page that says so (`SetupPage.Stays`).
 
 ## 23 Dec 2026
 

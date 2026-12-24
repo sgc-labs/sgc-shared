@@ -26,7 +26,7 @@ public sealed record SetupPage(string Headline, string Line, IReadOnlyList<strin
     /// <param name="line">The sentence under it, or empty.</param>
     public static SetupPage Plain(string headline, string line = "") => new(headline, line, [], [], string.Empty);
 
-    /// <summary>A last page that a person has to have seen: a passive run, whose window closes by itself after a job done as asked, stays open on it.</summary>
+    /// <summary>A last page that a person has to have seen: a passive run closes by itself after a job done as asked, but one the app started stays open on it.</summary>
     public bool Stays { get; init; }
 }
 
