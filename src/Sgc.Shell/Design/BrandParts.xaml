@@ -102,7 +102,8 @@
                                     <TextBlock TextWrapping="Wrap" Style="{DynamicResource Brand.Style.Text.Numeric}" shell:TextScale.FontSize="{DynamicResource Brand.Size.Title}"
                                                shell:TextScale.LineHeight="{DynamicResource Brand.Line.Title}"><Run x:Name="ANumber" /><Run x:Name="AWords" FontFamily="{DynamicResource Brand.Font.Text}" shell:TextScale.FontSize="{DynamicResource Brand.Size.Secondary}" Foreground="{DynamicResource Brand.AccentText}" TextDecorations="Underline" /></TextBlock>
                                 </Button>
-                                <Button x:Name="AAction" Style="{DynamicResource Brand.Style.Button.Subtle}" Visibility="Collapsed">
+                                <!-- 2 above and below the words, as the links have: the bar is one height with it and without -->
+                                <Button x:Name="AAction" Style="{DynamicResource Brand.Style.Button.Subtle}" Padding="8,2" Visibility="Collapsed">
                                     <StackPanel Orientation="Horizontal">
                                         <Grid VerticalAlignment="Bottom" shell:TextScale.MinHeight="18">
                                             <shell:UacShieldMark x:Name="AActionShield" Margin="0,0,8,0" VerticalAlignment="Center" Visibility="Collapsed" />

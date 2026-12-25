@@ -115,7 +115,7 @@ public enum ElevatedWhy
     RelayNotRecognised,
 
     /// <summary>
-    /// The relay's files can be changed without administrator approval, so nothing in them is trusted. The app's "Restore folder
+    /// The relay's files can be changed without administrator approval, so nothing in them is trusted. The app's "Restore
     /// protection" puts that right.
     /// </summary>
     RelayNotProtected,
@@ -281,7 +281,7 @@ public static class ElevatedReasons
             "Windows Firewall is not running, so nothing was changed. Restart the PC, then try\u00A0again. If it happens again, "
                 + "ask whoever looks after this PC.",
             "Nothing was changed. Restart the PC, then try\u00A0again."),
-        // For a Tor relay. "Restore folder protection", "Start the relay", "Restart the relay" and "Start it with Windows" are the app's own
+        // For a Tor relay. "Restore protection", "Start the relay", "Restart the relay" and "Start it with Windows" are the app's own
         // buttons
         (ElevatedWhy.RelayNotFound, "relay-not-found", "No Tor relay was found on this PC, so nothing was changed.",
             "No Tor relay was found on this PC. Nothing was changed."),
@@ -292,9 +292,9 @@ public static class ElevatedReasons
                 + "whoever set it up to check\u00A0it.",
             "Nothing was changed. {app} did not recognise the relay on this PC."),
         (ElevatedWhy.RelayNotProtected, "relay-not-protected",
-            "The relay's files can be changed without administrator approval, so nothing was changed. Press Restore folder "
+            "The relay's files can be changed without administrator approval, so nothing was changed. Press Restore "
                 + "protection, then try\u00A0again.",
-            "Nothing was changed. Press Restore folder protection, then try\u00A0again."),
+            "Nothing was changed. Press Restore protection, then try\u00A0again."),
         (ElevatedWhy.RelaySettingsNotRead, "relay-settings-not-read",
             "{app} could not read the relay's settings file, so nothing was changed. Ask whoever set up the relay to check\u00A0it.",
             "Nothing was changed. The relay's settings file could not be read."),

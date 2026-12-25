@@ -112,9 +112,9 @@ public sealed class ElevatedNewReasonsTests
             "Nothing was changed. Sample App did not recognise the relay on this PC.",
             "the Tor relay on this PC was set up in a way Sample App does not recognise (relay-not-recognised)." },
         { ElevatedWhy.RelayNotProtected,
-            "The relay's files can be changed without administrator approval, so nothing was changed. Press Restore folder "
+            "The relay's files can be changed without administrator approval, so nothing was changed. Press Restore "
                 + "protection, then try\u00A0again.",
-            "Nothing was changed. Press Restore folder protection, then try\u00A0again.",
+            "Nothing was changed. Press Restore protection, then try\u00A0again.",
             "the relay's files could be changed without administrator approval (relay-not-protected)." },
         { ElevatedWhy.RelaySettingsNotRead,
             "Sample App could not read the relay's settings file, so nothing was changed. Ask whoever set up the relay to check\u00A0it.",

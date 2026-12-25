@@ -251,7 +251,7 @@ Only the family's controls, from `Sgc.Shell`. An app that needs one the family l
 **Buttons that ask Windows for permission.** A button whose action always ends in Windows' permission prompt wears the UAC shield before its label (Microsoft Learn, "User Account Control", Windows app design guidelines, read 20 Dec 2026). After a confirmation the prompt comes from its "yes", so that button wears it. An action that asks only sometimes, or never, has none, and the way out of a question never has.
 
 - `UacShield` draws the system's own shield and leaves it off where Windows gives none. `ConfirmCopy.AsksForPermission` and `ActionButton.Dress` or `.Shield` put it on, and take it off when the action changes.
-- The label stays the button's content and its spoken name. The shield is 16 by 16, read from Windows at the screen's own pixel size and never a small picture stretched (read again when the window moves to a screen at another scale), and does not grow with text size.
+- The label stays the button's content and its spoken name. The shield is 16 by 16, read from Windows at the screen's own pixel size and never a small picture stretched (read again when the window moves to a screen at another scale). It does not grow with text size, unless the app asks for it (`UacShield.GrowsWithText`): then to one and a half times, as the mark in the title bar.
 - On the primary button in every set, and on every button in high contrast, it wears a keyline: its own outline in the button's label colour, one device pixel wide at 100% and two at 150%. The shield itself is never recoloured.
 
 **Large text.** Tests at 225% cover all three.
