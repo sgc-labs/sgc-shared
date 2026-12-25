@@ -136,6 +136,17 @@ public sealed class TrayPartsTests
     });
 
     [Fact]
+    public void AFigureThatSaysWhichDayItIsOfNeedsNoLineOverIt() => Sta.Run(() =>
+    {
+        TrayCard card = Card();
+        (card.FiguresTitle, card.Figures) = (string.Empty, [new("Data today", "1.2 GB")]);
+        using PartSheet sheet = new(card, BrandMode.Light, 320);
+        Assert.Equal(["Name of the app", " ", "Helping 3 people now", "Data today", "1.2 GB"],
+            PartSheet.Every(card).OfType<TextBlock>().Where(t => t.IsVisible).Select(t => t.Text));
+        Assert.Contains(Looks.ControlView(sheet.Window), p => p.GetName() == "Name of the app, Helping 3 people now. Data today 1.2 GB");
+    });
+
+    [Fact]
     public void TheCardSaysItselfOnceAndHoldsNothingToPress() => Sta.Run(() =>
     {
         TrayCard card = Card();

@@ -175,8 +175,8 @@
                                     <TextBlock Text="{TemplateBinding State}" Style="{DynamicResource Brand.Style.Text.Subtitle}" TextWrapping="Wrap" />
                                 </DockPanel>
                                 <StackPanel x:Name="AToday">
-                                    <TextBlock Text="{TemplateBinding FiguresTitle}" Style="{DynamicResource Brand.Style.Text.Secondary}" TextWrapping="Wrap" Margin="0,12,0,0" />
-                                    <ItemsControl ItemsSource="{TemplateBinding Figures}" Focusable="False">
+                                    <TextBlock x:Name="ATitle" Text="{TemplateBinding FiguresTitle}" Style="{DynamicResource Brand.Style.Text.Secondary}" TextWrapping="Wrap" Margin="0,12,0,0" />
+                                    <ItemsControl x:Name="AFigures" ItemsSource="{TemplateBinding Figures}" Focusable="False">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
                                                 <shell:EdgeRow Gap="8" Margin="0,4,0,0">
@@ -193,6 +193,10 @@
                     <ControlTemplate.Triggers>
                         <Trigger Property="Checking" Value="True">
                             <Setter TargetName="AFirstLine" Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                        <Trigger Property="FiguresTitle" Value="">
+                            <Setter TargetName="ATitle" Property="Visibility" Value="Collapsed" />
+                            <Setter TargetName="AFigures" Property="Margin" Value="0,4,0,0" />
                         </Trigger>
                         <Trigger Property="Figures" Value="{x:Null}">
                             <Setter TargetName="AToday" Property="Visibility" Value="Collapsed" />
