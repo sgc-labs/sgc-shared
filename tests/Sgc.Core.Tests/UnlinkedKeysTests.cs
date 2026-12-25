@@ -169,15 +169,18 @@ public sealed class UnlinkedKeysTests : IDisposable
 
     [Theory]
     [InlineData(@"Software\Maker\App")]
-    [InlineData(@"Software\Maker\App\SleepBefore")]
-    public void TheSleepTimeIsNotChangedWhenItsNoteWouldGoBehindALink(string link)
+    [InlineData(@"Software\Maker\App\SleepBefore")]   // Windows lets no value be set on the link itself
+    public void ANoteOfTheSleepTimeNeverGoesBehindALink(string link)
     {
-        _users.CreateSubKey("Elsewhere").Dispose();
+        _users.CreateSubKey(@"Elsewhere\SleepBefore").Dispose();
         Link(link, "Elsewhere");
         Guid plan = Guid.NewGuid();
         KeepAwakeTests.Plans plans = new() { InUse = plan, Times = { [plan] = 1800 } };
-        Assert.Equal(KeepAwakeResult.Failed, new KeepAwake(@"Software\Maker\App\SleepBefore", plans, _users).Take());
+        KeepAwake awake = new(@"Software\Maker\App\SleepBefore", plans, _users);
+        Assert.Equal(KeepAwakeResult.Failed, awake.Take());
         Assert.Equal((1800u, 0), (plans.Times[plan], plans.Written));
+        using RegistryKey elsewhere = _users.OpenSubKey("Elsewhere")!, below = elsewhere.OpenSubKey("SleepBefore")!;
+        Assert.Equal((0, 0), (elsewhere.ValueCount, below.ValueCount));
     }
 
     private static void DeleteLink(string full)

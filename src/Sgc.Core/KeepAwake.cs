@@ -90,34 +90,53 @@ public sealed class KeepAwake
     /// <summary>Has the plan in use never put the PC to sleep while it is plugged in. The time it had is noted first.</summary>
     public KeepAwakeResult Take()
     {
+        Guid plan;
         try
         {
             if (_plans.IsSetByOrganisation()) { return KeepAwakeResult.SetByOrganisation; }
-            Guid plan = _plans.Active();
+            plan = _plans.Active();
             if (_plans.Read(plan) is not { } before) { return KeepAwakeResult.Failed; }
             if (before == Never) { return KeepAwakeResult.Done; }
-            using (RegistryKey notes = _person.CreateSubKey(_notes))
-            {
-                notes.SetValue(NameOf(plan), unchecked((int)before), RegistryValueKind.DWord);
-            }
-            using (RegistryKey? notes = UnlinkedKeys.Open(_person, _notes))   // a link leads to where PutBack does not look
-            {
-                if (notes?.GetValue(NameOf(plan)) is not int noted || noted != unchecked((int)before)) { return KeepAwakeResult.Failed; }
-            }
+            if (!Note(plan, before)) { return KeepAwakeResult.Failed; }
+        }
+        catch (Exception e) when (Refused(e)) { return KeepAwakeResult.Failed; }
+        try
+        {
             _plans.Write(plan, Never);
             _plans.Apply(plan);
             if (_plans.Read(plan) == Never) { return KeepAwakeResult.Done; }
         }
         catch (Exception e) when (Refused(e)) { /* said below */ }
-        _ = PutBack();   // or a note would be left of a change that was not made
+        _ = PutBack(NameOf(plan));   // or a note would be left of a change that was not made
         return KeepAwakeResult.Failed;
+    }
+
+    // Through the key itself: a link above it would lead to where PutBack does not look.
+    private bool Note(Guid plan, uint seconds)
+    {
+        RegistryKey? notes = UnlinkedKeys.Open(_person, _notes);
+        if (notes is null)
+        {
+            _person.CreateSubKey(_notes).Dispose();
+            notes = UnlinkedKeys.Open(_person, _notes);
+        }
+        using (notes)
+        {
+            if (notes is null) { return false; }
+            notes.SetValue(NameOf(plan), unchecked((int)seconds), RegistryValueKind.DWord);
+            notes.Flush();   // on the disk before the plan is changed, or a power cut could leave the change without its note
+            return true;
+        }
     }
 
     /// <summary>
     /// Puts each noted time back where the PC still never sleeps, and drops the note. Any other time was chosen since, so it stays. Which
     /// plan is in use never changes. A note whose time could not be put back is kept.
     /// </summary>
-    public KeepAwakeResult PutBack()
+    public KeepAwakeResult PutBack() => PutBack(null);
+
+    // Of one plan alone, or of all.
+    private KeepAwakeResult PutBack(string? only)
     {
         try
         {
@@ -128,6 +147,7 @@ public sealed class KeepAwake
                 bool all = true;
                 foreach (string name in notes.GetValueNames())
                 {
+                    if (only is not null && !name.Equals(only, StringComparison.OrdinalIgnoreCase)) { continue; }
                     if (PutOneBack(name, notes.GetValue(name))) { notes.DeleteValue(name, throwOnMissingValue: false); }
                     else { all = false; }
                 }

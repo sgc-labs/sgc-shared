@@ -131,6 +131,18 @@ public sealed class KeepAwakeTests : IDisposable
     }
 
     [Fact]
+    public void AChangeThatFailsLeavesTheOtherPlansAsTheyAre()
+    {
+        _ = Awake().Take();
+        _plans.InUse = Saver;
+        _plans.ApplyFails = 1;
+        Assert.Equal(KeepAwakeResult.Failed, Awake().Take());
+        Assert.Equal((0u, 900u), (_plans.Times[Balanced], _plans.Times[Saver]));
+        _plans.InUse = Balanced;
+        Assert.True(Awake().IsTaken);
+    }
+
+    [Fact]
     public void ANoteIsKeptWhileItsTimeCannotBePutBack()
     {
         _ = Awake().Take();
