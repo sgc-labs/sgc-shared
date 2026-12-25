@@ -458,8 +458,13 @@ public static class ElevatedReasons
 }
 
 /// <summary>Thrown by the look-only steps (<see cref="ElevatedStep.Checks"/>); the runner passes on only the reason.</summary>
-public sealed class ElevatedRefusal(ElevatedWhy why) : InvalidOperationException("A check refused to go ahead.")
+/// <param name="why">The reason.</param>
+/// <param name="kind">What it came from, for the support log; None for the refusal alone.</param>
+public sealed class ElevatedRefusal(ElevatedWhy why, SupportError kind = SupportError.None) : InvalidOperationException("A check refused to go ahead.")
 {
     /// <summary>The reason.</summary>
     public ElevatedWhy Why { get; } = why;
+
+    /// <summary>What it came from, for the support log.</summary>
+    public SupportError Kind { get; } = kind;
 }

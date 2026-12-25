@@ -179,6 +179,11 @@ public static partial class SupportReport
         SupportError.Unsafe => "a folder or file was not safe to use",
         SupportError.BadValue => "a value was not acceptable",
         SupportError.WrongState => "the PC was not in the state it needed",
+        SupportError.NotItsPort => "another program was on the port",
+        SupportError.ConnectionNotShown => "Windows did not show which program took the connection",
+        SupportError.NoSignInFile => "the file to sign in with could not be used",
+        SupportError.NotSignedIn => "it was not let in",
+        SupportError.SaidNo => "the program it asked said no",
         _ => "for another reason",
     };
 

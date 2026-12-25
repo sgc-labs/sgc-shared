@@ -343,6 +343,21 @@ public enum SupportError
 
     /// <summary>Anything else.</summary>
     Other,
+
+    /// <summary>What listens on a port of this PC is not the program it should be.</summary>
+    NotItsPort,
+
+    /// <summary>Windows did not show which program took a connection on this PC.</summary>
+    ConnectionNotShown,
+
+    /// <summary>The file to sign in with could not be used.</summary>
+    NoSignInFile,
+
+    /// <summary>The program that was asked did not let the helper sign in.</summary>
+    NotSignedIn,
+
+    /// <summary>The program that was asked said no.</summary>
+    SaidNo,
 }
 
 /// <summary>How a run ended (the sentence the helper gave the app, by name).</summary>
@@ -665,10 +680,11 @@ public static class SupportVocabulary
         return !result.Done && result.Why != ElevatedWhy.None && Enum.IsDefined(result.Why) ? result.Why : ElevatedWhy.None;
     }
 
-    /// <summary>The kind of failure an exception is, by its type alone: its message and data are never looked at.</summary>
+    /// <summary>The kind of failure an exception is, by its type or the kind a refusal names: its message and data are never looked at.</summary>
     public static SupportError ErrorOf(Exception? exception) => exception switch
     {
         null => SupportError.None,
+        ElevatedRefusal { Kind: not SupportError.None } refusal => refusal.Kind,
         OperationCanceledException => SupportError.Cancelled,
         TimeoutException => SupportError.TimedOut,
         UnauthorizedAccessException => SupportError.AccessDenied,
