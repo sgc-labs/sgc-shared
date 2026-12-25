@@ -95,8 +95,6 @@ public sealed class SetupWindowTests
         if (shieldAvailable) { Assert.True(shielded > 0, "no button wore the shield"); }
     });
 
-    /// <summary>One size for every page, wider from 150% text, and never taller than the screen:
-    /// the window does not jump from page to page.</summary>
     [Fact]
     public void AnAppsOwnPictureStandsInTheRingsPlaceNoHigherThanItMayBe() => Sta.Run(() =>
     {
@@ -128,6 +126,8 @@ public sealed class SetupWindowTests
         w.Close();
     });
 
+    /// <summary>One size for every page, wider from 150% text, and never taller than the screen:
+    /// the window does not jump from page to page.</summary>
     [Theory]
     [InlineData(100, 420, 440)]
     [InlineData(149, 420, 0)]
