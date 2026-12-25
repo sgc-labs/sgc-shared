@@ -81,7 +81,8 @@ All colour comes from tokens (`Brand.<Name>`), referenced as `DynamicResource`. 
 | `QuietEdge` | #165CB8 | #6AADF5 | WindowText | the 1 px outline of a quiet button, in its label's colour, so it reads as a button and not as plain text |
 | `RingDisabled` | clear | clear | GrayText | the edge of a quiet button, a link or Learn more that is off |
 | `BorderControl` | #7A8594 | #7C8591 | WindowText | edges of controls a person uses, and the ring of a menu's highlighted row |
-| `Pressed` | #D9DFE6 | #2D333B | Window | a secondary or quiet button, a link or Learn more while it is pressed (high contrast shows the press by its ring) |
+| `Pressed` | #D9DFE6 | #2D333B | Window | a secondary, quiet or subtle button, a link or Learn more while it is pressed (high contrast shows the press by its ring) |
+| `SubtleHover` | #ECEFF2 | #252A31 | Window | a subtle button while the pointer is on it |
 | `ChartUse` | #1F5FBF | #3D8BFF | Highlight | the history charts' bars, and the calendar's shades (blended from `Card` toward it) |
 | `ChartLimit` | #9A7000 | #F2C230 | WindowText | the history chart's allowance line (dashed in high contrast); blue and yellow stay apart for red-green colour blindness |
 | `ChartSecond` | #C2500F | #E76624 | WindowText | upload, beside `ChartUse` for download: the line in MALP's live graph (dashed in high contrast) and the bars in its history |
@@ -103,7 +104,7 @@ On the band (`Header`) a state mark uses `GoodOnHeader`, `PausedOnHeader`, `Warn
 
 ### 2.3 The brand pair
 
-`Blue` #338CED and `Orange` #E76624 are the family's colours, taken from the marks. They are used in two places only: the **ring** with its light and the craft's path along it (blue alone, never blue-to-orange), in the picture and in About's moving mark; and the **craft's engine** in the picture (orange). Not on buttons, text, icons, lines, progress bars or backgrounds. The progress bar's fill is `Accent`, plain. `ChartSecond` has the same value as `Orange` in dark and is a token of its own, for charts only.
+`Blue` #338CED and `Orange` #E76624 are the family's colours, taken from the marks. They are used in three places only: the **ring** with its light and the craft's path along it (blue alone, never blue-to-orange), in the picture and in About's moving mark; the **craft's engine** in the picture (orange); and the **people** in Chappa'ai's picture (orange lights). Not on buttons, text, icons, lines, progress bars or backgrounds. The progress bar's fill is `Accent`, plain. `ChartSecond` has the same value as `Orange` in dark and is a token of its own, for charts only.
 
 ### 2.4 Contrast
 
@@ -132,6 +133,8 @@ The craft and its colours belong to its app, which hands them in (`RingPicture.C
 
 In high contrast the lit ring is drawn heavy and the dark one thin, so the two differ by shape.
 
+An app may have its own scene around the ring, drawn in that app from these colours, when its work is not one craft's flight. Chappa'ai has: the ring on a hill, and one light for each person connected.
+
 ## 3. Type
 
 Segoe UI Variable (Text and Display) on Windows 11, Segoe UI on Windows 10. No other typeface, no web font, no bundled font. Sizes at 100%; every style hands size and line height to `TextScale`, so all text follows Windows' Text size setting.
@@ -153,7 +156,7 @@ Rules: sentence case everywhere; no all capitals; no italics; no underline excep
 
 - **Grid:** 4 px. Spacing tokens `Brand.Space.1`–`7` = 4, 8, 12, 16, 24, 32, 48. No other spacing value. A control's own inner geometry (where a switch's knob sits, a 2 px optical nudge) is not spacing; each case is named, with its reason, in `GridAndScaleTests`, which fails on any other value off the grid.
 - **Gutter:** 28 px each side of a window (`Brand.Gutter`); 20 px inside a card's rows; 16 px around the footer's buttons.
-- **Control height:** 36 px minimum (`Brand.Size.Control`), the links in a main window's bottom bar included. At least 32 px: "Learn more", "Options", a link button, links in secondary type inside the text, and a tick box's row. Touch targets 44 px for glyph buttons.
+- **Control height:** 36 px minimum (`Brand.Size.Control`), the links in a main window's bottom bar included. At least 32 px: "Learn more", "Options", a link button, links in secondary type inside the text, and a tick box's row. A button inside a card's row may be 32. Touch targets 44 px for glyph buttons.
 - **Alignment:** within a card, labels share one left edge, number boxes one left edge, units one left edge, and glyphs one right edge. A nested option's words start where its parent switch's words start, at every text size, and its own box sits on the parent's column.
 - **Radius:** 6 small (tooltip, the line inside a removal button, the keyboard ring inside a title bar button, and the thin progress and scroll bars, whose ends it rounds fully), 8 control, 12 card/tile/menu, pill for switches. Nothing else.
 - **Elevation:** 0 page; 1 card (1 px `Border` + soft shadow, opacity 0.10 light / 0.35 dark / 0 high contrast); 2 menu/tooltip. Windows draw their own shadow.
@@ -164,10 +167,10 @@ Every top-level window of every app is one of six kinds. Nothing else.
 
 | Kind | Examples | Chrome |
 |---|---|---|
-| **Main** | the app's main window | the family's title bar with the corner button, the notice strip while there is a notice, the picture (or the app's live graph), one statement with one line, the action, and a bar at the bottom: today's figure at the left, Settings and About at the right. No band, no cards, no footer bar |
+| **Main** | the app's main window | the family's title bar with the corner button, the notice strip while there is a notice, the picture (or the app's live graph), one statement with one line or two figures under it, the action, and a bar at the bottom: today's figure or a subtle Stop at the left, Settings and About at the right. No band, no cards, no footer bar |
 | **Primary** | About | the family's title bar with the corner button, the **band** with the app's moving mark, then the page and a footer bar |
-| **Secondary** | Settings, Connections, a long form | the family's title bar with the corner button, `Title` heading on the page, cards, footer bar |
-| **Question / progress** | confirm dialogs, the elevated helper's progress | the family's title bar with Close only, the question or step, one line, Learn more, footer bar |
+| **Secondary** | Settings, Connections, a long form | the family's title bar with the corner button, `Title` heading on the page (not where the title bar says the same), cards, footer bar |
+| **Question / progress** | confirm dialogs, the elevated helper's progress | the family's title bar with Close only, the app's picture where the page sets something up, the question or step, one line, Learn more, footer bar |
 | **Setup** | the installer's own window | the family's title bar with Minimise and Close, the still picture, one headline, one line, one row of links, footer bar |
 | **Desk widget** | MALP's live meter | no title bar, band or footer: one card with its own edge |
 
@@ -183,10 +186,10 @@ Every top-level window of every app is one of six kinds. Nothing else.
 ### Buttons
 
 - **Footer bar:** every window that has buttons keeps them in a footer bar that is always in view; content scrolls above it. Buttons right-aligned, the safe or primary one rightmost, in a wrapping row (`ButtonRow`), 8 px apart across and down.
-- **A main window has no footer bar.** Its action is one button straight under the statement. A second button stands to the left of it, as wide as its words, and under it where the two do not fit side by side (`ButtonPair`). Start is blue, Stop is outlined. Nothing scrolls, so both are always in view. An app with nothing to start or stop has no button there.
+- **A main window has no footer bar.** Its action is one button straight under the statement. A second button stands to the left of it, as wide as its words, and under it where the two do not fit side by side (`ButtonPair`). Start is blue, Stop is outlined. Nothing scrolls, so both are always in view. An app with nothing to start or stop has no button there. An app whose work goes on for weeks (Chappa'ai) has one only while the person must act; its Stop is a subtle button at the left of the bottom bar (`BottomBar.Action`).
 - **One primary button per window**, and it is the safe or expected choice. Removal is never primary.
 - **An action that removes or deletes something** ("Remove Puddle Jumper…", "Delete logs…") is the quiet-danger button, never the filled blue one, and the safe way out stays the main button where there is one. Every other action is the blue button. Apps dress it with `ActionButton.Dress(button, removes)`.
-- **A button the state asks for leads:** while a window shows one that its state asks for more than the footer action, such as a window of an older copy, that one is blue (`ActionButton.Lead`) and the footer action is secondary. When it goes, the footer action is blue again. On a main window the big button always turns the app's work on or off; a waiting update is a link in the notice strip and never takes its place. Where something must be put right in Windows, the button for that stands beside it and is the blue one.
+- **A button the state asks for leads:** while a window shows one that its state asks for more than the footer action, such as a window of an older copy, that one is blue (`ActionButton.Lead`) and the footer action is secondary. When it goes, the footer action is blue again. On a main window the big button turns the app's work on or off, or in an app whose work goes on for weeks does what the person must do next; a waiting update is a link in the notice strip and never takes its place. Where something must be put right in Windows, the button for that stands beside it and is the blue one.
 - **In a question the action has the main place when it is the expected choice** (an update, a put-back, a save): blue, rightmost, with Enter and the keyboard. The way out ("Not now", "Do not save") is the quiet button before it, which Esc presses (`ConfirmCopy.GoesAheadIsMain`). When going ahead is risky, or removes something, the way out stays the main button and has the keyboard. A removal is never the main button.
 
 ### Room and size
@@ -228,7 +231,7 @@ Only the family's controls, from `Sgc.Shell`. An app that needs one the family l
 | Bar of a limit (`LimitBar`) | The progress bar in `Accent`, in `Warning` from 80% and in `Problem` from 100%, always beside the figures in words |
 | Tray state line and card (`TrayState`, `TrayCard`, `StatusCard`) | §8 |
 | Status hero, stat tile, state mark | A row of tiles shares row heights, so the figures stand level |
-| Buttons: primary, secondary, quiet, quiet-danger, header | A quiet button has a 1 px outline in its label's colour (`Brand.QuietEdge`). A header link is at full text strength and is underlined while the pointer or the keyboard is on it or it is pressed |
+| Buttons: primary, secondary, quiet, quiet-danger, subtle, header | A quiet button has a 1 px outline in its label's colour (`Brand.QuietEdge`). A subtle button is words alone (`TextSecondary`, 13, regular) for an action that must stay out of the way: a fill while it is pointed at or pressed, the words then in `Text`, 32 high, an outline in high contrast. A header link is at full text strength and is underlined while the pointer or the keyboard is on it or it is pressed |
 | The band's own buttons | The edged header button is something to press on the band, such as a newer version in About. The band's primary button is the blue one with an edge, since blue alone is too close to the band in light, and has the band's own focus ring |
 | Switch | A setting in a window. It takes effect at once, or with Save in a window that has it, as where Windows asks before settings are changed. Never a bare check box there |
 | Tick box | For setup only (§10): what is ticked takes effect when the person presses the button |
@@ -275,7 +278,7 @@ Only the family's controls, from `Sgc.Shell`. An app that needs one the family l
   - Sentence case, no submenus, no icons in items except Windows' shield on one that ends in Windows' question.
   - The row pointed at or reached by the arrows is `Well` with a 2 px `BorderControl` ring, drawn over the row so its words stay still. A menu longer than the screen scrolls.
 - **Keys** (`TrayKeys`): Enter and Space on the icon do what a click does, once for each press. Shift+F10, and the menu key where Windows passes it on, open the menu with the keyboard on its first entry. After a right click no entry is marked, and the arrows and Esc work.
-- **Card on pointing** (`TrayCard`): 280 wide, the name, the state and today's figures, with the hour they go up to where they are older ("Today, up to 14:00"). It never takes the keyboard and holds nothing to press; whatever it shows is also in the main window. It opens 8 clear of the taskbar, or of the box of hidden icons, so it covers no icon.
+- **Card on pointing** (`TrayCard`): 280 wide, the app's picture if it has one, the name, the state and today's figures, with the hour they go up to where they are older ("Today, up to 14:00"). It never takes the keyboard and holds nothing to press; whatever it shows is also in the main window. It opens 8 clear of the taskbar, or of the box of hidden icons, so it covers no icon.
   - The icon is added under the app's name, and Windows 11 calls it by that alone; the menu's first line says the state.
   - `StatusCard` is the same for something that measures: what it is about, the state, one figure to a row, one thing to do, then a second figure under a line. What is empty takes no room, and it widens with the text, up to 560.
 - **Notifications:** only for a change a person must act on or would otherwise miss (the app staying in the tray when its window closes); one sentence; never for routine success.
@@ -293,11 +296,16 @@ Motion is Windows' own: short, quiet and for a reason. It shows that something c
 | `Signature` | 1000 ms at most | (the family's own) | the app's one signature moment (§9.3) |
 | `AlertFlash` | 600 ms | (the family's own) | one way of the desk widget's alert flash (§9.4) |
 | `WidgetAppear` | 380 ms | (the family's own) | the desk widget's fade the first time it is shown |
+| `Walk` | 3640 ms | (the family's own) | a light walks in when somebody comes (§9.3) |
+| `Leaving` | 2480 ms at most | (the family's own) | a light goes out of the picture when somebody leaves (§9.3) |
+| `BetweenWalks` | 10 s at least | (the family's own) | from one of those two to the next |
 | `EaseEnter` | cubic-bezier(0, 0, 0, 1) | "Fast Out, Slow In" | arriving, and coming back to rest |
 | `EaseExit` | cubic-bezier(1, 0, 1, 1) | "Slow Out, Fast In" | leaving, always with a fade |
 | `EaseMove` | cubic-bezier(0.55, 0.55, 0, 1) | "point to point" | moving between two places or two values |
+| `EvenThenStop` | an even speed, then a soft stop | (the family's own) | the walk |
+| `StartThenEven` | a soft start, then an even speed | (the family's own) | the leaving |
 
-Everyday motion lasts 150 to 300 ms; only the signature moment and the desk widget's two take longer. Nothing overshoots: no bounce, no spring, no elastic curve (Windows' "strong entrance" is not used).
+Everyday motion lasts 150 to 300 ms; only the signature moment, the walk and the leaving, and the desk widget's two take longer. Nothing overshoots: no bounce, no spring, no elastic curve (Windows' "strong entrance" is not used).
 
 ### 9.2 What moves
 
@@ -317,6 +325,8 @@ Everyday motion lasts 150 to 300 ms; only the signature moment and the desk widg
 ### 9.3 The signature moment
 
 Each app has one signature moment, in its main window: a light runs round the ring, the ring lights and the picture comes to life when the app's work begins (Puddle Jumper: when sharing connects). It lasts `Signature` (one second) in all, plays once when the change happens (not when a window opens on a state that was already reached), and ends in the still drawing of the state. It never repeats or loops, and it never delays what the window says or lets a person do. `RingPicture` plays it when its state becomes `On` while the window is in view; a window that opens on that state shows the still picture.
+
+**Somebody comes or goes** (Chappa'ai's main window): their light walks in (`Walk`), or the one furthest along goes out (`Leaving`). One at a time, `BetweenWalks` apart; whoever comes or goes meanwhile fades in or out over `Normal`, so the lights are always as many as the people, up to five.
 
 ### 9.4 What repeats
 
@@ -390,7 +400,7 @@ The installer is the first screen a person sees, so it is held to the same bar a
 - **Who reads it:** a beginner. Every fix is a button; never tell a person to start a service, open a file, edit a setting by hand or run a command.
 - **Say what, not why.** One statement per window, then at most one short line (aim for eight words) that says what to do or what happens next. Reasons, history and detail go behind a closed "Learn more" or an info glyph. One exception: a question that asks a person to agree to something (remove, delete, replace, take a risk) states on its line every fact they must know before agreeing, whole, even past eight words (`ConfirmCopy`); its window's word budget still holds.
 - **Word budgets:** each window has a hard budget of words on show, tested (`WordBudgetTests` in Puddle Jumper; Chappa'ai and MALP get their own). Consent facts are never cut to meet a budget.
-- **No jargon:** broker, bridge (except where a fact is only about bridges), NAT, proxy, service, host, daemon, registry, port forwarding. Say "relay" for Chappa'ai's Tor relay.
+- **No jargon:** broker, bridge (except in Chappa'ai, or where a fact is only about bridges), NAT, proxy, service, host, daemon, registry, port forwarding. In Chappa'ai say "bridge" for the bridge it sets up, "relay" for any other, and "Port forwarding" only as the router's own name for it.
 - **Honest:** every sentence is true to the code; nothing claims what has not been checked.
 - **Names:** Puddle Jumper, Chappa'ai, MALP, SGC Labs. No other product's name or imagery. Every app that runs Tor software says it is not made by the Tor Project.
 - **Mechanics:** sentence case. Buttons are verbs naming what they do ("Start sharing", "Stop sharing", "Remove Puddle Jumper…"), with an ellipsis on one that asks a question first. A line about what is happening now ends in an ellipsis ("Checking this PC…", "Installing files…"; the shared progress and setup windows add it), and an outcome in a full stop. Numbers as figures; dates as "1 Dec"; no exclamation marks; no "please"; no "oops".
