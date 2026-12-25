@@ -154,7 +154,7 @@ public sealed class TrafficChartTests
             Color ground = sheet.Colour("Brand.BorderControl"), sky = sheet.Colour("Brand.PictureSky");
             foreach (int x in (int[])[1, (int)Wide - 2])
             {
-                Assert.Equal((sky, ground, sky), (pixels.At(x, (int)at.Top + 90), pixels.At(x, (int)at.Top + 96), pixels.At(x, (int)at.Top + 100)));
+                Assert.Equal([sky, ground, sky], ((int[])[90, 96, 100]).Select(y => pixels.At(x, (int)at.Top + y)));
             }
         }
     });
@@ -212,6 +212,23 @@ public sealed class TrafficChartTests
             bool Mark(int slot) => pixels.At((int)at.Left + (slot * 4) + 1, (int)at.Top) == lost;
             Assert.Equal([(true, false), (true, true), (false, true), (false, false)], s_slots.Select(s => (Line(s), Mark(s))));
         }
+    });
+
+    /// <summary>With fewer times than there is room for, the line stands at the right, under its bars.</summary>
+    [Fact]
+    public void ALatencyOfFewTimesStandsUnderItsBars() => Sta.Run(() =>
+    {
+        TrafficTime[] times = [.. Enumerable.Range(0, 3).Select(static i => new TrafficTime(s_night.AddMinutes(5 * i), "")
+        {
+            Latency = new TrafficLatency(10, i == 0 ? 5 : 0),
+        })];
+        LatencyLine line = new() { Width = 120, Stroke = Brushes.Black, Lost = Brushes.Red };
+        line.Show(times, 12);
+        line.Measure(new Size(120, 100));
+        line.Arrange(new Rect(line.DesiredSize));
+        Rect drawn = VisualTreeHelper.GetDrawing(line).Bounds;
+        Assert.InRange(drawn.Left, 89, 90);
+        Assert.InRange(drawn.Right, 120, 121);
     });
 
     [Fact]

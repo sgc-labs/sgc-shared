@@ -36,7 +36,10 @@ internal sealed class TimeStrip : Panel
     {
         int room = (int)GetValue(RoomProperty), before = room - InternalChildren.Count;
         double slot = finalSize.Width / room;
-        for (int i = 0; i < InternalChildren.Count; i++) { InternalChildren[i].Arrange(new Rect((before + i) * slot, 0, slot, finalSize.Height)); }
+        for (int i = 0; i < InternalChildren.Count; i++)
+        {
+            InternalChildren[i].Arrange(new Rect((before + i) * slot, 0, slot, finalSize.Height));
+        }
         return finalSize;
     }
 }

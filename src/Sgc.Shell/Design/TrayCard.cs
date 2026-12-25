@@ -93,7 +93,7 @@ public sealed class TrayCard : Control
         DependencyProperty.Register(nameof(FiguresTitle), typeof(string), typeof(TrayCard),
             new PropertyMetadata("Today", OnWords, BrandParts.Words));
 
-    /// <summary>The line over the figures: "Today", or with the time they go up to where they are older than the card; '' for none.</summary>
+    /// <summary>The line over the figures: "Today", the time they go up to where they are older than the card, or ''.</summary>
     public string FiguresTitle
     {
         get => (string)GetValue(FiguresTitleProperty);
@@ -150,7 +150,8 @@ public sealed class TrayCard : Control
         if (card.Reason.Length > 0) { words += ". " + card.Reason.TrimEnd('.'); }
         if (card.Figures is { Count: > 0 } figures)
         {
-            words += ". " + (card.FiguresTitle.Length > 0 ? card.FiguresTitle + ": " : string.Empty) + string.Join(", ", figures.Select(f => f.Label + " " + f.Value));
+            string title = card.FiguresTitle.Length > 0 ? card.FiguresTitle + ": " : string.Empty;
+            words += ". " + title + string.Join(", ", figures.Select(static f => f.Label + " " + f.Value));
         }
         AutomationProperties.SetName(card, words);
     }

@@ -32,7 +32,8 @@ internal sealed class TrafficBars : FrameworkElement
     public static readonly DependencyProperty FootProperty = Colour(nameof(Foot));
     public static readonly DependencyProperty MarkProperty = Colour(nameof(Mark));
     public static readonly DependencyProperty StarProperty = Colour(nameof(Star));
-    public static readonly DependencyProperty BesideProperty = DependencyProperty.Register(nameof(Beside), typeof(Thickness), typeof(TrafficBars),
+    public static readonly DependencyProperty BesideProperty = DependencyProperty.Register(
+        nameof(Beside), typeof(Thickness), typeof(TrafficBars),
         new FrameworkPropertyMetadata(default(Thickness), FrameworkPropertyMetadataOptions.AffectsRender));
 
     /// <summary>The faint stars of a dark sky: the share of the width, the way down, how wide, how strong.</summary>
@@ -182,7 +183,10 @@ internal sealed class TrafficBars : FrameworkElement
         void Bar(Brush? brush, Rect bar, bool up, bool open, double edge)
         {
             if (slot <= Wide || bar.Height <= 0) { drawingContext.DrawRectangle(brush, null, bar); }
-            else if (!open || bar.Height <= 2 * edge || bar.Width <= 2 * edge) { drawingContext.DrawGeometry(brush, null, Shape(bar, up, true)); }
+            else if (!open || bar.Height <= 2 * edge || bar.Width <= 2 * edge)
+            {
+                drawingContext.DrawGeometry(brush, null, Shape(bar, up, true));
+            }
             else
             {
                 Rect inner = new(bar.Left + (edge / 2), bar.Top + (up ? edge / 2 : 0), bar.Width - edge, bar.Height - (edge / 2));

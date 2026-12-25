@@ -160,7 +160,11 @@ public sealed class TrafficChart : Control
 
     internal void Point(double x)
     {
-        int at = x < 0 || _span is null || _list is null || _list.ActualWidth <= 0 ? -1 : (int)(x / _list.ActualWidth * _span.Room) - (_span.Room - Times.Count);
+        int at = -1;
+        if (x >= 0 && _span is { } span && _list is { ActualWidth: > 0 } list)
+        {
+            at = (int)(x / list.ActualWidth * span.Room) - (span.Room - Times.Count);
+        }
         if (at < 0 || at >= Times.Count) { at = -1; }
         if (at == _pointed) { return; }
         _pointed = at;
@@ -182,7 +186,7 @@ public sealed class TrafficChart : Control
         if (_list is null || _bars is null || _latency is null) { return; }
         _filling = true;   // the keyboard can leave the list on the way, while its items and the times are not the same
         IReadOnlyList<TrafficTime> times = Times;
-        bool any = times.Count > 0, latency = any && _span!.LatencyAtRest.Length > 0;
+        bool any = times.Count > 0;
         DependencyObject scope = FocusManager.GetFocusScope(_list);
         ListBoxItem? holder = FocusManager.GetFocusedElement(scope) is ListBoxItem item && _list.Items.Contains(item) ? item : null;
         if (holder is not null && !any) { BrandParts.PassOn(holder); }
@@ -191,30 +195,31 @@ public sealed class TrafficChart : Control
         bool lead = Lead is UIElement { Visibility: Visibility.Visible };   // another choice may have something to show
         Shown("AHead", any || lead);
         Shown("ATop", any);
-        Shown("AWords", any && _span!.AtRest.Length > 0);
+        Shown("AWords", any && _span is { AtRest.Length: > 0 });
         Shown("AList", any);
         Shown("AEnds", any);
         Shown("ANothing", !any);
-        Shown("ALatencyPart", latency);
+        Shown("ALatencyPart", any && _span is { LatencyAtRest.Length: > 0 });
         if (_span is not null && GetTemplateChild("ANothing") is SaidText nothing) { nothing.Text = _span.Nothing; }
-        if (any)
+        if (any && _span is { } span)
         {
-            _bars.Show(times, _span!);
-            Put("ATop", $"max {Formats.FormatTotal(_bars.Top)} {_span!.Each}");
-            Put("AFrom", _span.Ends.From);
-            Put("AMiddle", _span.Ends.Middle);
-            Put("ATo", _span.Ends.To);
-            Room("ASays", times.Select(static t => t.Words).Append(_span.AtRest));
-            Room("AMore", times.Select(static t => t.More).Append(_span.MoreAtRest));
-            Room("ALatencySays", times.Select(static t => t.LatencyWords).Append(_span.LatencyAtRest));
+            _bars.Show(times, span);
+            Put("ATop", $"max {Formats.FormatTotal(_bars.Top)} {span.Each}");
+            Put("AFrom", span.Ends.From);
+            Put("AMiddle", span.Ends.Middle);
+            Put("ATo", span.Ends.To);
+            Room("ASays", times.Select(static t => t.Words).Append(span.AtRest));
+            Room("AMore", times.Select(static t => t.More).Append(span.MoreAtRest));
+            Room("ALatencySays", times.Select(static t => t.LatencyWords).Append(span.LatencyAtRest));
             Shown("AMorePart", times.Any(static t => t.More.Length > 0));
-            AutomationProperties.SetName(_list, _span.Name);
-            AutomationProperties.SetHelpText(_list, _span.AtRest);
+            AutomationProperties.SetName(_list, span.Name);
+            AutomationProperties.SetHelpText(_list, span.AtRest);
+            _list.SetValue(TimeStrip.RoomProperty, span.Room);
         }
         else { _bars.ShowNone(low: lead); }
-        if (latency)
+        if (any && _span is { LatencyAtRest.Length: > 0 } measured)
         {
-            _latency.Show(times, _span!.Room);
+            _latency.Show(times, measured.Room);
             Put("ALatencyTop", $"max {Quality.FormatMs(_latency.Top)}");
         }
 
@@ -225,8 +230,7 @@ public sealed class TrafficChart : Control
             if (kept >= 0) { at = kept; }
             if (at == times.Count - 1) { _chosen = null; }
         }
-        if (any) { _list.SetValue(TimeStrip.RoomProperty, _span!.Room); }
-        List(times, other);
+        List(_list.Items, times, other);
         _list.SelectedIndex = at;
         if (_pointed >= times.Count) { _pointed = -1; }
         if (holder is not null && at >= 0 && !ReferenceEquals(_list.Items[at], holder))
@@ -240,9 +244,8 @@ public sealed class TrafficChart : Control
     }
 
     /// <summary>An item for each time. One that is still shown keeps its item, so the keyboard on it does not move.</summary>
-    private void List(IReadOnlyList<TrafficTime> times, bool other)
+    private void List(ItemCollection items, IReadOnlyList<TrafficTime> times, bool other)
     {
-        ItemCollection items = _list!.Items;
         if (other)
         {
             items.Clear();
@@ -275,9 +278,9 @@ public sealed class TrafficChart : Control
     /// </summary>
     private void Names(bool quiet)
     {
-        for (int i = 0; i < _listed.Count; i++)
+        for (int i = 0; _list is not null && i < _listed.Count; i++)
         {
-            ListBoxItem item = (ListBoxItem)_list!.Items[i];
+            ListBoxItem item = (ListBoxItem)_list.Items[i];
             string name = Spoken(Times[i]);
             if (AutomationProperties.GetName(item) == name
                 || (quiet && item.IsKeyboardFocused && AutomationProperties.GetName(item).Length > 0))

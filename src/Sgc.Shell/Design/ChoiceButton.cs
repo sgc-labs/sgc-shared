@@ -42,7 +42,8 @@ public sealed class ChoiceButton : Button
     private const double ShadowSide = 12, ShadowTop = 8, ShadowBottom = 16;
 
     /// <summary>Whether it is only as wide as its words, and never wider than <see cref="Room"/>.</summary>
-    public static readonly DependencyProperty IsSnugProperty = DependencyProperty.Register(nameof(IsSnug), typeof(bool), typeof(ChoiceButton),
+    public static readonly DependencyProperty IsSnugProperty = DependencyProperty.Register(
+        nameof(IsSnug), typeof(bool), typeof(ChoiceButton),
         new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsMeasure));
 
     private readonly TextBlock _words = new()

@@ -94,10 +94,11 @@ internal sealed class LatencyLine : FrameworkElement
         double Whole(double v) => Math.Round(v / dot) * dot;
         double thin = Math.Max(dot, Whole(1)), foot = height - thin, room = foot - Headroom;
         if (room <= 0 || slot <= 0) { return; }
+        double before = (_room - _times.Count) * slot;   // fewer than there is room for stand at the right, as the bars do
         if (_marked >= 0 && _marked < _times.Count)
         {
             drawingContext.DrawRectangle(Mark, null,
-                new Rect(Math.Min(Whole((_marked + 0.5) * slot), width - PointerWidth), 0, Whole(PointerWidth), height));
+                new Rect(Math.Min(Whole(before + ((_marked + 0.5) * slot)), width - PointerWidth), 0, Whole(PointerWidth), height));
         }
         StreamGeometry level = new();
         using (StreamGeometryContext c = level.Open())
@@ -111,9 +112,10 @@ internal sealed class LatencyLine : FrameworkElement
                     continue;
                 }
                 double y = foot - (room * Math.Min(1, ms / Top));
-                if (on) { c.LineTo(new Point(i * slot, y), true, false); } else { c.BeginFigure(new Point(i * slot, y), false, false); }
+                Point from = new(before + (i * slot), y);
+                if (on) { c.LineTo(from, true, false); } else { c.BeginFigure(from, false, false); }
                 on = true;
-                c.LineTo(new Point((i + 1) * slot, y), true, false);
+                c.LineTo(new Point(before + ((i + 1) * slot), y), true, false);
             }
         }
         level.Freeze();
@@ -124,7 +126,8 @@ internal sealed class LatencyLine : FrameworkElement
             if (!Loses(i)) { continue; }
             int from = i;
             while (Loses(i + 1)) { i++; }   // one mark for all that follow each other
-            double left = Whole(from * slot), wide = Math.Max(Whole(LeastMark), Whole((i + 1) * slot) - left);
+            double left = Whole(before + (from * slot)), right = Whole(before + ((i + 1) * slot));
+            double wide = Math.Max(Whole(LeastMark), right - left);
             Rect mark = new(Math.Min(left, width - wide), 0, wide, Whole(MarkHeight));
             mark.Inflate(-thin / 2, -thin / 2);
             drawingContext.DrawRectangle(null, lost, mark);
