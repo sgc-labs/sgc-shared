@@ -225,6 +225,34 @@ public sealed class ChoiceButtonLookTests
     });
 
     [Fact]
+    public void InACardsRowItIsAsWideAsItsWordsUpToTheUsualWidth() => Sta.Run(() =>
+    {
+        foreach (int percent in (int[])[100, 225])
+        {
+            using IDisposable text = TextScale.Force(percent);
+            StackPanel column = new() { HorizontalAlignment = HorizontalAlignment.Left };
+            ChoiceButton small = Unit("Mbps"), large = Unit(Long);
+            foreach (ChoiceButton button in (ChoiceButton[])[small, large])
+            {
+                button.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.ChoiceButton.InRow");
+                button.HorizontalAlignment = HorizontalAlignment.Right;
+                _ = column.Children.Add(button);
+            }
+            Window window = Open(column);
+            try
+            {
+                Assert.InRange(small.ActualWidth, 55 * percent / 100.0, 90 * percent / 100.0);
+                Assert.InRange(((DockPanel)large.Content).ActualWidth, 138 * percent / 100.0, 148 * percent / 100.0);   // cut at a letter
+                Assert.Equal((null, Long), (small.ToolTip, large.ToolTip));
+                small.Words = Long;
+                window.UpdateLayout();
+                Assert.Equal((large.ActualWidth, Long), (small.ActualWidth, small.ToolTip));
+            }
+            finally { window.Close(); }
+        }
+    });
+
+    [Fact]
     public void ItsArrowIsTheColourOfItsWordsInEverySetAndItsPictures() => Sta.Run(() =>
     {
         using IDisposable motion = MotionPreference.Force(still: true);

@@ -260,6 +260,12 @@
         <Setter Property="Padding" Value="16,4" />
     </Style>
 
+    <!-- a choice of several at the end of a card's row -->
+    <Style x:Key="Brand.Style.ChoiceButton.InRow" TargetType="d:ChoiceButton" BasedOn="{StaticResource Brand.Style.Button.InRow}">
+        <Setter Property="Padding" Value="12,4" />
+        <Setter Property="IsSnug" Value="True" />
+    </Style>
+
     <Style x:Key="Brand.Style.Button.Quiet" TargetType="Button" BasedOn="{StaticResource Brand.Style.Button.Base}">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Foreground" Value="{DynamicResource Brand.AccentText}" />
