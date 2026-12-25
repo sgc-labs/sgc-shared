@@ -32,7 +32,7 @@
                         <Border Background="{DynamicResource Brand.PictureSky}">
                             <StackPanel>
                                 <Border x:Name="AHead" Padding="{TemplateBinding Padding}" Visibility="Collapsed">
-                                    <shell:EdgeRow Gap="8" Margin="0,14">
+                                    <shell:EdgeRow Gap="8" Margin="0,16,0,12">
                                         <ContentPresenter Content="{TemplateBinding Lead}" />
                                         <TextBlock x:Name="ATop" Style="{DynamicResource Brand.Style.Text.Secondary}" />
                                     </shell:EdgeRow>
@@ -66,7 +66,7 @@
                                     </Grid>
                                 </Border>
                                 <Border x:Name="AEnds" Padding="{TemplateBinding Padding}" BorderBrush="{DynamicResource Brand.Border}" BorderThickness="0,0,0,1">
-                                    <Grid Margin="0,10">
+                                    <Grid Margin="0,8,0,12">
                                         <TextBlock x:Name="AFrom" Style="{DynamicResource Brand.Style.Text.Secondary}" />
                                         <TextBlock x:Name="AMiddle" Style="{DynamicResource Brand.Style.Text.Secondary}" HorizontalAlignment="Center" />
                                         <TextBlock x:Name="ATo" Style="{DynamicResource Brand.Style.Text.Secondary}" HorizontalAlignment="Right" />
@@ -77,12 +77,12 @@
                         <Border Padding="{TemplateBinding Padding}">
                             <StackPanel>
                                 <!-- the hidden ones hold the longest words, so that what stands below never moves -->
-                                <StackPanel x:Name="AWords" Margin="0,10,0,0">
+                                <StackPanel x:Name="AWords" Margin="0,8,0,0">
                                     <Grid>
                                         <TextBlock x:Name="ASaysRoom" Style="{DynamicResource Brand.Style.Text.Body}" TextWrapping="Wrap" Visibility="Hidden" />
                                         <TextBlock x:Name="ASays" Style="{DynamicResource Brand.Style.Text.Body}" TextWrapping="Wrap" VerticalAlignment="Top" />
                                     </Grid>
-                                    <Grid x:Name="AMorePart" Margin="0,2,0,0">
+                                    <Grid x:Name="AMorePart" Margin="0,4,0,0">
                                         <TextBlock x:Name="AMoreRoom" Style="{DynamicResource Brand.Style.Text.Secondary}" TextWrapping="Wrap" Visibility="Hidden" />
                                         <TextBlock x:Name="AMore" Style="{DynamicResource Brand.Style.Text.Secondary}" TextWrapping="Wrap" VerticalAlignment="Top" />
                                     </Grid>
