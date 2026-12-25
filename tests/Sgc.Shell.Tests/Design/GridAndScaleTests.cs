@@ -39,6 +39,7 @@ public sealed partial class GridAndScaleTests
         ["TextBlock#AKeep.Margin=0,2"] = "the words that hold the bottom bar's figure's room: as high as the link they stand for",
         ["Rectangle.Margin=-8,-2"] = "a link's keyboard ring: 2 px wide and 2 px outside its outline",
         ["Setter#APlate.Margin=2"] = "the scroll thumb under the pointer or dragged: 8 px of its 12 px bar",
+        ["Button#AAction.Padding=8,2"] = "the bottom bar's quiet button: 2 above and below the words, as the links beside it have",
         ["TextBlock#ALine.Padding=0,6"] = "the state line's sentence: as high as the 32 px link beside it ((32 - 20) / 2)",
         ["new Thickness(8, 2, 0, 0)"] =
             "the choice button's chevron, the disclosure's own drawn in code: 8 px from its words, 2 px down so it sits on their middle",

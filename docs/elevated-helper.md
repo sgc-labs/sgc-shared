@@ -78,7 +78,7 @@ When a check that only looks refuses, the runner passes its reason on. Once some
 
 `firewall-not-running` means that Windows Firewall is off for this kind of network, and `firewall-service-stopped` that its service is not running.
 
-A button that comes with a refusal is made by the app's side (`ElevatedFix`), from a fixed list of kinds. The firewall button opens one fixed address; the other two open the app's own download page or hand over to its installed copy. The helper cannot ask for one.
+A button that comes with a refusal is made by the app's side (`ElevatedFix`), from a fixed list of kinds. The firewall button opens one fixed address; two others open the app's own download page or hand over to its installed copy; the last has the app do the same job once more. The helper cannot ask for one.
 
 ## One helper at a time
 The helper holds `support\helper.lock` in its own folder until it ends. A second helper that cannot have it within about a second answers `busy` and changes nothing. A `Global\` mutex would not do: any account could make one of that name first and keep every helper out.

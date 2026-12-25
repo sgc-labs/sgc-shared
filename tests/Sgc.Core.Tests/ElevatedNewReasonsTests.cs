@@ -457,7 +457,7 @@ public sealed class ElevatedNewReasonsTests
     [Fact]
     public void AButtonOfAKindOffTheListIsNeverMadeSoNoneSaysOneThingAndOpensAnother()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => new ElevatedFix((ElevatedFixKind)3, "https://example.test/"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ElevatedFix((ElevatedFixKind)4, "https://example.test/"));
         Assert.Throws<ArgumentOutOfRangeException>(() => new ElevatedFix((ElevatedFixKind)(-1), "https://example.test/"));
         Assert.Throws<ArgumentNullException>(() => new ElevatedFix(ElevatedFixKind.GetInstaller, null!));
         // a copy keeps what was checked: neither field can be set in a copy
@@ -465,6 +465,15 @@ public sealed class ElevatedNewReasonsTests
         Assert.Equal((ElevatedFixKind.OpenFirewallSettings, ElevatedFix.FirewallSettingsAddress), (copy.Kind, copy.Target));
         Assert.Null(typeof(ElevatedFix).GetProperty(nameof(ElevatedFix.Target))!.SetMethod);
         Assert.Null(typeof(ElevatedFix).GetProperty(nameof(ElevatedFix.Kind))!.SetMethod);
+    }
+
+    [Fact]
+    public void TryingAgainOpensNothing()
+    {
+        ElevatedFix again = ElevatedFix.TryAgain;
+        Assert.Equal(("Try again", string.Empty, string.Empty, 3), (again.ButtonText, again.HelpText, again.Target, (int)again.Kind));
+        Assert.Throws<ArgumentException>(() => new ElevatedFix(ElevatedFixKind.TryAgain, "https://example.test/"));
+        Assert.Throws<InvalidOperationException>(() => again.OpenAsThePerson());
     }
 
     [Fact]

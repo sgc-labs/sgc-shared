@@ -30,6 +30,9 @@ public enum ElevatedFixKind
     /// (<see cref="ElevatedFix.FirewallSettingsAddress"/>), so no app and no helper can point the button anywhere else.
     /// </summary>
     OpenFirewallSettings,
+
+    /// <summary>Does the same job once more. The app does it itself, so there is nothing to open.</summary>
+    TryAgain,
 }
 
 /// <summary>A button shown with a refusal the person can fix: its label, screen reader text and target.</summary>
@@ -48,11 +51,14 @@ public sealed record ElevatedFix
     /// <summary>The button for <see cref="ElevatedWhy.FirewallNotRunning"/>: opens Windows Security's firewall page.</summary>
     public static ElevatedFix FirewallSettings { get; } = new(ElevatedFixKind.OpenFirewallSettings, FirewallSettingsAddress);
 
+    /// <summary>The button for a job that did not finish and may on a second try.</summary>
+    public static ElevatedFix TryAgain { get; } = new(ElevatedFixKind.TryAgain, string.Empty);
+
     /// <summary>A button of this kind with this target.</summary>
     /// <param name="kind">What it does; a value that is not on the list throws.</param>
     /// <param name="target">Full path of the installed copy's program for <see cref="ElevatedFixKind.OpenInstalledCopy"/>, the web page
-    /// address for <see cref="ElevatedFixKind.GetInstaller"/>, and exactly <see cref="FirewallSettingsAddress"/> for
-    /// <see cref="ElevatedFixKind.OpenFirewallSettings"/>.</param>
+    /// address for <see cref="ElevatedFixKind.GetInstaller"/>, exactly <see cref="FirewallSettingsAddress"/> for
+    /// <see cref="ElevatedFixKind.OpenFirewallSettings"/>, and empty for <see cref="ElevatedFixKind.TryAgain"/>.</param>
     public ElevatedFix(ElevatedFixKind kind, string target)
     {
         ArgumentNullException.ThrowIfNull(target);
@@ -60,6 +66,10 @@ public sealed record ElevatedFix
         if (kind == ElevatedFixKind.OpenFirewallSettings && !string.Equals(target, FirewallSettingsAddress, StringComparison.Ordinal))
         {
             throw new ArgumentException("The firewall button opens only Windows Security's firewall page.", nameof(target));
+        }
+        if (kind == ElevatedFixKind.TryAgain && target.Length > 0)
+        {
+            throw new ArgumentException("Trying again opens nothing.", nameof(target));
         }
         Kind = kind;
         Target = target;
@@ -77,13 +87,14 @@ public sealed record ElevatedFix
         ElevatedFixKind.OpenInstalledCopy => "Open the installed copy",
         ElevatedFixKind.GetInstaller => "Open the download page",
         ElevatedFixKind.OpenFirewallSettings => "Open firewall settings",
+        ElevatedFixKind.TryAgain => "Try again",
         _ => throw new UnreachableException(),   // the constructor refuses any value off the list, and a new kind gets its own words here
     };
 
     /// <summary>What a screen reader says after the button's name; empty where the name says it all.</summary>
     public string HelpText => Kind switch
     {
-        ElevatedFixKind.OpenInstalledCopy => string.Empty,
+        ElevatedFixKind.OpenInstalledCopy or ElevatedFixKind.TryAgain => string.Empty,
         ElevatedFixKind.GetInstaller => "Opens in your browser.",
         ElevatedFixKind.OpenFirewallSettings => "Opens Windows Security, where you can turn on Windows Firewall.",
         _ => throw new UnreachableException(),
@@ -91,8 +102,9 @@ public sealed record ElevatedFix
 
     /// <summary>
     /// Opens the web page or Windows Security page the button leads to as the person signed in, even from an elevated process
-    /// (<see cref="UnelevatedShell.Open"/>). Not for <see cref="ElevatedFixKind.OpenInstalledCopy"/>, which the app hands over to itself.
-    /// It can wait for Explorer for up to <see cref="UnelevatedShell.Wait"/>, so call it off the window's thread.
+    /// (<see cref="UnelevatedShell.Open"/>). Not for <see cref="ElevatedFixKind.OpenInstalledCopy"/>, which the app hands over to itself,
+    /// nor for <see cref="ElevatedFixKind.TryAgain"/>. It can wait for Explorer for up to <see cref="UnelevatedShell.Wait"/>, so call it
+    /// off the window's thread.
     /// </summary>
     /// <returns>What became of the start; <see cref="ShellStartResult.Started"/> is false when nothing was opened.</returns>
     public ShellStartResult OpenAsThePerson() => Kind switch
@@ -100,6 +112,7 @@ public sealed record ElevatedFix
         ElevatedFixKind.GetInstaller or ElevatedFixKind.OpenFirewallSettings => UnelevatedShell.Open(Target),
         ElevatedFixKind.OpenInstalledCopy =>
             throw new InvalidOperationException("The installed copy is opened by handing over to it, not by the shell."),
+        ElevatedFixKind.TryAgain => throw new InvalidOperationException("The app does its job again itself."),
         _ => throw new UnreachableException(),
     };
 }

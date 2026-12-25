@@ -976,6 +976,10 @@ internal static class Program
             throw new InvalidOperationException($"{name}: the window's edge is not the stand-in's white in the high contrast set.");
         }
         FrameworkElement hero = (FrameworkElement)w.FindName("AHero"), picture = (FrameworkElement)w.FindName("APicture");
+        if (picture.Visibility != Visibility.Visible)   // the app gives its own, which stands in the same row
+        {
+            picture = ((Grid)picture.Parent).Children.OfType<FrameworkElement>().Last(child => Grid.GetRow(child) == Grid.GetRow(picture));
+        }
         if (hero.ActualHeight <= 0 || picture.ActualHeight <= 0 || WindowBar.GetBar(w) is not { ActualHeight: > 0 })
         {
             throw new InvalidOperationException($"{name}: the title bar, the picture or the statement is not laid out.");
