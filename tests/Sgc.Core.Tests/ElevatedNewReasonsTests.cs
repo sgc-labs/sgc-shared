@@ -125,8 +125,8 @@ public sealed class ElevatedNewReasonsTests
         { ElevatedWhy.RelayNotRunning, "The relay is not running, so nothing was changed. Press Start the relay, then try\u00A0again.",
             "Nothing was changed. Press Start the relay, then try\u00A0again.", "the relay was not running (relay-not-running)." },
         { ElevatedWhy.RelaySwitchedOff,
-            "The relay is switched off in Windows, so nothing was changed. Press Switch the relay on, then try\u00A0again.",
-            "Nothing was changed. Press Switch the relay on, then try\u00A0again.",
+            "The relay is switched off in Windows, so nothing was changed. Press Start it with Windows, then try\u00A0again.",
+            "Nothing was changed. Press Start it with Windows, then try\u00A0again.",
             "the relay was switched off in Windows (relay-switched-off)." },
         { ElevatedWhy.RelayPaused,
             "The relay is taking no connections. This can happen when it has used up its data limit. Nothing was "

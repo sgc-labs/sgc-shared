@@ -281,7 +281,7 @@ public static class ElevatedReasons
             "Windows Firewall is not running, so nothing was changed. Restart the PC, then try\u00A0again. If it happens again, "
                 + "ask whoever looks after this PC.",
             "Nothing was changed. Restart the PC, then try\u00A0again."),
-        // For a Tor relay. "Restore folder protection", "Start the relay", "Restart the relay" and "Switch the relay on" are the app's own
+        // For a Tor relay. "Restore folder protection", "Start the relay", "Restart the relay" and "Start it with Windows" are the app's own
         // buttons
         (ElevatedWhy.RelayNotFound, "relay-not-found", "No Tor relay was found on this PC, so nothing was changed.",
             "No Tor relay was found on this PC. Nothing was changed."),
@@ -305,8 +305,8 @@ public static class ElevatedReasons
             "The relay is not running, so nothing was changed. Press Start the relay, then try\u00A0again.",
             "Nothing was changed. Press Start the relay, then try\u00A0again."),
         (ElevatedWhy.RelaySwitchedOff, "relay-switched-off",
-            "The relay is switched off in Windows, so nothing was changed. Press Switch the relay on, then try\u00A0again.",
-            "Nothing was changed. Press Switch the relay on, then try\u00A0again."),
+            "The relay is switched off in Windows, so nothing was changed. Press Start it with Windows, then try\u00A0again.",
+            "Nothing was changed. Press Start it with Windows, then try\u00A0again."),
         (ElevatedWhy.RelayPaused, "relay-paused",
             "The relay is taking no connections. This can happen when it has used up its data limit. Nothing was "
                 + "changed. Try\u00A0again later.",
