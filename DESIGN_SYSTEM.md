@@ -155,7 +155,7 @@ Rules: sentence case everywhere; no all capitals; no italics; no underline excep
 ## 4. Space, size, radius, elevation
 
 - **Grid:** 4 px. Spacing tokens `Brand.Space.1`–`7` = 4, 8, 12, 16, 24, 32, 48. No other spacing value. A control's own inner geometry (where a switch's knob sits, a 2 px optical nudge) is not spacing; each case is named, with its reason, in `GridAndScaleTests`, which fails on any other value off the grid.
-- **Gutter:** 28 px each side of a window (`Brand.Gutter`); 20 px inside a card's rows; 16 px around the footer's buttons.
+- **Gutter:** 28 px each side of a window (`Brand.Gutter`); 20 px inside a card's rows, 16 px in a card of `CardRows` (rows at least 48 high, a line between each two, the switch or button at the end; a switch that acts at once is a `Switch`); 16 px around the footer's buttons.
 - **Control height:** 36 px minimum (`Brand.Size.Control`), the links in a main window's bottom bar included. At least 32 px: "Learn more", "Options", a link button, links in secondary type inside the text, and a tick box's row. A button inside a card's row may be 32. Touch targets 44 px for glyph buttons.
 - **Alignment:** within a card, labels share one left edge, number boxes one left edge, units one left edge, and glyphs one right edge. A nested option's words start where its parent switch's words start, at every text size, and its own box sits on the parent's column.
 - **Radius:** 6 small (tooltip, the line inside a removal button, the keyboard ring inside a title bar button, and the thin progress and scroll bars, whose ends it rounds fully), 8 control, 12 card/tile/menu, pill for switches. Nothing else.

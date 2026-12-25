@@ -99,6 +99,11 @@ public sealed class DisclosureHeader : ToggleButton
                 ? given
                 : base.GetNameCore();
 
+        protected override string GetHelpTextCore() =>
+            owner.TemplatedParent is Expander expander && AutomationProperties.GetHelpText(expander) is { Length: > 0 } given
+                ? given
+                : base.GetHelpTextCore();
+
         // Expanded or collapsed, not on or off: the toggle pattern is left out, so a screen reader has one way to say it.
         public override object? GetPattern(PatternInterface patternInterface) =>
             patternInterface == PatternInterface.ExpandCollapse ? this

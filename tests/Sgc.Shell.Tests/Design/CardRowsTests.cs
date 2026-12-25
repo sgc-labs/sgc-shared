@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
@@ -57,6 +60,23 @@ public sealed class CardRowsTests
     });
 
     [Fact]
+    public void AScreenReaderTurningASwitchClicksIt() => Sta.Run(() =>
+    {
+        Switch box = new();
+        int clicks = 0;
+        box.Click += (_, _) => clicks++;
+        IToggleProvider said = (IToggleProvider)UIElementAutomationPeer.CreatePeerForElement(box).GetPattern(PatternInterface.Toggle);
+        said.Toggle();
+        Assert.Equal((true, 1, ToggleState.On), (box.IsChecked, clicks, said.ToggleState));
+        box.Press();
+        Assert.Equal((false, 2, ToggleState.Off), (box.IsChecked, clicks, said.ToggleState));
+        box.IsEnabled = false;
+        box.Press();
+        Assert.Throws<ElementNotEnabledException>(said.Toggle);
+        Assert.Equal(2, clicks);
+    });
+
+    [Fact]
     public void ACardThatOpensHasItsWholeFirstRowToPress() => Sta.Run(() =>
     {
         Disclosure card = new() { Header = "Advanced", Width = 300, Content = new Border { Height = 80 } };
@@ -64,6 +84,9 @@ public sealed class CardRowsTests
         _ = BrandHost.Host(BrandMode.Light, 300, card);
         ToggleButton header = (ToggleButton)card.Template.FindName("AHeader", card);
         Assert.Equal((300, 48, 48), (header.ActualWidth, header.ActualHeight, card.ActualHeight));
+        AutomationProperties.SetHelpText(card, "1 to 19 letters");
+        AutomationPeer peer = UIElementAutomationPeer.CreatePeerForElement(header);
+        Assert.Equal(("Advanced", "1 to 19 letters"), (peer.GetName(), peer.GetHelpText()));
         header.IsChecked = true;
         card.UpdateLayout();
         Assert.True(card.IsExpanded);
