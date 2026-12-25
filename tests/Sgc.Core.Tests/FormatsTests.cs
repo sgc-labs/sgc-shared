@@ -87,6 +87,14 @@ public sealed class FormatsTests : IDisposable
     public void FormatTotalThreeFiguresNoTrailingZero(double bytes, string expected) => Assert.Equal(expected, Formats.FormatTotal(bytes));
 
     [Theory]
+    [InlineData("st", 1, 21, 31)]
+    [InlineData("nd", 2, 22)]
+    [InlineData("rd", 3, 23)]
+    [InlineData("th", 4, 10, 11, 12, 13, 14, 20, 24, 30)]
+    public void ADayOfTheMonthHasItsEnding(string ending, params int[] days) =>
+        Assert.All(days, d => Assert.Equal(d.ToString(CultureInfo.InvariantCulture) + ending, Formats.DayOfMonth(d)));
+
+    [Theory]
     [InlineData(3600, "1 h")]
     [InlineData(7200, "2 h")]
     [InlineData(5400, "90 min")]

@@ -30,6 +30,15 @@ public static class Formats
         return bytesPerSec * 8 / 1e6;
     }
 
+    /// <summary>A day of the month as a sentence says it: "1st", "12th", "23rd".</summary>
+    public static string DayOfMonth(int day) => day.ToString(CultureInfo.InvariantCulture) + (day switch
+    {
+        1 or 21 or 31 => "st",
+        2 or 22 => "nd",
+        3 or 23 => "rd",
+        _ => "th",
+    });
+
     /// <summary>A rate: no decimals from 100 up, one below.</summary>
     public static string FormatRate(double bytesPerSec, string? unit)
     {
