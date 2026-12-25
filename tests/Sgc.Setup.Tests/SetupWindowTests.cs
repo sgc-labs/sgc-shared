@@ -178,9 +178,10 @@ public sealed class SetupWindowTests
         SetupWindow w = Shown(step, job, refusal);
         try
         {
-            Assert.Equal(SampleSetup.App + " setup", w.Title);
+            string name = SampleSetup.App + " setup";
+            Assert.Equal(w.Screen.WithoutShape ? name : $"{w.AHero.Headline} - {name}", w.Title);
             WindowBar bar = Assert.IsType<WindowBar>(WindowBar.GetBar(w));
-            Assert.Contains(Tree.Descendants<TextBlock>(bar), t => t.Text == w.Title);
+            Assert.Contains(Tree.Descendants<TextBlock>(bar), t => t.Text == name);
             Assert.Contains(Tree.Descendants<Image>(bar), i => i.Source is not null);   // the app's mark
             // it never looks as if the app were at work
             Assert.True(w.APicture.IsVisible && w.APicture.State == RingState.Off && w.APicture.Craft is not null);

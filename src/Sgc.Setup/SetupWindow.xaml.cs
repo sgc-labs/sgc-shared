@@ -45,9 +45,8 @@ public sealed partial class SetupWindow : Window
         _words = facts.Words;
         BrandWindow.Prepare(this);
         InitializeComponent();
-        Title = facts.AppName + " setup";   // the app's own window may be beside it
         // the function, not the picture: the bar makes the mark again when Windows' theme or high contrast changes
-        WindowBar.Give(this, facts.Mark, moves: false, BarOver.Picture);
+        WindowBar.Give(this, facts.Mark, moves: false, BarOver.Picture, facts.AppName + " setup");
         APicture.Craft = Safe(facts.Craft);
         ALineSaid.SaidBy = ASaid.SaidBy = ANotSaved.SaidBy = AHero;
         ShowLinkWords();
@@ -288,6 +287,9 @@ public sealed partial class SetupWindow : Window
         _screen = screen;
         _cancelling = false;
         if (before is not null && (before.Primary, before.Secondary) != (screen.Primary, screen.Secondary)) { _changed = Clock(); }
+        // the app's own window may be beside it. How the job ended comes first, for a person who comes back to the window
+        string name = _facts.AppName + " setup";
+        Title = screen.WithoutShape ? name : $"{screen.Page.Headline} - {name}";
         SetupWords words = _words;
         AHero.Checking = screen.WithoutShape;
         AHero.Level = screen.Level;

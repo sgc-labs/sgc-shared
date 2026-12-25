@@ -87,7 +87,7 @@ public sealed class WindowBar : Grid
 
     private readonly BarOver _over;
 
-    private WindowBar(Window window, Func<ImageSource> mark, bool moves, BarOver over)
+    private WindowBar(Window window, Func<ImageSource> mark, bool moves, BarOver over, string? name)
     {
         (_window, _draw, _over) = (window, mark, over);
         bool sizes = window.ResizeMode is ResizeMode.CanResize or ResizeMode.CanResizeWithGrip;
@@ -126,7 +126,8 @@ public sealed class WindowBar : Grid
             TextWrapping = TextWrapping.NoWrap
         };
         _name.SetResourceReference(StyleProperty, "Brand.Style.Text.Caption");
-        _ = _name.SetBinding(TextBlock.TextProperty, new Binding(nameof(Window.Title)) { Source = window });
+        if (name is not null) { _name.Text = name; }
+        else { _ = _name.SetBinding(TextBlock.TextProperty, new Binding(nameof(Window.Title)) { Source = window }); }
         SetColumn(_name, 1);
         _ = Children.Add(_name);
 
@@ -159,10 +160,11 @@ public sealed class WindowBar : Grid
     /// <param name="moves">Whether the bar has the button that sends the window to a corner: not in a question, the progress window or
     /// setup.</param>
     /// <param name="over">What the bar stands over.</param>
-    public static void Give(Window window, ImageSource mark, bool moves = true, BarOver over = BarOver.Page)
+    /// <param name="name">What the bar says when that is not the title.</param>
+    public static void Give(Window window, ImageSource mark, bool moves = true, BarOver over = BarOver.Page, string? name = null)
     {
         ArgumentNullException.ThrowIfNull(mark);
-        Give(window, () => mark, moves, over);
+        Give(window, () => mark, moves, over, name);
     }
 
     /// <summary>The same with a mark that is made again when Windows' theme or high contrast changes while the window is open.</summary>
@@ -171,12 +173,13 @@ public sealed class WindowBar : Grid
     /// <param name="moves">Whether the bar has the button that sends the window to a corner: not in a question, the progress window or
     /// setup.</param>
     /// <param name="over">What the bar stands over.</param>
-    public static void Give(Window window, Func<ImageSource> mark, bool moves = true, BarOver over = BarOver.Page)
+    /// <param name="name">What the bar says when that is not the title.</param>
+    public static void Give(Window window, Func<ImageSource> mark, bool moves = true, BarOver over = BarOver.Page, string? name = null)
     {
         ArgumentNullException.ThrowIfNull(window);
         ArgumentNullException.ThrowIfNull(mark);
         if (GetBar(window) is not null) { throw new InvalidOperationException("The window has the family's title bar already."); }
-        WindowBar bar = new(window, mark, moves, over);
+        WindowBar bar = new(window, mark, moves, over, name);
         window.SetValue(BarProperty, bar);
         window.SetResourceReference(Control.TemplateProperty, "Brand.Template.Window.OwnBar");
         if (new WindowInteropHelper(window).Handle != IntPtr.Zero)
