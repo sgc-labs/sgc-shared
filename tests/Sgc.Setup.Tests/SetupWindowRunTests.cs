@@ -110,6 +110,41 @@ public sealed class SetupWindowRunTests
         }
     });
 
+    [Fact]
+    public void BehindWindowsQuestionAndJustAfterItNoPressCounts() => Sta.Run(() =>
+    {
+        SetupWindow w = Shown(SetupStep.Working, SetupJob.Install, SetupRefusal.None);
+        TimeSpan now = TimeSpan.FromMinutes(1);
+        w.Clock = () => now;
+        List<SetupButton> pressed = [];
+        w.Pressed += pressed.Add;
+        try
+        {
+            w.Away = true;
+            PressEverything();
+            w.Away = false;
+            PressEverything();
+            now += SetupWindow.AfterQuestion;
+            _ = Looks.Press(w, Key.Enter);
+            Assert.Equal([SetupButton.Cancel], pressed);
+        }
+        finally
+        {
+            w.MayClose = true;
+            w.Close();
+        }
+
+        void PressEverything()
+        {
+            _ = Looks.Press(w, Key.Enter);
+            _ = Looks.Press(w, Key.Escape);
+            w.ASecondary.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            w.Close();
+            Assert.Empty(pressed);
+            Assert.True(w.IsVisible);
+        }
+    });
+
     /// <summary>The look at the PC is a bar with nothing in it: how long it takes is not known. A new job starts it empty again.</summary>
     [Fact]
     public void TheBarIsEmptyWhileThePcIsLookedAtAndAtTheStartOfEachJob() => Sta.Run(() =>

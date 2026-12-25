@@ -95,9 +95,27 @@ public sealed partial class SetupWindow : Window
     /// </summary>
     internal static readonly TimeSpan Settle = TimeSpan.FromMilliseconds(500);
 
+    /// <summary>About as long as Windows itself would keep the window disabled after its question.</summary>
+    internal static readonly TimeSpan AfterQuestion = TimeSpan.FromSeconds(1);
+
     internal Func<TimeSpan> Clock { get; set; } = () => TimeSpan.FromSeconds(Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency);
 
-    private TimeSpan? _changed;
+    private TimeSpan? _changed, _back;
+    private bool _away;
+
+    /// <summary>
+    /// The window is enabled behind Windows' question. No press counts then, nor for <see cref="AfterQuestion"/>: the second click of a
+    /// double click on Yes, or the key that answered, must not press what stands here.
+    /// </summary>
+    internal bool Away
+    {
+        get => _away;
+        set
+        {
+            if (_away && !value) { _back = Clock(); }
+            _away = value;
+        }
+    }
 
     /// <summary>The window's close box counts as Cancel while a job runs, and as Close otherwise.</summary>
     public event Action<SetupButton>? Pressed;
@@ -447,6 +465,7 @@ public sealed partial class SetupWindow : Window
 
     private void Press(SetupButton button)
     {
+        if (Away || (_back is { } at && Clock() - at < AfterQuestion)) { return; }
         if (button != SetupButton.None) { Pressed?.Invoke(button); }
     }
 

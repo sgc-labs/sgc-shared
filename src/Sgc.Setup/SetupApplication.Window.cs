@@ -73,7 +73,11 @@ public sealed partial class SetupApplication
                 SetupWindow window = new(_facts);
                 window.Pressed += OnPressed;
                 window.LinkPressed += OpenPage;
-                window.Closed += (_, _) => OnClosed();
+                window.Closed += (_, _) =>
+                {
+                    _question?.End();
+                    OnClosed();
+                };
                 _handle = new WindowInteropHelper(window).EnsureHandle();   // Burn applies only with a window, shown or not
                 _window = window;
                 BeforeShow?.Invoke(window);

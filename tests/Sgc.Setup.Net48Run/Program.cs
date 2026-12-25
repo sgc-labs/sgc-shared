@@ -124,9 +124,11 @@ internal static class Program
     /// (<c>/startedbyapp</c> among what Burn passes on): the setup opens the app itself, so nobody presses a button on the page it opens it
     /// from; <c>--open</c> is then what becomes of that start, and a page that stays is read and closed. The line ends <c>last</c> as
     /// above. <c>--front</c> ends the line <c>forward &lt;n&gt;</c>, how often the window was brought to the front after Windows'
-    /// permission prompt. <c>--resume</c> has Burn say that something is left of an earlier run (a <c>ResumeType</c>). <c>--restart</c> has
-    /// Windows need a restart to finish the job. <c>--words new|stays|bad|no-earlier|throws</c> gives the app words that change while setup
-    /// is open: the last page's end in "now" (with stays it is one a person has to have seen), or they break the rules, or the look fails;
+    /// permission prompt. That disables the window, on a desktop of its own: the setup has to enable the window again, and Cancel and the
+    /// close box, pressed then, must do nothing. <c>--resume</c> has Burn say that something is left of an earlier run (a
+    /// <c>ResumeType</c>). <c>--restart</c> has Windows need a restart to finish the job. <c>--words new|stays|bad|no-earlier|throws</c>
+    /// gives the app words that change while setup is open: the last page's end in "now" (with stays it is one a person has to
+    /// have seen), or they break the rules, or the look fails;
     /// the line then ends <c>words-asked &lt;n&gt;</c>, how often they were asked for. <c>--removal there|gone|fails</c> gives the app
     /// something its removal may take too (<see cref="SetupFacts.Removal"/>): it is on the PC, it is not, or the look fails. <c>--keep</c>
     /// turns the box over on the Ready screen, and <c>--left</c> has something still run after a removal; the line then ends <c>removal
@@ -362,6 +364,18 @@ internal static class Program
             (w.Left, w.Top) = (-32000, -32000);
             (w.ShowActivated, w.ShowInTaskbar) = (false, false);
             w.IsVisibleChanged += (_, e) => everShown |= (bool)e.NewValue;
+            if (!front) { return; }
+            TimeSpan clock = TimeSpan.Zero;
+            w.Clock = () => clock += TimeSpan.FromSeconds(1);
+            setup.DesktopOnShow = () => false;
+            IntPtr handle = new System.Windows.Interop.WindowInteropHelper(w).Handle;
+            engine.BeforeWindowsAsks = () => EnableWindow(handle, false);   // as Windows does
+            engine.WhileWindowsAsks = () => w.Dispatcher.Invoke(() =>
+            {
+                if (!IsWindowEnabled(handle)) { throw new InvalidOperationException("The window is not enabled behind the question."); }
+                w.ASecondary.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                w.Close();
+            }, DispatcherPriority.Input);
         };
         int notices = 0;
         bool begun = false;
@@ -953,6 +967,16 @@ internal static class Program
         }
         return Sgc.TestSupport.WindowEdge.Add(bitmap, rim.Color, scale);
     }
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool EnableWindow(IntPtr hWnd, [MarshalAs(UnmanagedType.Bool)] bool bEnable);
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsWindowEnabled(IntPtr hWnd);
 
     private static string Slug(BrandMode mode) =>
         mode switch { BrandMode.Light => "light", BrandMode.Dark => "dark", _ => "high-contrast" };

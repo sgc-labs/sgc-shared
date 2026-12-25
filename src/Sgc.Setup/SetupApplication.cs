@@ -147,6 +147,9 @@ public sealed partial class SetupApplication : BootstrapperApplication
     /// <summary>Given the window before it is shown, so that a test run can keep it off every screen.</summary>
     internal Action<SetupWindow>? BeforeShow { get; set; }
 
+    /// <summary>Whether the window's desktop is the one on show. Null asks Windows; a test run has its own answer.</summary>
+    internal Func<bool>? DesktopOnShow { get; set; }
+
     /// <summary>Brings the window to the front, where Windows allows it.</summary>
     internal Func<SetupWindow, bool> ComeForward { get; set; } = window => window.Activate();
 

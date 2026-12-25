@@ -129,12 +129,16 @@ public sealed partial class SetupApplication
         args.Cancel |= CancelsNow();
     }
 
+    private WindowsQuestion? _question;   // the window's thread only
+
     /// <summary>Passes on a cancel, so Windows' administrator prompt is not shown for a job the person stopped.</summary>
     protected override void OnElevateBegin(ElevateBeginEventArgs args)
     {
         ArgumentNullException.ThrowIfNull(args);
         base.OnElevateBegin(args);
         args.Cancel |= CancelsNow();
+        if (args.Cancel) { return; }
+        OnWindow(window => _question = new WindowsQuestion(_handle, away => window.Away = away, TryLog, DesktopOnShow));
     }
 
     /// <summary>
@@ -146,6 +150,7 @@ public sealed partial class SetupApplication
         base.OnElevateComplete(args);
         OnWindow(window =>
         {
+            _question?.End();
             if (!window.IsVisible) { return; }   // IsActive does not tell: a focused button makes it true with another program in front
             TryLog("after Windows' prompt the window " + (ComeForward(window) ? "came to the front" : "stayed behind"));
         });

@@ -51,6 +51,12 @@ internal sealed class StandInEngine(bool installed, string? otherVersion = null)
     /// <summary>The look at the PC fails, as when Burn cannot read what is installed.</summary>
     public bool DetectFails { get; set; }
 
+    /// <summary>What happens just before Windows' permission prompt opens.</summary>
+    public Action? BeforeWindowsAsks { get; set; }
+
+    /// <summary>What happens while Windows' permission prompt is open.</summary>
+    public Action? WhileWindowsAsks { get; set; }
+
     /// <summary>Whether Windows needs a restart to finish the job.</summary>
     public bool NeedsRestart { get; set; }
 
@@ -163,7 +169,9 @@ internal sealed class StandInEngine(bool installed, string? otherVersion = null)
             // as ElevationElevate does: the end is reported after a no too, and after a cancel that kept the prompt away
             if (!cancel)
             {
+                BeforeWindowsAsks?.Invoke();
                 _ = s.OnElevateBegin(ref cancel);
+                if (!cancel) { WhileWindowsAsks?.Invoke(); }
                 _ = s.OnElevateComplete(cancel || RefuseElevation ? unchecked((int)0x80070642) : 0);
             }
             if (!cancel && !RefuseElevation) { _ = s.OnProgress(50, 50, ref cancel); }
