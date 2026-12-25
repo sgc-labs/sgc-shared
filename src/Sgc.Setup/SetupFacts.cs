@@ -10,6 +10,7 @@
 // permission to convey the resulting work. Corresponding Source for a non-source form of
 // such a combination shall include the source code for the parts of those libraries used
 // as well as that of the covered work.
+using System.Windows;
 using System.Windows.Media;
 using Sgc.Shell.Design;
 
@@ -226,6 +227,12 @@ public sealed record SetupFacts(string AppName, Func<ImageSource> Mark, SetupWor
 {
     /// <summary>Stands beside the ring in the picture (<see cref="RingPicture.Craft"/>); null draws the ring alone.</summary>
     public Func<CraftLook, Drawing>? Craft { get; init; }
+
+    /// <summary>
+    /// Makes the app's own picture, which then stands in the ring's place, no higher than its <c>MaxHeight</c>; null keeps the ring, and so
+    /// does one that cannot be made.
+    /// </summary>
+    public Func<FrameworkElement>? Picture { get; init; }
 
     /// <summary>An https page opened as the person signed in; empty for no link.</summary>
     public string LicencePage { get; init; } = string.Empty;

@@ -53,6 +53,21 @@ public partial class ProgressWindow : Window
         set => _headlines = value ?? throw new ArgumentNullException(nameof(value));
     }
 
+    /// <summary>
+    /// The app's own picture across the top of the window, as high as it asks for; none for a window without one. Set it before the window
+    /// is shown.
+    /// </summary>
+    public FrameworkElement? Picture
+    {
+        get => APicture.Content as FrameworkElement;
+        set
+        {
+            APicture.Content = value;
+            APage.Margin = new Thickness(28, value is null ? 32 : 24, 28, 24);
+            WindowBar.GetBar(this)?.StandOver(value is null ? BarOver.Page : BarOver.Picture);
+        }
+    }
+
     /// <summary>Creates the window, waiting for approval.</summary>
     public ProgressWindow()
     {

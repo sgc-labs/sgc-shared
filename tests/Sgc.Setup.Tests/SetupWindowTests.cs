@@ -97,6 +97,37 @@ public sealed class SetupWindowTests
 
     /// <summary>One size for every page, wider from 150% text, and never taller than the screen:
     /// the window does not jump from page to page.</summary>
+    [Fact]
+    public void AnAppsOwnPictureStandsInTheRingsPlaceNoHigherThanItMayBe() => Sta.Run(() =>
+    {
+        Border picture = new() { MaxHeight = 110 };
+        SetupWindow w = new(Facts with { Picture = () => picture });
+        w.Present(SetupScreens.For(SetupStep.Done, SetupJob.Install, SetupRefusal.None, Words));
+        Looks.ShowOutOfSight(w);
+        try
+        {
+            Looks.Settle(w);
+            Assert.False(w.APicture.IsVisible);
+            Assert.InRange(picture.ActualHeight, 46, 110);
+            Assert.Equal(w.AFill.ActualWidth, picture.ActualWidth, 0.5);
+            Assert.True(Box(w, picture).Bottom <= Box(w, w.AHero).Top);
+        }
+        finally
+        {
+            w.MayClose = true;
+            w.Close();
+        }
+    });
+
+    [Fact]
+    public void APictureThatCannotBeMadeLeavesTheRing() => Sta.Run(() =>
+    {
+        SetupWindow w = new(Facts with { Picture = () => throw new InvalidOperationException() });
+        Assert.Equal(Visibility.Visible, w.APicture.Visibility);
+        w.MayClose = true;
+        w.Close();
+    });
+
     [Theory]
     [InlineData(100, 420, 440)]
     [InlineData(149, 420, 0)]

@@ -48,6 +48,7 @@ public sealed partial class SetupWindow : Window
         // the function, not the picture: the bar makes the mark again when Windows' theme or high contrast changes
         WindowBar.Give(this, facts.Mark, moves: false, BarOver.Picture, facts.AppName + " setup");
         APicture.Craft = Safe(facts.Craft);
+        if (Made(facts.Picture) is { } picture) { PutPicture(picture); }
         ALineSaid.SaidBy = ASaid.SaidBy = ANotSaved.SaidBy = AHero;
         ShowLinkWords();
         ALicence.Click += (_, _) => PressLink(SetupLink.Licence);
@@ -436,6 +437,21 @@ public sealed partial class SetupWindow : Window
         catch (Exception e) when (e is not OutOfMemoryException) { return new DrawingGroup(); }
 #pragma warning restore CA1031
     };
+
+    private static FrameworkElement? Made(Func<FrameworkElement>? picture)
+    {
+#pragma warning disable CA1031   // as above
+        try { return picture?.Invoke(); }
+        catch (Exception e) when (e is not OutOfMemoryException) { return null; }
+#pragma warning restore CA1031
+    }
+
+    private void PutPicture(FrameworkElement picture)
+    {
+        APicture.Visibility = Visibility.Collapsed;
+        APictureRow.MaxHeight = Math.Min(APictureRow.MaxHeight, picture.MaxHeight);
+        _ = AFill.Children.Add(picture);
+    }
 
     private static void Dress(Button button, SetupButton what, SetupScreen screen, SetupWords words)
     {

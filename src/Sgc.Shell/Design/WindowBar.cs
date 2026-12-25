@@ -85,11 +85,11 @@ public sealed class WindowBar : Grid
 
     private readonly Func<ImageSource> _draw;
 
-    private readonly BarOver _over;
+    private BarOver _over;
 
     private WindowBar(Window window, Func<ImageSource> mark, bool moves, BarOver over, string? name)
     {
-        (_window, _draw, _over) = (window, mark, over);
+        (_window, _draw) = (window, mark);
         bool sizes = window.ResizeMode is ResizeMode.CanResize or ResizeMode.CanResizeWithGrip;
         _chrome = new WindowChrome
         {
@@ -101,7 +101,7 @@ public sealed class WindowBar : Grid
             ResizeBorderThickness = sizes ? SystemParameters.WindowResizeBorderThickness : default,
         };
 
-        SetResourceReference(BackgroundProperty, over == BarOver.Page ? "Brand.TitleBar" : "Brand.TitleBarSky");
+        StandOver(over);
         foreach (GridLength width in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto })
         {
             ColumnDefinitions.Add(new ColumnDefinition { Width = width });
@@ -193,6 +193,13 @@ public sealed class WindowBar : Grid
         window.SourceInitialized += (_, _) => before = new Size(window.ActualWidth, window.ActualHeight);
         WindowChrome.SetWindowChrome(window, bar._chrome);
         window.SourceInitialized += (_, _) => bar.Begin(before);
+    }
+
+    /// <summary>Takes the colour for what the bar stands over. Only before the window is shown: Windows' edge is coloured then.</summary>
+    internal void StandOver(BarOver over)
+    {
+        _over = over;
+        SetResourceReference(BackgroundProperty, over == BarOver.Page ? "Brand.TitleBar" : "Brand.TitleBarSky");
     }
 
     /// <summary>

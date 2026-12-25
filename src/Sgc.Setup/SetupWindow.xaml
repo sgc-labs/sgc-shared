@@ -52,7 +52,7 @@
                     <ResourceDictionary Source="pack://application:,,,/Sgc.Shell;component/Design/BrandParts.xaml" />
                 </Grid.Resources>
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="1000*" MaxHeight="160" />
+                    <RowDefinition x:Name="APictureRow" Height="1000*" MaxHeight="160" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>

@@ -160,29 +160,32 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="d:TrayCard">
-                    <Border Background="{DynamicResource Brand.Card}" BorderBrush="{DynamicResource Brand.BorderControl}" BorderThickness="1" CornerRadius="{DynamicResource Brand.Radius.Card}" Padding="16,12">
+                    <Border Background="{DynamicResource Brand.Card}" BorderBrush="{DynamicResource Brand.BorderControl}" BorderThickness="1" CornerRadius="{DynamicResource Brand.Radius.Card}">
                         <StackPanel>
-                            <TextBlock Text="{TemplateBinding AppName}" Style="{DynamicResource Brand.Style.Text.Secondary}" TextWrapping="Wrap" />
-                            <DockPanel Margin="0,4,0,0">
-                                <Grid x:Name="AFirstLine" VerticalAlignment="Top">
-                                    <!-- as high as one line of the words, so the shape stands in the middle of the first one -->
-                                    <TextBlock Text=" " Style="{DynamicResource Brand.Style.Text.Subtitle}" />
-                                    <d:StateMark x:Name="AShape" Style="{DynamicResource Brand.Style.StateMark}" Level="{TemplateBinding Level}" Margin="0,0,8,0" VerticalAlignment="Center" />
-                                </Grid>
-                                <TextBlock Text="{TemplateBinding State}" Style="{DynamicResource Brand.Style.Text.Subtitle}" TextWrapping="Wrap" />
-                            </DockPanel>
-                            <StackPanel x:Name="AToday">
-                                <TextBlock Text="{TemplateBinding FiguresTitle}" Style="{DynamicResource Brand.Style.Text.Secondary}" TextWrapping="Wrap" Margin="0,12,0,0" />
-                                <ItemsControl ItemsSource="{TemplateBinding Figures}" Focusable="False">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <shell:EdgeRow Gap="8" Margin="0,4,0,0">
-                                                <TextBlock Text="{Binding Label}" Style="{DynamicResource Brand.Style.Text.Body}" />
-                                                <TextBlock Text="{Binding Value}" Style="{DynamicResource Brand.Style.Text.Body}" FontWeight="SemiBold" />
-                                            </shell:EdgeRow>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
+                            <ContentPresenter x:Name="APicture" Content="{TemplateBinding Picture}" />
+                            <StackPanel Margin="16,12">
+                                <TextBlock Text="{TemplateBinding AppName}" Style="{DynamicResource Brand.Style.Text.Secondary}" TextWrapping="Wrap" />
+                                <DockPanel Margin="0,4,0,0">
+                                    <Grid x:Name="AFirstLine" VerticalAlignment="Top">
+                                        <!-- as high as one line of the words, so the shape stands in the middle of the first one -->
+                                        <TextBlock Text=" " Style="{DynamicResource Brand.Style.Text.Subtitle}" />
+                                        <d:StateMark x:Name="AShape" Style="{DynamicResource Brand.Style.StateMark}" Level="{TemplateBinding Level}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                    </Grid>
+                                    <TextBlock Text="{TemplateBinding State}" Style="{DynamicResource Brand.Style.Text.Subtitle}" TextWrapping="Wrap" />
+                                </DockPanel>
+                                <StackPanel x:Name="AToday">
+                                    <TextBlock Text="{TemplateBinding FiguresTitle}" Style="{DynamicResource Brand.Style.Text.Secondary}" TextWrapping="Wrap" Margin="0,12,0,0" />
+                                    <ItemsControl ItemsSource="{TemplateBinding Figures}" Focusable="False">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <shell:EdgeRow Gap="8" Margin="0,4,0,0">
+                                                    <TextBlock Text="{Binding Label}" Style="{DynamicResource Brand.Style.Text.Body}" />
+                                                    <TextBlock Text="{Binding Value}" Style="{DynamicResource Brand.Style.Text.Body}" FontWeight="SemiBold" />
+                                                </shell:EdgeRow>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
                             </StackPanel>
                         </StackPanel>
                     </Border>

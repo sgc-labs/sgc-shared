@@ -14,6 +14,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
+using System.Windows.Media;
 using Sgc.Core;
 
 namespace Sgc.Shell.Design;
@@ -92,6 +93,17 @@ public sealed class TrayCard : Control
         DependencyProperty.Register(nameof(Figures), typeof(IReadOnlyList<TrayFigure>), typeof(TrayCard),
             new PropertyMetadata(null, OnWords));
 
+    /// <summary>The app's own picture across the top of the card; none draws no picture.</summary>
+    public static readonly DependencyProperty PictureProperty =
+        DependencyProperty.Register(nameof(Picture), typeof(FrameworkElement), typeof(TrayCard), new PropertyMetadata(null, OnPicture));
+
+    /// <summary>The app's own picture across the top of the card; none draws no picture.</summary>
+    public FrameworkElement? Picture
+    {
+        get => (FrameworkElement?)GetValue(PictureProperty);
+        set => SetValue(PictureProperty, value);
+    }
+
     private const double Wide = 280, Bigger = 1.5;
 
     /// <summary>Creates the card with its own look.</summary>
@@ -128,6 +140,25 @@ public sealed class TrayCard : Control
             words += ". " + card.FiguresTitle + ": " + string.Join(", ", figures.Select(f => f.Label + " " + f.Value));
         }
         AutomationProperties.SetName(card, words);
+    }
+
+    private static void OnPicture(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.OldValue is FrameworkElement old) { old.SizeChanged -= RoundTop; }
+        if (e.NewValue is not FrameworkElement picture) { return; }
+        picture.SizeChanged += RoundTop;
+        Round(picture);
+    }
+
+    private static void RoundTop(object sender, SizeChangedEventArgs e) => Round((FrameworkElement)sender);
+
+    // the card's own corners, less its edge; the lower two lie below the picture, so its foot stays square
+    private static void Round(FrameworkElement picture)
+    {
+        double corner = Math.Max(0, picture.TryFindResource("Brand.Radius.Card") is CornerRadius card ? card.TopLeft - 1 : 0);
+        RectangleGeometry top = new(new Rect(0, 0, picture.ActualWidth, picture.ActualHeight + corner), corner, corner);
+        top.Freeze();
+        picture.Clip = top;
     }
 
     private sealed class Peer(TrayCard owner) : FrameworkElementAutomationPeer(owner)
