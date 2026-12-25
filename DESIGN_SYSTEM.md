@@ -280,7 +280,7 @@ Only the family's controls, from `Sgc.Shell`. An app that needs one the family l
 - **Keys** (`TrayKeys`): Enter and Space on the icon do what a click does, once for each press. Shift+F10, and the menu key where Windows passes it on, open the menu with the keyboard on its first entry. After a right click no entry is marked, and the arrows and Esc work.
 - **Card on pointing** (`TrayCard`): 280 wide, the app's picture if it has one, the name, the state and today's figures, with the hour they go up to where they are older ("Today, up to 14:00"). It never takes the keyboard and holds nothing to press; whatever it shows is also in the main window. It opens 8 clear of the taskbar, or of the box of hidden icons, so it covers no icon.
   - The icon is added under the app's name, and Windows 11 calls it by that alone; the menu's first line says the state.
-  - `StatusCard` is the same for something that measures: what it is about, the state, one figure to a row, one thing to do, then a second figure under a line. What is empty takes no room, and it widens with the text, up to 560.
+  - `StatusCard` is the same for something that measures: what it is about, the state, one figure to a row, one thing to do, then a second figure under a line. A small picture (`Foot`) may stand under the figures; a screen reader is not told of it, so the words above say the same. What is empty takes no room, and it widens with the text, up to 560.
 - **Notifications:** only for a change a person must act on or would otherwise miss (the app staying in the tray when its window closes); one sentence; never for routine success.
 
 ## 9. Motion

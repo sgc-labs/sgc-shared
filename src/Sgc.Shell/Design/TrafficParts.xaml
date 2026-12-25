@@ -146,6 +146,7 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
+                            <ContentPresenter x:Name="AFoot" Content="{TemplateBinding Foot}" Margin="0,8,0,0" />
                             <TextBlock x:Name="AAdvice" Text="{Binding Advice}" Style="{DynamicResource Brand.Style.Text.Secondary}" TextWrapping="Wrap" Margin="0,8,0,0" />
                             <StackPanel x:Name="ASecond">
                                 <Separator x:Name="ARule" Style="{DynamicResource Brand.Style.Divider}" Margin="0,12,0,8" />

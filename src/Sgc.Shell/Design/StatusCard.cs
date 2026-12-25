@@ -64,6 +64,11 @@ public sealed class StatusCard : Control
         DependencyProperty.Register(nameof(Facts), typeof(StatusFacts), typeof(StatusCard),
             new PropertyMetadata(new StatusFacts(), OnFacts, static (_, value) => value ?? new StatusFacts()));
 
+    /// <summary>A picture under the figures, or null. A screen reader is not told of it.</summary>
+    public static readonly DependencyProperty FootProperty =
+        DependencyProperty.Register(nameof(Foot), typeof(UIElement), typeof(StatusCard),
+            new PropertyMetadata(null, static (d, _) => ((StatusCard)d).Fill()));
+
     private const double Wide = 280, Widest = 2;
 
     /// <summary>Creates the card with its own look.</summary>
@@ -75,6 +80,9 @@ public sealed class StatusCard : Control
 
     /// <summary>What it says.</summary>
     public StatusFacts Facts { get => (StatusFacts)GetValue(FactsProperty); set => SetValue(FactsProperty, value); }
+
+    /// <summary>A picture under the figures, or null. A screen reader is not told of it.</summary>
+    public UIElement? Foot { get => (UIElement?)GetValue(FootProperty); set => SetValue(FootProperty, value); }
 
     /// <inheritdoc />
     public override void OnApplyTemplate()
@@ -108,6 +116,7 @@ public sealed class StatusCard : Control
         Shown("AFirstLine", facts.Level is not null);
         if (facts.Level is { } level && GetTemplateChild("AShape") is StateMark shape) { shape.Level = level; }
         Shown("AFigures", facts.Figures.Count > 0);
+        Shown("AFoot", Foot is not null);
         Shown("AAdvice", facts.Advice.Length > 0);
         Shown("ASecond", facts.Second is not null);
         Shown("ASecondNote", facts.SecondNote.Length > 0);

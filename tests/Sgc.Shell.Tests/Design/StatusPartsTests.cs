@@ -72,6 +72,34 @@ public sealed class StatusPartsTests
     });
 
     [Fact]
+    public void APictureStandsUnderTheFiguresAndIsNotReadOut() => Sta.Run(() =>
+    {
+        foreach (BrandMode mode in PartSheet.Modes)
+        {
+            StatusCard card = new() { Facts = s_full, HorizontalAlignment = HorizontalAlignment.Left };
+            using PartSheet sheet = new(card, mode, 320);
+            double without = card.ActualHeight;
+            string heard = UIElementAutomationPeer.CreatePeerForElement(card).GetName();
+
+            Border picture = new() { Height = 20, Background = Brushes.Gray, Child = new TextBlock { Text = "A picture" } };
+            card.Foot = picture;
+            Looks.Settle(sheet.Window);
+            _ = sheet.Draw("status-foot", 1);
+            Assert.Equal(without + 28, card.ActualHeight, 0.7);   // the picture and the gap above it
+            TextBlock figure = PartSheet.Every(card).OfType<TextBlock>().Single(t => t.Text == "0%");
+            TextBlock advice = PartSheet.Every(card).OfType<TextBlock>().Single(t => t.Text == s_full.Advice);
+            Assert.True(sheet.Place(picture).Top >= sheet.Place(figure).Bottom);
+            Assert.True(sheet.Place(picture).Bottom <= sheet.Place(advice).Top);
+            Assert.Equal(heard, UIElementAutomationPeer.CreatePeerForElement(card).GetName());
+            _ = Assert.Single(Looks.ControlView(sheet.Window), p => p.GetName().Length > 0);
+
+            card.Foot = null;
+            Looks.Settle(sheet.Window);
+            Assert.Equal(without, card.ActualHeight, 0.7);
+        }
+    });
+
+    [Fact]
     public void WhatIsEmptyTakesNoRoomAndComesBack() => Sta.Run(() =>
     {
         StatusCard card = new() { Facts = new() { State = "Measuring…" } };
