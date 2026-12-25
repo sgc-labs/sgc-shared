@@ -16,8 +16,8 @@ using System.Windows.Media;
 namespace Sgc.Shell.Design;
 
 /// <summary>
-/// The dot beside "Down" or "Up": download in <c>ChartUse</c>, upload in <c>ChartSecond</c>. In high contrast upload's is a ring, so the
-/// two differ by more than colour.
+/// The short line beside "Down" or "Up": download in <c>ChartUse</c>, upload in <c>ChartSecond</c>. In high contrast upload's is dashed, so
+/// the two differ by more than colour.
 /// </summary>
 public sealed class SeriesKey : FrameworkElement
 {
@@ -30,14 +30,13 @@ public sealed class SeriesKey : FrameworkElement
         DependencyProperty.Register("Fill", typeof(Brush), typeof(SeriesKey),
             new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
 
-    private const double Size = 9, Ring = 2;
+    private const double Wide = 14, High = 3, Dash = 5;
 
-    private static double Across => Size * Math.Min(TextScale.Factor, 1.5);
-
-    /// <summary>The text size is set only so that the key hears of a new one: it grows with the words, up to half as big again.</summary>
+    /// <summary>Creates the key. It grows with the words, up to half as big again.</summary>
     public SeriesKey()
     {
-        TextScale.SetFontSize(this, 14);
+        TextScale.SetZoomLimit(this, 1.5);
+        TextScale.SetZoom(this, true);
         Paint();
     }
 
@@ -45,16 +44,18 @@ public sealed class SeriesKey : FrameworkElement
     public bool Up { get => (bool)GetValue(UpProperty); set => SetValue(UpProperty, value); }
 
     /// <inheritdoc />
-    protected override Size MeasureOverride(Size availableSize) => new(Across, Across);
+    protected override Size MeasureOverride(Size availableSize) => new(Wide, High);
 
     /// <inheritdoc />
     protected override void OnRender(DrawingContext drawingContext)
     {
         Brush? fill = (Brush?)GetValue(FillProperty);
-        double half = Across / 2;
-        Point middle = new(ActualWidth / 2, ActualHeight / 2);
-        if (Up && Contrast.IsHigh) { drawingContext.DrawEllipse(null, new Pen(fill, Ring), middle, half - (Ring / 2), half - (Ring / 2)); }
-        else { drawingContext.DrawEllipse(fill, null, middle, half, half); }
+        if (Up && Contrast.IsHigh)
+        {
+            drawingContext.DrawRectangle(fill, null, new Rect(0, 0, Dash, High));
+            drawingContext.DrawRectangle(fill, null, new Rect(Wide - Dash, 0, Dash, High));
+        }
+        else { drawingContext.DrawRoundedRectangle(fill, null, new Rect(0, 0, Wide, High), High / 2, High / 2); }
     }
 
     private void Paint() => SetResourceReference(FillProperty, Up ? "Brand.ChartSecond" : "Brand.ChartUse");

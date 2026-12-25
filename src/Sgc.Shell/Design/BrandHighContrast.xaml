@@ -98,6 +98,8 @@
     <SolidColorBrush x:Key="Brand.ChartLimit" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
     <!-- a live graph's second line (upload, beside ChartUse for download): the text colour, drawn dashed -->
     <SolidColorBrush x:Key="Brand.ChartSecond" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+    <!-- what stands behind the bars of the time pointed at, an outline -->
+    <SolidColorBrush x:Key="Brand.ChartMark" Color="{DynamicResource {x:Static SystemColors.HotTrackColorKey}}" />
 
     <!-- no brand colours: the hairline and the working emblem's ring are in the text colour, as the highlight colour means selection and
          focus -->

@@ -59,8 +59,11 @@ public sealed record TrafficSpan(string Name, int Room, int Page, string Each, I
     /// <summary>The words under the bars: at the left, in the middle, at the right.</summary>
     public (string From, string Middle, string To) Ends { get; init; } = (string.Empty, string.Empty, string.Empty);
 
-    /// <summary>What stands under the bars while nothing is pointed at or chosen; '' for the last one's words.</summary>
+    /// <summary>What stands under the bars while nothing is pointed at or chosen. With '' no words stand there at all.</summary>
     public string AtRest { get; init; } = string.Empty;
+
+    /// <summary>A second line under <see cref="AtRest"/>, or ''.</summary>
+    public string MoreAtRest { get; init; } = string.Empty;
 
     /// <summary>What stands in place of the chart when there are no times.</summary>
     public string Nothing { get; init; } = "Nothing counted yet.";
@@ -157,8 +160,8 @@ public sealed class TrafficChart : Control
 
     internal void Point(double x)
     {
-        int at = x < 0 || _span is null || _list is null || _list.ActualWidth <= 0 ? -1 : (int)(x / _list.ActualWidth * _span.Room);
-        if (at >= Times.Count) { at = -1; }
+        int at = x < 0 || _span is null || _list is null || _list.ActualWidth <= 0 ? -1 : (int)(x / _list.ActualWidth * _span.Room) - (_span.Room - Times.Count);
+        if (at < 0 || at >= Times.Count) { at = -1; }
         if (at == _pointed) { return; }
         _pointed = at;
         Say();
@@ -185,9 +188,12 @@ public sealed class TrafficChart : Control
         if (holder is not null && !any) { BrandParts.PassOn(holder); }
         // the keyboard stays on its time when a new last one comes: going along would be said each time
         if (holder is not null && any && !other) { _chosen ??= _listed[_list.Items.IndexOf(holder)]; }
-        Shown("AHead", any || Lead is UIElement { Visibility: Visibility.Visible });   // another choice may have something to show
+        bool lead = Lead is UIElement { Visibility: Visibility.Visible };   // another choice may have something to show
+        Shown("AHead", any || lead);
         Shown("ATop", any);
-        Shown("ABody", any);
+        Shown("AWords", any && _span!.AtRest.Length > 0);
+        Shown("AList", any);
+        Shown("AEnds", any);
         Shown("ANothing", !any);
         Shown("ALatencyPart", latency);
         if (_span is not null && GetTemplateChild("ANothing") is SaidText nothing) { nothing.Text = _span.Nothing; }
@@ -199,12 +205,13 @@ public sealed class TrafficChart : Control
             Put("AMiddle", _span.Ends.Middle);
             Put("ATo", _span.Ends.To);
             Room("ASays", times.Select(static t => t.Words).Append(_span.AtRest));
-            Room("AMore", times.Select(static t => t.More));
+            Room("AMore", times.Select(static t => t.More).Append(_span.MoreAtRest));
             Room("ALatencySays", times.Select(static t => t.LatencyWords).Append(_span.LatencyAtRest));
             Shown("AMorePart", times.Any(static t => t.More.Length > 0));
             AutomationProperties.SetName(_list, _span.Name);
             AutomationProperties.SetHelpText(_list, _span.AtRest);
         }
+        else { _bars.ShowNone(low: lead); }
         if (latency)
         {
             _latency.Show(times, _span!.Room);
@@ -303,12 +310,12 @@ public sealed class TrafficChart : Control
         if (_list is null || _bars is null || _latency is null || _span is null) { return; }
         for (int i = 0; i < _list.Items.Count; i++) { ((ListBoxItem)_list.Items[i]).IsTabStop = i == _list.SelectedIndex; }
         int said = _pointed >= 0 ? _pointed
-            : _list.IsKeyboardFocusWithin || (_chosen is not null && _span.AtRest.Length == 0) ? _list.SelectedIndex
+            : _list.IsKeyboardFocusWithin ? _list.SelectedIndex
             : -1;
         (_bars.Marked, _latency.Marked) = (said, said);
-        TrafficTime? one = said >= 0 ? Times[said] : _span.AtRest.Length == 0 && Times.Count > 0 ? Times[Times.Count - 1] : null;
+        TrafficTime? one = said >= 0 ? Times[said] : null;
         Put("ASays", one?.Words ?? _span.AtRest);
-        Put("AMore", one?.More ?? string.Empty);
+        Put("AMore", one?.More ?? _span.MoreAtRest);
         Put("ALatencySays", said >= 0 && one!.LatencyWords.Length > 0 ? one.LatencyWords : _span.LatencyAtRest);
     }
 

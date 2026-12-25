@@ -96,6 +96,8 @@
     <SolidColorBrush x:Key="Brand.ChartLimit" Color="#F2C230" />
     <!-- a live graph's second line (upload, beside ChartUse for download) -->
     <SolidColorBrush x:Key="Brand.ChartSecond" Color="#E76624" />
+    <!-- what stands behind the bars of the time pointed at -->
+    <SolidColorBrush x:Key="Brand.ChartMark" Color="#2BF2F4F6" />
 
     <!-- the logo's own two colours -->
     <SolidColorBrush x:Key="Brand.Blue" Color="#338CED" />

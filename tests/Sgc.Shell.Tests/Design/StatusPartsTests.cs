@@ -161,10 +161,10 @@ public sealed class StatusPartsTests
             up.InvalidateVisual();
             Looks.Pixels pixels = sheet.Draw("keys", 1);
             Rect a = sheet.Place(down), b = sheet.Place(up);
-            Assert.Equal(sheet.Colour("Brand.ChartUse"), pixels.At((int)(a.Left + 4), (int)(a.Top + 4)));
-            Assert.Equal(sheet.Colour(mode == BrandMode.HighContrast ? "Brand.Window" : "Brand.ChartSecond"),
-                pixels.At((int)(b.Left + 4), (int)(b.Top + 4)));
-            Assert.Equal(sheet.Colour("Brand.ChartSecond"), pixels.At((int)(b.Left + 1), (int)(b.Top + 4)));   // the ring
+            Assert.Equal((new Size(14, 3), new Size(14, 3)), (a.Size, b.Size));
+            Color Middle(Rect at, double x) => pixels.At((int)(at.Left + x), (int)(at.Top + 1));
+            Assert.Equal((sheet.Colour("Brand.ChartUse"), sheet.Colour("Brand.ChartSecond")), (Middle(a, 7), Middle(b, 3)));
+            Assert.Equal(sheet.Colour(mode == BrandMode.HighContrast ? "Brand.Window" : "Brand.ChartSecond"), Middle(b, 7));   // dashed
         }
     });
 }

@@ -16,22 +16,28 @@ using System.Windows.Media;
 namespace Sgc.Shell.Design;
 
 /// <summary>
-/// The bars of <see cref="TrafficChart"/>: download above one line, upload below it, on one scale. What is still counting is an outline,
-/// and a time nobody counted is a gap. The marked one has a plate and a line at the foot, so it shows also where there is no bar.
+/// The bars of <see cref="TrafficChart"/> on the ground, against the sky: download above it, upload below it, on one scale. What is still
+/// counting is an outline, and what nobody counted is a gap. With no times there is only the sky and the ground.
 /// </summary>
 internal sealed class TrafficBars : FrameworkElement
 {
-    private const double Tall = 112, LowTall = 64, Between = 3, Corner = 3, OutlineWidth = 2, MarkHeight = 3, Headroom = 5;
+    private const double Tall = 116, Ground = 96, LowTall = 86, LowGround = 72, Headroom = 12, NoneTall = 76, NoneLowTall = 40;
+    private const double Share = 0.62, Corner = 2, OutlineWidth = 1.5, LeastMark = 3, HighMark = 2;
 
     /// <summary>Narrower than this, the bars stand edge to edge: the space between them would take most of each.</summary>
     private const double Wide = 6;
 
     public static readonly DependencyProperty DownProperty = Colour(nameof(Down));
     public static readonly DependencyProperty UpProperty = Colour(nameof(Up));
-    public static readonly DependencyProperty LineProperty = Colour(nameof(Line));
     public static readonly DependencyProperty FootProperty = Colour(nameof(Foot));
     public static readonly DependencyProperty MarkProperty = Colour(nameof(Mark));
-    public static readonly DependencyProperty PlateProperty = Colour(nameof(Plate));
+    public static readonly DependencyProperty StarProperty = Colour(nameof(Star));
+    public static readonly DependencyProperty BesideProperty = DependencyProperty.Register(nameof(Beside), typeof(Thickness), typeof(TrafficBars),
+        new FrameworkPropertyMetadata(default(Thickness), FrameworkPropertyMetadataOptions.AffectsRender));
+
+    /// <summary>The faint stars of a dark sky: the share of the width, the way down, how wide, how strong.</summary>
+    private static readonly (double Across, double Down, double Radius, double Strength)[] s_stars =
+        [(0.11, 14, 0.8, 0.5), (0.33, 30, 0.6, 0.35), (0.588, 10, 0.9, 0.5), (0.788, 26, 0.7, 0.4), (0.94, 12, 0.8, 0.45)];
 
     private IReadOnlyList<TrafficTime> _times = [];
     private int _room = 1, _marked = -1;
@@ -46,17 +52,17 @@ internal sealed class TrafficBars : FrameworkElement
     /// <summary>The bars below it.</summary>
     public Brush? Up { get => (Brush?)GetValue(UpProperty); set => SetValue(UpProperty, value); }
 
-    /// <summary>The thin lines at both ends of the scale.</summary>
-    public Brush? Line { get => (Brush?)GetValue(LineProperty); set => SetValue(LineProperty, value); }
-
     /// <summary>The line the bars stand on.</summary>
     public Brush? Foot { get => (Brush?)GetValue(FootProperty); set => SetValue(FootProperty, value); }
 
-    /// <summary>The line at the foot of the marked one.</summary>
+    /// <summary>What stands behind the marked one: faint, and only its outline in high contrast.</summary>
     public Brush? Mark { get => (Brush?)GetValue(MarkProperty); set => SetValue(MarkProperty, value); }
 
-    /// <summary>What stands behind the marked one.</summary>
-    public Brush? Plate { get => (Brush?)GetValue(PlateProperty); set => SetValue(PlateProperty, value); }
+    /// <summary>The stars.</summary>
+    public Brush? Star { get => (Brush?)GetValue(StarProperty); set => SetValue(StarProperty, value); }
+
+    /// <summary>How far the ground runs on at the left and at the right.</summary>
+    public Thickness Beside { get => (Thickness)GetValue(BesideProperty); set => SetValue(BesideProperty, value); }
 
     /// <summary>The marked one, -1 for none.</summary>
     internal int Marked
@@ -73,8 +79,8 @@ internal sealed class TrafficBars : FrameworkElement
     /// <summary>The bytes that the height above the line stands for.</summary>
     internal double Top { get; private set; } = 1000;
 
-    /// <summary>The share of the height above the line: half when more than a third as much goes up as comes down.</summary>
-    internal double Above { get; private set; } = 0.75;
+    /// <summary>The share of the height above the ground: half when more goes up than there is room for below.</summary>
+    internal double Above { get; private set; } = 1;
 
     private static DependencyProperty Colour(string name) =>
         DependencyProperty.Register(name, typeof(Brush), typeof(TrafficBars),
@@ -83,21 +89,29 @@ internal sealed class TrafficBars : FrameworkElement
     /// <summary>Shows these times, with room for as many as the span says.</summary>
     internal void Show(IReadOnlyList<TrafficTime> times, TrafficSpan span)
     {
-        (_times, _room, _counting) = (times, span.Room, span.LastIsCounting);
+        (_times, _room, _counting, _low) = (times, span.Room, span.LastIsCounting, span.Low);
+        double tall = _low ? LowTall : Tall, ground = _low ? LowGround : Ground;
         double down = times.Max(static t => t.Count?.Down ?? 0), up = times.Max(static t => t.Count?.Up ?? 0);
-        Above = up > down / 3 ? 0.5 : 0.75;
-        Top = DayChart.Top(Math.Max(1000, Math.Max(down, up * Above / (1 - Above))));
-        if (_low != span.Low)
-        {
-            _low = span.Low;
-            InvalidateMeasure();
-        }
+        Above = up > down * (tall - ground) / (ground - Headroom) ? 0.5 : ground / tall;
+        double over = (tall * Above) - Headroom;
+        Top = DayChart.Top(Math.Max(1000, Math.Max(down, up * over / (tall * (1 - Above)))));
+        InvalidateMeasure();
+        InvalidateVisual();
+    }
+
+    /// <summary>Shows that there are none.</summary>
+    /// <param name="low">Whether something stands above in the same sky.</param>
+    internal void ShowNone(bool low)
+    {
+        (_times, _low, Above) = ([], low, 1);
+        InvalidateMeasure();
         InvalidateVisual();
     }
 
     /// <inheritdoc />
     protected override Size MeasureOverride(Size availableSize) =>
-        new(double.IsInfinity(availableSize.Width) ? 0 : availableSize.Width, (_low ? LowTall : Tall) * Math.Min(TextScale.Factor, 1.5));
+        new(double.IsInfinity(availableSize.Width) ? 0 : availableSize.Width,
+            (_times.Count == 0 ? (_low ? NoneLowTall : NoneTall) : _low ? LowTall : Tall) * Math.Min(TextScale.Factor, 1.5));
 
     /// <inheritdoc />
     protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
@@ -111,52 +125,69 @@ internal sealed class TrafficBars : FrameworkElement
     {
         double dot = 1 / VisualTreeHelper.GetDpi(this).DpiScaleX, width = ActualWidth, height = ActualHeight, slot = width / _room;
         double Whole(double v) => Math.Round(v / dot) * dot;   // on a whole dot of the screen, so every edge is sharp
-        double thin = Math.Max(dot, Whole(1)), line = Whole(height * Above), room = line - thin - Headroom;
-        if (room <= 0 || slot <= 0) { return; }
-        bool wide = slot > Wide;
-        double side = wide ? Math.Max(dot, Whole(Between / 2)) : 0, edge = Math.Max(dot, Whole(OutlineWidth)), mark = Whole(MarkHeight);
-        drawingContext.DrawRectangle(Line, null, new Rect(0, 0, width, thin));
-        drawingContext.DrawRectangle(Line, null, new Rect(0, height - thin, width, thin));
-        if (_marked >= 0 && _marked < _times.Count)
+        double thin = Math.Max(dot, Whole(1)), line = Math.Min(Whole(height * Above), height - thin);
+        bool none = _times.Count == 0;
+        double grown = none ? 1 : height / (_low ? LowTall : Tall), room = line - (Headroom * grown);
+        bool high = Contrast.IsHigh;
+        Stars();
+        if (room > 0 && slot > 0) { Bars(); }
+        drawingContext.DrawRectangle(Foot, null, new Rect(-Beside.Left, line, width + Beside.Left + Beside.Right, thin));
+
+        void Stars()
         {
-            drawingContext.DrawRectangle(Plate, null, Strip(_marked, thin, height - (2 * thin)));
+            if (high) { return; }
+            foreach ((double across, double down, double radius, double strength) in s_stars)
+            {
+                drawingContext.PushOpacity(strength);
+                drawingContext.DrawEllipse(Star, null, new Point(across * width, none ? down + 8 : down * grown), radius, radius);
+                drawingContext.Pop();
+            }
         }
-        for (int i = 0; i < _times.Count; i++)
+
+        void Bars()
         {
-            if (_times[i].Count is not { } count) { continue; }
-            double left = Whole(i * slot) + side, right = Whole((i + 1) * slot) - side;
-            if (right <= left) { continue; }   // narrower than a dot
-            bool open = wide && _counting && i == _times.Count - 1;
-            Bar(Down, new Rect(left, line - Long(count.Down), right - left, Long(count.Down)), up: true, open);
-            Bar(Up, new Rect(left, line + thin, right - left, Long(count.Up)), up: false, open);
+            bool wide = slot > Wide;
+            double side = wide ? Math.Max(dot, Whole(slot * (1 - Share) / 2)) : 0, edge = Math.Max(dot, Whole(OutlineWidth));
+            int before = _room - _times.Count;
+            if (_marked >= 0 && _marked < _times.Count) { Marker(before + _marked); }
+            for (int i = 0; i < _times.Count; i++)
+            {
+                if (_times[i].Count is not { } count) { continue; }
+                double left = Whole((before + i) * slot) + side, right = Whole((before + i + 1) * slot) - side;
+                if (right <= left) { continue; }   // narrower than a dot
+                bool open = wide && _counting && i == _times.Count - 1;
+                Bar(Down, new Rect(left, line - Long(count.Down), right - left, Long(count.Down)), true, open, edge);
+                double below = Math.Min(Long(count.Up), height - line - thin);
+                Bar(Up, new Rect(left, line + thin, right - left, below), false, wide && (open || high), edge);
+            }
         }
-        drawingContext.DrawRectangle(Foot, null, new Rect(0, line, width, thin));
-        if (_marked >= 0 && _marked < _times.Count) { drawingContext.DrawRectangle(Mark, null, Strip(_marked, height - mark, mark)); }
 
         // what was counted is never nothing: a thin line at least
         double Long(double bytes) => Math.Max(thin, Whole(room * Math.Min(1, bytes / Top)));
 
         // a stretch narrower than three dots is still seen when it is marked
-        Rect Strip(int at, double top, double tall)
+        void Marker(int at)
         {
-            double left = Whole(at * slot), right = Math.Max(Whole((at + 1) * slot), left + (wide ? 0 : MarkHeight));
-            return new Rect(Math.Min(left, width - (right - left)), top, right - left, tall);
+            double left = Whole(at * slot), across = Math.Max(Whole((at + 1) * slot) - left, Math.Min(slot, 1) * LeastMark);
+            Rect strip = new(Math.Min(left, width - across), 0, across, height);
+            if (high && across > 4 * HighMark)
+            {
+                strip.Inflate(-HighMark / 2, -HighMark / 2);
+                drawingContext.DrawRectangle(null, new Pen(Mark, HighMark), strip);
+                return;
+            }
+            drawingContext.DrawRectangle(Mark, null, strip);
         }
 
-        void Bar(Brush? brush, Rect bar, bool up, bool open)
+        void Bar(Brush? brush, Rect bar, bool up, bool open, double edge)
         {
-            if (!wide)
+            if (slot <= Wide || bar.Height <= 0) { drawingContext.DrawRectangle(brush, null, bar); }
+            else if (!open || bar.Height <= 2 * edge || bar.Width <= 2 * edge) { drawingContext.DrawGeometry(brush, null, Shape(bar, up, true)); }
+            else
             {
-                drawingContext.DrawRectangle(brush, null, bar);
-                return;
+                Rect inner = new(bar.Left + (edge / 2), bar.Top + (up ? edge / 2 : 0), bar.Width - edge, bar.Height - (edge / 2));
+                drawingContext.DrawGeometry(null, new Pen(brush, edge), Shape(inner, up, false));
             }
-            if (!open || bar.Height <= 2 * edge || bar.Width <= 2 * edge)
-            {
-                drawingContext.DrawGeometry(brush, null, Shape(bar, up, true));
-                return;
-            }
-            Rect inner = new(bar.Left + (edge / 2), bar.Top + (up ? edge / 2 : 0), bar.Width - edge, bar.Height - (edge / 2));
-            drawingContext.DrawGeometry(null, new Pen(brush, edge), Shape(inner, up, false));
         }
     }
 

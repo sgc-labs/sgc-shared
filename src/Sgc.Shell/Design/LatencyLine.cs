@@ -21,11 +21,10 @@ namespace Sgc.Shell.Design;
 /// </summary>
 internal sealed class LatencyLine : FrameworkElement
 {
-    private const double Tall = 44, Thick = 1.75, MarkHeight = 6, LeastMark = 3, Headroom = 12, PointerWidth = 2;
+    private const double Tall = 36, Thick = 1.6, MarkHeight = 8, LeastMark = 4, Headroom = 11, PointerWidth = 2;
 
     public static readonly DependencyProperty StrokeProperty = Colour(nameof(Stroke));
     public static readonly DependencyProperty LostProperty = Colour(nameof(Lost));
-    public static readonly DependencyProperty LineProperty = Colour(nameof(Line));
     public static readonly DependencyProperty FootProperty = Colour(nameof(Foot));
     public static readonly DependencyProperty MarkProperty = Colour(nameof(Mark));
 
@@ -40,9 +39,6 @@ internal sealed class LatencyLine : FrameworkElement
 
     /// <summary>The marks where something was lost.</summary>
     public Brush? Lost { get => (Brush?)GetValue(LostProperty); set => SetValue(LostProperty, value); }
-
-    /// <summary>The thin line at the scale's top.</summary>
-    public Brush? Line { get => (Brush?)GetValue(LineProperty); set => SetValue(LineProperty, value); }
 
     /// <summary>The line at the foot.</summary>
     public Brush? Foot { get => (Brush?)GetValue(FootProperty); set => SetValue(FootProperty, value); }
@@ -98,7 +94,6 @@ internal sealed class LatencyLine : FrameworkElement
         double Whole(double v) => Math.Round(v / dot) * dot;
         double thin = Math.Max(dot, Whole(1)), foot = height - thin, room = foot - Headroom;
         if (room <= 0 || slot <= 0) { return; }
-        drawingContext.DrawRectangle(Line, null, new Rect(0, 0, width, thin));
         if (_marked >= 0 && _marked < _times.Count)
         {
             drawingContext.DrawRectangle(Mark, null,
@@ -123,12 +118,19 @@ internal sealed class LatencyLine : FrameworkElement
         }
         level.Freeze();
         drawingContext.DrawGeometry(null, new Pen(Stroke, Thick) { LineJoin = PenLineJoin.Round }, level);
+        Pen lost = new(Lost, thin);
         for (int i = 0; i < _times.Count; i++)
         {
-            if (_times[i].Latency is not { Lost: > 0 }) { continue; }
-            double left = Whole(i * slot), wide = Math.Max(Whole(LeastMark), Whole((i + 1) * slot) - left);
-            drawingContext.DrawRectangle(Lost, null, new Rect(Math.Min(left, width - wide), thin, wide, Whole(MarkHeight)));
+            if (!Loses(i)) { continue; }
+            int from = i;
+            while (Loses(i + 1)) { i++; }   // one mark for all that follow each other
+            double left = Whole(from * slot), wide = Math.Max(Whole(LeastMark), Whole((i + 1) * slot) - left);
+            Rect mark = new(Math.Min(left, width - wide), 0, wide, Whole(MarkHeight));
+            mark.Inflate(-thin / 2, -thin / 2);
+            drawingContext.DrawRectangle(null, lost, mark);
         }
         drawingContext.DrawRectangle(Foot, null, new Rect(0, foot, width, thin));
+
+        bool Loses(int at) => at < _times.Count && _times[at].Latency is { Lost: > 0 };
     }
 }

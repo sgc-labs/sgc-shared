@@ -20,73 +20,87 @@
                     xmlns:d="clr-namespace:Sgc.Shell.Design">
 
     <!-- one list lies over the bars, so a time is one target from top to bottom; it is seen only through the bars' own mark -->
+    <!-- as wide as its window, for the sky and the ground to reach both edges: the Padding is the room at the sides of all the rest -->
     <Style x:Key="Brand.Style.TrafficChart" TargetType="d:TrafficChart">
+        <Setter Property="Padding" Value="28,0" />
         <Setter Property="IsTabStop" Value="False" />
         <Setter Property="Focusable" Value="False" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="d:TrafficChart">
                     <StackPanel>
-                        <shell:EdgeRow x:Name="AHead" Gap="8" Margin="0,0,0,8" Visibility="Collapsed">
-                            <ContentPresenter Content="{TemplateBinding Lead}" />
-                            <TextBlock x:Name="ATop" Style="{DynamicResource Brand.Style.Text.Secondary}" />
-                        </shell:EdgeRow>
-                        <StackPanel x:Name="ABody" Visibility="Collapsed">
-                            <Grid>
-                                <Rectangle x:Name="AFocus" Margin="-8,-4" RadiusX="8" RadiusY="8" Stroke="{DynamicResource Brand.Focus}" StrokeThickness="2" SnapsToDevicePixels="True"
-                                           IsHitTestVisible="False" Visibility="Hidden" />
-                                <StackPanel>
-                                    <d:TrafficBars x:Name="ABars" Down="{DynamicResource Brand.ChartUse}" Up="{DynamicResource Brand.ChartSecond}" Plate="{DynamicResource Brand.Well}"
-                                                   Line="{DynamicResource Brand.Border}" Foot="{DynamicResource Brand.BorderControl}" Mark="{DynamicResource Brand.Text}" />
-                                    <Grid Margin="0,4,0,0">
+                        <Border Background="{DynamicResource Brand.PictureSky}">
+                            <StackPanel>
+                                <Border x:Name="AHead" Padding="{TemplateBinding Padding}" Visibility="Collapsed">
+                                    <shell:EdgeRow Gap="8" Margin="0,14">
+                                        <ContentPresenter Content="{TemplateBinding Lead}" />
+                                        <TextBlock x:Name="ATop" Style="{DynamicResource Brand.Style.Text.Secondary}" />
+                                    </shell:EdgeRow>
+                                </Border>
+                                <Border Padding="{TemplateBinding Padding}">
+                                    <Grid>
+                                        <d:TrafficBars x:Name="ABars" Down="{DynamicResource Brand.ChartUse}" Up="{DynamicResource Brand.ChartSecond}" Star="{DynamicResource Brand.PictureStar}"
+                                                       Foot="{DynamicResource Brand.BorderControl}" Mark="{DynamicResource Brand.ChartMark}" Beside="{TemplateBinding Padding}" />
+                                        <Rectangle x:Name="AFocus" Margin="-8,-4" RadiusX="8" RadiusY="8" Stroke="{DynamicResource Brand.Focus}" StrokeThickness="2" SnapsToDevicePixels="True"
+                                                   IsHitTestVisible="False" Visibility="Hidden" />
+                                        <ListBox x:Name="AList" Focusable="False" FocusVisualStyle="{x:Null}" KeyboardNavigation.TabNavigation="Once">
+                                            <ListBox.Template>
+                                                <ControlTemplate TargetType="ListBox">
+                                                    <Border Background="Transparent"><ItemsPresenter /></Border>
+                                                </ControlTemplate>
+                                            </ListBox.Template>
+                                            <ListBox.ItemsPanel>
+                                                <ItemsPanelTemplate><d:TimeStrip /></ItemsPanelTemplate>
+                                            </ListBox.ItemsPanel>
+                                            <ListBox.ItemContainerStyle>
+                                                <Style TargetType="ListBoxItem">
+                                                    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                                                    <Setter Property="Template">
+                                                        <Setter.Value>
+                                                            <ControlTemplate TargetType="ListBoxItem"><Border Background="Transparent" /></ControlTemplate>
+                                                        </Setter.Value>
+                                                    </Setter>
+                                                </Style>
+                                            </ListBox.ItemContainerStyle>
+                                        </ListBox>
+                                    </Grid>
+                                </Border>
+                                <Border x:Name="AEnds" Padding="{TemplateBinding Padding}" BorderBrush="{DynamicResource Brand.Border}" BorderThickness="0,0,0,1">
+                                    <Grid Margin="0,10">
                                         <TextBlock x:Name="AFrom" Style="{DynamicResource Brand.Style.Text.Secondary}" />
                                         <TextBlock x:Name="AMiddle" Style="{DynamicResource Brand.Style.Text.Secondary}" HorizontalAlignment="Center" />
                                         <TextBlock x:Name="ATo" Style="{DynamicResource Brand.Style.Text.Secondary}" HorizontalAlignment="Right" />
                                     </Grid>
-                                </StackPanel>
-                                <ListBox x:Name="AList" Focusable="False" FocusVisualStyle="{x:Null}" KeyboardNavigation.TabNavigation="Once">
-                                    <ListBox.Template>
-                                        <ControlTemplate TargetType="ListBox">
-                                            <Border Background="Transparent"><ItemsPresenter /></Border>
-                                        </ControlTemplate>
-                                    </ListBox.Template>
-                                    <ListBox.ItemsPanel>
-                                        <ItemsPanelTemplate><d:TimeStrip /></ItemsPanelTemplate>
-                                    </ListBox.ItemsPanel>
-                                    <ListBox.ItemContainerStyle>
-                                        <Style TargetType="ListBoxItem">
-                                            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-                                            <Setter Property="Template">
-                                                <Setter.Value>
-                                                    <ControlTemplate TargetType="ListBoxItem"><Border Background="Transparent" /></ControlTemplate>
-                                                </Setter.Value>
-                                            </Setter>
-                                        </Style>
-                                    </ListBox.ItemContainerStyle>
-                                </ListBox>
-                            </Grid>
-                            <!-- the hidden ones hold the longest words, so that what stands below never moves -->
-                            <Grid Margin="0,8,0,0">
-                                <TextBlock x:Name="ASaysRoom" Style="{DynamicResource Brand.Style.Text.Body}" TextWrapping="Wrap" Visibility="Hidden" />
-                                <TextBlock x:Name="ASays" Style="{DynamicResource Brand.Style.Text.Body}" TextWrapping="Wrap" VerticalAlignment="Top" />
-                            </Grid>
-                            <Grid x:Name="AMorePart" Margin="0,4,0,0">
-                                <TextBlock x:Name="AMoreRoom" Style="{DynamicResource Brand.Style.Text.Secondary}" TextWrapping="Wrap" Visibility="Hidden" />
-                                <TextBlock x:Name="AMore" Style="{DynamicResource Brand.Style.Text.Secondary}" TextWrapping="Wrap" VerticalAlignment="Top" />
-                            </Grid>
-                            <StackPanel x:Name="ALatencyPart" Margin="0,12,0,0" Visibility="Collapsed">
-                                <shell:EdgeRow Gap="8" Margin="0,0,0,4">
-                                    <d:SaidText Text="Internet latency" Style="{DynamicResource Brand.Style.Text.Secondary}" />
-                                    <TextBlock x:Name="ALatencyTop" Style="{DynamicResource Brand.Style.Text.Secondary}" />
-                                </shell:EdgeRow>
-                                <d:LatencyLine x:Name="ALatency" Stroke="{DynamicResource Brand.ChartUse}" Lost="{DynamicResource Brand.Problem}" Line="{DynamicResource Brand.Border}" Foot="{DynamicResource Brand.BorderControl}" Mark="{DynamicResource Brand.Text}" />
-                                <Grid Margin="0,4,0,0">
-                                    <TextBlock x:Name="ALatencySaysRoom" Style="{DynamicResource Brand.Style.Text.Secondary}" TextWrapping="Wrap" Visibility="Hidden" />
-                                    <d:SaidText x:Name="ALatencySays" Style="{DynamicResource Brand.Style.Text.Secondary}" TextWrapping="Wrap" VerticalAlignment="Top" />
-                                </Grid>
+                                </Border>
                             </StackPanel>
-                        </StackPanel>
-                        <d:SaidText x:Name="ANothing" Text="Nothing counted yet." Style="{DynamicResource Brand.Style.Text.Body}" TextWrapping="Wrap" />
+                        </Border>
+                        <Border Padding="{TemplateBinding Padding}">
+                            <StackPanel>
+                                <!-- the hidden ones hold the longest words, so that what stands below never moves -->
+                                <StackPanel x:Name="AWords" Margin="0,10,0,0">
+                                    <Grid>
+                                        <TextBlock x:Name="ASaysRoom" Style="{DynamicResource Brand.Style.Text.Body}" TextWrapping="Wrap" Visibility="Hidden" />
+                                        <TextBlock x:Name="ASays" Style="{DynamicResource Brand.Style.Text.Body}" TextWrapping="Wrap" VerticalAlignment="Top" />
+                                    </Grid>
+                                    <Grid x:Name="AMorePart" Margin="0,2,0,0">
+                                        <TextBlock x:Name="AMoreRoom" Style="{DynamicResource Brand.Style.Text.Secondary}" TextWrapping="Wrap" Visibility="Hidden" />
+                                        <TextBlock x:Name="AMore" Style="{DynamicResource Brand.Style.Text.Secondary}" TextWrapping="Wrap" VerticalAlignment="Top" />
+                                    </Grid>
+                                </StackPanel>
+                                <StackPanel x:Name="ALatencyPart" Margin="0,12,0,0" Visibility="Collapsed">
+                                    <shell:EdgeRow Gap="8" Margin="0,0,0,4">
+                                        <d:SaidText Text="Internet latency" Style="{DynamicResource Brand.Style.Text.Secondary}" />
+                                        <TextBlock x:Name="ALatencyTop" Style="{DynamicResource Brand.Style.Text.Secondary}" />
+                                    </shell:EdgeRow>
+                                    <d:LatencyLine x:Name="ALatency" Stroke="{DynamicResource Brand.Paused}" Lost="{DynamicResource Brand.Problem}" Foot="{DynamicResource Brand.Border}" Mark="{DynamicResource Brand.Text}" />
+                                    <Grid Margin="0,4,0,0">
+                                        <TextBlock x:Name="ALatencySaysRoom" Style="{DynamicResource Brand.Style.Text.Secondary}" TextWrapping="Wrap" Visibility="Hidden" />
+                                        <d:SaidText x:Name="ALatencySays" Style="{DynamicResource Brand.Style.Text.Secondary}" TextWrapping="Wrap" VerticalAlignment="Top" />
+                                    </Grid>
+                                </StackPanel>
+                                <d:SaidText x:Name="ANothing" Text="Nothing counted yet." Style="{DynamicResource Brand.Style.Text.Body}" TextWrapping="Wrap" Margin="0,16,0,0" />
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
                 </ControlTemplate>
             </Setter.Value>

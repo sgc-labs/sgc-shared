@@ -16,7 +16,7 @@ using System.Windows.Controls;
 namespace Sgc.Shell.Design;
 
 /// <summary>
-/// The places of <see cref="TrafficChart"/>'s list: each as wide as one bar, also when there are fewer than there is room for.
+/// The places of <see cref="TrafficChart"/>'s list: each as wide as one bar. Fewer than there is room for stand at the right.
 /// </summary>
 internal sealed class TimeStrip : Panel
 {
@@ -34,8 +34,9 @@ internal sealed class TimeStrip : Panel
     /// <inheritdoc />
     protected override Size ArrangeOverride(Size finalSize)
     {
-        double slot = finalSize.Width / (int)GetValue(RoomProperty);
-        for (int i = 0; i < InternalChildren.Count; i++) { InternalChildren[i].Arrange(new Rect(i * slot, 0, slot, finalSize.Height)); }
+        int room = (int)GetValue(RoomProperty), before = room - InternalChildren.Count;
+        double slot = finalSize.Width / room;
+        for (int i = 0; i < InternalChildren.Count; i++) { InternalChildren[i].Arrange(new Rect((before + i) * slot, 0, slot, finalSize.Height)); }
         return finalSize;
     }
 }

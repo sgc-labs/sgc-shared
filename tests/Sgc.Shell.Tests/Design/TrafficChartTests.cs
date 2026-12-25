@@ -40,6 +40,7 @@ public sealed class TrafficChartTests
         }
         return new TrafficSpan("Data by day", 30, 7, "a day", [.. Enumerable.Range(0, count).Select(i => Day(count - 1 - i))])
         {
+            AtRest = "Busiest on 23 Dec", MoreAtRest = "Internet 12 ms",
             Ends = (count == 30 ? "25 Nov" : "Today", count == 30 ? "10 Dec" : "", count == 30 ? "Today" : ""), LastIsCounting = true,
         };
     }
@@ -99,7 +100,6 @@ public sealed class TrafficChartTests
             foreach ((string name, TrafficSpan span) in new[] { ("days", Days()), ("hours", Hours()) })
             {
                 TrafficChart chart = Chart(span);
-                chart.Margin = new Thickness(28);
                 using PartSheet sheet = new(chart, mode, wide);
                 foreach (double scale in PartSheet.Scales)
                 {
@@ -107,7 +107,7 @@ public sealed class TrafficChartTests
                     Assert.Empty(sheet.WeakWords("Brand.Window"));
                     foreach (string colour in s_colours)
                     {
-                        Assert.True(Looks.Ratio(sheet.Colour(colour), sheet.Colour("Brand.Window")) >= 3,
+                        Assert.True(Looks.Ratio(sheet.Colour(colour), sheet.Colour("Brand.PictureSky")) >= 3,
                             $"{mode}: {colour} does not stand out");
                         Assert.True(pixels.Count(sheet.Colour(colour)) > 300 * scale, $"{mode}, {name}, {scale}: {colour} is not there");
                     }
@@ -123,19 +123,40 @@ public sealed class TrafficChartTests
     });
 
     [Fact]
-    public void BothWaysHaveOneScaleAndTheLineStandsLowUnlessMuchGoesUp() => InEnglish(() =>
+    public void BothWaysHaveOneScaleAndTheGroundStandsLowUnlessMuchGoesUp() => InEnglish(() =>
     {
         TrafficChart chart = Chart(Days());
         using PartSheet sheet = new(chart, BrandMode.Light, Wide);
         TrafficBars bars = PartSheet.Inside<TrafficBars>(chart);
-        Assert.Equal((0.75, 6e9), (bars.Above, bars.Top));
+        Assert.Equal((96.0 / 116, 6e9, 116), (bars.Above, bars.Top, bars.ActualHeight));
         Assert.Equal("max 6 GB a day", Words(chart, "ATop"));
 
-        chart.Show(Days(up: 0.34));
-        Assert.Equal(0.5, bars.Above);
-        Assert.Equal(6e9, bars.Top);
+        chart.Show(Days(up: 0.25));
+        Assert.Equal((0.5, 6e9), (bars.Above, bars.Top));
         chart.Show(Days(up: 3));   // the longest bar goes up, and fits
-        Assert.Equal((0.5, 20e9), (bars.Above, bars.Top));
+        Assert.Equal((0.5, 15e9), (bars.Above, bars.Top));
+        chart.Show(Hours());
+        Looks.Settle(sheet.Window);
+        Assert.Equal((72.0 / 86, 86), (bars.Above, bars.ActualHeight));
+    });
+
+    /// <summary>The bars keep the words' sides, and the sky and the ground reach the window's.</summary>
+    [Fact]
+    public void TheGroundRunsFromEdgeToEdge() => InEnglish(() =>
+    {
+        foreach (BrandMode mode in PartSheet.Modes)
+        {
+            TrafficChart chart = Chart(Days());
+            using PartSheet sheet = new(chart, mode, Wide);
+            Looks.Pixels pixels = sheet.Draw("traffic-ground", 1);
+            Rect at = sheet.Place(PartSheet.Inside<TrafficBars>(chart));
+            Assert.Equal((28, Wide - 28), (at.Left, at.Right));
+            Color ground = sheet.Colour("Brand.BorderControl"), sky = sheet.Colour("Brand.PictureSky");
+            foreach (int x in (int[])[1, (int)Wide - 2])
+            {
+                Assert.Equal((sky, ground, sky), (pixels.At(x, (int)at.Top + 90), pixels.At(x, (int)at.Top + 96), pixels.At(x, (int)at.Top + 100)));
+            }
+        }
     });
 
     [Fact]
@@ -149,21 +170,26 @@ public sealed class TrafficChartTests
                 new(s_today.AddDays(-1), "c") { Count = new(0, 0) }, new(s_today, "d") { Count = new(8e9, 2e9) },
             ];
             TrafficChart chart = Chart(new TrafficSpan("Data by day", 30, 7, "a day", four) { LastIsCounting = true });
-            using PartSheet sheet = new(chart, mode, 600);   // 20 to a day
+            using PartSheet sheet = new(chart, mode, 656);   // 20 to a day
+            TrafficBars bars = PartSheet.Inside<TrafficBars>(chart);
+            bool high = mode == BrandMode.HighContrast;
+            using IDisposable contrast = Contrast.Force(high);   // the sheet draws each set as itself
+            bars.InvalidateVisual();
             Looks.Pixels pixels = sheet.Draw("traffic-kinds", 1);
-            Rect at = sheet.Place(PartSheet.Inside<TrafficBars>(chart));
-            double line = at.Top + 84;
+            Rect at = sheet.Place(bars);
+            double ground = at.Top + 58;   // as much goes up as would not fit below
             Color down = sheet.Colour("Brand.ChartUse"), up = sheet.Colour("Brand.ChartSecond");
-            Color Dot(int day, double fromLine) => pixels.At((int)(at.Left + (day * 20.0) + 10), (int)(line + fromLine));
-            Assert.Equal((down, up), (Dot(0, -20), Dot(0, 12)));
+            Color Dot(int day, double fromGround) => pixels.At((int)(at.Left + ((26 + day) * 20.0) + 10), (int)(ground + fromGround));
+            Color Side(int day, double fromGround) => pixels.At((int)(at.Left + ((26 + day) * 20.0) + 4), (int)(ground + fromGround));
+            Assert.Equal((down, up), (Dot(0, -20), Side(0, 6)));
+            Assert.Equal(high, up != Dot(0, 6));   // upload's is an outline there, for one who sees no colours
             Assert.NotEqual(down, Dot(1, -1));   // nobody counted
             Assert.NotEqual(up, Dot(1, 1));
             Assert.Equal((down, up), (Dot(2, -1), Dot(2, 1)));   // counted, nothing went: thin lines
             Assert.NotEqual(down, Dot(2, -4));
             Assert.NotEqual(down, Dot(3, -20));   // still counting: outlines
-            Assert.NotEqual(up, Dot(3, 12));
-            Assert.Equal(down, pixels.At((int)at.Left + 62, (int)line - 20));
-            Assert.Equal(up, pixels.At((int)at.Left + 62, (int)line + 12));
+            Assert.NotEqual(up, Dot(3, 6));
+            Assert.Equal((down, up), (Side(3, -20), Side(3, 6)));
         }
     });
 
@@ -173,7 +199,7 @@ public sealed class TrafficChartTests
         foreach (BrandMode mode in PartSheet.Modes)
         {
             TrafficChart chart = Chart(Hours());
-            using PartSheet sheet = new(chart, mode, 288 * 4);   // 4 to a slot
+            using PartSheet sheet = new(chart, mode, (288 * 4) + 56);   // 4 to a slot
             Looks.Pixels pixels = sheet.Draw("traffic-latency", 1);
             LatencyLine line = PartSheet.Inside<LatencyLine>(chart);
             Rect at = sheet.Place(line);
@@ -182,8 +208,8 @@ public sealed class TrafficChartTests
             Color behind = sheet.Colour("Brand.Window"), lost = sheet.Colour("Brand.Problem");
             // its edges are soft
             bool Line(int slot) =>
-                Enumerable.Range((int)at.Top + 8, 34).Any(y => Looks.Ratio(pixels.At((int)at.Left + (slot * 4) + 2, y), behind) >= 3);
-            bool Mark(int slot) => pixels.At((int)at.Left + (slot * 4) + 1, (int)at.Top + 4) == lost;
+                Enumerable.Range((int)at.Top + 9, 25).Any(y => Looks.Ratio(pixels.At((int)at.Left + (slot * 4) + 2, y), behind) >= 3);
+            bool Mark(int slot) => pixels.At((int)at.Left + (slot * 4) + 1, (int)at.Top) == lost;
             Assert.Equal([(true, false), (true, true), (false, true), (false, false)], s_slots.Select(s => (Line(s), Mark(s))));
         }
     });
@@ -207,7 +233,7 @@ public sealed class TrafficChartTests
 
         chart.Show(Days());
         Looks.Settle(sheet.Window);
-        Assert.Equal(("24 Dec, 1 GB", "Internet 14 ms"), (Words(chart, "ASays"), Words(chart, "AMore")));
+        Assert.Equal(("Busiest on 23 Dec", "Internet 12 ms"), (Words(chart, "ASays"), Words(chart, "AMore")));
         tall = chart.ActualHeight;
         chart.Point(List(chart).ActualWidth / 30 * 20.5);   // 15 Dec, with no second line
         Looks.Settle(sheet.Window);
@@ -223,7 +249,6 @@ public sealed class TrafficChartTests
     {
         using IDisposable size = TextScale.Force(text);
         TrafficChart chart = Chart(Hours() with { AtRest = "Busiest at 21:30, 1.23 GB down, 123 MB up" });
-        chart.Margin = new Thickness(28);
         using PartSheet sheet = new(chart, BrandMode.Light, text >= TextScale.WideFrom ? Wide * 1.5 : Wide);
         LatencyLine line = PartSheet.Inside<LatencyLine>(chart);
         (Rect at, double tall, double words) = (sheet.Place(line), chart.ActualHeight, Text(chart, "ASays").ActualHeight);
@@ -398,7 +423,7 @@ public sealed class TrafficChartTests
         ListBox list = List(chart);
         list.SelectedIndex = 21;
         chart.Show(Days(last: s_today.AddDays(2)));
-        Assert.Equal((19, "16 Dec, 5 GB"), (list.SelectedIndex, Words(chart, "ASays")));
+        Assert.Equal((19, "Busiest on 23 Dec"), (list.SelectedIndex, Words(chart, "ASays")));
         chart.Show(Days(last: s_today.AddDays(40)));
         Assert.Equal(29, list.SelectedIndex);
         list.SelectedIndex = 5;
@@ -411,7 +436,7 @@ public sealed class TrafficChartTests
     });
 
     [Fact]
-    public void FewDaysStartFromTheLeftAndEachIsUnderItsBar() => InEnglish(() =>
+    public void FewDaysStandAtTheRightAndEachIsUnderItsBar() => InEnglish(() =>
     {
         TrafficChart chart = Chart(Days(3));
         using PartSheet sheet = new(chart, BrandMode.Light, Wide);
@@ -421,11 +446,13 @@ public sealed class TrafficChartTests
         {
             ListBoxItem day = (ListBoxItem)list.Items[i];
             Rect at = day.TransformToAncestor(list).TransformBounds(new Rect(day.RenderSize));
-            Assert.Equal(i * slot, at.Left, 3);
+            Assert.Equal((27 + i) * slot, at.Left, 3);
             Assert.Equal(slot, at.Width, 3);
         }
         chart.Point(slot * 12.5);   // where there is no day yet
-        Assert.Equal("24 Dec, 1 GB", Words(chart, "ASays"));
+        Assert.Equal("Busiest on 23 Dec", Words(chart, "ASays"));
+        chart.Point(slot * 28.5);
+        Assert.StartsWith("23 Dec, ", Words(chart, "ASays"), StringComparison.Ordinal);
         _ = sheet.Draw("traffic-days-few", 1);
     });
 
