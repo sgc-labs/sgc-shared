@@ -14,7 +14,8 @@ public sealed class PrivacySwitchTests : IDisposable
     private static readonly string[] Own =
     [
         "history.json", "history.json.bak", "history.json.damaged-20261203-101500", "history.json.4242.tmp", "history.json~RF2a7c41f.TMP",
-        "outages.json", "outages.json.tmp", "outages.json.damaged-20261203-101500", "errors.log", "errors.log.old",
+        "outages.json", "outages.json.tmp", "outages.json.damaged-20261203-101500", "data-today.json",
+        "errors.log", "errors.log.old",
     ];
 
     private static readonly string[] NotOwn =
