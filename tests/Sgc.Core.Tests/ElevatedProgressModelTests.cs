@@ -108,7 +108,9 @@ public sealed class ElevatedProgressModelTests
             // ElevatedFlow.DidNotFinish (Sgc.Shell)
             { "It did not finish. Press the same button to try again; " + ElevatedRunner.TroubleshootingAdvice, false, ElevatedWhy.None },
         };
-        foreach (ElevatedWhy why in ElevatedReasons.All.Where(w => !NoNextStep.ContainsKey(w) && !ReasonOnShow.ContainsKey(w)))
+        // the line of a busy Tor is the whole of it, next step too, so nothing is behind Learn more
+        foreach (ElevatedWhy why in ElevatedReasons.All.Where(w => w != ElevatedWhy.RelayNotAnswering
+            && !NoNextStep.ContainsKey(w) && !ReasonOnShow.ContainsKey(w)))
         {
             all.Add(ElevatedReasons.Say(why), true, why);
         }
@@ -186,12 +188,12 @@ public sealed class ElevatedProgressModelTests
     [Fact]
     public void LearnMoreIsThereOnlyWhenTheWholeReasonSaysMoreThanTheLine()
     {
-        // these ten differ from their lines only in "so": Learn more would open on what was just read
+        // these eleven differ from their lines only in "so": Learn more would open on what was just read
         Assert.Equal([ElevatedWhy.ProxyExists, ElevatedWhy.SpeedLimitInTheWay, ElevatedWhy.NotThisProxy,
             ElevatedWhy.NoProxy, ElevatedWhy.RelayNotFound,
             ElevatedWhy.RelayNeedsRestart, ElevatedWhy.RelaySettingsNotAccepted, ElevatedWhy.RelayPortTaken,
             ElevatedWhy.RelayFoldersNotProtected,
-            ElevatedWhy.RelayBridgeAlready], ElevatedReasons.All.Where(w => !ElevatedReasons.SaysMoreThanItsLine(w)));
+            ElevatedWhy.RelayBridgeAlready, ElevatedWhy.RelayNotAnswering], ElevatedReasons.All.Where(w => !ElevatedReasons.SaysMoreThanItsLine(w)));
     }
 
     [Fact]

@@ -238,6 +238,7 @@ public static partial class SupportReport
         ElevatedWhy.RelayBridgeAlready => "a bridge was there already.",
         ElevatedWhy.RelayOldBridgeLeft => "part of an older bridge was left.",
         ElevatedWhy.RelayFolderTaken => "something else was in the bridge's folder.",
+        ElevatedWhy.RelayNotAnswering => "Tor did not answer in time.",
         ElevatedWhy.NoProxy => "sharing was not on this PC.",
         ElevatedWhy.ListsMissing => "the list of countries that comes with the app was missing or not usable.",
         ElevatedWhy.Busy => $"another change to {AppIdentity.Name} was being made.",

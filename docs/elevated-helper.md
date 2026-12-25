@@ -74,7 +74,7 @@ When a check that only looks refuses, the runner passes its reason on. Once some
 | Windows Firewall | 19 to 20 | `firewall-not-running`, `firewall-service-stopped` |
 | Chappa'ai's Tor relay | 21 to 40 | `relay-not-found`, `relay-not-recognised`, `relay-not-protected`, `relay-settings-not-read`, `relay-busy`, `relay-not-running`, `relay-switched-off`, `relay-paused`, `relay-needs-restart`, `relay-settings-not-accepted`, `relay-port-taken`, `relay-folders-not-protected`, `relay-files-not-opened`, `relay-needs-windows-restart`, `relay-firewall-managed`, `relay-firewall-blocks-all`, `relay-firewall-rule-in-the-way`, `relay-no-figures-yet`, `relay-no-bridge-line-yet`, `relay-download-not-taken` |
 | Files and accounts | 41 to 42 | `file-in-use`, `another-account-has-settings` |
-| Chappa'ai's bridge | 43 to 46 | `relay-other-tor`, `relay-bridge-already`, `relay-old-bridge-left`, `relay-folder-taken` |
+| Chappa'ai's bridge, and a busy Tor | 43 to 47 | `relay-other-tor`, `relay-bridge-already`, `relay-old-bridge-left`, `relay-folder-taken`, `relay-not-answering` |
 
 `firewall-not-running` means that Windows Firewall is off for this kind of network, and `firewall-service-stopped` that its service is not running.
 

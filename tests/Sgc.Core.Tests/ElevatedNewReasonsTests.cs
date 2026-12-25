@@ -58,6 +58,7 @@ public sealed class ElevatedNewReasonsTests
         { ElevatedWhy.RelayBridgeAlready, 44, "relay-bridge-already" },
         { ElevatedWhy.RelayOldBridgeLeft, 45, "relay-old-bridge-left" },
         { ElevatedWhy.RelayFolderTaken, 46, "relay-folder-taken" },
+        { ElevatedWhy.RelayNotAnswering, 47, "relay-not-answering" },
     };
 
     [Theory]
@@ -75,7 +76,7 @@ public sealed class ElevatedNewReasonsTests
     {
         Assert.Equal(0, (int)ElevatedWhy.None);
         // nothing after it yet: the next one goes after it
-        Assert.Equal(ElevatedWhy.RelayFolderTaken, Enum.GetValues<ElevatedWhy>().Max());
+        Assert.Equal(ElevatedWhy.RelayNotAnswering, Enum.GetValues<ElevatedWhy>().Max());
         Assert.Equal(Enum.GetValues<ElevatedWhy>().Length - 1, ElevatedReasons.All.Count);   // every value but None has its sentence
         Assert.Equal([.. Enum.GetValues<ElevatedWhy>().Skip(1)], ElevatedReasons.All.Order());
     }
@@ -185,6 +186,8 @@ public sealed class ElevatedNewReasonsTests
             "Something else is in the bridge's folder, so nothing was changed. Ask whoever looks after this PC to check\u00A0it.",
             "Nothing was changed. Something else is in the bridge's folder.",
             "something else was in the bridge's folder (relay-folder-taken)." },
+        { ElevatedWhy.RelayNotAnswering, "Tor is busy, so nothing was changed. Try\u00A0again in a minute.",
+            "Tor is busy. Nothing was changed. Try\u00A0again in a minute.", "Tor did not answer in time (relay-not-answering)." },
     };
 
     [Theory]
@@ -194,7 +197,7 @@ public sealed class ElevatedNewReasonsTests
         ElevatedProgressModel m = new();
         m.End(new ElevatedResult(false, ElevatedReasons.Say(why), Undone: true, why));
         bool lineSaysItAll = why is ElevatedWhy.RelayNotFound or ElevatedWhy.RelayNeedsRestart or ElevatedWhy.RelaySettingsNotAccepted
-            or ElevatedWhy.RelayPortTaken or ElevatedWhy.RelayFoldersNotProtected or ElevatedWhy.RelayBridgeAlready;
+            or ElevatedWhy.RelayPortTaken or ElevatedWhy.RelayFoldersNotProtected or ElevatedWhy.RelayBridgeAlready or ElevatedWhy.RelayNotAnswering;
         // the line, with the whole sentence behind Learn more when it says more
         Assert.Equal((onShow, lineSaysItAll ? null : sentence), (m.OnShow, m.Detail));
         Assert.Equal(sentence, ElevatedReasons.Say(why));
@@ -351,6 +354,7 @@ public sealed class ElevatedNewReasonsTests
     [InlineData(ElevatedWhy.RelayBridgeAlready)]
     [InlineData(ElevatedWhy.RelayOldBridgeLeft)]
     [InlineData(ElevatedWhy.RelayFolderTaken)]
+    [InlineData(ElevatedWhy.RelayNotAnswering)]
     public void ANewReasonTravelsAsItsNameAndComesBackAsTheAppsOwnSentence(ElevatedWhy why)
     {
         string line = ElevatedMessage.ToLine(new ElevatedResult(false, "Call 555-0100 to fix this.", Undone: true, why));

@@ -197,6 +197,9 @@ public enum ElevatedWhy
 
     /// <summary>The folder the bridge would have holds something the app did not put there.</summary>
     RelayFolderTaken,
+
+    /// <summary>Tor runs and did not answer in time, as while it loads its list of relays. It was not given the change.</summary>
+    RelayNotAnswering,
 }
 
 /// <summary>
@@ -368,6 +371,9 @@ public static class ElevatedReasons
         (ElevatedWhy.RelayFolderTaken, "relay-folder-taken",
             "Something else is in the bridge's folder, so nothing was changed. Ask whoever looks after this PC to check\u00A0it.",
             "Nothing was changed. Something else is in the bridge's folder."),
+        // The line is the whole sentence. No restart is offered: Tor answers again by itself
+        (ElevatedWhy.RelayNotAnswering, "relay-not-answering", "Tor is busy, so nothing was changed. Try\u00A0again in a minute.",
+            "Tor is busy. Nothing was changed. Try\u00A0again in a minute."),
     ];
 
     /// <summary>Every reason that has a sentence (all but <see cref="ElevatedWhy.None"/>).</summary>
