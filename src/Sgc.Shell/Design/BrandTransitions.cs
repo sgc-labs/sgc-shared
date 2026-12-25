@@ -45,6 +45,15 @@ public static partial class BrandMotion
     /// <summary>The longest the app's one signature moment may take (section 9.3).</summary>
     public static readonly TimeSpan Signature = TimeSpan.FromMilliseconds(1000);
 
+    /// <summary>A light's walk through an app's picture, when somebody comes (section 9.3).</summary>
+    public static readonly TimeSpan Walk = TimeSpan.FromMilliseconds(3640);
+
+    /// <summary>The longest a light may take to leave the picture (section 9.3).</summary>
+    public static readonly TimeSpan Leaving = TimeSpan.FromMilliseconds(2480);
+
+    /// <summary>The least that passes between two such movements (section 9.3).</summary>
+    public static readonly TimeSpan BetweenWalks = TimeSpan.FromSeconds(10);
+
     /// <summary>One way of the desk widget's alert flash; the edge goes there and back twice, then stays still (section 9.4).</summary>
     public static readonly TimeSpan AlertFlash = TimeSpan.FromMilliseconds(600);
 
