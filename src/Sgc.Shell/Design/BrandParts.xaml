@@ -104,7 +104,7 @@
                                 </Button>
                                 <Button x:Name="AAction" Style="{DynamicResource Brand.Style.Button.Subtle}" Visibility="Collapsed">
                                     <StackPanel Orientation="Horizontal">
-                                        <Grid VerticalAlignment="Bottom" shell:TextScale.MinHeight="22">
+                                        <Grid VerticalAlignment="Bottom" shell:TextScale.MinHeight="18">
                                             <shell:UacShieldMark x:Name="AActionShield" Margin="0,0,8,0" VerticalAlignment="Center" Visibility="Collapsed" />
                                         </Grid>
                                         <TextBlock Style="{DynamicResource Brand.Style.Text.Numeric}" shell:TextScale.FontSize="{DynamicResource Brand.Size.Title}"
