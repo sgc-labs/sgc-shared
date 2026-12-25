@@ -144,6 +144,37 @@ public sealed class SetupWindowTests
     });
 
     [Fact]
+    public void TheAppsPictureHearsWhenTheAppIsInstalled() => Sta.Run(() =>
+    {
+        List<bool> heard = [];
+        Border picture = new();
+        SetupWindow w = new(Facts with
+        {
+            Picture = () => picture,
+            PictureInstalled = (told, installed) => { Assert.Same(picture, told); heard.Add(installed); },
+        });
+        foreach (SetupJob job in new[] { SetupJob.Install, SetupJob.Update, SetupJob.Repair })
+        {
+            heard.Clear();
+            Show(SetupStep.Ready, job);
+            Show(SetupStep.Working, job);
+            Show(SetupStep.Failed, job);
+            Show(SetupStep.Done, job, restart: true);
+            Assert.Empty(heard);
+            Show(SetupStep.Done, job);
+            Show(SetupStep.Done, job);
+            Show(SetupStep.Ready, SetupJob.Remove);
+            Show(SetupStep.Done, SetupJob.Remove);
+            Assert.Equal([true, false], heard);
+        }
+        w.MayClose = true;
+        w.Close();
+
+        void Show(SetupStep step, SetupJob job, bool restart = false) =>
+            w.Present(SetupScreens.For(step, job, SetupRefusal.None, Words, restartRequired: restart));
+    });
+
+    [Fact]
     public void APictureThatCannotBeMadeLeavesTheRing() => Sta.Run(() =>
     {
         SetupWindow w = new(Facts with { Picture = () => throw new InvalidOperationException() });

@@ -234,6 +234,12 @@ public sealed record SetupFacts(string AppName, Func<ImageSource> Mark, SetupWor
     /// </summary>
     public Func<FrameworkElement>? Picture { get; init; }
 
+    /// <summary>
+    /// Tells the app's own picture whether the page on show says that the app is installed (<see cref="SetupScreen.IsInstalled"/>), each
+    /// time that changes; it starts as not installed.
+    /// </summary>
+    public Action<FrameworkElement, bool>? PictureInstalled { get; init; }
+
     /// <summary>An https page opened as the person signed in; empty for no link.</summary>
     public string LicencePage { get; init; } = string.Empty;
 

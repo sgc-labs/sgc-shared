@@ -32,6 +32,8 @@ public sealed partial class SetupWindow : Window
     private readonly SetupFacts _facts;
     private SetupWords _words;
     private SetupScreen? _screen;
+    private FrameworkElement? _picture;   // the app's own
+    private bool _pictureInstalled;
     private UIElement? _focusOnLoad;
     private readonly List<CheckBox> _choices = [], _additions = [];
     private IReadOnlyList<string> _notSaved = [];
@@ -49,7 +51,8 @@ public sealed partial class SetupWindow : Window
         WindowBar.Give(this, facts.Mark, moves: false, BarOver.Picture, facts.AppName + " setup");
         APicture.Craft = Safe(facts.Craft);
         // whole units: the exact height can round past the view, and a bar with nothing to scroll would stay
-        if (Made(facts.Picture) is { } picture) { PutPicture(picture); }
+        _picture = Made(facts.Picture);
+        if (_picture is not null) { PutPicture(_picture); }
         else { AScroll.SizeChanged += (_, e) => AFill.MinHeight = Math.Floor(e.NewSize.Height); }
         ALineSaid.SaidBy = ASaid.SaidBy = ANotSaved.SaidBy = AHero;
         ShowLinkWords();
@@ -309,6 +312,7 @@ public sealed partial class SetupWindow : Window
         // the app's own window may be beside it. How the job ended comes first, for a person who comes back to the window
         string name = _facts.AppName + " setup";
         Title = screen.WithoutShape ? name : $"{screen.Page.Headline} - {name}";
+        TellPicture(screen.IsInstalled);
         SetupWords words = _words;
         AHero.Checking = screen.WithoutShape;
         AHero.Level = screen.Level;
@@ -443,6 +447,16 @@ public sealed partial class SetupWindow : Window
 #pragma warning disable CA1031   // as above
         try { return picture?.Invoke(); }
         catch (Exception e) when (e is not OutOfMemoryException) { return null; }
+#pragma warning restore CA1031
+    }
+
+    private void TellPicture(bool installed)
+    {
+        if (_picture is null || _pictureInstalled == installed) { return; }
+        _pictureInstalled = installed;
+#pragma warning disable CA1031   // as above
+        try { _facts.PictureInstalled?.Invoke(_picture, installed); }
+        catch (Exception e) when (e is not OutOfMemoryException) { /* it stays as it was */ }
 #pragma warning restore CA1031
     }
 

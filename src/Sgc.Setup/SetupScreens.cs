@@ -76,6 +76,9 @@ public sealed record SetupScreen(SetupStep Step, SetupJob Job, SummaryLevel Leve
     /// <summary>A question, or a page on which work goes on, has no state: the ring would say something untrue, as it means off.</summary>
     public bool WithoutShape => Step is SetupStep.Checking or SetupStep.Ready or SetupStep.Working;
 
+    /// <summary>Not after a removal or a failure, nor while Windows still has to restart.</summary>
+    public bool IsInstalled => Step == SetupStep.Done && Job != SetupJob.Remove && Level == SummaryLevel.Good;
+
     /// <summary>Whether the page has the links to the licence and the privacy policy.</summary>
     public bool HasLinks => Step == SetupStep.Ready && Job != SetupJob.Remove;
 
