@@ -18,7 +18,7 @@ public sealed class QualityTests : IDisposable
     public void Dispose() => CultureInfo.CurrentCulture = _before;
 
     private List<double[]> Samples(double[] ms, int agoSeconds = 0) =>
-        ms.Select((m, i) => new[] { (double)_t1.AddSeconds(-agoSeconds - 3 * (ms.Length - i)).Ticks, m }).ToList();
+        ms.Select((m, i) => new[] { (double)_t1.AddSeconds(-agoSeconds - 3.0 * (ms.Length - i)).Ticks, m }).ToList();
 
     [Fact]
     public void MedianJitterAndLossOverTheLastMinute()

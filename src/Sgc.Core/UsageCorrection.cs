@@ -115,7 +115,7 @@ public sealed record UsageCorrection(DateTime PeriodStart, DateTime SetAt, doubl
         return string.Format(inv,
             "{{\"periodStart\":\"{0:yyyy-MM-dd}\",\"setAt\":\"{1:yyyy-MM-ddTHH:mm:ss}\",\"providerBytes\":{2:0},\"countedBytes\":{3:0},"
                 + "\"networkKey\":\"{4}\",\"countService\":{5}}}",
-            PeriodStart, SetAt, ProviderBytes, CountedBytes, JsonEncodedText.Encode(NetworkKey).ToString(),
+            PeriodStart, SetAt, ProviderBytes, CountedBytes, JsonEncodedText.Encode(NetworkKey),
             CountService ? "true" : "false");
     }
 

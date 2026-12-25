@@ -146,7 +146,7 @@ public static class BrandContrast
     /// <param name="under">The opaque colour under it.</param>
     public static Color Over(Color top, Color under)
     {
-        byte Mix(byte a, byte b) => (byte)Math.Round(((a * top.A) + (b * (255 - top.A))) / 255.0);
+        byte Mix(double a, double b) => (byte)Math.Round(((a * top.A) + (b * (255 - top.A))) / 255.0);
         return Color.FromRgb(Mix(top.R, under.R), Mix(top.G, under.G), Mix(top.B, under.B));
     }
 
