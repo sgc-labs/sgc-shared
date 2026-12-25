@@ -359,7 +359,7 @@ The installer is the first screen a person sees, so it is held to the same bar a
 | Page | What it has |
 |---|---|
 | Checking | "Checking this PC…" over an empty bar, no shape (§12) |
-| Install | The consent facts on show, read from the left |
+| Install | The consent facts on show, read from the left. Under an app's own picture one sentence alone is the line: centred, and there with Options open too |
 | Progress | The step in the line's place, with the bar under it |
 | Done | State shape Good, "Open <App>" primary |
 | Restart needed | For a job that ended well but that Windows finishes only with a restart: the triangle, the statement asks the person to restart the PC, Close only. A passive run stays open on it. Setup never restarts the PC itself |

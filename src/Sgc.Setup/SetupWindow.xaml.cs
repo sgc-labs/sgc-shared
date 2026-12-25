@@ -32,8 +32,6 @@ public sealed partial class SetupWindow : Window
     private readonly SetupFacts _facts;
     private SetupWords _words;
     private SetupScreen? _screen;
-    private FrameworkElement? _picture;   // the app's own
-    private bool _pictureInstalled;
     private UIElement? _focusOnLoad;
     private readonly List<CheckBox> _choices = [], _additions = [];
     private IReadOnlyList<string> _notSaved = [];
@@ -244,7 +242,7 @@ public sealed partial class SetupWindow : Window
         if (link.IsOpen) { Reveal(opens); }
     }
 
-    private void ShowFacts() => ASaid.Visibility = Shown(_screen is { Page.Facts.Count: > 0 } && !AOptions.IsOpen);
+    private void ShowFacts() => ASaid.Visibility = Shown(AFacts.HasItems && !AOptions.IsOpen);
 
     // to the end of what was just opened, but never so far that the row it was opened from is out of view: the keyboard is there
     private void Reveal(FrameworkElement opened) => _ = Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () =>
@@ -317,7 +315,14 @@ public sealed partial class SetupWindow : Window
         AHero.Checking = screen.WithoutShape;
         AHero.Level = screen.Level;
         AHero.Headline = screen.Page.Headline;
-        AHero.Line = ALine.Text = screen.ShowsProgress ? string.Empty : screen.Page.Line;   // while a job runs its line is its step
+        IReadOnlyList<string> facts = screen.Page.Facts;
+        string line = screen.ShowsProgress ? string.Empty : screen.Page.Line;   // while a job runs its line is its step
+        // under an app's own picture one sentence alone is the page's line, not a list of one
+        if (_picture is not null && screen is { WithoutShape: true, ShowsProgress: false } && line.Length == 0 && facts.Count == 1)
+        {
+            (line, facts) = (facts[0], []);
+        }
+        AHero.Line = ALine.Text = line;
         AHero.Status = screen.Status;
         ALineSaid.Visibility = Shown(ALine.Text.Length > 0);
         // after a job its facts (the error number) are quieter than the line, as a note is; before one they are read. An install's are
@@ -325,8 +330,8 @@ public sealed partial class SetupWindow : Window
         AFacts.ItemTemplate = (DataTemplate)FindResource(!screen.WithoutShape ? "ADoneFact"
             : screen.Job == SetupJob.Install ? "AConsentFact"
             : "AFact");
-        AFacts.ItemsSource = screen.Page.Facts;
-        AHero.More = screen.Page.Facts;
+        AFacts.ItemsSource = facts;
+        AHero.More = facts;
         AStep.Visibility = Shown(screen.ShowsProgress);
         ABar.Visibility = Shown(screen.ShowsProgress || screen.Step == SetupStep.Checking);
         if (before?.Step != screen.Step) { ABar.Value = 0; }   // empty while the PC is looked at: how long that takes is not known
@@ -432,46 +437,6 @@ public sealed partial class SetupWindow : Window
 
     private bool _cancelling;
     private string _step = string.Empty;   // kept while the line says that it is cancelling
-
-    // an app's drawing that fails leaves the ring alone, and never costs a person the window
-    private static Func<CraftLook, Drawing>? Safe(Func<CraftLook, Drawing>? craft) => craft is null ? null : look =>
-    {
-#pragma warning disable CA1031   // whatever the drawing does wrong
-        try { return craft(look) ?? new DrawingGroup(); }
-        catch (Exception e) when (e is not OutOfMemoryException) { return new DrawingGroup(); }
-#pragma warning restore CA1031
-    };
-
-    private static FrameworkElement? Made(Func<FrameworkElement>? picture)
-    {
-#pragma warning disable CA1031   // as above
-        try { return picture?.Invoke(); }
-        catch (Exception e) when (e is not OutOfMemoryException) { return null; }
-#pragma warning restore CA1031
-    }
-
-    private void TellPicture(bool installed)
-    {
-        if (_picture is null || _pictureInstalled == installed) { return; }
-        _pictureInstalled = installed;
-#pragma warning disable CA1031   // as above
-        try { _facts.PictureInstalled?.Invoke(_picture, installed); }
-        catch (Exception e) when (e is not OutOfMemoryException) { /* it stays as it was */ }
-#pragma warning restore CA1031
-    }
-
-    // Over the words and not among them, so that no page scrolls it out of view in part.
-    private void PutPicture(FrameworkElement picture)
-    {
-        APicture.Visibility = Visibility.Collapsed;
-        Panel page = (Panel)AScroll.Parent;
-        page.Children.Remove(AScroll);
-        PictureRoom room = new() { Stays = true, Most = Math.Min(APictureRow.MaxHeight, picture.MaxHeight) };
-        if (picture.MinHeight > 0) { room.Least = picture.MinHeight; }
-        _ = room.Children.Add(picture);
-        _ = room.Children.Add(AScroll);
-        page.Children.Insert(0, room);
-    }
 
     private static void Dress(Button button, SetupButton what, SetupScreen screen, SetupWords words)
     {

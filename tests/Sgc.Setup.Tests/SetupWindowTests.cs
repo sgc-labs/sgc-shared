@@ -118,6 +118,62 @@ public sealed class SetupWindowTests
         }
     });
 
+    [Theory]
+    [InlineData(SetupStep.Ready, SetupJob.Install)]
+    [InlineData(SetupStep.Working, SetupJob.Install)]
+    [InlineData(SetupStep.Done, SetupJob.Install)]
+    [InlineData(SetupStep.Ready, SetupJob.Remove)]
+    [InlineData(SetupStep.Failed, SetupJob.Update)]
+    public void TheWordsStandStraightUnderAnAppsOwnPicture(SetupStep step, SetupJob job) => Sta.Run(() =>
+    {
+        Border picture = new() { MinHeight = 56, MaxHeight = 156 };
+        SetupWindow w = new(Facts with { Picture = () => picture });
+        w.Present(SetupScreens.For(step, job, SetupRefusal.None, Words));
+        Looks.ShowOutOfSight(w);
+        try
+        {
+            Looks.Settle(w);
+            Assert.Equal(Box(w, picture).Bottom + 8, Box(w, w.AHero).Top, 1.0);
+        }
+        finally
+        {
+            w.MayClose = true;
+            w.Close();
+        }
+    });
+
+    [Theory]
+    [InlineData(true, 1, true)]
+    [InlineData(true, 2, false)]
+    [InlineData(false, 1, false)]
+    public void OneSentenceAloneIsTheLineUnderAnAppsOwnPicture(bool own, int sentences, bool isLine) => Sta.Run(() =>
+    {
+        string[] facts = [.. Enumerable.Range(1, sentences).Select(n => $"It shows thing {n}.")];
+        SetupWords words = Words with { Install = Words.Install with { Line = "", Facts = facts } };
+        SetupOptions options = SampleSetup.Options;
+        SetupWindow w = new(Facts with { Words = words, Options = options, Picture = own ? static () => new Border() : null });
+        w.Offer([.. options.Choices.Select(_ => true)]);
+        w.Present(SetupScreens.For(SetupStep.Ready, SetupJob.Install, SetupRefusal.None, words));
+        Looks.ShowOutOfSight(w);
+        try
+        {
+            Looks.Settle(w);
+            Assert.Equal(isLine ? facts[0] : "", w.ALine.Text);
+            Assert.Equal(!isLine, w.ASaid.IsVisible);
+            w.AOptions.IsOpen = true;
+            Looks.Settle(w);
+            Assert.Equal(isLine, w.ALineSaid.IsVisible);
+            Assert.False(w.ASaid.IsVisible);
+            string heard = UIElementAutomationPeer.CreatePeerForElement(w.AHero).GetName();
+            Assert.All(facts, fact => Assert.Equal(2, heard.Split([fact], StringSplitOptions.None).Length));
+        }
+        finally
+        {
+            w.MayClose = true;
+            w.Close();
+        }
+    });
+
     [Fact]
     public void AnAppsOwnPictureIsNeverScrolledOutOfViewInPart() => Sta.Run(() =>
     {
