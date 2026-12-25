@@ -102,7 +102,9 @@ public sealed class KeepAwakeTests : IDisposable
     [Fact]
     public void WhatAnOrganisationSetsIsLeftAlone()
     {
+        Assert.False(Awake().IsSetByOrganisation);
         _plans.Organisation = true;
+        Assert.True(Awake().IsSetByOrganisation);
         Assert.Equal(KeepAwakeResult.SetByOrganisation, Awake().Take());
         Assert.False(HasNotes());
         _plans.Organisation = false;

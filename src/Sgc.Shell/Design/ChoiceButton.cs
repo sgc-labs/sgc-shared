@@ -46,6 +46,7 @@ public sealed class ChoiceButton : Button
         VerticalAlignment = VerticalAlignment.Center
     };
     private readonly ContextMenu _menu = new();
+    private readonly DockPanel _content;
     private string _label = "";
     private bool _byMouse, _closes;
     private string? _whole;   // the words in the tooltip that the button gave itself
@@ -72,7 +73,7 @@ public sealed class ChoiceButton : Button
         _ = content.Children.Add(chevron);
         _ = content.Children.Add(_words);
         TextScale.SetWidth(content, 148);
-        Content = content;
+        Content = _content = content;
 
         _menu.SetResourceReference(StyleProperty, "Brand.Style.ContextMenu");
         _menu.PlacementTarget = this;
@@ -117,6 +118,13 @@ public sealed class ChoiceButton : Button
             Rename();
             ShowWholeWords();
         }
+    }
+
+    /// <summary>How wide the words and the chevron are at 100% text: 148, or more where a choice alone in its column says more.</summary>
+    public double Room
+    {
+        get => TextScale.GetWidth(_content);
+        set => TextScale.SetWidth(_content, value);
     }
 
     /// <summary>Lists the choices, anew each time the menu opens.</summary>

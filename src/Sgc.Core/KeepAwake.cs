@@ -87,6 +87,9 @@ public sealed class KeepAwake
         }
     }
 
+    /// <summary>Whether an organisation sets the time, so that nothing here can change it.</summary>
+    public bool IsSetByOrganisation => _plans.IsSetByOrganisation();
+
     /// <summary>Has the plan in use never put the PC to sleep while it is plugged in. The time it had is noted first.</summary>
     public KeepAwakeResult Take()
     {
