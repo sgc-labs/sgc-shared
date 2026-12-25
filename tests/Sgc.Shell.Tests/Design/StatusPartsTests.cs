@@ -56,6 +56,29 @@ public sealed class StatusPartsTests
         }
     });
 
+    [Theory]
+    [InlineData(SummaryLevel.Problem, "Brand.Problem")]
+    [InlineData(SummaryLevel.Warning, "Brand.Warning")]
+    public void TheFigureTheStateComesFromIsHeavierAndInTheStatesColour(SummaryLevel level, string colour) => Sta.Run(() =>
+    {
+        foreach (BrandMode mode in PartSheet.Modes)
+        {
+            StatusCard card = new()
+            {
+                Facts = s_full with { Level = level, Figures = [new("Jitter", "31 ms"), new("Lost", "15%") { IsCause = true }] },
+            };
+            using PartSheet sheet = new(card, mode, 320);
+            _ = sheet.Draw($"status-cause-{level}", 1);
+            Assert.Equal((FontWeights.Bold, FontWeights.Bold), (Of("Lost").FontWeight, Of("15%").FontWeight));
+            Assert.Equal(sheet.Colour(colour), Ink("15%"));
+            Assert.Equal((FontWeights.SemiBold, sheet.Colour("Brand.Text")), (Of("31 ms").FontWeight, Ink("31 ms")));
+            Assert.Empty(sheet.WeakWords("Brand.Card"));
+
+            TextBlock Of(string words) => PartSheet.Every(card).OfType<TextBlock>().Single(t => t.Text == words);
+            Color Ink(string words) => ((SolidColorBrush)Of(words).Foreground).Color;
+        }
+    });
+
     [Fact]
     public void TheCardSaysItselfOnceInOrderAndHoldsNothingToPress() => Sta.Run(() =>
     {

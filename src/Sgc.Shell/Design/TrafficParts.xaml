@@ -32,10 +32,10 @@
                         <Border Background="{DynamicResource Brand.PictureSky}">
                             <StackPanel>
                                 <Border x:Name="AHead" Padding="{TemplateBinding Padding}" Visibility="Collapsed">
-                                    <shell:EdgeRow Gap="8" Margin="0,16,0,12">
-                                        <ContentPresenter Content="{TemplateBinding Lead}" />
-                                        <TextBlock x:Name="ATop" Style="{DynamicResource Brand.Style.Text.Secondary}" />
-                                    </shell:EdgeRow>
+                                    <ContentPresenter Content="{TemplateBinding Lead}" Margin="0,16,0,8" />
+                                </Border>
+                                <Border Padding="{TemplateBinding Padding}">
+                                    <TextBlock x:Name="ATop" Style="{DynamicResource Brand.Style.Text.Secondary}" HorizontalAlignment="Right" />
                                 </Border>
                                 <Border Padding="{TemplateBinding Padding}">
                                     <Grid>
@@ -154,9 +154,29 @@
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <shell:EdgeRow Gap="8" Margin="0,4,0,0">
-                                            <TextBlock Text="{Binding Label}" Style="{DynamicResource Brand.Style.Text.Body}" />
-                                            <TextBlock Text="{Binding Value}" Style="{DynamicResource Brand.Style.Text.Body}" FontWeight="SemiBold" />
+                                            <TextBlock x:Name="ALabel" Text="{Binding Label}" Style="{DynamicResource Brand.Style.Text.Body}" />
+                                            <TextBlock x:Name="AValue" Text="{Binding Value}" Style="{DynamicResource Brand.Style.Text.Body}" FontWeight="SemiBold" />
                                         </shell:EdgeRow>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding IsCause}" Value="True">
+                                                <Setter TargetName="ALabel" Property="FontWeight" Value="Bold" />
+                                                <Setter TargetName="AValue" Property="FontWeight" Value="Bold" />
+                                            </DataTrigger>
+                                            <MultiDataTrigger>
+                                                <MultiDataTrigger.Conditions>
+                                                    <Condition Binding="{Binding IsCause}" Value="True" />
+                                                    <Condition Binding="{Binding Facts.Level, RelativeSource={RelativeSource AncestorType=d:StatusCard}}" Value="Problem" />
+                                                </MultiDataTrigger.Conditions>
+                                                <Setter TargetName="AValue" Property="Foreground" Value="{DynamicResource Brand.Problem}" />
+                                            </MultiDataTrigger>
+                                            <MultiDataTrigger>
+                                                <MultiDataTrigger.Conditions>
+                                                    <Condition Binding="{Binding IsCause}" Value="True" />
+                                                    <Condition Binding="{Binding Facts.Level, RelativeSource={RelativeSource AncestorType=d:StatusCard}}" Value="Warning" />
+                                                </MultiDataTrigger.Conditions>
+                                                <Setter TargetName="AValue" Property="Foreground" Value="{DynamicResource Brand.Warning}" />
+                                            </MultiDataTrigger>
+                                        </DataTemplate.Triggers>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>

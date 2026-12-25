@@ -36,7 +36,7 @@ public sealed record RateShow(string Text, string Unit, string Words)
 /// <param name="Max">The ceiling in bytes a second.</param>
 /// <param name="Value">The ceiling in <paramref name="Unit"/>: 1, 2 or 5 times a power of ten, 1 to 500 (more in the top unit).</param>
 /// <param name="Divisor">Bytes a second in one <paramref name="Unit"/>, for the graph's own labels.</param>
-/// <param name="Label">The ceiling as written by <see cref="Formats.FormatScale"/>: "max 50 Mbps", "max 2.0 Mbps".</param>
+/// <param name="Label">The ceiling as written by <see cref="Formats.FormatScale"/>: "50 Mbps", "2.0 Mbps".</param>
 public sealed record RateScale(double Max, double Value, string Unit, string Words, double Divisor, string Label);
 
 /// <summary>
@@ -174,7 +174,7 @@ public static class RateUnits
         int lv = nice >= 1e6 ? 2 : nice >= 1000 ? 1 : 0;
         string u = Label(family, lv);
         double value = nice / Math.Pow(1000, lv);
-        return new RateScale(nice * d0, value, u, Words(u), Divisor(family, lv), "max " + Formats.FormatScale(value) + " " + u);
+        return new RateScale(nice * d0, value, u, Words(u), Divisor(family, lv), Formats.FormatScale(value) + " " + u);
     }
 
     /// <summary>A figure as the 15-digit decimal that is printed; 0 for anything not above zero, and held at 1e15 above it.</summary>

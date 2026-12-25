@@ -111,6 +111,9 @@ public sealed class TrafficChartTests
                             $"{mode}: {colour} does not stand out");
                         Assert.True(pixels.Count(sheet.Colour(colour)) > 300 * scale, $"{mode}, {name}, {scale}: {colour} is not there");
                     }
+                    TextBlock top = PartSheet.Every(chart).OfType<TextBlock>().Single(static t => t.Name == "ATop");
+                    double lead = sheet.Place((FrameworkElement)chart.Lead!).Bottom;
+                    Assert.True(sheet.Place(top).Top >= lead + 7.5, $"{text}: the scale is in what stands above");
                     foreach (TextBlock words in PartSheet.Every(chart).OfType<TextBlock>().Where(t => t.IsVisible && t.Text.Length > 0))
                     {
                         Rect at = sheet.Place(words);
@@ -128,16 +131,19 @@ public sealed class TrafficChartTests
         TrafficChart chart = Chart(Days());
         using PartSheet sheet = new(chart, BrandMode.Light, Wide);
         TrafficBars bars = PartSheet.Inside<TrafficBars>(chart);
-        Assert.Equal((96.0 / 116, 6e9, 116), (bars.Above, bars.Top, bars.ActualHeight));
-        Assert.Equal("max 6 GB a day", Words(chart, "ATop"));
+        Assert.Equal((84.0 / 104, 6e9, 104), (bars.Above, bars.Top, bars.ActualHeight));
+        Assert.Equal("6 GB", Words(chart, "ATop"));
+        TextBlock top = PartSheet.Every(chart).OfType<TextBlock>().Single(static t => t.Name == "ATop");
+        Assert.Equal("Scale up to 6 GB a day", AutomationProperties.GetName(top));
+        Assert.Equal(sheet.Place(bars).Top, sheet.Place(top).Bottom, 0.5);   // on the line it is the figure of
 
         chart.Show(Days(up: 0.25));
         Assert.Equal((0.5, 6e9), (bars.Above, bars.Top));
         chart.Show(Days(up: 3));   // the longest bar goes up, and fits
-        Assert.Equal((0.5, 15e9), (bars.Above, bars.Top));
+        Assert.Equal((0.5, 20e9), (bars.Above, bars.Top));
         chart.Show(Hours());
         Looks.Settle(sheet.Window);
-        Assert.Equal((72.0 / 86, 86), (bars.Above, bars.ActualHeight));
+        Assert.Equal((60.0 / 74, 74), (bars.Above, bars.ActualHeight));
     });
 
     /// <summary>The bars keep the words' sides, and the sky and the ground reach the window's.</summary>
@@ -154,7 +160,7 @@ public sealed class TrafficChartTests
             Color ground = sheet.Colour("Brand.BorderControl"), sky = sheet.Colour("Brand.PictureSky");
             foreach (int x in (int[])[1, (int)Wide - 2])
             {
-                Assert.Equal([sky, ground, sky], ((int[])[90, 96, 100]).Select(y => pixels.At(x, (int)at.Top + y)));
+                Assert.Equal([sky, ground, sky], ((int[])[78, 84, 88]).Select(y => pixels.At(x, (int)at.Top + y)));
             }
         }
     });
@@ -177,7 +183,7 @@ public sealed class TrafficChartTests
             bars.InvalidateVisual();
             Looks.Pixels pixels = sheet.Draw("traffic-kinds", 1);
             Rect at = sheet.Place(bars);
-            double ground = at.Top + 58;   // as much goes up as would not fit below
+            double ground = at.Top + 52;   // as much goes up as would not fit below
             Color down = sheet.Colour("Brand.ChartUse"), up = sheet.Colour("Brand.ChartSecond");
             Color Dot(int day, double fromGround) => pixels.At((int)(at.Left + ((26 + day) * 20.0) + 10), (int)(ground + fromGround));
             Color Side(int day, double fromGround) => pixels.At((int)(at.Left + ((26 + day) * 20.0) + 4), (int)(ground + fromGround));
@@ -187,8 +193,19 @@ public sealed class TrafficChartTests
             Assert.NotEqual(up, Dot(1, 1));
             Assert.Equal((down, up), (Dot(2, -1), Dot(2, 1)));   // counted, nothing went: thin lines
             Assert.NotEqual(down, Dot(2, -4));
-            Assert.NotEqual(down, Dot(3, -20));   // still counting: outlines
-            Assert.NotEqual(up, Dot(3, 6));
+            Color sky = sheet.Colour("Brand.PictureSky");
+            Color[] above = [.. Enumerable.Range(18, 4).Select(from => Dot(3, -from))];
+            Color[] below = [.. Enumerable.Range(4, 4).Select(from => Dot(3, from))];
+            if (high)   // still counting: striped, where a hollow one means something else
+            {
+                Assert.Equal((2, 2), (above.Count(at => at == down), above.Count(at => at == sky)));
+                Assert.Equal((2, 2), (below.Count(at => at == up), below.Count(at => at == sky)));
+            }
+            else
+            {
+                Assert.All(above, at => Assert.True(at != down && at != sky));   // paler, and not empty
+                Assert.All(below, at => Assert.True(at != up && at != sky));
+            }
             Assert.Equal((down, up), (Side(3, -20), Side(3, 6)));
         }
     });

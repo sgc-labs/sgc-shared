@@ -71,7 +71,7 @@ public sealed record TrafficSpan(string Name, int Room, int Page, string Each, I
     /// <summary>What stands under the latency while nothing is pointed at or chosen. With '' there is no latency.</summary>
     public string LatencyAtRest { get; init; } = string.Empty;
 
-    /// <summary>Whether the last one is still counting: its bars are outlines where they are wide enough for it.</summary>
+    /// <summary>Whether the last one is still counting: its bars are paler where they are wide enough for it.</summary>
     public bool LastIsCounting { get; init; }
 
     /// <summary>Whether the bars take about half the height, to leave room for the latency.</summary>
@@ -204,7 +204,9 @@ public sealed class TrafficChart : Control
         if (any && _span is { } span)
         {
             _bars.Show(times, span);
-            Put("ATop", $"max {Formats.FormatTotal(_bars.Top)} {span.Each}");
+            string top = Formats.FormatTotal(_bars.Top);
+            Put("ATop", top);
+            if (GetTemplateChild("ATop") is TextBlock scale) { AutomationProperties.SetName(scale, $"Scale up to {top} {span.Each}"); }
             Put("AFrom", span.Ends.From);
             Put("AMiddle", span.Ends.Middle);
             Put("ATo", span.Ends.To);

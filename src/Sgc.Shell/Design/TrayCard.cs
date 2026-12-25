@@ -22,7 +22,11 @@ namespace Sgc.Shell.Design;
 /// <summary>One of today's figures on a <see cref="TrayCard"/>.</summary>
 /// <param name="Label">What it counts, such as "Connections".</param>
 /// <param name="Value">The figure as it is read, such as "1.2 GB".</param>
-public sealed record TrayFigure(string Label, string Value);
+public sealed record TrayFigure(string Label, string Value)
+{
+    /// <summary>Whether the state is what it is because of this figure: a <see cref="StatusCard"/> makes it stand out.</summary>
+    public bool IsCause { get; init; }
+}
 
 /// <summary>
 /// The card that shows while the pointer rests on the tray icon: the app's name, the state in the main window's words, and today's figures.

@@ -17,12 +17,19 @@ namespace Sgc.Shell.Design;
 
 /// <summary>
 /// The bars of <see cref="TrafficChart"/> on the ground, against the sky: download above it, upload below it, on one scale. What is still
-/// counting is an outline, and what nobody counted is a gap. With no times there is only the sky and the ground.
+/// counting is paler with a clear edge, in high contrast striped, and what nobody counted is a gap. With no times there is only the sky
+/// with its stars and the ground.
 /// </summary>
 internal sealed class TrafficBars : FrameworkElement
 {
-    private const double Tall = 116, Ground = 96, LowTall = 86, LowGround = 72, Headroom = 12, NoneTall = 76, NoneLowTall = 40;
+    private const double Tall = 104, Ground = 84, LowTall = 74, LowGround = 60, NoneTall = 80, NoneLowTall = 44;
     private const double Share = 0.62, Corner = 2, OutlineWidth = 1.5, LeastMark = 3, HighMark = 2;
+
+    /// <summary>How strong the inside of what is still counting is.</summary>
+    private const double Pale = 0.5;
+
+    /// <summary>In high contrast its inside is stripes, this many dots of the screen each and as many between two.</summary>
+    private const double Stripe = 2;
 
     /// <summary>Narrower than this, the bars stand edge to edge: the space between them would take most of each.</summary>
     private const double Wide = 6;
@@ -93,8 +100,8 @@ internal sealed class TrafficBars : FrameworkElement
         (_times, _room, _counting, _low) = (times, span.Room, span.LastIsCounting, span.Low);
         double tall = _low ? LowTall : Tall, ground = _low ? LowGround : Ground;
         double down = times.Max(static t => t.Count?.Down ?? 0), up = times.Max(static t => t.Count?.Up ?? 0);
-        Above = up > down * (tall - ground) / (ground - Headroom) ? 0.5 : ground / tall;
-        double over = (tall * Above) - Headroom;
+        Above = up > down * (tall - ground) / ground ? 0.5 : ground / tall;
+        double over = tall * Above;
         Top = DayChart.Top(Math.Max(1000, Math.Max(down, up * over / (tall * (1 - Above)))));
         InvalidateMeasure();
         InvalidateVisual();
@@ -128,10 +135,15 @@ internal sealed class TrafficBars : FrameworkElement
         double Whole(double v) => Math.Round(v / dot) * dot;   // on a whole dot of the screen, so every edge is sharp
         double thin = Math.Max(dot, Whole(1)), line = Math.Min(Whole(height * Above), height - thin);
         bool none = _times.Count == 0;
-        double grown = none ? 1 : height / (_low ? LowTall : Tall), room = line - (Headroom * grown);
         bool high = Contrast.IsHigh;
-        Stars();
-        if (room > 0 && slot > 0) { Bars(); }
+        if (none) { Stars(); }   // above bars they would look like something counted
+        else
+        {
+            drawingContext.PushOpacity(high ? 1 : Pale);
+            drawingContext.DrawRectangle(Foot, null, new Rect(0, 0, width, thin));
+            drawingContext.Pop();
+        }
+        if (line > 0 && slot > 0) { Bars(); }
         drawingContext.DrawRectangle(Foot, null, new Rect(-Beside.Left, line, width + Beside.Left + Beside.Right, thin));
 
         void Stars()
@@ -140,7 +152,7 @@ internal sealed class TrafficBars : FrameworkElement
             foreach ((double across, double down, double radius, double strength) in s_stars)
             {
                 drawingContext.PushOpacity(strength);
-                drawingContext.DrawEllipse(Star, null, new Point(across * width, none ? down + 8 : down * grown), radius, radius);
+                drawingContext.DrawEllipse(Star, null, new Point(across * width, down + 8), radius, radius);
                 drawingContext.Pop();
             }
         }
@@ -159,12 +171,12 @@ internal sealed class TrafficBars : FrameworkElement
                 bool open = wide && _counting && i == _times.Count - 1;
                 Bar(Down, new Rect(left, line - Long(count.Down), right - left, Long(count.Down)), true, open, edge);
                 double below = Math.Min(Long(count.Up), height - line - thin);
-                Bar(Up, new Rect(left, line + thin, right - left, below), false, wide && (open || high), edge);
+                Bar(Up, new Rect(left, line + thin, right - left, below), false, open, edge, hollow: wide && high);
             }
         }
 
         // what was counted is never nothing: a thin line at least
-        double Long(double bytes) => Math.Max(thin, Whole(room * Math.Min(1, bytes / Top)));
+        double Long(double bytes) => Math.Max(thin, Whole(line * Math.Min(1, bytes / Top)));
 
         // a stretch narrower than three dots is still seen when it is marked
         void Marker(int at)
@@ -180,18 +192,41 @@ internal sealed class TrafficBars : FrameworkElement
             drawingContext.DrawRectangle(Mark, null, strip);
         }
 
-        void Bar(Brush? brush, Rect bar, bool up, bool open, double edge)
+        void Bar(Brush? brush, Rect bar, bool up, bool open, double edge, bool hollow = false)
         {
             if (slot <= Wide || bar.Height <= 0) { drawingContext.DrawRectangle(brush, null, bar); }
-            else if (!open || bar.Height <= 2 * edge || bar.Width <= 2 * edge)
+            else if (!(open || hollow) || bar.Height <= 2 * edge || bar.Width <= 2 * edge)
             {
                 drawingContext.DrawGeometry(brush, null, Shape(bar, up, true));
             }
             else
             {
                 Rect inner = new(bar.Left + (edge / 2), bar.Top + (up ? edge / 2 : 0), bar.Width - edge, bar.Height - (edge / 2));
+                if (open) { drawingContext.DrawGeometry(Inside(brush), null, Shape(bar, up, true)); }
                 drawingContext.DrawGeometry(null, new Pen(brush, edge), Shape(inner, up, false));
             }
+        }
+
+        Brush? Inside(Brush? brush)
+        {
+            if (brush is null) { return null; }
+            if (!high)
+            {
+                Brush pale = brush.Clone();
+                pale.Opacity = Pale;
+                return pale;
+            }
+            double across = Stripe * dot;
+            GeometryDrawing stripe = new(brush, null, new RectangleGeometry(new Rect(0, 0, 1, across)));
+            Rect both = new(0, 0, 1, 2 * across);
+            return new DrawingBrush(stripe)
+            {
+                TileMode = TileMode.Tile,
+                Viewport = both,
+                ViewportUnits = BrushMappingMode.Absolute,
+                Viewbox = both,
+                ViewboxUnits = BrushMappingMode.Absolute,
+            };
         }
     }
 
