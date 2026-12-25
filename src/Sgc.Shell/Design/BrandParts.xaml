@@ -102,6 +102,15 @@
                                     <TextBlock TextWrapping="Wrap" Style="{DynamicResource Brand.Style.Text.Numeric}" shell:TextScale.FontSize="{DynamicResource Brand.Size.Title}"
                                                shell:TextScale.LineHeight="{DynamicResource Brand.Line.Title}"><Run x:Name="ANumber" /><Run x:Name="AWords" FontFamily="{DynamicResource Brand.Font.Text}" shell:TextScale.FontSize="{DynamicResource Brand.Size.Secondary}" Foreground="{DynamicResource Brand.AccentText}" TextDecorations="Underline" /></TextBlock>
                                 </Button>
+                                <Button x:Name="AAction" Style="{DynamicResource Brand.Style.Button.Subtle}" Visibility="Collapsed">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Grid VerticalAlignment="Bottom" shell:TextScale.MinHeight="22">
+                                            <shell:UacShieldMark x:Name="AActionShield" Margin="0,0,8,0" VerticalAlignment="Center" Visibility="Collapsed" />
+                                        </Grid>
+                                        <TextBlock Style="{DynamicResource Brand.Style.Text.Numeric}" shell:TextScale.FontSize="{DynamicResource Brand.Size.Title}"
+                                                   shell:TextScale.LineHeight="{DynamicResource Brand.Line.Title}"><Run Text="&#x200B;" /><Run x:Name="AActionWords" FontFamily="{DynamicResource Brand.Font.Text}" shell:TextScale.FontSize="{DynamicResource Brand.Size.Secondary}" FontWeight="Normal" Foreground="{Binding Foreground, ElementName=AAction}" /></TextBlock>
+                                    </StackPanel>
+                                </Button>
                             </Grid>
                             <Button x:Name="ASettings" Style="{DynamicResource Brand.Style.Button.Link}" AutomationProperties.Name="Settings">
                                 <StackPanel Orientation="Horizontal">

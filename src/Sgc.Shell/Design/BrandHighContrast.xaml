@@ -72,6 +72,7 @@
     <SolidColorBrush x:Key="Brand.Border" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
     <!-- a pressed button keeps the window colour: high contrast shows the press by the ring, never by a fill under the label -->
     <SolidColorBrush x:Key="Brand.Pressed" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
+    <SolidColorBrush x:Key="Brand.SubtleHover" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
     <SolidColorBrush x:Key="Brand.BorderDisabled" Color="{DynamicResource {x:Static SystemColors.GrayTextColorKey}}" />
     <SolidColorBrush x:Key="Brand.BorderControl" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
     <SolidColorBrush x:Key="Brand.KnobOn" Color="{DynamicResource {x:Static SystemColors.HighlightTextColorKey}}" />

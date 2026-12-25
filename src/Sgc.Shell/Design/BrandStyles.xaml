@@ -259,6 +259,35 @@
         </Style.Triggers>
     </Style>
 
+    <!-- for an action that must stay out of the way: words alone until it is pointed at. Its area reaches 8 past them on both sides,
+         so the words stand at the margin -->
+    <Style x:Key="Brand.Style.Button.Subtle" TargetType="Button" BasedOn="{StaticResource Brand.Style.Button.Base}">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource Brand.TextSecondary}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Brand.Ring}" />   <!-- an outline in high contrast only -->
+        <Setter Property="FontWeight" Value="Normal" />
+        <Setter Property="shell:TextScale.FontSize" Value="{StaticResource Brand.Size.Secondary}" />
+        <Setter Property="Padding" Value="8,4" />
+        <Setter Property="Margin" Value="-8,0" />
+        <Setter Property="MinHeight" Value="32" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="d:BrandMotion.HoverFill" Value="{DynamicResource Brand.SubtleHover}" />
+        <Setter Property="d:BrandMotion.PressFill" Value="{DynamicResource Brand.Pressed}" />
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Foreground" Value="{DynamicResource Brand.Text}" />
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+                <Setter Property="Foreground" Value="{DynamicResource Brand.Text}" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Foreground" Value="{DynamicResource Brand.TextDisabled}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource Brand.RingDisabled}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
     <Style x:Key="Brand.Style.Button.QuietDanger" TargetType="Button" BasedOn="{StaticResource Brand.Style.Button.Quiet}">
         <Setter Property="Foreground" Value="{DynamicResource Brand.DangerText}" />
         <!-- an outline and, in high contrast, a second line inside the edge, so what sets Remove apart is a shape as well as a colour -->

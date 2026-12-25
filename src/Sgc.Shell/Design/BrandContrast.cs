@@ -75,6 +75,8 @@ public static class BrandContrast
         new("Text", "Pressed", Text, "secondary button label, pressed"),
         new("AccentText", "Pressed", Text, "quiet button label, pressed"),
         new("DangerText", "Pressed", Text, "removal button label, pressed"),
+        new("TextSecondary", "Card", Text, "subtle button label"),
+        new("Text", "SubtleHover", Text, "subtle button label, pointed at"),
         new("Accent", "Window", Shape, "primary button, switch and the progress bar's fill on the window"),
         new("Accent", "Card", Shape, "primary button, switch and the progress bar's fill on a card"),
         new("AccentHover", "Window", Shape, "primary button on the window, hovered"),
