@@ -118,6 +118,7 @@ public sealed class TrayPartsTests
         foreach (BrandMode mode in PartSheet.Modes)
         {
             TrayCard card = Card(SummaryLevel.Problem);
+            card.Reason = "What a person should know about it, in a line or two.";
             card.HorizontalAlignment = HorizontalAlignment.Left;
             using PartSheet sheet = new(card, mode, wide + 40);
             foreach (double scale in PartSheet.Scales)
@@ -144,6 +145,21 @@ public sealed class TrayPartsTests
         Assert.Equal(["Name of the app", " ", "Helping 3 people now", "Data today", "1.2 GB"],
             PartSheet.Every(card).OfType<TextBlock>().Where(t => t.IsVisible).Select(t => t.Text));
         Assert.Contains(Looks.ControlView(sheet.Window), p => p.GetName() == "Name of the app, Helping 3 people now. Data today 1.2 GB");
+    });
+
+    [Fact]
+    public void TheReasonStandsUnderTheStateAndIsHeardWithIt() => Sta.Run(() =>
+    {
+        TrayCard card = Card(SummaryLevel.Warning);
+        card.Reason = "It has to be started again.";
+        using PartSheet sheet = new(card, BrandMode.Light, 320);
+        TextBlock state = Words("Helping 3 people now"), reason = Words("It has to be started again.");
+        Assert.Equal(sheet.Place(Words("Name of the app")).Left, sheet.Place(reason).Left, 0.5);
+        Assert.True(sheet.Place(reason).Top >= sheet.Place(state).Bottom);
+        Assert.StartsWith("Name of the app, Helping 3 people now. It has to be started again. Today:",
+            UIElementAutomationPeer.CreatePeerForElement(card).GetName(), StringComparison.Ordinal);
+
+        TextBlock Words(string text) => PartSheet.Every(card).OfType<TextBlock>().Single(t => t.Text == text);
     });
 
     [Fact]

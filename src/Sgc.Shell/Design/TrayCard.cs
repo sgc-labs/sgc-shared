@@ -76,6 +76,18 @@ public sealed class TrayCard : Control
         set => SetValue(StateProperty, value);
     }
 
+    /// <summary>What the state is about, where its words alone do not say it.</summary>
+    public static readonly DependencyProperty ReasonProperty =
+        DependencyProperty.Register(nameof(Reason), typeof(string), typeof(TrayCard),
+            new PropertyMetadata(string.Empty, OnWords, BrandParts.Words));
+
+    /// <summary>What the state is about, under it: a sentence of the main window's; '' for none.</summary>
+    public string Reason
+    {
+        get => (string)GetValue(ReasonProperty);
+        set => SetValue(ReasonProperty, value);
+    }
+
     /// <summary>The line over the figures.</summary>
     public static readonly DependencyProperty FiguresTitleProperty =
         DependencyProperty.Register(nameof(FiguresTitle), typeof(string), typeof(TrayCard),
@@ -135,6 +147,7 @@ public sealed class TrayCard : Control
     {
         TrayCard card = (TrayCard)d;
         string words = card.AppName + ", " + card.State;
+        if (card.Reason.Length > 0) { words += ". " + card.Reason.TrimEnd('.'); }
         if (card.Figures is { Count: > 0 } figures)
         {
             words += ". " + (card.FiguresTitle.Length > 0 ? card.FiguresTitle + ": " : string.Empty) + string.Join(", ", figures.Select(f => f.Label + " " + f.Value));
