@@ -167,6 +167,19 @@ public sealed class UnlinkedKeysTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(@"Software\Maker\App")]
+    [InlineData(@"Software\Maker\App\SleepBefore")]
+    public void TheSleepTimeIsNotChangedWhenItsNoteWouldGoBehindALink(string link)
+    {
+        _users.CreateSubKey("Elsewhere").Dispose();
+        Link(link, "Elsewhere");
+        Guid plan = Guid.NewGuid();
+        KeepAwakeTests.Plans plans = new() { InUse = plan, Times = { [plan] = 1800 } };
+        Assert.Equal(KeepAwakeResult.Failed, new KeepAwake(@"Software\Maker\App\SleepBefore", plans, _users).Take());
+        Assert.Equal((1800u, 0), (plans.Times[plan], plans.Written));
+    }
+
     private static void DeleteLink(string full)
     {
         if (NativeMethods.RegOpenKeyExW(Registry.CurrentUser.Handle, full, OpenLinkOption, DeleteAccess, out SafeRegistryHandle link) == 0)

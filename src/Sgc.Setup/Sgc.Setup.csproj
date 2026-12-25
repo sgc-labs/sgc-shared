@@ -46,6 +46,8 @@
     <!-- an app's entry in Windows' list of startup apps, which a removal takes away -->
     <Compile Include="..\Sgc.Core\StartWithWindows.cs" Link="Core\StartWithWindows.cs" />
     <Compile Include="..\Sgc.Core\Security\UnlinkedKeys.cs" Link="Core\UnlinkedKeys.cs" />
+    <!-- when the PC goes to sleep, which a removal puts back if the app changed it -->
+    <Compile Include="..\Sgc.Core\KeepAwake.cs" Link="Core\KeepAwake.cs" />
     <!-- whether this account can approve Set up in the app, read as the app reads it, so the setup says the same -->
     <Compile Include="..\Sgc.Core\WindowsElevation.cs" Link="Core\WindowsElevation.cs" />
     <!-- the switch an app starts its newer setup with, in the one place that spells it -->
