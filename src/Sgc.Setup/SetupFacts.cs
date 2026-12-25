@@ -229,8 +229,8 @@ public sealed record SetupFacts(string AppName, Func<ImageSource> Mark, SetupWor
     public Func<CraftLook, Drawing>? Craft { get; init; }
 
     /// <summary>
-    /// Makes the app's own picture, which then stands in the ring's place, no higher than its <c>MaxHeight</c>; null keeps the ring, and so
-    /// does one that cannot be made.
+    /// Makes the app's own picture, which then stands in the ring's place, no higher than its <c>MaxHeight</c> and no lower than its
+    /// <c>MinHeight</c>; null keeps the ring, and so does one that cannot be made.
     /// </summary>
     public Func<FrameworkElement>? Picture { get; init; }
 

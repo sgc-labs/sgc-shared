@@ -242,7 +242,7 @@ public partial class ProgressWindow : Window
         // Set before the statement is on show, so the end is one announcement.
         AHero.Line = model.Succeeded ? model.Note ?? string.Empty : model.OnShow;
         AHero.SpokenLine = model.Succeeded ? string.Empty : model.Detail ?? string.Empty;
-        ALine.Text = AHero.Line;
+        ALine.Text = StateLine.Together(AHero.Line);
         ALineSaid.Visibility = AHero.Line.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         AHero.Visibility = Visibility.Visible;
         ABar.Visibility = Visibility.Collapsed;

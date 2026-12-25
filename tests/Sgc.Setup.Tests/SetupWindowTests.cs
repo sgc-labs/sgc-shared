@@ -107,8 +107,34 @@ public sealed class SetupWindowTests
             Looks.Settle(w);
             Assert.False(w.APicture.IsVisible);
             Assert.InRange(picture.ActualHeight, 46, 110);
-            Assert.Equal(w.AFill.ActualWidth, picture.ActualWidth, 0.5);
+            Assert.Equal(((FrameworkElement)w.AScroll.Parent).ActualWidth, picture.ActualWidth, 0.5);
+            Assert.Equal(0, w.AScroll.ScrollableHeight);
             Assert.True(Box(w, picture).Bottom <= Box(w, w.AHero).Top);
+        }
+        finally
+        {
+            w.MayClose = true;
+            w.Close();
+        }
+    });
+
+    [Fact]
+    public void AnAppsOwnPictureIsNeverScrolledOutOfViewInPart() => Sta.Run(() =>
+    {
+        Border picture = new() { MinHeight = 56, MaxHeight = 160 };
+        SetupWindow w = new(Facts with { Picture = () => picture });
+        w.Present(SetupScreens.For(SetupStep.Ready, SetupJob.Install, SetupRefusal.None, Words));
+        Looks.ShowOutOfSight(w);
+        try
+        {
+            w.Height = 300;   // less than the words want
+            w.AMore.IsOpen = true;
+            Looks.Settle(w);
+            Assert.True(w.AScroll.ScrollableHeight > 0);
+            Assert.Equal(56, picture.ActualHeight, 0.5);
+            w.AScroll.ScrollToBottom();
+            Looks.Settle(w);
+            Assert.Equal(Box(w, picture).Bottom, Box(w, w.AScroll).Top, 0.5);
         }
         finally
         {

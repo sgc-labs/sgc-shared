@@ -48,7 +48,9 @@ public sealed partial class SetupWindow : Window
         // the function, not the picture: the bar makes the mark again when Windows' theme or high contrast changes
         WindowBar.Give(this, facts.Mark, moves: false, BarOver.Picture, facts.AppName + " setup");
         APicture.Craft = Safe(facts.Craft);
+        // whole units: the exact height can round past the view, and a bar with nothing to scroll would stay
         if (Made(facts.Picture) is { } picture) { PutPicture(picture); }
+        else { AScroll.SizeChanged += (_, e) => AFill.MinHeight = Math.Floor(e.NewSize.Height); }
         ALineSaid.SaidBy = ASaid.SaidBy = ANotSaved.SaidBy = AHero;
         ShowLinkWords();
         ALicence.Click += (_, _) => PressLink(SetupLink.Licence);
@@ -83,8 +85,6 @@ public sealed partial class SetupWindow : Window
         ASecondary.Click += (_, _) => Press(_screen?.Secondary ?? SetupButton.None);
         ADanger.Click += (_, _) => Press(_screen?.Danger ?? SetupButton.None);
         Closing += OnClosing;
-        // whole units: the exact height can round past the view, and a bar with nothing to scroll would stay
-        AScroll.SizeChanged += (_, e) => AFill.MinHeight = Math.Floor(e.NewSize.Height);
         ScrollAccess.FitToScreen(this);   // at large text the page scrolls and the footer stays in view (DESIGN_SYSTEM.md section 5)
         ScrollAccess.KeyboardReachable(AScroll, facts.AppName + " setup, scrolling text");
         Present(SetupScreens.For(SetupStep.Checking, SetupJob.Install, SetupRefusal.None, facts.Words));
@@ -446,11 +446,17 @@ public sealed partial class SetupWindow : Window
 #pragma warning restore CA1031
     }
 
+    // Over the words and not among them, so that no page scrolls it out of view in part.
     private void PutPicture(FrameworkElement picture)
     {
         APicture.Visibility = Visibility.Collapsed;
-        APictureRow.MaxHeight = Math.Min(APictureRow.MaxHeight, picture.MaxHeight);
-        _ = AFill.Children.Add(picture);
+        Panel page = (Panel)AScroll.Parent;
+        page.Children.Remove(AScroll);
+        PictureRoom room = new() { Stays = true, Most = Math.Min(APictureRow.MaxHeight, picture.MaxHeight) };
+        if (picture.MinHeight > 0) { room.Least = picture.MinHeight; }
+        _ = room.Children.Add(picture);
+        _ = room.Children.Add(AScroll);
+        page.Children.Insert(0, room);
     }
 
     private static void Dress(Button button, SetupButton what, SetupScreen screen, SetupWords words)

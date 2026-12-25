@@ -295,7 +295,7 @@ public sealed class ProgressWindowTests
         w.UpdateLayout();
         System.Windows.Controls.TextBlock line = w.ALine;
         Assert.True(line.IsVisible);
-        Assert.Equal(ElevatedRunner.PutBack, line.Text);
+        Assert.Equal(StateLine.Together(ElevatedRunner.PutBack), line.Text);   // no word is left alone on its last line
         Assert.Equal(TextAlignment.Center, line.TextAlignment);
         // a long reason wraps under the statement, never runs off the window
         Assert.Equal(TextWrapping.Wrap, line.TextWrapping);

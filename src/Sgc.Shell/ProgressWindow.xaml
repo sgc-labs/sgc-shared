@@ -34,7 +34,9 @@
                 <d:StatusHero x:Name="AHero" Visibility="Collapsed" />
                 <!-- the statement's name says the line too, so a screen reader hears it once -->
                 <d:SaidByStatement x:Name="ALineSaid" Margin="0,4,0,0" Visibility="Collapsed">
-                    <TextBlock x:Name="ALine" Style="{DynamicResource Brand.Style.Text.Body}" TextWrapping="Wrap" TextAlignment="Center" />
+                    <TextBlock x:Name="ALine" Style="{DynamicResource Brand.Style.Text.Secondary}" TextWrapping="Wrap" TextAlignment="Center"
+                               Padding="0,6" shell:TextScale.FontSize="{DynamicResource Brand.Size.Body}"
+                               shell:TextScale.LineHeight="{DynamicResource Brand.Line.Body}" />
                 </d:SaidByStatement>
                 <TextBlock x:Name="ASay" Style="{DynamicResource Brand.Style.Text.Subtitle}" AutomationProperties.LiveSetting="Polite" />
                 <!-- Where to find Windows' question when it has gone unanswered for a while (ElevatedProgressModel.WaitingHint). Told

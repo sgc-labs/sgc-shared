@@ -976,9 +976,9 @@ internal static class Program
             throw new InvalidOperationException($"{name}: the window's edge is not the stand-in's white in the high contrast set.");
         }
         FrameworkElement hero = (FrameworkElement)w.FindName("AHero"), picture = (FrameworkElement)w.FindName("APicture");
-        if (picture.Visibility != Visibility.Visible)   // the app gives its own, which stands in the same row
+        if (picture.Visibility != Visibility.Visible)   // the app gives its own, which stands over the words
         {
-            picture = ((Grid)picture.Parent).Children.OfType<FrameworkElement>().Last(child => Grid.GetRow(child) == Grid.GetRow(picture));
+            picture = (FrameworkElement)((PictureRoom)((ScrollViewer)w.FindName("AScroll")).Parent).Children[0];
         }
         if (hero.ActualHeight <= 0 || picture.ActualHeight <= 0 || WindowBar.GetBar(w) is not { ActualHeight: > 0 })
         {
