@@ -164,6 +164,7 @@ public static partial class SupportReport
         SupportOp.UpdateTor => "Updating Tor",
         SupportOp.SetUpBridge => "Setting up the bridge",
         SupportOp.RemoveBridge => "Removing the bridge",
+        SupportOp.SwitchOffBridge => "Stopping the bridge",
         _ => "Something else",
     };
 

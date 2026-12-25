@@ -224,9 +224,10 @@ public sealed class ElevatedNewReasonsTests
             ("update-tor", SupportOp.UpdateTor, "Updating Tor"),
             ("set-up-bridge", SupportOp.SetUpBridge, "Setting up the bridge"),
             ("remove-bridge", SupportOp.RemoveBridge, "Removing the bridge"),
+            ("switch-off-bridge", SupportOp.SwitchOffBridge, "Stopping the bridge"),
         ];
         Assert.Equal(operations.Select((_, i) => (SupportOp)(7 + i)), operations.Select(o => o.Op));
-        Assert.Equal(SupportOp.RemoveBridge, Enum.GetValues<SupportOp>().Max());
+        Assert.Equal(SupportOp.SwitchOffBridge, Enum.GetValues<SupportOp>().Max());
         foreach ((string name, SupportOp op, string words) in operations)
         {
             Assert.Equal(op, SupportVocabulary.OpOf(name));

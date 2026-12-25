@@ -75,6 +75,9 @@ public enum SupportOp
 
     /// <summary>Taking the Tor bridge the app set up off this PC.</summary>
     RemoveBridge,
+
+    /// <summary>Stopping the Tor bridge the app set up, until the person starts it again.</summary>
+    SwitchOffBridge,
 }
 
 /// <summary>Which step of an operation (the steps' own fixed sentences, by name).</summary>
@@ -486,6 +489,9 @@ public static class SupportVocabulary
     /// <summary>The name the helper knows removing the Tor bridge by.</summary>
     public const string RemoveBridgeOperationName = "remove-bridge";
 
+    /// <summary>The name the helper knows stopping the Tor bridge by.</summary>
+    public const string SwitchOffBridgeOperationName = "switch-off-bridge";
+
     /// <summary>
     /// The sentence of the step that deletes the logs kept so far (<c>SnowflakeSettingsChange.DeleteLogsStep</c> is this).
     /// </summary>
@@ -511,6 +517,7 @@ public static class SupportVocabulary
         [UpdateTorOperationName] = SupportOp.UpdateTor,
         [SetUpBridgeOperationName] = SupportOp.SetUpBridge,
         [RemoveBridgeOperationName] = SupportOp.RemoveBridge,
+        [SwitchOffBridgeOperationName] = SupportOp.SwitchOffBridge,
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     private static readonly FrozenDictionary<string, SupportStep> Steps = new Dictionary<string, SupportStep>(StringComparer.Ordinal)
