@@ -80,9 +80,6 @@ public sealed record LinkInfo(LinkKind Kind, double? ReceiveMbps, double? Transm
     /// <summary>No connection to describe (no adapter, not up, or Wi-Fi not connected to a network).</summary>
     public static LinkInfo None { get; } = new(LinkKind.None, null, null, null);
 
-    /// <summary>True for Wi-Fi with a signal below <see cref="WeakBelow"/>.</summary>
-    public bool WeakSignal => Kind == LinkKind.WiFi && SignalPercent < WeakBelow;
-
     /// <summary>
     /// Builds the detail from the adapter's type, up state, speed in bits a second (0 or less when unknown) and, for Wi-Fi, the WLAN
     /// reading (null if unread). WLAN rates win over the adapter speed; Wi-Fi reported as not connected is <see cref="None"/>.
@@ -166,17 +163,6 @@ public sealed record LinkInfo(LinkKind Kind, double? ReceiveMbps, double? Transm
         string? speed = SpeedText();
         if (speed is not null) { parts.Add("link speed " + speed); }
         return string.Join(", ", parts);
-    }
-
-    /// <summary>
-    /// The tooltip's advice when this PC to the router is poor on weak Wi-Fi; '' otherwise. <paramref name="router"/> is that leg's last
-    /// minute; nothing answering is poor too.
-    /// </summary>
-    public string WeakSignalHint(LegStats? router)
-    {
-        // the router leg judged on its own: Summary counts 100% loss as poor only on its first argument
-        if (!WeakSignal || router is null || Quality.Summary(router, null) != "poor") { return string.Empty; }
-        return "This PC to the router is poor and the Wi-Fi signal is weak. Next: move the PC closer to the router, or use a cable";
     }
 
     private string? SpeedText()

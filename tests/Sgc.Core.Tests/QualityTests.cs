@@ -63,17 +63,6 @@ public sealed class QualityTests : IDisposable
         Assert.Null(Quality.Bufferbloat(load.Take(7)));
     }
 
-    [Fact]
-    public void OutagesAreSummedForADayAndAMonth()
-    {
-        DateTime now = _t1;
-        var list = new List<Outage> { new(now.AddMinutes(-20).Ticks, now.AddMinutes(-20).AddSeconds(12).Ticks, "internet") };
-        Assert.Matches(@"^Outages: 1 in 24 h \(0 min in all\), 1 in 30 days \(0 min in all\); the last ended .+ \(internet\)$",
-            Quality.OutageSummary(list, now));
-        Assert.Equal("", Quality.OutageSummary([], now));
-        Assert.Equal("", Quality.OutageSummary([new(now.AddDays(-40).Ticks, now.AddDays(-40).AddMinutes(5).Ticks, "internet")], now));
-    }
-
     [Theory]
     [InlineData("8.8.8.8", true)]
     [InlineData("1.1.1.1", true)]

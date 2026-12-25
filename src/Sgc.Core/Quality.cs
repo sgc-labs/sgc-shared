@@ -83,27 +83,6 @@ public static class Quality
         if (idle.Count < 5 || busy.Count < 5) { return null; }
         return busy[busy.Count / 2] - idle[idle.Count / 2];
     }
-
-    /// <summary>The outages of the last 24 hours and 30 days in a line, or '' with none.</summary>
-    public static string OutageSummary(IReadOnlyList<Outage> outages, DateTime nowUtc)
-    {
-        ArgumentNullException.ThrowIfNull(outages);
-        if (outages.Count == 0) { return string.Empty; }
-        var parts = new List<string>();
-        foreach ((string name, DateTime from) in new[] { ("24 h", nowUtc.AddHours(-24)), ("30 days", nowUtc.AddDays(-30)) })
-        {
-            List<Outage> inside = outages.Where(o => o.EndTicks >= from.Ticks).ToList();
-            if (inside.Count == 0) { continue; }
-            double secs = inside.Sum(o => (o.EndTicks - Math.Max(o.StartTicks, from.Ticks)) / 1e7);
-            parts.Add(string.Format(CultureInfo.CurrentCulture, "{0} in {1} ({2} min in all)", inside.Count, name,
-                FrameworkNumber.Format(secs / 60, "N0", CultureInfo.CurrentCulture)));
-        }
-        if (parts.Count == 0) { return string.Empty; }
-        Outage last = outages[^1];
-        string ended = new DateTime(last.EndTicks, DateTimeKind.Utc).ToLocalTime()
-            .ToString("d MMM HH:mm", CultureInfo.GetCultureInfo("en-AU"));
-        return "Outages: " + string.Join(", ", parts) + "; the last ended " + ended + " (" + last.Kind + ")";
-    }
 }
 
 /// <summary>What an address says about where it is.</summary>

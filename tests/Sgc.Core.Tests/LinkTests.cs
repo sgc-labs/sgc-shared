@@ -56,13 +56,11 @@ public sealed class LinkTests : IDisposable
         Assert.Equal(LinkKind.WiFi, w.Kind);
         Assert.Equal(WifiBand.Band5, w.Band);
         Assert.Equal(72, w.SignalPercent);
-        Assert.False(w.WeakSignal);
         Assert.Equal("Wi-Fi on 5 GHz, signal 72% (strong), link speed 867 Mbps", w.Text());
 
         LinkInfo apart = LinkInfo.FromReadings(NetworkInterfaceType.Wireless80211, true, 0,
             new WlanReading(true, 35, 144_400, 65_000, 2_452_000));
         Assert.Equal("Wi-Fi on 2.4 GHz, signal 35% (weak), link speed 144 Mbps down, 65 Mbps up", apart.Text());
-        Assert.True(apart.WeakSignal);
 
         // the WLAN API could not say: the adapter's own speed, no signal
         Assert.Equal("Wi-Fi, link speed 144 Mbps",
@@ -107,26 +105,6 @@ public sealed class LinkTests : IDisposable
         Assert.Equal(WifiBand.Unknown, LinkInfo.BandOf(60_480_000));      // 60 GHz (WiGig)
         Assert.Equal("2.4 GHz", LinkInfo.BandName(WifiBand.Band24));
         Assert.Equal("", LinkInfo.BandName(WifiBand.Unknown));
-    }
-
-    [Fact]
-    public void TheTipBlamesWeakWiFiOnlyWhenTheRouterLegIsPoor()
-    {
-        var poor = new LegStats(20, 40, 30, 10);
-        var good = new LegStats(20, 3, 1, 0);
-        LinkInfo weak = new(LinkKind.WiFi, 54, 54, 30, WifiBand.Band24);
-        Assert.Equal("This PC to the router is poor and the Wi-Fi signal is weak. Next: move the PC closer to the router, or use a cable",
-            weak.WeakSignalHint(poor));
-        Assert.Equal("", weak.WeakSignalHint(good));
-        // the worst case: the router did not answer at all
-        Assert.Equal("This PC to the router is poor and the Wi-Fi signal is weak. Next: move the PC closer to the router, or use a cable",
-            weak.WeakSignalHint(new LegStats(20, -1, -1, 100)));
-        // a strong signal is not the cause
-        Assert.Equal("", new LinkInfo(LinkKind.WiFi, 54, 54, 80, WifiBand.Band24).WeakSignalHint(new LegStats(20, -1, -1, 100)));
-        Assert.Equal("", weak.WeakSignalHint(null));
-        Assert.Equal("", (weak with { SignalPercent = 80 }).WeakSignalHint(poor));
-        Assert.Equal("", (weak with { SignalPercent = null }).WeakSignalHint(poor));
-        Assert.Equal("", new LinkInfo(LinkKind.Wired, 1000, 1000, null).WeakSignalHint(poor));
     }
 
     private static readonly DateTime T0 = new(2026, 12, 2, 9, 0, 0, DateTimeKind.Utc);

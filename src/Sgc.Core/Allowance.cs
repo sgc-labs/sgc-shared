@@ -23,12 +23,6 @@ public sealed record AllowanceStatus(double Used, double Limit, long Percent, Da
     UsageCorrection? Correction = null, string? Network = null)
 {
     /// <summary>
-    /// The tooltip's line saying the figure was corrected, so the number is never
-    /// mysterious; '' when it was not.
-    /// </summary>
-    public string CorrectionText => Correction?.Text(Used) ?? string.Empty;
-
-    /// <summary>
     /// The line both apps show: 'Data allowance: 12.3 GB of 50 GB used (24%), starts again 1 Dec'. For one network, 'Data allowance on
     /// Phone hotspot: ...'.
     /// </summary>
