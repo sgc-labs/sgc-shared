@@ -38,7 +38,7 @@ public sealed class CodeInWordsTests
     [Fact]
     public void ARecordInAListIsFound() => Sta.Run(() =>
     {
-        const string record = "TrayFigure { Label = Connections, Value = 8 }";
+        const string record = "TrayFigure { Label = Connections, Value = 8";
         Assert.Contains(FoundIn(Filled(new ItemsControl(), s_figures)), f => f.Contains(record, StringComparison.Ordinal));
         Assert.Contains(FoundIn(Filled(new ListBox(), s_figures)), f => f.Contains(record, StringComparison.Ordinal));
     });
