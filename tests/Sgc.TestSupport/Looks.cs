@@ -127,6 +127,25 @@ public static class Looks
         }
     }
 
+    /// <summary>
+    /// Code a screen reader would read out: a name, help text or status with a brace, as a record writes itself, or a type's full name.
+    /// An item in a list gets such a name when it has none of its own. What a control keeps from a screen reader does not count.
+    /// </summary>
+    public static List<string> CodeInWords(Window window) =>
+        [.. RawView(window).Prepend(Heard(window))
+            .SelectMany(peer => new[] { peer.GetName(), peer.GetHelpText(), peer.GetItemStatus() }
+                .Where(IsCode)
+                .Select(words => peer.GetAutomationControlType() + " \"" + words + "\""))];
+
+    private static bool IsCode(string words) =>
+        words.AsSpan().IndexOfAny('{', '}') >= 0
+        || words.Split([' ', ',', ':', ';', '[', ']', '(', ')'], StringSplitOptions.RemoveEmptyEntries)
+            .Any(word => IsTypeName(word.TrimEnd('.')));
+
+    private static bool IsTypeName(string word) =>
+        word.Contains('.', StringComparison.Ordinal)
+        && AppDomain.CurrentDomain.GetAssemblies().Any(a => a.GetType(word, throwOnError: false) is not null);
+
     /// <summary>Every element Tab stops on, in order, from the start of the window until it comes round again.</summary>
     public static List<IInputElement> TabStops(Window window)
     {
