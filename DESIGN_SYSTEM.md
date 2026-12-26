@@ -168,7 +168,7 @@ Every top-level window of every app is one of six kinds. Nothing else.
 
 | Kind | Examples | Chrome |
 |---|---|---|
-| **Main** | the app's main window | the family's title bar with the corner button, the notice strip while there is a notice, the picture (or the app's live graph), one statement with one line or two figures under it, the action, and a bar at the bottom: today's figure or a subtle Stop at the left, Settings and About at the right. No band, no cards, no footer bar |
+| **Main** | the app's main window | the family's title bar with the corner button, the notice strip while there is a notice, the picture (or the app's live graph), one statement with one line or two figures under it (with figures the line says what the app does), the action, and a bar at the bottom: today's figure or a subtle Stop at the left, Settings and About at the right. No band, no cards, no footer bar |
 | **Primary** | About | the family's title bar with the corner button, the **band** with the app's moving mark, then the page and a footer bar |
 | **Secondary** | Settings, Connections, a long form | the family's title bar with the corner button, `Title` heading on the page (not where the title bar says the same), cards, footer bar |
 | **Question / progress** | confirm dialogs, the elevated helper's progress | the family's title bar with Close only, the app's picture where the page sets something up, the question or step, one line, Learn more, footer bar |
