@@ -67,6 +67,10 @@ public sealed class SetupWindowSizeTests
             Assert.True(w.ActualHeight <= 330.5, $"{w.ActualHeight} tall on a screen 330 tall");
             Assert.True(w.AScroll.ScrollableHeight > 0);
             Assert.True(w.AScroll.IsTabStop && w.AScroll.Focusable);   // Tab reaches the page, then the arrow and Page keys scroll it
+            Rect words = Box(w, w.AParagraphs), page = Box(w, w.AScroll);
+            // the bar lies in the margin: nothing moves sideways, and the picture is the whole page's width
+            Assert.Equal((28, 28), (words.Left - page.Left, page.Right - words.Right));
+            Assert.Equal(page.Width, w.APicture.ActualWidth);
             Assert.True(Box(w, w.APrimary).Bottom <= Looks.ClientSize(w).Height + 0.5);
         }
         finally
