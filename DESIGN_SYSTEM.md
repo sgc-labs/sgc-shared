@@ -35,7 +35,7 @@ Calm, capable, kind. Well-made infrastructure: not a toy, not a security product
 
 The apps and their installers look custom-made, with a restrained sci-fi feel: a precise instrument, not a spectacle. Nothing cheesy, and nothing that recalls any film or series in shape or sound. The names are a nod to science fiction, the look is our own.
 
-- **The ring is the family's motif.** Every mark is built on one (§7). It is in the main window's picture (§2.5), in About's moving mark (§9.4) and in the tray, and the signature moment is the ring lighting up (§9.3).
+- **The ring is the family's motif.** Every mark but MALP's is built on one (§7). It is in the main window's picture (§2.5), in About's moving mark (§9.4) and in the tray, and the signature moment is the ring lighting up (§9.3).
 - **Instrument-grade detail.** Hairlines sit on whole device pixels at every scale; one stroke weight per size; figures are tabular; shapes are centred by eye, not just by their boxes.
 - **Our own glyphs** (§7), drawn in the ring's stroke weight, not taken from an icon font.
 - **The installer is the showpiece** (§10): one of the family's small windows, with the app's own picture in it. The largest mark stays About's moving one (96, `Brand.Size.Mark.About`).
@@ -265,7 +265,7 @@ Only the family's controls, from `Sgc.Shell`. An app that needs one the family l
 
 - **Glyphs** are drawn for the family in one 1.6 px stroke with round ends, growing with text size: the info glyph (an "i" in a ring, and the same "i" cut out of a solid disc while its note is open, never a cross, which reads as "clear the box"), a menu's tick, a tick box's tick, the disclosure chevron and the arrow leaving a box on setup's links that open the browser. No icon font, no icon packs, no emoji, no stock clip art. One exception to the stroke: the signs in the title bar and the screens in Move window's menu have a 1 px line, as Windows' own have (whole pixels at every scale: 1 at 100% and 150%, 2 at 200%), and stop growing at 150% text.
 - **State shapes** are vectors (circle, ring, triangle, diamond), never font glyphs.
-- **Each app's mark** follows one construction: a ring with the app's own object, the family blue `#338CED` for the ring, one accent of `#E76624` at most, light details `#F2F4F6`; a dark tile `#1E2227` for the app icon; hand-drawn pixel maps at 16, 20 and 24 px (no scaled-down vector at tray sizes); light-taskbar variants; a mono version. The three marks must never read alike at 16 px.
+- **Each app's mark** follows one construction: a ring with the app's own object, the family blue `#338CED` for the ring, one accent of `#E76624` at most, light details `#F2F4F6`; a dark tile `#1E2227` for the app icon; hand-drawn pixel maps at 16, 20 and 24 px (no scaled-down vector at tray sizes); light-taskbar variants; a mono version. The three marks must never read alike at 16 px. MALP's mark is the probe and is the exception: it has no ring.
 - **App icon (.ico):** 16, 20, 24, 32, 40, 48, 64, 128, 256 px, from the pixel maps and vectors in the mark's folder.
 - Use no other product's imagery, wording or names in any picture or text, and never the Tor or Snowflake logos.
 
