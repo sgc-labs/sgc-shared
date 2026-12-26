@@ -557,38 +557,6 @@ public sealed class BrandControlTests
     });
 
     [Fact]
-    public void ABreathingElementAnimatesWhileWindowsAllowsMotionAndStopsWhenAsked() => Sta.Run(() =>
-    {
-        Border halo = new() { Width = 40, Height = 40 };
-        BrandMotion.SetBreathe(halo, true);
-        Window window = new()
-        {
-            Content = halo,
-            Width = 200,
-            Height = 200,
-            ShowInTaskbar = false,
-            WindowStartupLocation = WindowStartupLocation.Manual,
-            Left = -5000,
-            Top = -5000
-        };
-        try
-        {
-            window.Show();
-            window.UpdateLayout();
-            ScaleTransform scale = Assert.IsType<ScaleTransform>(halo.RenderTransform);
-            // still when Windows says to be still (RDP, animations off), else it moves
-            Assert.Equal(!MotionPreference.PrefersStill(), scale.HasAnimatedProperties);
-            BrandMotion.SetBreathe(halo, false);
-            Assert.False(scale.HasAnimatedProperties);
-            Assert.Equal(1.0, halo.Opacity);
-        }
-        finally
-        {
-            window.Close();
-        }
-    });
-
-    [Fact]
     public void TheTitleBarColoursOnlyAWindowThatIsShownAndNeverThrows() => Sta.Run(() =>
     {
         Window window = new()

@@ -202,7 +202,7 @@ public sealed partial class WindowSnapWindowTests
                 dc.DrawRectangle((Brush)window.FindResource("Brand.Header"), null, seen);
                 dc.DrawImage(picture, new Rect(Across((int)client.X), Down((int)client.Y), picture.PixelWidth, picture.PixelHeight));
                 dc.Pop();
-                double edge = WindowEdge.Thickness(scale);
+                double edge = Math.Round(scale, MidpointRounding.AwayFromZero);   // as Windows scales its frame
                 dc.DrawRectangle(null, new Pen((Brush)window.FindResource("Brand.HeaderRim"), edge),
                     Rect.Inflate(seen, -edge / 2, -edge / 2));
             }

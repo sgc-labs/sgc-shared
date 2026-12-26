@@ -105,9 +105,9 @@ public sealed partial class BrandTransitionTests
         || line.Contains("Animation", StringComparison.Ordinal);
 
     [Fact]
-    public void OnlyTheBreathRepeats()
+    public void NoTransitionRepeats()
     {
-        // section 9.4: the breath and an app's own About mark are the two loops; in the library only the breath
+        // section 9.4: an app's own About mark is the one loop, and it is not in the library
         string motion = File.ReadAllText(System.IO.Path.Join(Repo.Src("Sgc.Shell"), "Design", "BrandTransitions.cs"));
         Assert.DoesNotContain("Forever", motion, StringComparison.Ordinal);
         Assert.DoesNotContain("RepeatBehavior", motion, StringComparison.Ordinal);

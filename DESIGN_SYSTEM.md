@@ -152,7 +152,7 @@ Rules: sentence case everywhere; no all capitals; no italics; no underline excep
 ## 4. Space, size, radius, elevation
 
 - **Grid:** 4 px. Spacing tokens `Brand.Space.1`–`7` = 4, 8, 12, 16, 24, 32, 48. No other spacing value. A control's own inner geometry (where a switch's knob sits, a 2 px optical nudge) is not spacing; each case is named, with its reason, in `GridAndScaleTests`, which fails on any other value off the grid.
-- **Gutter:** 28 px each side of a window (`Brand.Gutter`); 20 px inside a card's rows; 16 px around the footer's buttons.
+- **Gutter:** 28 px each side of a window (`Brand.Gutter`), and the scroll bar lies in the right one (`ScrollAccess.BarOver`), so nothing moves sideways as a page starts to scroll; 20 px inside a card's rows; 16 px around the footer's buttons.
 - **Control height:** 36 px minimum (`Brand.Size.Control`), the links in a main window's bottom bar included. At least 32 px: "Learn more", "Options", a link button, links in secondary type inside the text, and a tick box's row. Touch targets 44 px for glyph buttons.
 - **Alignment:** within a card, labels share one left edge, number boxes one left edge, units one left edge, and glyphs one right edge. A nested option's words start where its parent switch's words start, at every text size, and its own box sits on the parent's column.
 - **Radius:** 6 small (tooltip, the line inside a removal button, the keyboard ring inside a title bar button, and the thin progress and scroll bars, whose ends it rounds fully), 8 control, 12 card/tile/menu, pill for switches. Nothing else.
@@ -199,7 +199,7 @@ Every top-level window of every app is one of six kinds. Nothing else.
 - **Links side by side** have at least 8 px (`Brand.Space.2`) between their outlines, so in high contrast, where each is boxed, two never touch. A link button's outline stands 4 px outside its words, so the words of two are 16 px apart. Links that wrap keep 8 px down as well.
 - **About's banner** goes on in its colour behind the scroll bar, to the window's edge (`ScrolledBand`); beside it the bar has its thumb and no track.
 - **Desk widget:** small, moved by dragging it, and not in the taskbar. Its menu opens on a right-click, the menu key and Shift+F10, so everything in it can be reached from the keyboard. It reopens where it was left. MALP's live graph is drawn in MALP, from the shared tokens: no other app draws one.
-- **In a picture of a window** the client area gets the edge Windows draws round it, on the left, right and bottom, in `Brand.HeaderRim` (one pixel at 100%, two at 150%; `WindowEdge`).
+- **A picture of a window** shows what the window draws itself, its title bar included, and no edge added to it: in high contrast it has its own 2 px edge on all four sides (`Brand.WindowEdge`).
 
 ### Where windows go
 
