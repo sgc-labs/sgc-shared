@@ -26,6 +26,27 @@ namespace Sgc.Shell;
 /// </summary>
 public static class ScrollAccess
 {
+    /// <summary>Whether the scroll bar lies over the content's right edge, so that a picture as wide as the window stays so.</summary>
+    public static readonly DependencyProperty BarOverProperty =
+        DependencyProperty.RegisterAttached("BarOver", typeof(bool), typeof(ScrollAccess), new PropertyMetadata(false));
+
+    /// <summary>Whether the scroll bar lies over the content's right edge.</summary>
+    /// <param name="viewer">The scroll viewer.</param>
+    public static bool GetBarOver(DependencyObject viewer)
+    {
+        ArgumentNullException.ThrowIfNull(viewer);
+        return (bool)viewer.GetValue(BarOverProperty);
+    }
+
+    /// <summary>Lays the scroll bar over the content's right edge, which leaves it at least 16 free.</summary>
+    /// <param name="viewer">The scroll viewer.</param>
+    /// <param name="value">Over it (true) or beside it (false).</param>
+    public static void SetBarOver(DependencyObject viewer, bool value)
+    {
+        ArgumentNullException.ThrowIfNull(viewer);
+        viewer.SetValue(BarOverProperty, value);
+    }
+
     /// <summary>
     /// Lets the keyboard reach a scroll viewer exactly while there is something to scroll to, and gives it a name for a screen reader.
     /// While everything fits it is not a stop, so Tab skips it.
