@@ -190,6 +190,9 @@ public sealed record SetupWords
 
     public string PrivacyLink { get; init; } = "Privacy";
 
+    /// <summary>What a screen reader hears after the name of a link that opens a page in the browser.</summary>
+    public string BrowserHelp { get; init; } = "Opens in your browser.";
+
     public required string LearnMoreButton { get; init; }
 
     /// <summary>

@@ -1034,16 +1034,35 @@
                         <!-- 1 px at rest, 2 pointed at, 3 pressed: clear in light and dark, Windows' text colour in high contrast -->
                         <Border x:Name="ARing" CornerRadius="{StaticResource Brand.Radius.Small}" BorderBrush="{DynamicResource Brand.Ring}" BorderThickness="1" Margin="-4,2" />
                         <!-- the height follows the words from here on, once they are higher than the 32 above -->
-                        <ContentPresenter VerticalAlignment="Center" Margin="0,2" RecognizesAccessKey="True">
-                            <ContentPresenter.Resources>
-                                <!-- underlined, a shape, so it is told from the words round it in high contrast too -->
-                                <Style TargetType="TextBlock">
-                                    <Setter Property="TextDecorations" Value="Underline" />
-                                </Style>
-                            </ContentPresenter.Resources>
-                        </ContentPresenter>
+                        <DockPanel>
+                            <!-- what a press does (LinkSign). It follows the text size by the grid's zoom, so the turn stays the path's own -->
+                            <Grid x:Name="ASignRoom" DockPanel.Dock="Right" VerticalAlignment="Center" shell:TextScale.Zoom="True" Visibility="Collapsed">
+                                <Path x:Name="ASign" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.6" StrokeStartLineCap="Round"
+                                      StrokeEndLineCap="Round" StrokeLineJoin="Round" Margin="4,0,0,0" VerticalAlignment="Center"
+                                      RenderTransformOrigin="0.5,0.5" />
+                            </Grid>
+                            <ContentPresenter VerticalAlignment="Center" Margin="0,2" RecognizesAccessKey="True">
+                                <ContentPresenter.Resources>
+                                    <!-- underlined, a shape, so it is told from the words round it in high contrast too -->
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="TextDecorations" Value="Underline" />
+                                    </Style>
+                                </ContentPresenter.Resources>
+                            </ContentPresenter>
+                        </DockPanel>
                     </Grid>
                     <ControlTemplate.Triggers>
+                        <Trigger Property="d:LinkSign.Kind" Value="Unfolds">
+                            <Setter TargetName="ASignRoom" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="ASign" Property="Data" Value="M0,0 L4.5,4.5 L9,0" />
+                        </Trigger>
+                        <Trigger Property="d:LinkSign.Open" Value="True">
+                            <Setter TargetName="ASign" Property="d:BrandMotion.Turned" Value="True" />
+                        </Trigger>
+                        <Trigger Property="d:LinkSign.Kind" Value="OpensOutside">
+                            <Setter TargetName="ASignRoom" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="ASign" Property="Data" Value="M3,1 H0 V9 H8 V6 M5,0 H9 V4 M9,0 L4,5" />
+                        </Trigger>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="AHover" Property="d:BrandMotion.Lit" Value="True" />
                             <Setter TargetName="ARing" Property="BorderThickness" Value="2" />

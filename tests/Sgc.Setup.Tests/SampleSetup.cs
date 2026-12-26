@@ -154,6 +154,9 @@ internal static class SampleSetup
     // the same app, offering those
     public static readonly SetupFacts OptionsFacts = Facts with { Options = Options };
 
+    /// <summary>An app with one thing to choose, which needs no link.</summary>
+    public static readonly SetupFacts OneChoiceFacts = Facts with { Options = Options with { Choices = [] } };
+
     public const string Kept = "Your sample stays.";
 
     // something the app made on this PC that its removal may take too (SetupRemoval); no test looks for it on this one

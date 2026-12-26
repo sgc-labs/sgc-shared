@@ -17,6 +17,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using Sgc.Shell;
+using Sgc.Shell.Design;
 using static Sgc.Setup.Tests.SetupWindows;
 
 namespace Sgc.Setup.Tests;
@@ -270,6 +271,35 @@ public sealed class SetupWindowLinkTests
         static System.Windows.Automation.Provider.IExpandCollapseProvider Folds(UIElement link) =>
             Assert.IsAssignableFrom<System.Windows.Automation.Provider.IExpandCollapseProvider>(
                 UIElementAutomationPeer.CreatePeerForElement(link).GetPattern(PatternInterface.ExpandCollapse));
+    });
+
+    [Fact]
+    public void EachLinkSaysWhatAPressDoes() => Sta.Run(() =>
+    {
+        using IDisposable motion = MotionPreference.Force(still: true);
+        SetupWindow w = Shown(SetupStep.Ready, SetupJob.Install, SetupRefusal.None);
+        try
+        {
+            Assert.Equal((LinkSignKind.Unfolds, LinkSignKind.OpensOutside, LinkSignKind.OpensOutside),
+                (LinkSign.GetKind(w.AMore), LinkSign.GetKind(w.ALicence), LinkSign.GetKind(w.APrivacy)));
+            Assert.All(new[] { w.AMore, w.ALicence, w.APrivacy }, link => Assert.True(Sign(link).IsVisible));
+            Assert.All(new[] { w.ALicence, w.APrivacy },
+                link => Assert.Equal(Words.BrowserHelp, AutomationProperties.GetHelpText(link)));
+            Assert.False(BrandMotion.GetTurned(Sign(w.AMore)));
+            w.AMore.IsOpen = true;
+            Looks.Settle(w);
+            Assert.True(BrandMotion.GetTurned(Sign(w.AMore)));
+            w.AMore.IsOpen = false;
+            Looks.Settle(w);
+            Assert.False(BrandMotion.GetTurned(Sign(w.AMore)));
+        }
+        finally
+        {
+            w.MayClose = true;
+            w.Close();
+        }
+
+        static System.Windows.Shapes.Path Sign(Button link) => (System.Windows.Shapes.Path)link.Template.FindName("ASign", link);
     });
 
     /// <summary>New words from the app reach the links too, on the page on show as on the next.</summary>

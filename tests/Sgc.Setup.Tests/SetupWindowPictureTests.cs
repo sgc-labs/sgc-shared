@@ -227,6 +227,32 @@ public sealed class SetupWindowPictureTests
                         choice.Close();
                     }
                 }
+                // an app with one choice: its box on the page before a first install
+                foreach ((int size, string end) in new[] { (100, ""), (225, "-text225") })
+                {
+                    using IDisposable text = TextScale.Force(size);
+                    SetupWindow one = new(SampleSetup.OneChoiceFacts);
+                    try
+                    {
+                        one.Present(SetupScreens.For(SetupStep.Ready, SetupJob.Install, SetupRefusal.None, Words));
+                        one.Offer([]);
+                        Looks.ShowOutOfSight(one);
+                        if (high) { ContrastStandIn.Set(one.Resources, on: true); }
+                        Looks.Settle(one);
+                        Assert.True(one.AOne.IsVisible);
+                        BitmapSource at100 = Looks.Picture(one, 1, Colors.Magenta);
+                        Assert.Equal(0, new Looks.Pixels(at100).Count(Colors.Magenta));
+                        if (folder is null) { continue; }
+                        string name = "setup-ready-install-" + Slug(mode) + "-one-choice" + end;
+                        Save(at100, System.IO.Path.Join(folder, name + ".png"));
+                        Save(Looks.Picture(one, 1.5, Colors.Magenta), System.IO.Path.Join(folder, name + "-150.png"));
+                    }
+                    finally
+                    {
+                        one.MayClose = true;
+                        one.Close();
+                    }
+                }
                 // SetupFacts.Removal: the Remove page with its box, ticked and not, and with Learn more open at the largest text
                 foreach ((bool goes, int size) in new[] { (true, 100), (false, 100), (true, 225) })
                 {

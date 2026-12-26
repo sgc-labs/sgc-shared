@@ -13,12 +13,13 @@
 namespace Sgc.Setup;
 
 /// <summary>
-/// What an app lets the person decide before a first install: tick boxes under one "Options" link on that page, closed until the person
-/// opens it. An update, a repair, a removal and a quiet or passive run show nothing of it, change nothing and keep what is there.
+/// What an app lets the person decide before a first install: tick boxes on that page. One box stands on the page itself; two or more are
+/// under an "Options" link, closed until the person opens it. An update, a repair, a removal and a quiet or passive run show nothing of
+/// it, change nothing and keep what is there.
 /// </summary>
 public sealed record SetupOptions
 {
-    /// <summary>The words of the link that opens them, such as "Options".</summary>
+    /// <summary>The words of the link that opens them, such as "Options". With one box there is no link.</summary>
     public required string Button { get; init; }
 
     /// <summary>The step shown above the full progress bar while a job that has ended well saves what the person chose.</summary>

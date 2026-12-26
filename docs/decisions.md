@@ -13,7 +13,7 @@ The family's design and architecture decisions, newest first: what was decided, 
 
 **Setup no longer says where the app was installed.** The folder cannot be chosen, and nobody needs it to open or to remove the app.
 
-**What a link opens in setup stands under the row of links, Options in the place of the facts.** One is open at a time, so the page rarely scrolls. The links that open a page in the browser look the same, and a screen reader says which is which.
+**What a link opens in setup stands under the row of links, Options in the place of the facts.** One is open at a time, so the page rarely scrolls. A link that opens text wears a chevron and one that opens the browser an arrow leaving a box, so the way back is seen (26 Dec 2026).
 
 **The keyboard starts on the blue button in setup, with two exceptions:** the statement while the PC is checked, and Close on a page that follows a job and offers Try again. Pages change by themselves there, and an Enter meant for Cancel must never start a job.
 
@@ -108,7 +108,7 @@ The family's design and architecture decisions, newest first: what was decided, 
 
 **A complete removal takes the choices an app kept for a person** (#122), for the accounts signed in at the time. Opening another account's registry file as the system, for a switch, is not worth the risk.
 
-**What a person may choose at install is under one closed "Options" link, as tick boxes** (sgc-labs/PuddleJumper#111).
+**What a person may choose at install is under one closed "Options" link, as tick boxes** (sgc-labs/PuddleJumper#111). A single box stands on the page instead, with no link (26 Dec 2026).
 - The check for new versions and opening at sign-in are ticked, a desktop shortcut is not, and the privacy policy is linked there. There is no choice of folder.
 - They are tick boxes and not switches, because nothing happens until Install is pressed (Microsoft Learn, "Toggle switches").
 - An update or a repair keeps what the person chose.

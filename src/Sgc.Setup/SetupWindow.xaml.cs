@@ -61,8 +61,9 @@ public sealed partial class SetupWindow : Window
         if (facts.Options is { } options)
         {
             AOptions.Content = options.Button;
-            foreach (SetupChoice choice in options.Choices) { _choices.Add(Tick(ATicks, choice.Label, choice.Line, out _)); }
-            foreach (SetupAddition addition in options.Additions) { _additions.Add(Tick(ATicks, addition.Label, addition.Line, out _)); }
+            Panel into = options.Choices.Count + options.Additions.Count == 1 ? AOne : ATicks;
+            foreach (SetupChoice choice in options.Choices) { _choices.Add(Tick(into, choice.Label, choice.Line, out _)); }
+            foreach (SetupAddition addition in options.Additions) { _additions.Add(Tick(into, addition.Label, addition.Line, out _)); }
         }
         if (facts.Removal is { } removal)
         {
@@ -137,6 +138,8 @@ public sealed partial class SetupWindow : Window
         AMore.Content = _words.LearnMoreButton;
         ALicence.Content = _words.LicenceLink;
         APrivacy.Content = _words.PrivacyLink;
+        AutomationProperties.SetHelpText(ALicence, _words.BrowserHelp);
+        AutomationProperties.SetHelpText(APrivacy, _words.BrowserHelp);
     }
 
     public SetupScreen Screen => _screen ?? throw new InvalidOperationException("No screen yet.");
@@ -149,7 +152,7 @@ public sealed partial class SetupWindow : Window
         _offered ? new([.. _choices.Select(box => box.IsChecked == true)], [.. _additions.Select(box => box.IsChecked == true)]) : null;
 
     /// <summary>
-    /// Offers Options on the page before a first install, with nothing added. Null offers nothing, as does an app with no
+    /// Offers the tick boxes on the page before a first install, with nothing added. Null offers nothing, as does an app with no
     /// <see cref="SetupFacts.Options"/>.
     /// </summary>
     /// <param name="choices">How the person last chose, one for each of <see cref="SetupOptions.Choices"/>, in its order.</param>
@@ -286,7 +289,9 @@ public sealed partial class SetupWindow : Window
     {
         bool pages = _screen is { HasLinks: true };
         AMore.Visibility = Shown(_screen is { Page.LearnMore.Count: > 0 });
-        AOptions.Visibility = Shown(_offered && _screen is { Step: SetupStep.Ready, Job: SetupJob.Install });
+        bool choose = _offered && _screen is { Step: SetupStep.Ready, Job: SetupJob.Install };
+        AOne.Visibility = Shown(choose && AOne.Children.Count > 0);
+        AOptions.Visibility = Shown(choose && ATicks.Children.Count > 0);
         ALicence.Visibility = Shown(pages && _facts.LicencePage.Length > 0);
         APrivacy.Visibility = Shown(pages && _facts.PrivacyPage.Length > 0);
         if (AOptions.Visibility != Visibility.Visible) { AOptions.IsOpen = false; }

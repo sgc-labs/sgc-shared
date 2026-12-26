@@ -15,12 +15,13 @@ using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
+using Sgc.Shell.Design;
 
 namespace Sgc.Setup;
 
 /// <summary>
-/// A link in setup's row that opens something under the row, and closes it again. It looks as the links beside it do; a screen reader hears
-/// "collapsed" or "expanded" after its name.
+/// A link in setup's row that opens something under the row, and closes it again. It wears a chevron that turns over while it is open; a
+/// screen reader hears "collapsed" or "expanded" after its name.
 /// </summary>
 internal sealed class FoldLink : Button
 {
@@ -37,6 +38,7 @@ internal sealed class FoldLink : Button
         {
             if (_isOpen == value) { return; }
             _isOpen = value;
+            LinkSign.SetOpen(this, value);
             Turned?.Invoke(this, EventArgs.Empty);
             // only when something has asked for the control's peer: until then there is no one to tell
             (UIElementAutomationPeer.FromElement(this) as Peer)?.Tell(value);

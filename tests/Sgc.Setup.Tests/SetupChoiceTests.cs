@@ -537,6 +537,31 @@ public sealed class SetupChoiceTests : IDisposable
         finally { Close(w); }
     });
 
+    [Fact]
+    public void OneChoiceStandsOnThePageAndNeedsNoLink() => Sta.Run(() =>
+    {
+        foreach ((SetupStep step, SetupJob job, SetupRefusal refusal) in SampleSetup.Screens)
+        {
+            SetupWindow w = Shown(SampleSetup.OneChoiceFacts, step, job, refusal, []);
+            try
+            {
+                bool expected = step == SetupStep.Ready && job == SetupJob.Install;
+                CheckBox box = Assert.IsType<CheckBox>(Assert.Single(w.AOne.Children));
+                Assert.True(box.IsVisible == expected, $"{step} {job} {refusal}: the box is {(expected ? "missing" : "shown")}");
+                Assert.False(w.AOptions.IsVisible);
+                if (!expected) { continue; }
+                Assert.False(box.IsChecked);
+                Assert.True(w.AFacts.IsVisible);
+                Rect at = On(w, box);
+                Assert.Equal(Looks.ClientSize(w).Width / 2, at.Left + (at.Width / 2), 1.0);
+                Assert.True(at.Bottom <= On(w, w.ALinks).Top);
+                box.IsChecked = true;
+                Assert.Equal([true], w.Picks!.Additions);
+            }
+            finally { Close(w); }
+        }
+    });
+
     // the lines for choices that could not be saved: on the last page only, and heard with its statement
     [Fact]
     public void WhereToSetItIsSaidOnTheLastPageOnlyWhenItCouldNotBeSaved() => Sta.Run(() =>
