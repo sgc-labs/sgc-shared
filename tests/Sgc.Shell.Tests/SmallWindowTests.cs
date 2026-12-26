@@ -56,14 +56,22 @@ public sealed class SmallWindowTests
             w.End(new ElevatedResult(true, string.Empty, false));
             return w;
         }),
-        ("progress-long", () =>
+        ("progress-long", Refused),
+        ("progress-open", () =>
         {
-            ProgressWindow w = Working();
-            w.Headlines = new ProgressHeadlines("Sample App's settings are saved", "Sample App's settings were not saved");
-            w.End(new ElevatedResult(false, ElevatedLauncher.NotProtected, false));
+            ProgressWindow w = Refused();
+            w.AMore.IsExpanded = true;
             return w;
         }),
     ];
+
+    private static ProgressWindow Refused()
+    {
+        ProgressWindow w = Working();
+        w.Headlines = new ProgressHeadlines("Sample App's settings are saved", "Sample App's settings were not saved");
+        w.End(new ElevatedResult(false, ElevatedLauncher.NotProtected, true));
+        return w;
+    }
 
     private static ProgressWindow Working()
     {
