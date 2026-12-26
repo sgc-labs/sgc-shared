@@ -137,6 +137,7 @@ public sealed class ScreenLimitsTests
         "PuddleJumper.App.Tests/XamlWarmUp.cs",
         "Sgc.Shell.Tests/AppLookTests.cs",   // colours, and which window is in front
         "Sgc.Shell.Tests/BrandWindowTests.cs",
+        "Sgc.Shell.Tests/CodeInWordsTests.cs",   // what a screen reader hears
         "Sgc.Shell.Tests/ConfirmWindowTests.cs",
         "Sgc.Shell.Tests/ModalOwnerTests.cs",
         "Sgc.Shell.Tests/OpeningAnnouncementTests.cs",
@@ -156,6 +157,7 @@ public sealed class ScreenLimitsTests
         "Sgc.Shell.Tests/HistoryViewsTests.cs",
         "Sgc.Shell.Tests/LooksPictureTests.cs",
         "Sgc.Shell.Tests/UnlistedReaderTests.cs",   // what a screen reader hears
+        "Sgc.Shell.Tests/WindowCornerWindowTests.cs",   // a made-up screen of its own
         "Sgc.Shell.Tests/XamlWarmUp.cs",
     ];
 
