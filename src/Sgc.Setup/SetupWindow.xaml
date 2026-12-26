@@ -76,7 +76,7 @@
                     </d:SaidByStatement>
                     <!-- on the Remove page only (SetupRemoval) -->
                     <StackPanel x:Name="ARemoval" Margin="0,16,0,0" Visibility="Collapsed" />
-                    <!-- on the last page when a choice under Options could not be saved: where to set it instead -->
+                    <!-- on the last page when a choice made in setup could not be saved: where to set it instead -->
                     <d:SaidByStatement x:Name="ANotSaved" Margin="0,16,0,0" Visibility="Collapsed">
                         <StackPanel>
                             <TextBlock x:Name="ANotSavedHeading" Style="{DynamicResource Brand.Style.Text.Body}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,0,0,4" />

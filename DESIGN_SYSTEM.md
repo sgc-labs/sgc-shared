@@ -168,7 +168,7 @@ Every top-level window of every app is one of six kinds. Nothing else.
 
 | Kind | Examples | Chrome |
 |---|---|---|
-| **Main** | the app's main window | the family's title bar with the corner button, the notice strip while there is a notice, the picture (or the app's live graph), one statement with one line or two figures under it (with figures the line says what the app does), the action, and a bar at the bottom: today's figure or a subtle Stop at the left, Settings and About at the right. No band, no cards, no footer bar |
+| **Main** | the app's main window | the family's title bar with the corner button, the notice strip while there is a notice, the picture (or the app's live graph), one statement with one line or two figures under it (a line saying what the app does may stand with the figures), the action, and a bar at the bottom: today's figure or a subtle Stop at the left, Settings and About at the right. No band, no cards, no footer bar |
 | **Primary** | About | the family's title bar with the corner button, the **band** with the app's moving mark, then the page and a footer bar |
 | **Secondary** | Settings, Connections, a long form | the family's title bar with the corner button, `Title` heading on the page (not where the title bar says the same), cards, footer bar |
 | **Question / progress** | confirm dialogs, the elevated helper's progress | the family's title bar with Close only, the app's picture where the page sets something up, the question or step, one line, Learn more, footer bar |
@@ -263,7 +263,7 @@ Only the family's controls, from `Sgc.Shell`. An app that needs one the family l
 
 ## 7. Icons and marks
 
-- **Glyphs** are drawn for the family in one 1.6 px stroke with round ends, growing with text size: the info glyph (an "i" in a ring, and the same "i" cut out of a solid disc while its note is open, never a cross, which reads as "clear the box"), a menu's tick, a tick box's tick, the disclosure chevron and the arrow leaving a box on a link that opens the browser. No icon font, no icon packs, no emoji, no stock clip art. One exception to the stroke: the signs in the title bar and the screens in Move window's menu have a 1 px line, as Windows' own have (whole pixels at every scale: 1 at 100% and 150%, 2 at 200%), and stop growing at 150% text.
+- **Glyphs** are drawn for the family in one 1.6 px stroke with round ends, growing with text size: the info glyph (an "i" in a ring, and the same "i" cut out of a solid disc while its note is open, never a cross, which reads as "clear the box"), a menu's tick, a tick box's tick, the disclosure chevron and the arrow leaving a box on setup's links that open the browser. No icon font, no icon packs, no emoji, no stock clip art. One exception to the stroke: the signs in the title bar and the screens in Move window's menu have a 1 px line, as Windows' own have (whole pixels at every scale: 1 at 100% and 150%, 2 at 200%), and stop growing at 150% text.
 - **State shapes** are vectors (circle, ring, triangle, diamond), never font glyphs.
 - **Each app's mark** follows one construction: a ring with the app's own object, the family blue `#338CED` for the ring, one accent of `#E76624` at most, light details `#F2F4F6`; a dark tile `#1E2227` for the app icon; hand-drawn pixel maps at 16, 20 and 24 px (no scaled-down vector at tray sizes); light-taskbar variants; a mono version. The three marks must never read alike at 16 px.
 - **App icon (.ico):** 16, 20, 24, 32, 40, 48, 64, 128, 256 px, from the pixel maps and vectors in the mark's folder.

@@ -147,7 +147,7 @@ public sealed partial class SetupWindow : Window
     /// <summary>Set once the run is over, so the close box closes instead of cancelling.</summary>
     public bool MayClose { get; set; } = true;
 
-    /// <summary>Where the tick boxes under Options stand; null when the window does not offer them.</summary>
+    /// <summary>Where the choices' tick boxes stand; null when the window does not offer them.</summary>
     public SetupPicks? Picks =>
         _offered ? new([.. _choices.Select(box => box.IsChecked == true)], [.. _additions.Select(box => box.IsChecked == true)]) : null;
 
