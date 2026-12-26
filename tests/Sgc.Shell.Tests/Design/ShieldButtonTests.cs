@@ -295,6 +295,46 @@ public sealed class ShieldButtonTests
         }
     });
 
+    /// <summary>The link in a main window's bottom bar and a row of the tray's menu have styles of their own.</summary>
+    [Theory]
+    [InlineData("Brand.Style.Button.Link")]
+    [InlineData("Brand.Style.MenuItem")]
+    public void TheShieldOfALinkOrAMenuRowWearsAKeylineOnlyInHighContrast(string style) => Sta.Run(() =>
+    {
+        if (!ShieldAvailable) { return; }
+        string? dir = Environment.GetEnvironmentVariable("SGC_LOOKS_DIR") is { Length: > 0 } d ? d : null;
+        foreach (BrandMode mode in Modes)
+        {
+            UacShieldMark shield = new() { Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+            StackPanel label = new() { Orientation = Orientation.Horizontal, Children = { shield, new TextBlock { Text = "Settings" } } };
+            Control control = style == "Brand.Style.MenuItem" ? new MenuItem { Header = label } : new Button { Content = label };
+            control.SetResourceReference(FrameworkElement.StyleProperty, style);
+            control.Margin = new Thickness(24);
+            Window window = new() { Content = control, SizeToContent = SizeToContent.WidthAndHeight };
+            BrandTheme.Use(window, mode);
+            window.SetResourceReference(Control.BackgroundProperty, "Brand.Window");
+            Looks.ShowOutOfSight(window);
+            try
+            {
+                if (mode == BrandMode.HighContrast) { ContrastStandIn.Set(window.Resources, on: true); }
+                foreach (double scale in Scales)
+                {
+                    Looks.LayOutAt(window, scale);
+                    Looks.Settle(window);
+                    Color? words = mode == BrandMode.HighContrast ? ((SolidColorBrush)control.Foreground).Color : null;
+                    Assert.Equal(words, (shield.Edge as SolidColorBrush)?.Color);
+                    if (dir is null) { continue; }
+                    PngBitmapEncoder png = new();
+                    png.Frames.Add(BitmapFrame.Create(Looks.Picture(window, scale, Colors.Magenta)));
+                    string name = $"shield-{control.GetType().Name}-{mode}-{scale * 100:0}.png";
+                    using FileStream file = File.Create(Path.Join(dir, name));
+                    png.Save(file);
+                }
+            }
+            finally { window.Close(); }
+        }
+    });
+
     private static byte[] Alphas(BitmapSource picture, int side)
     {
         byte[] pixels = new byte[side * side * 4];

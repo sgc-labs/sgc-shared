@@ -18,8 +18,6 @@ public sealed partial class GridAndScaleTests
     /// and why it is not on the grid.</summary>
     private static readonly Dictionary<string, string> Geometry = new(StringComparer.Ordinal)
     {
-        ["Ellipse#ADisc.Margin=14"] = "the status emblem's disc, inset in its 92 px halo so the halo's breath shows round it",
-        ["Ellipse#AEmblemRing.Margin=14"] = "the status emblem's ring, drawn on the disc's edge",
         ["Ellipse#AKnob.Margin=6,0,0,0"] = "the switch's knob, centred in the 24 px track's left end ((24 - 12) / 2)",
         ["ContentPresenter.Margin=0,2,0,0"] = "the switch's words, lined up with the middle of its 24 px track ((24 - 20) / 2)",
         ["Path#AChevron.Margin=8,2,0,0"] =

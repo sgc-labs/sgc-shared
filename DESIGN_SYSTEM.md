@@ -216,7 +216,7 @@ Only the family's controls, from `Sgc.Shell`. An app that needs one the family l
 | Control | What it is |
 |---|---|
 | Window, title bar (`WindowBar`), footer bar and its button row, card, divider, menu, tooltip | §4 and §5 |
-| Band and banner | About |
+| Banner | The band of About |
 | Picture (`RingPicture`) | §2.5 |
 | State line (`StateLine`) | The state's shape (14), the headline in `Hero`, and one line with "Learn more" beside it, which opens its text in place, under the line, and then reads "Show less". No shape while the app is still checking |
 | Bottom bar (`BottomBar`) | A figure that is a link to what it counts at the left, Settings and About at the right, on one base line. Settings wears Windows' shield where opening it always asks |
@@ -227,7 +227,7 @@ Only the family's controls, from `Sgc.Shell`. An app that needs one the family l
 | Chart of data both ways (`TrafficChart`) and its keys (`SeriesKey`: a dot, for upload a ring in high contrast) | Below |
 | Bar of a limit (`LimitBar`) | The progress bar in `Accent`, in `Warning` from 80% and in `Problem` from 100%, always beside the figures in words |
 | Tray state line and card (`TrayState`, `TrayCard`, `StatusCard`) | §8 |
-| Status hero, stat tile, state mark | A row of tiles shares row heights, so the figures stand level |
+| Stat tile, state mark | A row of tiles shares row heights, so the figures stand level |
 | Buttons: primary, secondary, quiet, quiet-danger, header | A quiet button has a 1 px outline in its label's colour (`Brand.QuietEdge`). A header link is at full text strength and is underlined while the pointer or the keyboard is on it or it is pressed |
 | The band's own buttons | The edged header button is something to press on the band, such as a newer version in About. The band's primary button is the blue one with an edge, since blue alone is too close to the band in light, and has the band's own focus ring |
 | Switch | A setting in a window. It takes effect at once, or with Save in a window that has it, as where Windows asks before settings are changed. Never a bare check box there |
@@ -255,7 +255,7 @@ Only the family's controls, from `Sgc.Shell`. An app that needs one the family l
 
 - A stat tile's figure is always one line, level with its neighbours' whatever length the name has. A figure too wide for its tile is drawn smaller, never wrapped or cut.
 - In a list of names and values (`EdgeRowList`), when one row does not fit on a line every row puts its value 4 under its name, and every row that another follows keeps 8 clear below its value, besides the row's own margin.
-- A large mark above the words (the status hero's emblem, About's banner) grows with the text to one and a half times its size and no further. A mark in a band follows the text all the way.
+- A large mark above the words (About's banner) grows with the text to one and a half times its size and no further. A mark in a band follows the text all the way.
 
 ## 7. Icons and marks
 
@@ -403,7 +403,7 @@ The installer is the first screen a person sees, so it is held to the same bar a
 - **High contrast has shapes, not colour:** every window has a 2 px edge in `WindowText` (`Brand.WindowEdge`; none in light and dark). A button that removes something has a second 1 px line inside its edge (`Brand.DangerInset`). A control that is off, including a Learn more header and an info glyph, is drawn in `GrayText`, and nothing lights when the pointer passes over it.
 - **A number that cannot be used is said at the number:** the sentence that says what is wrong sits directly under its box (a state mark at its problem level, then the words in `Brand.Style.Text.FieldError`), the box gets a heavier edge in the danger colour (a 2 px edge in `WindowText` in high contrast), and the window's main button stays off until it is mended. Never a message at the foot of the window.
 - **Keyboard:** every action by keyboard; focus starts on the safe choice. Where a page changes what the buttons do under the keyboard (setup), Enter and Space press nothing for half a second. In every window a key held down presses once: what the press opens is not pressed by the same hold.
-- **Screen reader:** a state change is announced once, politely; errors in a read-only, assertive live text box. A window that already knows its state says it once as it opens. The status hero of a window under another waits until that one has closed.
+- **Screen reader:** a state change is announced once, politely; errors in a read-only, assertive live text box. A window that already knows its state says it once as it opens. The statement of a window under another waits until that one has closed.
 - **Access keys** (Alt and a letter): on the action of a question window, its label's first letter, and on a tray menu's entries, each letter once in a menu. None on Cancel, Close or OK, which have Esc and Enter, and none in a main window, where Tab reaches everything in a few presses. In a question the letter alone does nothing.
 - **States every window designs for.** A state without a designed screen is a bug.
   - Checking (`Checking`): the dark ring and no shape beside the words, in setup an empty bar under them, still, and words ending in an ellipsis, on show and told to a screen reader; never a spinner. In a list of several states, such as ports, a line that is being checked has an open ring, still, in the place of its shape (`StateMark.Checking`), which never stands beside a statement.
@@ -424,7 +424,6 @@ Checked against the code on 25 Dec 2026. None is accepted as the standard, but w
 | The setup window's headings | It runs on the .NET Framework 4.8 that Windows has built in, so setup carries no .NET. WPF there has no heading levels, so Narrator cannot move from heading to heading (§12). Every other name, role and announcement is as in the apps. Accepted on 9 Dec 2026 (`docs/decisions.md`) |
 | A PC without .NET Framework 4.8 (Windows 10 LTSC 1607 and 1809 may lack it) | No setup window. An install, update or repair changes nothing and ends with 1654. A run with the window asks in Windows' own message, No first, whether to open Microsoft's 4.8 page; a quiet or passive run shows nothing; a removal goes on without the window. Accepted on 10 Dec 2026. The message, and 1654 with nothing changed, were seen on Windows 10 1607; not tried on 1809 |
 | MALP and Chappa'ai, not released yet | Their windows are still being built, and not every one has the family's title bar (§5). They have no word budget tests and no page like Puddle Jumper's design document: both are due before their first release |
-| Left from an earlier design | `Brand.Hairline` (the blue-to-orange line), the header's larger mark for setup and the status hero's slow breath have no window left in Puddle Jumper. They go when no app uses them; due for 0.9.3 |
 
 ## 14. How work is checked against this
 

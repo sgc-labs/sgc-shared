@@ -21,9 +21,8 @@ using Sgc.Core;
 namespace Sgc.Shell.Design;
 
 /// <summary>
-/// The one large statement a window makes: a state emblem (a shape as well as a colour, as in the tray), a headline and at most one short
-/// line. A screen reader is told all of it when the window opens, and again when it changes. While <see cref="SummaryLevel.Good"/> the
-/// emblem's halo breathes slowly, unless Windows' animation settings are off. Style: <c>Brand.Hero</c>.
+/// The one large statement a window makes: the state's shape, a headline and at most one short line. A screen reader is told all of it when
+/// the window opens, and again when it changes. Style: <c>Brand.Style.StateLine.Statement</c>.
 /// </summary>
 public sealed class StatusHero : Control
 {
@@ -46,10 +45,6 @@ public sealed class StatusHero : Control
     public static readonly DependencyProperty SpokenLineProperty =
         DependencyProperty.Register(nameof(SpokenLine), typeof(string), typeof(StatusHero), new PropertyMetadata(string.Empty, OnChanged));
 
-    /// <summary>Set when the halo should breathe (the state is good and the person has not asked for stillness).</summary>
-    public static readonly DependencyProperty BreathesProperty =
-        DependencyProperty.Register(nameof(Breathes), typeof(bool), typeof(StatusHero), new PropertyMetadata(false));
-
     /// <summary>
     /// The state in the window's own words, heard as the control's status. Empty means the words for the level (<see cref="LevelName"/>),
     /// which say whether something is working and are wrong for a window that reports how a run ended.
@@ -58,9 +53,8 @@ public sealed class StatusHero : Control
         DependencyProperty.Register(nameof(Status), typeof(string), typeof(StatusHero), new PropertyMetadata(string.Empty, OnChanged));
 
     /// <summary>
-    /// Set while the state is still being found out (DESIGN_SYSTEM section 12): the emblem is a still ring with no state shape in it,
-    /// whatever the level, and a screen reader hears "Checking" unless <see cref="Status"/> says otherwise. The level is kept, and shown
-    /// again when checking ends.
+    /// Set while the state is still being found out (DESIGN_SYSTEM section 12): no state's shape is shown, whatever the level, and a screen
+    /// reader hears "Checking" unless <see cref="Status"/> says otherwise. The level is kept, and shown again when checking ends.
     /// </summary>
     public static readonly DependencyProperty CheckingProperty =
         DependencyProperty.Register(nameof(Checking), typeof(bool), typeof(StatusHero), new PropertyMetadata(false, OnChanged));
@@ -118,13 +112,6 @@ public sealed class StatusHero : Control
         set => SetValue(MoreProperty, value);
     }
 
-    /// <summary>Whether the halo breathes.</summary>
-    public bool Breathes
-    {
-        get => (bool)GetValue(BreathesProperty);
-        set => SetValue(BreathesProperty, value);
-    }
-
     /// <summary>The status a screen reader hears, in the window's own words; empty for the level's words.</summary>
     public string Status
     {
@@ -155,41 +142,9 @@ public sealed class StatusHero : Control
     /// <inheritdoc />
     protected override AutomationPeer OnCreateAutomationPeer() => new StatusHeroPeer(this);
 
-    /// <summary>
-    /// Crossfades a new level over the old one (DESIGN_SYSTEM.md section 9.2). The old emblem is captured here, before the template's
-    /// triggers redraw it.
-    /// </summary>
-    protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
-    {
-        if ((e.Property == LevelProperty || e.Property == CheckingProperty) && !Equals(e.OldValue, e.NewValue)
-            && GetTemplateChild("AFace") is FrameworkElement face && GetTemplateChild("AGhost") is Image ghost
-            && GetTemplateChild("AMarks") is FrameworkElement marks)
-        {
-            BrandMotion.Crossfade(face, ghost, marks);
-        }
-        base.OnPropertyChanged(e);
-    }
-
-    /// <summary>
-    /// The signature moment (DESIGN_SYSTEM.md section 9.3): the ring of a good state is drawn round from the top as it turns into place,
-    /// over about a second, once. Call it when the state has just become good because of something that happened while the window was open,
-    /// never for the state a window opens on. Nothing happens when the level is not good, while <see cref="Checking"/>, when Windows asks
-    /// for stillness or when nobody can see it; a moment missed is not played later.
-    /// </summary>
-    /// <returns>True when it plays.</returns>
-    public bool LockIn() =>
-        Level == SummaryLevel.Good
-        && !Checking
-        && GetTemplateChild("AEmblemRing") is System.Windows.Shapes.Shape ring
-        && BrandMotion.LockIn(ring);
-
     private static void OnChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         StatusHero hero = (StatusHero)d;
-        if (e.Property == LevelProperty || e.Property == CheckingProperty)
-        {
-            hero.Breathes = hero.Level == SummaryLevel.Good && !hero.Checking;
-        }
         // not while it is not on screen: a window that is built, or hidden, says nothing
         if (hero._quiet || hero._announcing || !hero.IsVisible) { return; }
         hero.ScheduleAnnouncement();
