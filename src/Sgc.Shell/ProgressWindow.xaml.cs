@@ -235,12 +235,12 @@ public partial class ProgressWindow : Window
     private void ShowEnd(ElevatedProgressModel model, bool announce)
     {
         if (!model.Finished) { return; }
-        AHero.Level = !model.Succeeded ? SummaryLevel.Problem : model.Note is null ? SummaryLevel.Good : SummaryLevel.Warning;
+        AHero.Level = !model.Succeeded ? SummaryLevel.Problem : model.Note is null ? _headlines.DoneLevel : SummaryLevel.Warning;
         // what ended, not whether something is working: "Working" would be said of a window that has stopped
         AHero.Status = model.Succeeded ? FinishedStatus : NotFinishedStatus;
         AHero.Headline = model.Succeeded ? _headlines.Done : _headlines.Failed;
         // Set before the statement is on show, so the end is one announcement.
-        AHero.Line = model.Succeeded ? model.Note ?? string.Empty : model.OnShow;
+        AHero.Line = model.Succeeded ? model.Note ?? _headlines.DoneLine : model.OnShow;
         AHero.SpokenLine = model.Succeeded ? string.Empty : model.Detail ?? string.Empty;
         ALine.Text = StateLine.Together(AHero.Line);
         ALineSaid.Visibility = AHero.Line.Length > 0 ? Visibility.Visible : Visibility.Collapsed;

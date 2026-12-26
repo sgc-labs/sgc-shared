@@ -10,6 +10,8 @@
 // permission to convey the resulting work. Corresponding Source for a non-source form of
 // such a combination shall include the source code for the parts of those libraries used
 // as well as that of the covered work.
+using Sgc.Core;
+
 namespace Sgc.Shell;
 
 /// <summary>
@@ -35,6 +37,12 @@ public sealed record ProgressHeadlines
 
     /// <summary>What was not done when the run did not finish.</summary>
     public string Failed { get; }
+
+    /// <summary>The shape beside <see cref="Done"/>: another than the good one where what is done stops something.</summary>
+    public SummaryLevel DoneLevel { get; init; } = SummaryLevel.Good;
+
+    /// <summary>One line under <see cref="Done"/>; '' for none. A run's note takes its place.</summary>
+    public string DoneLine { get; init; } = string.Empty;
 
     /// <summary>The plain pair for a run that names no job: "Done" and "It did not finish".</summary>
     public static ProgressHeadlines Plain { get; } = new(ProgressWindow.DoneTitle, ProgressWindow.FailedTitle);
