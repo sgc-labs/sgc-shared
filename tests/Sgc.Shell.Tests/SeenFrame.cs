@@ -87,9 +87,11 @@ public sealed class HiddenBorderTests
         w.Show();
         w.UpdateLayout();
         Thickness border = SeenFrame.Borders(w);
+        HiddenBorder shown = HiddenBorder.Of(handle);
         Assert.Equal((border.Left, border.Top, border.Right, border.Bottom),
-            ((double)made.Left, (double)made.Top, (double)made.Right, (double)made.Bottom));
-        Assert.Equal(made, HiddenBorder.Of(handle));
+            ((double)shown.Left, (double)shown.Top, (double)shown.Right, (double)shown.Bottom));
+        bool windows11 = OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000);
+        Assert.True(made == shown || (!windows11 && made == default), $"{made} before, {shown} after");
         Assert.True(border is { Left: > 1, Top: 0, Right: > 1, Bottom: > 1 }, $"{border}");
         w.Close();
     });

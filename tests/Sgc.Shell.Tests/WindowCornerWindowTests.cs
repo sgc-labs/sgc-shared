@@ -4,6 +4,8 @@ using System.IO;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
+using Sgc.Shell.Design;
+using Sgc.Shell.Tests.Design;
 using Sgc.TestSupport;
 using PixelRect = Sgc.Shell.Placement.PixelRect;
 
@@ -391,6 +393,7 @@ public sealed partial class WindowSnapWindowTests
         }
         finally { folder.Delete(recursive: true); }
 
+        // with the family's title bar, as every window that remembers its place
         static Window Remembered()
         {
             Window window = new()
@@ -404,8 +407,11 @@ public sealed partial class WindowSnapWindowTests
                 ShowActivated = false,
                 ShowInTaskbar = false
             };
+            window.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Window");
+            BrandTheme.Use(window, BrandMode.Light);
             Placement.SetRemembers(window, "corner");
             ScrollAccess.FitToScreen(window);
+            WindowBar.Give(window, BarWindows.Mark());
             window.Show();
             Looks.Settle(window);
             return window;

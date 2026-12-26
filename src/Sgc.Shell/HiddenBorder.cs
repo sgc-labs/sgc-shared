@@ -30,7 +30,8 @@ internal readonly record struct HiddenBorder(int Left, int Top, int Right, int B
     private static readonly IntPtr EachScreensOwnScale = new(-3);   // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE
 
     /// <summary>
-    /// The borders of a window now, shown or not; none when Windows cannot tell, or tells of a frame that is not inside the window.
+    /// The borders of a window now. Windows 10 tells of none before the window is shown. None too when Windows cannot tell, or tells of a
+    /// frame that is not inside the window.
     /// </summary>
     /// <param name="window">The window's handle.</param>
     internal static HiddenBorder Of(IntPtr window)
