@@ -44,7 +44,7 @@ The full set is for 1.0.0. Type stays Segoe UI: a display typeface was tried and
 
 ## 2. Colour
 
-All colour comes from tokens (`Brand.<Name>`), referenced as `DynamicResource`. **No colour literal appears in any app's XAML or C#**, except the mark's own pixel maps in `assets/logo-<app>/` and the code that draws the mark from them, held to them by a test. Three sets with the same keys: light, dark, high contrast. `BrandTheme.Follow` swaps them live.
+All colour comes from tokens (`Brand.<Name>`), referenced as `DynamicResource`. **No colour literal appears in any app's XAML or C#**, except the mark's own pixel maps in `assets/logo-<app>/` and the code that draws the mark from them, held to them by a test, and an app's own part of the picture (§2.5). Three sets with the same keys: light, dark, high contrast. `BrandTheme.Follow` swaps them live.
 
 ### 2.1 Core tokens
 
@@ -134,7 +134,7 @@ The craft and its colours belong to its app, which hands them in (`RingPicture.C
 
 In high contrast the lit ring is drawn heavy and the dark one thin, so the two differ by shape.
 
-An app may have its own scene around the ring, drawn in that app from these colours, when its work is not one craft's flight. Chappa'ai has: the ring on a hill, and one light for each person connected.
+An app may have its own scene around the ring, drawn in that app from these colours, when its work is not one craft's flight. Chappa'ai has: the ring on a hill, and one light for each person connected. What the scene has that the family's does not, such as MALP's far side and its bars, has its approved colours in the app's own code, in one file. They are used in the picture only, never in a control or in text.
 
 ## 3. Type
 
