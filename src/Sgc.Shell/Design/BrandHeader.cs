@@ -16,8 +16,8 @@ using System.Windows.Controls;
 namespace Sgc.Shell.Design;
 
 /// <summary>
-/// The band at the top of a window: the app's mark and name, with the app's own links (Settings, About) at the other end, and the gate's
-/// blue-to-orange hairline under it. The library holds no app's mark, so the app gives it (<see cref="Mark"/>). Style: <c>Brand.Header</c>.
+/// The band at the top of About: the app's mark, its name and what stands under them. The library holds no app's mark, so the app gives it
+/// (<see cref="Mark"/>). Style: <c>Brand.Style.Banner</c>.
 /// </summary>
 public sealed class BrandHeader : Control
 {
@@ -25,11 +25,11 @@ public sealed class BrandHeader : Control
     public static readonly DependencyProperty MarkProperty =
         DependencyProperty.Register(nameof(Mark), typeof(object), typeof(BrandHeader));
 
-    /// <summary>The app's name, set beside the mark.</summary>
+    /// <summary>The app's name, set under the mark.</summary>
     public static readonly DependencyProperty TitleProperty =
         DependencyProperty.Register(nameof(Title), typeof(string), typeof(BrandHeader), new PropertyMetadata(string.Empty));
 
-    /// <summary>What sits at the end of the band: the app's quiet header buttons.</summary>
+    /// <summary>What stands under the name: the version and what it says of an update.</summary>
     public static readonly DependencyProperty ActionsProperty =
         DependencyProperty.Register(nameof(Actions), typeof(object), typeof(BrandHeader));
 
@@ -39,20 +39,6 @@ public sealed class BrandHeader : Control
     /// </summary>
     public static readonly DependencyProperty ShowNameProperty =
         DependencyProperty.Register(nameof(ShowName), typeof(bool), typeof(BrandHeader), new PropertyMetadata(true));
-
-    /// <summary>
-    /// The side of the square the app's mark fills, before it grows with the text. Set by the style from a token, never by an app:
-    /// <c>Brand.Size.Mark</c>, or <c>Brand.Size.Mark.Setup</c> in setup (DESIGN_SYSTEM section 13).
-    /// </summary>
-    public static readonly DependencyProperty MarkSizeProperty =
-        DependencyProperty.Register(nameof(MarkSize), typeof(double), typeof(BrandHeader), new PropertyMetadata(double.NaN));
-
-    /// <summary>The side of the square the band gives the app's mark.</summary>
-    public double MarkSize
-    {
-        get => (double)GetValue(MarkSizeProperty);
-        set => SetValue(MarkSizeProperty, value);
-    }
 
     /// <summary>Whether the band draws the app's name.</summary>
     public bool ShowName

@@ -37,7 +37,7 @@ public sealed class BrandControlTests
     public void TheHeroTellsAScreenReaderTheHeadlineTheLineAndTheLevel(SummaryLevel level, string status) => Sta.Run(() =>
     {
         StatusHero hero = new() { Level = level, Headline = "Helping 3 people", Line = "Waiting for someone to connect." };
-        hero.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Hero");
+        hero.Style = BrandParts.Style("StateLine.Statement");
         Window window = new() { Content = Host(hero), Width = 300, Height = 300 };
         Looks.ShowOutOfSight(window);                             // what is not on show is not in what a screen reader sees
         AutomationPeer peer = UIElementAutomationPeer.CreatePeerForElement(hero);
@@ -112,7 +112,7 @@ public sealed class BrandControlTests
     {
         Sta.UseDispatcherContext();
         StatusHero hero = new() { Level = SummaryLevel.Good, Headline = "Helping 3 people", Line = "Sharing now." };
-        hero.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Hero");
+        hero.Style = BrandParts.Style("StateLine.Statement");
         Window window = new() { Content = hero, Width = 300, Height = 300 };
         BrandTheme.Use(window, BrandMode.Light);
         Looks.ShowOutOfSight(window);
@@ -180,25 +180,6 @@ public sealed class BrandControlTests
     });
 
     [Fact]
-    public void TheEmblemGrowsWithTheTextButNeverPastOneAndAHalfTimes() => Sta.Run(() =>
-    {
-        StatusHero hero = new() { Level = SummaryLevel.Good, Headline = "Ready to share" };
-        hero.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Hero");
-        Border host = Host(hero);
-        FrameworkElement emblem = (FrameworkElement)hero.Template.FindName("AEmblem", hero);
-        double Height()
-        {
-            host.UpdateLayout();
-            return emblem.TransformToAncestor(host).TransformBounds(new Rect(emblem.RenderSize)).Height;
-        }
-        Assert.Equal(104, Height(), 0.5);
-        using (TextScale.Force(125)) { Assert.Equal(130, Height(), 0.5); }            // follows the text up to its limit
-        using (TextScale.Force(150)) { Assert.Equal(156, Height(), 0.5); }
-        // and no further: at the biggest text it would push the words off the window
-        using (TextScale.Force(225)) { Assert.Equal(156, Height(), 0.5); }
-    });
-
-    [Fact]
     public void AZoomWithNoLimitFollowsTheTextAllTheWayAndALimitCanComeAfterIt() => Sta.Run(() =>
     {
         Border shape = new() { Width = 10, Height = 10 };
@@ -212,61 +193,11 @@ public sealed class BrandControlTests
     });
 
     [Fact]
-    public void TheHaloBreathesOnlyWhileTheStateIsGood() => Sta.Run(() =>
-    {
-        StatusHero hero = new() { Level = SummaryLevel.Paused };
-        Assert.False(hero.Breathes);
-        hero.Level = SummaryLevel.Good;
-        Assert.True(hero.Breathes);
-        hero.Level = SummaryLevel.Problem;
-        Assert.False(hero.Breathes);
-    });
-
-    [Theory]
-    [InlineData(SummaryLevel.Good, "AShapeGood")]
-    [InlineData(SummaryLevel.Paused, "AShapePaused")]
-    [InlineData(SummaryLevel.Warning, "AShapeWarning")]
-    [InlineData(SummaryLevel.Problem, "AShapeProblem")]
-    public void WhileCheckingTheEmblemIsTheQuietRingWithNoStateShapeWhateverTheLevelAndTheWordsStay(SummaryLevel level,
-        string shape) => Sta.Run(() =>
-    {
-        // DESIGN_SYSTEM section 12: checking is the shape-less ring and "Checking…",
-        // never a spinner and never a state's shape before the state is known
-        StatusHero hero = new() { Level = level, Checking = true, Headline = "Checking…" };
-        hero.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Hero");
-        Border host = Host(hero);
-        Shape ring = (Shape)hero.Template.FindName("AEmblemRing", hero);
-        Shape halo = (Shape)hero.Template.FindName("AHalo", hero);
-        TextBlock headline = (TextBlock)hero.Template.FindName("AHeadline", hero);
-        string[] shapes = ["AShapeGood", "AShapePaused", "AShapeWarning", "AShapeProblem"];
-        Color Of(Brush brush) => ((SolidColorBrush)brush).Color;
-        Color Token(string key) => ((SolidColorBrush)host.FindResource(key)).Color;
-
-        Assert.Equal(Visibility.Visible, ring.Visibility);
-        Assert.True(ring.ActualWidth > 0);
-        // the quiet grey: the blue ring is the working state's alone (section 2.3)
-        Assert.Equal(Token("Brand.Paused"), Of(ring.Stroke));
-        Assert.Equal(Token("Brand.PausedTint"), Of(halo.Fill));
-        Assert.All(shapes, s => Assert.Equal(Visibility.Collapsed, ((UIElement)hero.Template.FindName(s, hero)).Visibility));
-        Assert.Equal(Visibility.Visible, headline.Visibility);
-        Assert.Equal("Checking…", headline.Text);
-        Assert.False(hero.Breathes);                                 // still: no loop while checking (sections 9.4 and 12)
-        Assert.False(hero.LockIn());
-
-        hero.Checking = false;                                       // the state is known: its own shape, and the level it kept
-        host.UpdateLayout();
-        Assert.Equal(Visibility.Visible, ((UIElement)hero.Template.FindName(shape, hero)).Visibility);
-        Assert.Equal(level == SummaryLevel.Good, ring.Visibility == Visibility.Visible);
-        if (level == SummaryLevel.Good) { Assert.Equal(Token("Brand.Blue"), Of(ring.Stroke)); }
-        Assert.Equal(level == SummaryLevel.Good, hero.Breathes);
-    });
-
-    [Fact]
     public void WhileCheckingAScreenReaderHearsCheckingOrTheWindowsOwnWordsAndIsToldWhenItEnds() => Sta.Run(() =>
     {
         Sta.UseDispatcherContext();
         StatusHero hero = new() { Level = SummaryLevel.Paused, Checking = true, Headline = "Checking this PC…" };
-        hero.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Hero");
+        hero.Style = BrandParts.Style("StateLine.Statement");
         Window window = new() { Content = hero, Width = 300, Height = 300 };
         BrandTheme.Use(window, BrandMode.Light);
         Looks.ShowOutOfSight(window);
@@ -342,7 +273,6 @@ public sealed class BrandControlTests
         double token = (double)host.FindResource("Brand.Size.Mark.About");
         FrameworkElement presented = (FrameworkElement)VisualTreeHelper.GetParent((DependencyObject)header.Mark);
         Assert.Equal((token, token), (presented.Width, presented.Height));
-        Assert.True(token > (double)host.FindResource("Brand.Size.Mark.Setup"), "the largest mark of all");
     });
 
     [Fact]
@@ -359,54 +289,15 @@ public sealed class BrandControlTests
             return mark.TransformToAncestor(host).TransformBounds(new Rect(mark.RenderSize)).Height;
         }
         Assert.Equal(token, Height(), 0.5);
-        // follows the text up to its limit, as the hero's emblem does
+        // follows the text up to its limit
         using (TextScale.Force(125)) { Assert.Equal(token * 1.25, Height(), 0.5); }
         using (TextScale.Force(150)) { Assert.Equal(token * 1.5, Height(), 0.5); }
         // and no further: at the biggest text it would push the About words below the fold
         using (TextScale.Force(225)) { Assert.Equal(token * 1.5, Height(), 0.5); }
-        Assert.True(token * 1.5 > (double)host.FindResource("Brand.Size.Mark.Setup") * 2.25,
-            "still the largest mark of all at every text size");
     });
 
-    [Theory]
-    [InlineData("Brand.Style.Header", "Brand.Size.Mark")]
-    [InlineData("Brand.Style.Header.Setup", "Brand.Size.Mark.Setup")]
-    public void TheBandGivesTheMarkItsTokensSquareWhichGrowsWithTheTextAndTheSetupBandGivesItTheLargerOne(string style,
-        string size) => Sta.Run(() =>
-    {
-        // DESIGN_SYSTEM section 13: the setup window is the first thing a person sees, so its band carries the mark larger; the rest of
-        // the band is the same made without a size, as an app's is
-        Viewbox mark = new() { Child = new System.Windows.Shapes.Ellipse { Width = 10, Height = 10, Stroke = Brushes.Gray } };
-        BrandHeader header = new() { Title = "Sample App", Mark = mark };
-        header.SetResourceReference(FrameworkElement.StyleProperty, style);
-        Border host = Host(header);
-        double token = (double)host.FindResource(size);
-        Assert.Equal(token, header.MarkSize);
-        Rect Placed()
-        {
-            host.UpdateLayout();
-            return mark.TransformToAncestor(host).TransformBounds(new Rect(mark.RenderSize));
-        }
-        Assert.Equal(new Size(token, token), Placed().Size);                    // the mark fills its square
-        using (TextScale.Force(225))
-        {
-            Rect big = Placed();
-            Assert.Equal(token * 2.25, big.Width, 0.5);                          // and grows with the name beside it
-            TextBlock name = (TextBlock)header.Template.FindName("AName", header);
-            Rect words = name.TransformToAncestor(host).TransformBounds(new Rect(name.RenderSize));
-            Assert.True(big.Top >= 0 && big.Bottom <= header.ActualHeight - 3, "the mark is inside the band, above its hairline");
-            Assert.True(Math.Abs(((big.Top + big.Bottom) / 2) - ((words.Top + words.Bottom) / 2)) <= 1,
-                "the name sits on the mark's middle");
-        }
-        Assert.Equal(36, (double)host.FindResource("Brand.Size.Mark"));        // the app windows' bands, as they were
-        Assert.True((double)host.FindResource("Brand.Size.Mark.Setup") > (double)host.FindResource("Brand.Size.Mark"));
-    });
-
-    [Theory]
-    [InlineData("Brand.Style.Header")]
-    [InlineData("Brand.Style.Header.Setup")]
-    [InlineData("Brand.Style.Banner")]
-    public void OnEveryWindowsTheBandSaysTheNameAndKeepsItsMarkAndLinks(string style) => Sta.Run(() =>
+    [Fact]
+    public void OnEveryWindowsTheBandSaysTheNameAndKeepsItsMarkAndLinks() => Sta.Run(() =>
     {
         // DESIGN_SYSTEM section 5: the band says the app's name on Windows 10 as on Windows 11 (the title bar above it leaves its own out)
         foreach (bool older in (bool[])[false, true])
@@ -416,7 +307,7 @@ public sealed class BrandControlTests
             Button settings = new() { Content = "Settings" };
             Border mark = new() { Width = 24, Height = 24 };
             BrandHeader header = new() { Title = "Sample App", Mark = mark, Actions = settings };
-            header.SetResourceReference(FrameworkElement.StyleProperty, style);
+            header.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Banner");
             _ = Host(header);
             header.ApplyTemplate();
             Assert.True(header.ShowName);
@@ -435,7 +326,7 @@ public sealed class BrandControlTests
         Button link = new() { Content = "Settings" };
         link.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Button.Header");
         BrandHeader header = new() { Title = "Sample App", Actions = link };
-        header.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Header");
+        header.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Banner");
         _ = Host(header);
         Assert.Equal(36, (double)link.FindResource("Brand.Size.Control"));
         Assert.Equal(36, link.MinHeight);
@@ -443,7 +334,7 @@ public sealed class BrandControlTests
     });
 
     /// <summary>DESIGN_SYSTEM.md section 5, content reflows and never clips:
-    /// in a narrow window with big text the band's name goes onto a second line beside the mark, whole.</summary>
+    /// in a narrow window with big text the band's name goes onto a second line, whole.</summary>
     [Fact]
     public void InANarrowBandWithBigTextTheNameWrapsWholeAndIsNeverCutShort() => Sta.Run(() =>
     {
@@ -457,7 +348,7 @@ public sealed class BrandControlTests
                 Mark = new Border { Width = 24, Height = 24 },
                 Actions = settings
             };
-            header.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Header");
+            header.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Banner");
             Window window = new()
             {
                 Content = new StackPanel { Children = { header } },
@@ -488,15 +379,13 @@ public sealed class BrandControlTests
         }
     });
 
-    [Theory]
-    [InlineData("Brand.Style.Header")]
-    [InlineData("Brand.Style.Banner")]
-    public void InHighContrastTheBandStillSaysTheNameHoweverItArrivesAndAnAppMayStillLeaveItOut(string style) => Sta.Run(() =>
+    [Fact]
+    public void InHighContrastTheBandStillSaysTheNameHoweverItArrivesAndAnAppMayStillLeaveItOut() => Sta.Run(() =>
     {
         // The band says the name in every set; in high contrast the title bar above it leaves its own out, as in the others
         using IDisposable colourable = BrandTitleBar.Watch([]);
         BrandHeader header = new() { Title = "Sample App", Mark = new Border { Width = 24, Height = 24 } };
-        header.SetResourceReference(FrameworkElement.StyleProperty, style);
+        header.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Banner");
         Window window = new()
         {
             Content = new StackPanel { Children = { header } },
@@ -659,7 +548,7 @@ public sealed class BrandControlTests
     {
         Button settings = new() { Content = "Settings" };
         BrandHeader header = new() { Title = "Sample App", Mark = new Border { Width = 24, Height = 24 }, Actions = settings };
-        header.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Header");
+        header.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Banner");
         _ = Host(header);
         header.ApplyTemplate();
         Assert.Equal("Sample App", header.Title);

@@ -37,7 +37,7 @@ public static partial class BrandMotion
     public static readonly TimeSpan Fast = TimeSpan.FromMilliseconds(167);
 
     /// <summary>
-    /// Something arriving or moving (the hero's new state, Learn more opening, the progress bar, a dialog's entrance): Fluent's
+    /// Something arriving or moving (Learn more opening, the progress bar, a dialog's entrance): Fluent's
     /// ControlNormalAnimationDuration.
     /// </summary>
     public static readonly TimeSpan Normal = TimeSpan.FromMilliseconds(250);
@@ -423,34 +423,6 @@ public static partial class BrandMotion
         Go(page, Own<TranslateTransform>(page), TranslateTransform.YProperty, 0, Normal, EaseEnter, from: Rise);
     }
 
-    // ---- the status hero (section 9.2): the old state fades out while the new one fades in ----
-
-    private static readonly ConditionalWeakTable<Image, Image> s_unshown = new();   // ghosts whose picture has not been drawn on screen yet
-
-    /// <summary>
-    /// Call as the hero's state changes, before its template redraws: a picture of the old <paramref name="face"/> is laid over it in
-    /// <paramref name="ghost"/> and fades out, while <paramref name="marks"/> fades in. The state, words and screen reader text change at
-    /// once.
-    /// </summary>
-    internal static void Crossfade(FrameworkElement face, Image ghost, FrameworkElement marks)
-    {
-        if (!Moves(face) || face.ActualWidth <= 0 || face.ActualHeight <= 0 || PresentationSource.FromVisual(face) is null) { return; }
-        // two changes at once (the level and the checking ring): nothing has been drawn since the picture was taken, so it is still what
-        // the person saw last, and a second one would catch the new marks at nothing
-        if (s_unshown.TryGetValue(ghost, out _) && ghost.Visibility == Visibility.Visible) { return; }
-        s_unshown.Remove(ghost);
-        s_unshown.Add(ghost, ghost);
-        _ = ghost.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Render, new Action(() => s_unshown.Remove(ghost)));
-        ghost.Source = PictureOf(face);
-        ghost.Visibility = Visibility.Visible;
-        Go(face, ghost, UIElement.OpacityProperty, 0, Fast, EaseExit, from: 1, done: () =>
-        {
-            ghost.Visibility = Visibility.Collapsed;
-            ghost.Source = null;
-        });
-        Go(face, marks, UIElement.OpacityProperty, 1, Normal, EaseEnter, from: 0);
-    }
-
     /// <summary>
     /// What an element looks like now, for a transition that needs it after it has gone; null when it is not on a screen.
     /// </summary>
@@ -476,37 +448,5 @@ public static partial class BrandMotion
         picture.Render(drawing);
         picture.Freeze();
         return picture;
-    }
-
-    // ---- the signature moment (section 9.3): the ring locking in ----
-
-    /// <summary>How far round the ring turns as it locks in, in degrees.</summary>
-    internal const double LockTurn = 30;
-
-    /// <summary>
-    /// Draws the ring round from the top as it turns the last <see cref="LockTurn"/> degrees into place, over <see cref="Signature"/>. Runs
-    /// once, only if seen and Windows allows motion.
-    /// </summary>
-    internal static bool LockIn(Shape ring)
-    {
-        ArgumentNullException.ThrowIfNull(ring);
-        // a ring that was collapsed until now has no size until the next layout
-        if (ring.ActualWidth <= ring.StrokeThickness && ring.IsVisible) { ring.UpdateLayout(); }
-        if (!Moves(ring) || ring.ActualWidth <= ring.StrokeThickness || ring.StrokeThickness <= 0) { return false; }
-        // in stroke widths, which a dash is measured in: one dash as long as the ring, then a gap as long, so the dash is the whole ring in
-        // the end
-        double length = Math.PI * (ring.ActualWidth - ring.StrokeThickness) / ring.StrokeThickness;
-        ring.StrokeDashArray = [length, length];
-        ring.StrokeDashCap = PenLineCap.Flat;
-        ring.RenderTransformOrigin = new Point(0.5, 0.5);
-        RotateTransform turn = Own<RotateTransform>(ring);
-        Go(ring, turn, RotateTransform.AngleProperty, -90, Signature, EaseEnter, from: -90 - LockTurn);   // the dash starts at the top
-        Go(ring, ring, Shape.StrokeDashOffsetProperty, 0, Signature, EaseEnter, from: length, done: () =>
-        {
-            ring.StrokeDashArray = null;   // the still ring: whole, with no dash to draw
-            ring.BeginAnimation(Shape.StrokeDashOffsetProperty, null);
-            ring.StrokeDashOffset = 0;
-        });
-        return true;
     }
 }
