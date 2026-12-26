@@ -10,188 +10,18 @@
 // permission to convey the resulting work. Corresponding Source for a non-source form of
 // such a combination shall include the source code for the parts of those libraries used
 // as well as that of the covered work.
-using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Windows;
-using System.Windows.Media;
-using System.Windows.Media.Animation;
 using Microsoft.Win32;
 
 namespace Sgc.Shell.Design;
 
 /// <summary>
-/// The family's one continuous motion: a slow breath (a halo easing between two sizes and strengths) that means "working". It stands still
-/// when <see cref="MotionPreference.PrefersStill"/>, and while the element is hidden, its window is minimised (WPF still counts that as
-/// shown), or the PC is locked or disconnected. A window covered by another still draws: WPF does not report that, and detecting it would
-/// cost more than the breath.
+/// Whether a motion can be seen at all: not while the element is hidden, its window is minimised (WPF still counts that as shown), or the PC
+/// is locked or disconnected. A window covered by another still counts as seen: WPF does not report that.
 /// </summary>
 public static partial class BrandMotion
 {
-    /// <summary>The time from the smallest to the largest of the halo, in seconds.</summary>
-    public const double HalfBreath = 2.6;
-
-    /// <summary>How much larger the halo gets: 6%.</summary>
-    public const double Swell = 1.06;
-
-    /// <summary>The halo's strength at its faintest (1 is full).</summary>
-    public const double Faint = 0.55;
-
-    /// <summary>How many frames a second the breath is drawn at (WPF's default is 60).</summary>
-    public const int FramesPerSecond = 20;
-
-    /// <summary>Set to true on an element to make it breathe.</summary>
-    public static readonly DependencyProperty BreatheProperty =
-        DependencyProperty.RegisterAttached("Breathe", typeof(bool), typeof(BrandMotion), new PropertyMetadata(false, OnChanged));
-
-    /// <summary>Whether the element breathes.</summary>
-    /// <param name="element">The element.</param>
-    public static bool GetBreathe(DependencyObject element)
-    {
-        ArgumentNullException.ThrowIfNull(element);
-        return (bool)element.GetValue(BreatheProperty);
-    }
-
-    /// <summary>Makes the element breathe, or not.</summary>
-    /// <param name="element">The element.</param>
-    /// <param name="value">True to breathe.</param>
-    public static void SetBreathe(DependencyObject element, bool value)
-    {
-        ArgumentNullException.ThrowIfNull(element);
-        element.SetValue(BreatheProperty, value);
-    }
-
-    private static readonly DependencyProperty ListenerProperty =
-        DependencyProperty.RegisterAttached("Listener", typeof(PropertyChangedEventHandler), typeof(BrandMotion));
-
-    private static readonly DependencyProperty AppliedProperty =
-        DependencyProperty.RegisterAttached("Applied", typeof(AnimationClock[]), typeof(BrandMotion));
-
-    /// <summary>
-    /// The live clocks driving the element (scale X, scale Y, opacity); empty when still. An unwanted clock is removed from WPF's timing
-    /// tree, or it would keep ticking for nobody.
-    /// </summary>
-    internal static AnimationClock[] Clocks(DependencyObject element) => element.GetValue(AppliedProperty) as AnimationClock[] ?? [];
-
-    private static readonly DependencyProperty WatchedWindowProperty =
-        DependencyProperty.RegisterAttached("WatchedWindow", typeof(Tuple<Window, EventHandler>), typeof(BrandMotion));
-
-    private static void OnChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
-    {
-        if (d is not FrameworkElement element) { return; }
-        WatchSession();
-        element.IsVisibleChanged -= OnVisible;
-        element.Loaded -= OnLoaded;
-        element.Unloaded -= OnUnloaded;
-        if ((bool)e.NewValue)
-        {
-            element.IsVisibleChanged += OnVisible;
-            element.Loaded += OnLoaded;
-            element.Unloaded += OnUnloaded;
-            if (element.IsLoaded) { Listen(element); }
-        }
-        else
-        {
-            Unlisten(element);
-        }
-        Update(element);
-    }
-
-    private static void OnVisible(object sender, DependencyPropertyChangedEventArgs e) => Update((FrameworkElement)sender);
-
-    private static void OnLoaded(object sender, RoutedEventArgs e)
-    {
-        FrameworkElement element = (FrameworkElement)sender;
-        // an element that was put into another window listens to the one it is in now (WPF tells it Unloaded first, so this is only a
-        // guard)
-        Unlisten(element);
-        Listen(element);
-        Update(element);
-    }
-
-    private static void OnUnloaded(object sender, RoutedEventArgs e)
-    {
-        FrameworkElement element = (FrameworkElement)sender;
-        Unlisten(element);
-        // its window closed, or it left the window: its clocks are not left ticking
-        if (element.RenderTransform is ScaleTransform { IsFrozen: false } scale) { Stop(element, scale); }
-    }
-
-    /// <summary>Follows Windows' animation settings while the element is on screen.</summary>
-    private static void Listen(FrameworkElement element)
-    {
-        if (element.GetValue(ListenerProperty) is not null) { return; }
-        if (Window.GetWindow(element) is { } window)
-        {
-            EventHandler minimised = (_, _) => Update(element);
-            window.StateChanged += minimised;
-            element.SetValue(WatchedWindowProperty, Tuple.Create(window, minimised));
-        }
-        WeakReference<FrameworkElement> weak = new(element);
-        PropertyChangedEventHandler handler = (_, args) =>
-        {
-            if (MotionPreference.IsMotionSetting(args) && weak.TryGetTarget(out FrameworkElement? target))
-            {
-                _ = target.Dispatcher.InvokeAsync(() => Update(target));
-            }
-        };
-        element.SetValue(ListenerProperty, handler);
-        SystemParameters.StaticPropertyChanged += handler;
-        lock (s_session) { s_listening.Add(weak); }   // told when the session is locked or unlocked
-    }
-
-    private static void Unlisten(FrameworkElement element)
-    {
-        if (element.GetValue(ListenerProperty) is not PropertyChangedEventHandler handler) { return; }
-        SystemParameters.StaticPropertyChanged -= handler;
-        element.ClearValue(ListenerProperty);
-        lock (s_session) { _ = s_listening.RemoveAll(w => !w.TryGetTarget(out FrameworkElement? e) || ReferenceEquals(e, element)); }
-        if (element.GetValue(WatchedWindowProperty) is Tuple<Window, EventHandler> watched)
-        {
-            watched.Item1.StateChanged -= watched.Item2;
-            element.ClearValue(WatchedWindowProperty);
-        }
-    }
-
-    /// <summary>
-    /// Starts or stops the breath to match the element and Windows. Does nothing if the answer is unchanged (e.g. normal to maximised), so
-    /// the breath does not jump back to the start.
-    /// </summary>
-    private static void Update(FrameworkElement element)
-    {
-        bool minimised = Window.GetWindow(element)?.WindowState == WindowState.Minimized;
-        bool breathe = GetBreathe(element) && element.IsVisible && !minimised && !Away && !MotionPreference.PrefersStill();
-        if (element.RenderTransform is not ScaleTransform scale || scale.IsFrozen)
-        {
-            scale = new ScaleTransform(1, 1);
-            element.RenderTransform = scale;
-            element.RenderTransformOrigin = new Point(0.5, 0.5);
-        }
-        bool breathing = element.GetValue(AppliedProperty) is AnimationClock[];
-        if (breathe == breathing && (!breathing || scale.HasAnimatedProperties)) { return; }
-        Stop(element, scale);
-        if (!breathe) { return; }
-        AnimationClock[] clocks = [Cycle(1.0, Swell).CreateClock(), Cycle(1.0, Swell).CreateClock(), Cycle(1.0, Faint).CreateClock()];
-        scale.ApplyAnimationClock(ScaleTransform.ScaleXProperty, clocks[0]);
-        scale.ApplyAnimationClock(ScaleTransform.ScaleYProperty, clocks[1]);
-        element.ApplyAnimationClock(UIElement.OpacityProperty, clocks[2]);
-        element.SetValue(AppliedProperty, clocks);
-    }
-
-    /// <summary>Back to the steady, full-strength drawing, and the clocks out of the timing tree.</summary>
-    private static void Stop(FrameworkElement element, ScaleTransform scale)
-    {
-        scale.ApplyAnimationClock(ScaleTransform.ScaleXProperty, null);
-        scale.ApplyAnimationClock(ScaleTransform.ScaleYProperty, null);
-        element.ApplyAnimationClock(UIElement.OpacityProperty, null);
-        if (element.GetValue(AppliedProperty) is AnimationClock[] clocks)
-        {
-            foreach (AnimationClock clock in clocks) { clock.Controller?.Remove(); }
-        }
-        element.ClearValue(AppliedProperty);
-    }
-
-    // ---- whether anyone can see it: the session locked or disconnected ----
-
     private static readonly List<(WeakReference<FrameworkElement> Element, Action Changed)> s_seen = [];
 
     /// <summary>
@@ -241,7 +71,6 @@ public static partial class BrandMotion
     }
 
     private static readonly Lock s_session = new();
-    private static readonly List<WeakReference<FrameworkElement>> s_listening = [];
     private static bool s_watching;
     private static volatile bool s_locked;
     private static volatile bool s_disconnected;
@@ -255,23 +84,14 @@ public static partial class BrandMotion
     internal static Func<SessionNow> SessionReader { get; set; } = ReadSession;
 
     /// <summary>
-    /// True while the session is locked or disconnected. One answer for the whole app, so an element that starts breathing while the PC is
-    /// locked stays still.
+    /// True while the session is locked or disconnected. One answer for the whole app, so a motion that starts while the PC is locked
+    /// stays still.
     /// </summary>
     internal static bool Away => s_locked || s_disconnected;
 
     /// <summary>
-    /// How many elements are told when the session is locked or unlocked (for the tests, which check that an element that leaves is not
-    /// kept).
-    /// </summary>
-    internal static int SessionListeners
-    {
-        get { lock (s_session) { return Live().Length; } }
-    }
-
-    /// <summary>
-    /// Starts following the session, once for the life of the app, the first time any element is asked to breathe or not, so the answer is
-    /// right when something starts later. The elements it tells are held weakly. Windows is first asked whether the session is locked or
+    /// Starts following the session, once for the life of the app, the first time anyone asks, so the answer is right when something starts
+    /// later. The elements it tells are held weakly. Windows is first asked whether the session is locked or
     /// disconnected now; what it cannot say counts as there.
     /// </summary>
     private static void WatchSession()
@@ -281,7 +101,7 @@ public static partial class BrandMotion
             if (s_watching) { return; }
             s_watching = true;
             // Subscribing with no context makes SystemEvents call the handler on its own hidden-window thread, so a report never waits on,
-            // or is lost with, the first breathing window's thread.
+            // or is lost with, the first window's thread.
             SynchronizationContext? context = SynchronizationContext.Current;
             SynchronizationContext.SetSynchronizationContext(null);
             try { SystemEvents.SessionSwitch += OnSessionSwitch; }
@@ -294,13 +114,12 @@ public static partial class BrandMotion
     private static void OnSessionSwitch(object? sender, SessionSwitchEventArgs e)
     {
         // On an unlock or reconnect, also ask Windows (outside the lock) about the other flag: if the end of a lock or disconnect was never
-        // reported, every breath would stay still until restart.
+        // reported, every motion would stay still until restart.
         SessionNow? now = e.Reason is SessionSwitchReason.SessionUnlock or SessionSwitchReason.ConsoleConnect
             or SessionSwitchReason.RemoteConnect
             ? SessionReader()
             : null;
-        FrameworkElement[] tell;
-        (FrameworkElement Element, Action Changed)[] others;
+        (FrameworkElement Element, Action Changed)[] tell;
         lock (s_session)
         {
             bool was = Away;
@@ -322,34 +141,16 @@ public static partial class BrandMotion
                 default: return;   // someone logging on or off, a remote control session: not this one being seen or not
             }
             if (Away == was) { return; }
-            tell = Live();
             _ = s_seen.RemoveAll(w => !w.Element.TryGetTarget(out _));
-            others = [.. s_seen.Select(w => (w.Element.TryGetTarget(out FrameworkElement? e) ? e : null, w.Changed))
+            tell = [.. s_seen.Select(w => (w.Element.TryGetTarget(out FrameworkElement? e) ? e : null, w.Changed))
                 .Where(w => w.Item1 is not null)
                 .Select(w => (w.Item1!, w.Changed))];
         }
-        foreach (FrameworkElement element in tell)
+        foreach ((FrameworkElement element, Action changed) in tell)
         {
             // each on its own thread
-            if (!element.Dispatcher.HasShutdownStarted) { _ = element.Dispatcher.InvokeAsync(() => Update(element)); }
-        }
-        foreach ((FrameworkElement element, Action changed) in others)
-        {
-            // an app's own motion (IsSeen, WatchSeen)
             if (!element.Dispatcher.HasShutdownStarted) { _ = element.Dispatcher.InvokeAsync(changed); }
         }
-    }
-
-    /// <summary>The elements that are told now (call with <see cref="s_session"/> held); those that have gone are dropped.</summary>
-    private static FrameworkElement[] Live()
-    {
-        List<FrameworkElement> live = [];
-        _ = s_listening.RemoveAll(w => !w.TryGetTarget(out FrameworkElement? e));
-        foreach (WeakReference<FrameworkElement> w in s_listening)
-        {
-            if (w.TryGetTarget(out FrameworkElement? e)) { live.Add(e); }
-        }
-        return [.. live];
     }
 
     /// <summary>Asks Windows about this session now; both halves null when it cannot say.</summary>
@@ -442,20 +243,5 @@ public static partial class BrandMotion
         [DllImport("wtsapi32.dll", ExactSpelling = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         internal static extern void WTSFreeMemory(IntPtr memory);
-    }
-
-    /// <summary>
-    /// One slow cycle from <paramref name="from"/> to <paramref name="to"/> and back, forever, drawn at <see cref="FramesPerSecond"/>.
-    /// </summary>
-    internal static DoubleAnimation Cycle(double from, double to)
-    {
-        DoubleAnimation animation = new(from, to, new Duration(TimeSpan.FromSeconds(HalfBreath)))
-        {
-            AutoReverse = true,
-            RepeatBehavior = RepeatBehavior.Forever,
-            EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut },
-        };
-        Timeline.SetDesiredFrameRate(animation, FramesPerSecond);
-        return animation;
     }
 }
