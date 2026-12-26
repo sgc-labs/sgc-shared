@@ -29,8 +29,10 @@ namespace Sgc.Shell;
 /// is then the main button, with the keyboard, and Esc presses the way out. Never with <paramref name="Removes"/>. </param>
 /// <param name="AsksForPermission"> True when going ahead always ends in Windows' permission prompt: its button then wears the UAC shield
 /// (<see cref="UacShield"/>). Not for a question whose permission prompt comes only sometimes. </param>
+/// <param name="EscapeGoesBack">True when both buttons do something: Esc and the title bar's Close then press neither and leave things as they
+/// were (<see cref="ConfirmWindow.Declined"/> tells "no" from them).</param>
 public sealed record ConfirmCopy(string Question, string Line, string More, string Yes, string No, string? NoHelp = null,
-    bool Removes = false, bool GoesAheadIsMain = false, bool AsksForPermission = false)
+    bool Removes = false, bool GoesAheadIsMain = false, bool AsksForPermission = false, bool EscapeGoesBack = false)
 {
     /// <summary>
     /// The window's description and the question's name for a screen reader: the question and its line, so that both are heard before a

@@ -101,6 +101,12 @@ public partial class ConfirmWindow : Window
         ScrollAccess.FitToScreen(this);
         ScrollAccess.KeyboardReachable(AScroll, "The question, scrolling text");
         AYes.Click += (_, _) => Choose();
+        if (copy.EscapeGoesBack)
+        {
+            ANo.IsCancel = false;
+            ANo.Click += (_, _) => { Declined = true; Close(); };
+            PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { e.Handled = true; Close(); } };
+        }
         Copy = copy;
     }
 
@@ -117,6 +123,9 @@ public partial class ConfirmWindow : Window
     /// True once the person chose the button that goes ahead (also when the window was not shown as a dialog, as in a test).
     /// </summary>
     public bool Chosen { get; private set; }
+
+    /// <summary>True once the person pressed the other button of a question whose Esc is neither (<see cref="ConfirmCopy.EscapeGoesBack"/>).</summary>
+    public bool Declined { get; private set; }
 
     /// <summary>
     /// A notice tells the person something; its Close button closes it, and its one other button, when it has one, is the fix.

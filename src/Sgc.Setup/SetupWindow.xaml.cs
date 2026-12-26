@@ -242,12 +242,12 @@ public sealed partial class SetupWindow : Window
         BrandMotion.SetUnfolded(opens, link.IsOpen);
         opens.Visibility = Shown(link.IsOpen);         // folded away at once: what it stood in the place of is back
         ShowFacts();
-        if (link.IsOpen) { Reveal(opens); }
     }
 
     private void ShowFacts() => ASaid.Visibility = Shown(AFacts.HasItems && !AOptions.IsOpen);
 
-    // to the end of what was just opened, but never so far that the row it was opened from is out of view: the keyboard is there
+    // to the end of an address just shown, but never so far that the row it was asked for in is out of view: the keyboard is there.
+    // A fold does not scroll: the page stays at its top and the scroll bar says there is more.
     private void Reveal(FrameworkElement opened) => _ = Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () =>
     {
         if (!opened.IsVisible) { return; }

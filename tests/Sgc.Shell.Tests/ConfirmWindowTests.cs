@@ -63,6 +63,24 @@ public sealed class ConfirmWindowTests
     });
 
     [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public void WhereBothButtonsActOnlyAPressOfTheSecondIsNo(bool pressNo, bool declined) => Sta.Run(() =>
+    {
+        ConfirmWindow w = new(App, Asks("Keep the sample?", "Keep it", "Drop it") with { EscapeGoesBack = true });
+        Looks.ShowOutOfSight(w);
+        bool closed = false;
+        w.Closed += (_, _) => closed = true;
+        Assert.False(w.ANo.IsCancel);
+        if (pressNo) { Click(w.ANo); }
+        else
+        {
+            w.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(w)!, 0, Key.Escape) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+        }
+        Assert.Equal((true, false, declined), (closed, w.Chosen, w.Declined));
+    });
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void AltAndTheActionsFirstLetterGoesAheadAndTheLetterAloneDoesNothing(bool asksForPermission) => Sta.Run(() =>
