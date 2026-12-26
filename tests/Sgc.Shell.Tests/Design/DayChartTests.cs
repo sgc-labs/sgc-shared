@@ -104,6 +104,7 @@ public sealed class DayChartTests
         DayChart chart = Chart(Month());
         using PartSheet sheet = new(chart, BrandMode.Light, 560);
         Assert.Equal("Last 30 days", Words(chart, "AHeading"));
+        Assert.Same(chart.FindResource("Brand.Style.Text.Section"), Assert.IsType<SaidText>(chart.Template.FindName("AHeading", chart)).Style);
         Assert.Equal("0–150", Words(chart, "AConnectionsTop"));
         Assert.DoesNotContain("0–150", Looks.ControlView(sheet.Window).Select(p => p.GetName()));   // a screen reader has each day in words
         Assert.Equal("0–3 GB", Words(chart, "ADataTop"));
