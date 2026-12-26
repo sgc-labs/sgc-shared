@@ -591,6 +591,8 @@ public sealed class ProgressWindowTests
         longOne.AMore.IsExpanded = true;
         longOne.UpdateLayout();
         Assert.True(longOne.AWhy.IsVisible);
+        Assert.Equal(TextAlignment.Left, longOne.AWhy.TextAlignment);
+        Assert.Equal(28, longOne.AWhy.TranslatePoint(default, longOne.AScroll).X, 0.5);
         longOne.Close();
 
         var partly = new ProgressWindow();
