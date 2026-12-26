@@ -400,7 +400,7 @@ The installer is the first screen a person sees, so it is held to the same bar a
 
 - **Who reads it:** a beginner. Every fix is a button; never tell a person to start a service, open a file, edit a setting by hand or run a command.
 - **Say what, not why.** One statement per window, then at most one short line (aim for eight words) that says what to do or what happens next. Reasons, history and detail go behind a closed "Learn more" or an info glyph. One exception: a question that asks a person to agree to something (remove, delete, replace, take a risk) states on its line every fact they must know before agreeing, whole, even past eight words (`ConfirmCopy`); its window's word budget still holds.
-- **Word budgets:** each window has a hard budget of words on show, tested (`WordBudgetTests` in Puddle Jumper; Chappa'ai and MALP get their own). Consent facts are never cut to meet a budget.
+- **Word budgets:** each window has a hard budget of words on show, tested (`WordBudgetTests` in Puddle Jumper, `WordBudget` in MALP; Chappa'ai gets its own). Consent facts are never cut to meet a budget.
 - **No jargon:** broker, bridge (except in Chappa'ai, or where a fact is only about bridges), NAT, proxy, service, host, daemon, registry, port forwarding. In Chappa'ai say "bridge" for the bridge it sets up, "relay" for any other, and "Port forwarding" only as the router's own name for it.
 - **Honest:** every sentence is true to the code; nothing claims what has not been checked.
 - **Names:** Puddle Jumper, Chappa'ai, MALP, SGC Labs. No other product's name or imagery. Every app that runs Tor software says it is not made by the Tor Project.
@@ -434,7 +434,7 @@ Checked against the code on 25 Dec 2026. None is accepted as the standard, but w
 | `Border` | 1.23–1.41:1, for decoration only. It must never become the edge of anything a person uses |
 | The setup window's headings | It runs on the .NET Framework 4.8 that Windows has built in, so setup carries no .NET. WPF there has no heading levels, so Narrator cannot move from heading to heading (§12). Every other name, role and announcement is as in the apps. Accepted on 9 Dec 2026 (`docs/decisions.md`) |
 | A PC without .NET Framework 4.8 (Windows 10 LTSC 1607 and 1809 may lack it) | No setup window. An install, update or repair changes nothing and ends with 1654. A run with the window asks in Windows' own message, No first, whether to open Microsoft's 4.8 page; a quiet or passive run shows nothing; a removal goes on without the window. Accepted on 10 Dec 2026. The message, and 1654 with nothing changed, were seen on Windows 10 1607; not tried on 1809 |
-| MALP and Chappa'ai, not released yet | Their windows are still being built, and not every one has the family's title bar (§5). They have no word budget tests and no page like Puddle Jumper's design document: both are due before their first release |
+| MALP and Chappa'ai, not released yet | Their windows are still being built, and not every one has the family's title bar (§5). Chappa'ai has no word budget tests and no page like Puddle Jumper's design document: both are due before its first release |
 | Left from an earlier design | `Brand.Hairline` (the blue-to-orange line), the header's larger mark for setup and the status hero's slow breath have no window left in Puddle Jumper. They go when no app uses them; due for 0.9.3 |
 
 ## 14. How work is checked against this
