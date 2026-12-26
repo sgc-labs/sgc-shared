@@ -955,6 +955,7 @@
 
     <Style x:Key="Brand.Style.Button.Link" TargetType="Button">
         <Setter Property="FocusVisualStyle" Value="{StaticResource Brand.Style.FocusVisual.Link}" />
+        <Setter Property="shell:UacShield.Edged" Value="{DynamicResource Brand.ShieldEdged}" />
         <Setter Property="Foreground" Value="{DynamicResource Brand.AccentText}" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="shell:TextScale.FontSize" Value="{StaticResource Brand.Size.Secondary}" />
@@ -1294,6 +1295,7 @@
         <Setter Property="shell:TextScale.FontSize" Value="{StaticResource Brand.Size.Body}" />
         <Setter Property="Foreground" Value="{DynamicResource Brand.Text}" />
         <Setter Property="Padding" Value="12,8" />
+        <Setter Property="shell:UacShield.Edged" Value="{DynamicResource Brand.ShieldEdged}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="MenuItem">
