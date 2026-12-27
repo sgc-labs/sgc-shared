@@ -146,7 +146,8 @@ public sealed class UpdateNotice : INotice, IDisposable
         try { _openPage(); }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
-            now = now is null ? null : new(PageDidNotOpen, now.First, now.Second);
+            int again = Words is { Text: PageDidNotOpen } before ? before.Again + 1 : 0;
+            now = now is null ? null : new(PageDidNotOpen, now.First, now.Second) { Again = again };
         }
         Put(now);
     }

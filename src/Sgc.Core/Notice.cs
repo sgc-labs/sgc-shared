@@ -40,6 +40,9 @@ public sealed record NoticeWords(string Text, NoticeLink? First = null, NoticeLi
     /// </summary>
     public string News { get; init; } = Text;
 
+    /// <summary>Which time in a row the same news came, from 0: a second try that fails like the first is announced too.</summary>
+    public int Again { get; init; }
+
     /// <summary>How far on it is, from 0 to 1, for a bar that shows and is never spoken; null while nothing is counted.</summary>
     public double? Progress { get; init; }
 
