@@ -34,6 +34,10 @@
             <StackPanel Margin="28,32,28,24" d:BrandMotion.Enters="True">
                 <TextBlock x:Name="AQuestion" Style="{DynamicResource Brand.Style.Text.Title}" d:Heading.Level="1" />
                 <TextBlock x:Name="ALine" Style="{DynamicResource Brand.Style.Text.Body}" Margin="0,8,0,0" />
+                <shell:StatusText x:Name="AAddress" TextWrapping="Wrap" shell:TextScale.FontSize="{DynamicResource Brand.Size.Body}"
+                                  Foreground="{DynamicResource Brand.Text}" CaretBrush="{DynamicResource Brand.Text}"
+                                  BorderThickness="0" Background="Transparent" Padding="0" FocusVisualStyle="{DynamicResource Brand.Style.FocusVisual}"
+                                  Visibility="Collapsed" />
                 <d:Disclosure x:Name="AMore" Header="Learn more" Style="{DynamicResource Brand.Style.Disclosure}" Margin="0,8,0,0" AutomationProperties.Name="Learn more">
                     <TextBlock x:Name="AMoreText" Style="{DynamicResource Brand.Style.Text.Secondary}" />
                 </d:Disclosure>

@@ -270,6 +270,22 @@ public sealed class ConfirmWindowTests
     });
 
     [Fact]
+    public void AnAddressInANoticeIsHeardWithItAndCanBeSelected() => Sta.Run(() =>
+    {
+        ConfirmWindow w = ConfirmWindow.Notice(App, "The page did not open", "In your browser, go to", null, "example.com/downloads");
+        Looks.ShowOutOfSight(w);
+        Assert.Equal("The page did not open In your browser, go to example.com/downloads", AutomationProperties.GetName(w.AQuestion));
+        Assert.True(w.AAddress.IsVisible && w.AAddress.IsReadOnly && w.AAddress.IsTabStop);
+        w.AAddress.SelectAll();
+        Assert.Equal("example.com/downloads", w.AAddress.SelectedText);
+        Assert.Same(w.ANo, FocusManager.GetFocusedElement(w));   // the keyboard still starts on Close
+        w.Close();
+        ConfirmWindow plain = ConfirmWindow.Notice(App, "The page did not open", "Try again.", null);
+        Assert.Equal(Visibility.Collapsed, plain.AAddress.Visibility);
+        plain.Close();
+    });
+
+    [Fact]
     public void ItsPageHasTheMarginsOfTheProgressWindowThatTakesItsPlace() => Sta.Run(() =>
     {
         ConfirmWindow question = new(App, Full);

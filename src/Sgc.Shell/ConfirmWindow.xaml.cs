@@ -72,6 +72,8 @@ public partial class ConfirmWindow : Window
         SetText(AQuestion, copy.Question);
         SetText(ALine, copy.Line);
         if (string.IsNullOrWhiteSpace(copy.Question)) { ALine.Margin = new Thickness(0); }
+        AAddress.Text = copy.Address;
+        AAddress.Visibility = string.IsNullOrWhiteSpace(copy.Address) ? Visibility.Collapsed : Visibility.Visible;
         AMoreText.Text = copy.More;
         AMore.Visibility = string.IsNullOrWhiteSpace(copy.More) ? Visibility.Collapsed : Visibility.Visible;
         AYes.Content = copy.Yes;
@@ -137,12 +139,16 @@ public partial class ConfirmWindow : Window
     /// <param name="statement">What happened, in a few words; empty for none.</param>
     /// <param name="text">What to tell the person.</param>
     /// <param name="fix">The label of the button that does the fix, a verb (for example "Open installed apps"); null for none.</param>
-    public static ConfirmWindow Notice(string appName, string statement, string text, string? fix)
+    /// <param name="address">Where to go, on a line of its own that can be copied (<see cref="ConfirmCopy.Address"/>).</param>
+    public static ConfirmWindow Notice(string appName, string statement, string text, string? fix, string address = "")
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
         if (fix is not null) { ArgumentException.ThrowIfNullOrWhiteSpace(fix); }
         ConfirmWindow w = new(appName,
-            new ConfirmCopy(statement ?? string.Empty, text, string.Empty, fix ?? CloseLabel, CloseLabel)) { IsNotice = true };
+            new ConfirmCopy(statement ?? string.Empty, text, string.Empty, fix ?? CloseLabel, CloseLabel) { Address = address })
+        {
+            IsNotice = true,
+        };
         AutomationProperties.SetHelpText(w.ANo, ClosesNoticeHelp);
         if (fix is null)
         {
@@ -195,9 +201,10 @@ public partial class ConfirmWindow : Window
     /// <summary>Shows a notice with a statement line and an optional fix button; returns whether the fix was chosen.</summary>
     /// <param name="statement">What happened, in a few words; empty for none.</param>
     /// <param name="fix">The fix button's label, or null for Close alone.</param>
-    public static bool Tell(string appName, Window? owner, string statement, string text, string? fix)
+    /// <param name="address">Where to go, on a line of its own that can be copied; empty for none.</param>
+    public static bool Tell(string appName, Window? owner, string statement, string text, string? fix, string address = "")
     {
-        ConfirmWindow w = Notice(appName, statement, text, fix);
+        ConfirmWindow w = Notice(appName, statement, text, fix, address);
         ModalOwner.StandOver(w, owner);
         using (ModalOwner.Hold(w.Owner)) { _ = w.ShowDialog(); }
         return w.Chosen;
