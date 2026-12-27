@@ -31,6 +31,8 @@ namespace Sgc.Setup.Tests;
 [Trait("Tier", "Window")]
 public sealed class SetupWindowPictureTests
 {
+    private static readonly int[] TextSizes = [100, 225];
+
     [Fact]
     public void ThePicturesOfEveryScreenInEverySetAt100And150() => Sta.Run(() =>
     {
@@ -188,6 +190,29 @@ public sealed class SetupWindowPictureTests
                         Looks.Settle(w);
                         Save(Looks.Picture(w, 1, Colors.Magenta),
                             System.IO.Path.Join(folder, "setup-ready-install-" + Slug(mode) + "-learn-more.png"));
+                    }
+                    finally
+                    {
+                        w.MayClose = true;
+                        w.Close();
+                    }
+                }
+                // a page that did not open, at the largest text too
+                foreach (int size in TextSizes)
+                {
+                    using IDisposable text = TextScale.Force(size);
+                    SetupWindow w = new(Facts with { PrivacyPage = "https://github.com/sgc-labs/sample-app/blob/main/docs/PRIVACY.md" });
+                    try
+                    {
+                        w.Present(SetupScreens.For(SetupStep.Ready, SetupJob.Install, SetupRefusal.None, Words));
+                        Looks.ShowOutOfSight(w);
+                        if (high) { ContrastStandIn.Set(w.Resources, on: true); }
+                        w.ShowAddress(SetupLink.Privacy);
+                        Looks.Settle(w);
+                        Assert.True(w.AAddress.ExtentHeight <= w.AAddress.ActualHeight + 0.5, "the address is cut off");
+                        if (folder is null) { continue; }
+                        Save(Looks.Picture(w, 1, Colors.Magenta), System.IO.Path.Join(folder,
+                            "setup-ready-install-" + Slug(mode) + "-address" + (size == 100 ? "" : "-text225") + ".png"));
                     }
                     finally
                     {

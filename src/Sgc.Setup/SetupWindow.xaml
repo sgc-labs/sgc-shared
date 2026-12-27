@@ -92,10 +92,17 @@
                     </d:CentredRow>
                     <!-- shown when Windows would not open a page: that, and its address to be typed into a browser. The keyboard can reach it to
                          copy it -->
-                    <shell:StatusText x:Name="AAddress" TextWrapping="Wrap" TextAlignment="Center" shell:TextScale.FontSize="{DynamicResource Brand.Size.Secondary}"
-                                      Foreground="{DynamicResource Brand.TextSecondary}" CaretBrush="{DynamicResource Brand.Text}"
-                                      BorderThickness="0" Background="Transparent" Padding="0" FocusVisualStyle="{DynamicResource Brand.Style.FocusVisual}"
-                                      AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" Margin="0,4,0,0" />
+                    <Grid x:Name="AAddressRow" HorizontalAlignment="Center" Margin="0,8,0,0" Visibility="Collapsed">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <d:StateMark Style="{DynamicResource Brand.Style.StateMark}" Level="Problem" Margin="0,0,8,0" VerticalAlignment="Top" />
+                        <shell:StatusText x:Name="AAddress" Grid.Column="1" TextWrapping="Wrap" shell:TextScale.FontSize="{DynamicResource Brand.Size.Secondary}"
+                                          Foreground="{DynamicResource Brand.DangerText}" CaretBrush="{DynamicResource Brand.Text}"
+                                          BorderThickness="0" Background="Transparent" Padding="0" FocusVisualStyle="{DynamicResource Brand.Style.FocusVisual}"
+                                          AutomationProperties.LiveSetting="Assertive" />
+                    </Grid>
                     <StackPanel x:Name="AParagraphs" Margin="0,8,0,0" Visibility="Collapsed" />
                     <!-- before a first install only (SetupOptions): what may be turned off or added -->
                     <StackPanel x:Name="ATicks" Margin="0,8,0,0" Visibility="Collapsed" />

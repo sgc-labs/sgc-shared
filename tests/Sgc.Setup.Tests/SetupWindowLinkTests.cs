@@ -16,7 +16,9 @@ using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using Sgc.Core;
 using Sgc.Shell;
+using Sgc.Shell.Design;
 using static Sgc.Setup.Tests.SetupWindows;
 
 namespace Sgc.Setup.Tests;
@@ -121,7 +123,12 @@ public sealed class SetupWindowLinkTests
             StatusText shown = Assert.IsType<StatusText>(w.AAddress);
             Assert.True(shown is { IsVisible: true, IsReadOnly: true, Focusable: true, IsTabStop: true });
             Assert.Equal(Words.PageNotOpened + "\n" + address, shown.Text);
-            Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(shown));
+            // an error, as in About: its colour, its mark, and said at once
+            Assert.Equal(AutomationLiveSetting.Assertive, AutomationProperties.GetLiveSetting(shown));
+            Assert.Same(w.FindResource("Brand.DangerText"), shown.Foreground);
+            StateMark mark = Assert.Single(Descendants<StateMark>(VisualTreeHelper.GetParent(shown)));
+            Assert.Equal((SummaryLevel.Problem, true), (mark.Level, mark.IsVisible));
+            Assert.True(Box(w, mark).Right <= Box(w, shown).Left && Math.Abs(Box(w, mark).Top - Box(w, shown).Top) <= 2);
             AutomationPeer peer = UIElementAutomationPeer.CreatePeerForElement(shown);
             Assert.Equal((shown.Text, AutomationControlType.Text), (peer.GetName(), peer.GetAutomationControlType()));
             Rect at = Box(w, shown);
@@ -135,9 +142,9 @@ public sealed class SetupWindowLinkTests
 
             // another page: the address went with the one it was asked on, and one that comes late is not shown there
             w.Present(SetupScreens.For(SetupStep.Working, SetupJob.Install, SetupRefusal.None, Words));
-            Assert.False(shown.IsVisible);
+            Assert.False(shown.IsVisible || mark.IsVisible);
             w.ShowAddress(link);
-            Assert.False(shown.IsVisible);
+            Assert.False(shown.IsVisible || mark.IsVisible);
         }
         finally
         {

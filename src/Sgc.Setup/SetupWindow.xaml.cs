@@ -220,9 +220,9 @@ public sealed partial class SetupWindow : Window
     {
         // another page is on show by now
         if (_screen is not { HasLinks: true } || _facts.PageOf(link) is not { Length: > 0 } address) { return; }
-        AAddress.Visibility = Visibility.Visible;   // shown before it is said
+        AAddressRow.Visibility = Visibility.Visible;   // shown before it is said
         LiveRegion.Say(AAddress, _words.PageNotOpened + "\n" + address, always: true);   // on its own line an address does not break
-        Reveal(AAddress);
+        Reveal(AAddressRow);
     }
 
     private void PressLink(SetupLink link)
@@ -351,7 +351,7 @@ public sealed partial class SetupWindow : Window
         if (before?.Page != screen.Page)
         {
             AMore.IsOpen = AOptions.IsOpen = false;
-            AAddress.Visibility = Visibility.Collapsed;
+            AAddressRow.Visibility = Visibility.Collapsed;
             AScroll.ScrollToTop();
         }
         ShowOptions();
