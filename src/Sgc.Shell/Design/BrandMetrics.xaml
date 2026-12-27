@@ -35,21 +35,10 @@
     <sys:Double x:Key="Brand.Size.Numeric">32</sys:Double>
     <sys:Double x:Key="Brand.Line.Numeric">36</sys:Double>
 
-    <!-- spacing: a 4 point grid -->
-    <sys:Double x:Key="Brand.Space.1">4</sys:Double>
-    <sys:Double x:Key="Brand.Space.2">8</sys:Double>
-    <sys:Double x:Key="Brand.Space.3">12</sys:Double>
-    <sys:Double x:Key="Brand.Space.4">16</sys:Double>
-    <sys:Double x:Key="Brand.Space.5">24</sys:Double>
-    <sys:Double x:Key="Brand.Space.6">32</sys:Double>
-    <sys:Double x:Key="Brand.Space.7">48</sys:Double>
-    <Thickness x:Key="Brand.Gutter">28,0,28,0</Thickness>
-
     <!-- radius -->
     <CornerRadius x:Key="Brand.Radius.Small">6</CornerRadius>
     <CornerRadius x:Key="Brand.Radius.Control">8</CornerRadius>
     <CornerRadius x:Key="Brand.Radius.Card">12</CornerRadius>
-    <CornerRadius x:Key="Brand.Radius.Pill">999</CornerRadius>
 
     <!-- the smallest a control is, so a finger or a tremor can hit it -->
     <sys:Double x:Key="Brand.Size.Control">36</sys:Double>

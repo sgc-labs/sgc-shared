@@ -578,11 +578,6 @@
                                               shell:TextScale.FontSize="{StaticResource Brand.Size.Secondary}" />
                         </StackPanel>
                     </Grid>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="ShowName" Value="False">
-                            <Setter TargetName="AName" Property="Visibility" Value="Collapsed" />
-                        </Trigger>
-                    </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>

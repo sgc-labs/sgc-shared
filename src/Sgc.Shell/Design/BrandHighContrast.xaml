@@ -88,15 +88,12 @@
     <SolidColorBrush x:Key="Brand.WarningOnHeader" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
     <SolidColorBrush x:Key="Brand.ProblemOnHeader" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
 
-    <!-- the history charts: the allowance is drawn dashed, so the two differ by shape too -->
+    <!-- the history charts' bars -->
     <SolidColorBrush x:Key="Brand.ChartUse" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" />
-    <SolidColorBrush x:Key="Brand.ChartLimit" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
     <!-- a live graph's second line (upload, beside ChartUse for download): the text colour, drawn dashed -->
     <SolidColorBrush x:Key="Brand.ChartSecond" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
 
-    <!-- no brand colours: the ring is in the text colour, as the highlight colour means selection and focus -->
-    <SolidColorBrush x:Key="Brand.Blue" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
-    <SolidColorBrush x:Key="Brand.Orange" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+    <!-- no stars in high contrast -->
     <SolidColorBrush x:Key="Brand.Star" Color="Transparent" />
 
     <!-- the picture in a main window: only the ring and the path are drawn -->

@@ -33,20 +33,6 @@ public sealed class BrandHeader : Control
     public static readonly DependencyProperty ActionsProperty =
         DependencyProperty.Register(nameof(Actions), typeof(object), typeof(BrandHeader));
 
-    /// <summary>
-    /// Whether the band draws the app's name. It does by default (DESIGN_SYSTEM section 5), and the window asks
-    /// <see cref="BrandTitleBar.Apply(Window, BrandMode, bool)"/> to hide its title, so the name is said once.
-    /// </summary>
-    public static readonly DependencyProperty ShowNameProperty =
-        DependencyProperty.Register(nameof(ShowName), typeof(bool), typeof(BrandHeader), new PropertyMetadata(true));
-
-    /// <summary>Whether the band draws the app's name.</summary>
-    public bool ShowName
-    {
-        get => (bool)GetValue(ShowNameProperty);
-        set => SetValue(ShowNameProperty, value);
-    }
-
     /// <summary>The app's mark.</summary>
     public object? Mark
     {
