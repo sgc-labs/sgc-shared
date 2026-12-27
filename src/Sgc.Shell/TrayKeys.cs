@@ -114,10 +114,14 @@ public sealed class TrayKeys
     /// <returns>False when it has just opened for this same press.</returns>
     public bool MenuOpens()
     {
-        if (_byKey) { return true; }
-        if (!_open.IsNew(key: false)) { return false; }
-        // a right click with no pointer on the icon is Windows 11 passing on a key
-        TakeTheKeyboard(onTheFirstEntry: _pointerAway(_icon()));
+        if (!_byKey)
+        {
+            if (!_open.IsNew(key: false)) { return false; }
+            // a right click with no pointer on the icon is Windows 11 passing on a key
+            TakeTheKeyboard(onTheFirstEntry: _pointerAway(_icon()));
+        }
+        // a menu that takes the keyboard from a window of the app closes as the tray package puts it in front
+        if (OnShow() is null) { _ = NativeMethods.SetFocus(IntPtr.Zero); }
         return true;
     }
 
@@ -235,6 +239,10 @@ public sealed class TrayKeys
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [return: MarshalAs(UnmanagedType.Bool)]
         internal static extern bool GetCursorPos(out Spot at);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        internal static extern IntPtr SetFocus(IntPtr window);
 
         /// <returns>0 when Windows knows the icon.</returns>
         [DllImport("shell32.dll", ExactSpelling = true)]
