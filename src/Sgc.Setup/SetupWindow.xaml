@@ -78,8 +78,8 @@
                     <!-- on the last page when a choice under Options could not be saved: where to set it instead -->
                     <d:SaidByStatement x:Name="ANotSaved" Margin="0,16,0,0" Visibility="Collapsed">
                         <StackPanel>
-                            <TextBlock x:Name="ANotSavedHeading" Style="{DynamicResource Brand.Style.Text.Body}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,0,0,4" />
-                            <TextBlock x:Name="ANotSavedLine" Style="{DynamicResource Brand.Style.Text.Secondary}" TextWrapping="Wrap" TextAlignment="Center" />
+                            <TextBlock x:Name="ANotSavedHeading" Style="{DynamicResource Brand.Style.Text.Body}" TextWrapping="Wrap" Margin="0,0,0,4" />
+                            <TextBlock x:Name="ANotSavedLine" Style="{DynamicResource Brand.Style.Text.Secondary}" TextWrapping="Wrap" />
                         </StackPanel>
                     </d:SaidByStatement>
                     <d:CentredRow x:Name="ALinks" Gap="24" Margin="0,8,0,0">
