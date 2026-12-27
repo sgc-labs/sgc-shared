@@ -126,15 +126,39 @@ public sealed class TrayKeysTests
     {
         int opened = 0;
         TrayKeys keys = new(() => _acts++, () => Guid.NewGuid(), _shown.Add, () => null, _clock, _ => !pointerOn, () => Usual,
-            _ => pointerOn);
+            _ => pointerOn, () => "NotifyIconOverflowWindow");
         keys.Notice(() => opened++);
         Assert.Equal((0, own), (_acts, opened));
     }
 
-    private TrayKeys KeysWithTheNotice(bool pointerOn)
+    [Theory]
+    [InlineData("Shell_TrayWnd", 0)]
+    [InlineData("NotifyIconOverflowWindow", 0)]
+    [InlineData("TopLevelWindowForOverflowXamlIsland", 0)]
+    [InlineData("Windows.UI.Core.CoreWindow", 1)]   // the notification, over the icon in its open box
+    [InlineData("", 1)]
+    public void AtTheIconsPlaceTheNotificationsClickActsUnlessTheIconIsWhatIsSeen(string underPointer, int acts)
+    {
+        _ = KeysWithTheNotice(pointerOn: true, underPointer);
+        Assert.Equal((acts, 0), (_acts, _shown.Count));
+    }
+
+    [Fact]
+    public void TheWindowSeenAtAPlaceIsKnownByItsClass() => Sta.Run(() =>
+    {
+        Window w = new() { Width = 300, Height = 200, Left = 0, Top = 0, Topmost = true, ShowActivated = false };
+        w.Show();
+        Point middle = w.PointToScreen(new Point(100, 60));
+        string seen = TrayKeys.WindowAt((int)middle.X, (int)middle.Y);
+        w.Close();
+        Assert.StartsWith("HwndWrapper", seen, StringComparison.Ordinal);
+        Assert.Equal(string.Empty, TrayKeys.WindowAt(-32000, -32000));
+    });
+
+    private TrayKeys KeysWithTheNotice(bool pointerOn, string underPointer = "NotifyIconOverflowWindow")
     {
         TrayKeys keys = new(() => _acts++, () => Guid.NewGuid(), _shown.Add, () => null, _clock, _ => !pointerOn, () => Usual,
-            _ => pointerOn);
+            _ => pointerOn, () => underPointer);
         keys.Notice();
         _clock.Advance(TimeSpan.FromMilliseconds(60));
         return keys;
