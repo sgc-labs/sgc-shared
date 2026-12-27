@@ -270,6 +270,16 @@ public sealed class ConfirmWindowTests
     });
 
     [Fact]
+    public void ItsPageHasTheMarginsOfTheProgressWindowThatTakesItsPlace() => Sta.Run(() =>
+    {
+        ConfirmWindow question = new(App, Full);
+        ProgressWindow progress = new();
+        Assert.Equal(((FrameworkElement)progress.AScroll.Content).Margin, ((FrameworkElement)question.AScroll.Content).Margin);
+        progress.Close();
+        question.Close();
+    });
+
+    [Fact]
     public void ItShowsTheQuestionOneLineAndLearnMoreClosedAndEveryWordIsTheCopys() => Sta.Run(() =>
     {
         ConfirmWindow w = new(App, Full);
