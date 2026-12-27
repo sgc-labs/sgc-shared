@@ -213,6 +213,11 @@ public sealed record SetupWords
     /// </summary>
     public required string NotOpenedYet { get; init; }
 
+    /// <summary>
+    /// On the page that says why an update did not finish, when the app that started it was closed and could not be opened again.
+    /// </summary>
+    public string NotOpenedAgain { get; init; } = "{name} did not open again.";
+
     /// <summary>Above the lines of <see cref="SetupChoice.NotSaved"/>, so the last page does not read as a complete success.</summary>
     public string NotSavedHeading { get; init; } = "Some choices were not saved.";
 

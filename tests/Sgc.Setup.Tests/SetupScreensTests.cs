@@ -288,6 +288,9 @@ public sealed class SetupScreensTests
         Assert.Contains(nameof(SetupWords.NotOpenedYet),
             Assert.Throws<InvalidOperationException>(() => SetupScreens.CheckMidJobWords(Words with { NotOpenedYet = null! })).Message,
             StringComparison.Ordinal);
+        Assert.Contains(nameof(SetupWords.NotOpenedAgain),
+            Assert.Throws<InvalidOperationException>(() => SetupScreens.CheckMidJobWords(Words with { NotOpenedAgain = "" })).Message,
+            StringComparison.Ordinal);
         Assert.Contains(nameof(SetupWords.SettingsName),
             Assert.Throws<InvalidOperationException>(() => SetupScreens.CheckMidJobWords(Words with { SettingsName = " " })).Message,
             StringComparison.Ordinal);
@@ -317,6 +320,15 @@ public sealed class SetupScreensTests
         Assert.Equal(before.Page.LearnMore, after.Page.LearnMore);
         Assert.False(after.ShowsProgress);
         Assert.Equal(Words.CloseButton, after.Label(after.Primary, Words));
+    }
+
+    [Fact]
+    public void AnAppThatDidNotOpenAgainIsSaidOnThePageOfTheUpdateThatFailed()
+    {
+        SetupScreen before = SetupScreens.For(SetupStep.Failed, SetupJob.Update, SetupRefusal.None, Words, 1603, begun: true,
+            programThere: true);
+        SetupScreen after = SetupScreens.NotOpenedAgain(before, "Sample", Words);
+        Assert.Equal(before with { Page = before.Page with { Line = "Sample did not open again." } }, after);
     }
 
     [Fact]
