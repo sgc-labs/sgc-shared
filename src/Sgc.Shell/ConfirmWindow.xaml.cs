@@ -180,7 +180,8 @@ public partial class ConfirmWindow : Window
     /// <param name="copy">The question, its line, Learn more and the two buttons.</param>
     public static bool Ask(string appName, Window? owner, ConfirmCopy copy)
     {
-        ConfirmWindow w = new(appName, copy) { Owner = owner is { IsVisible: true } ? owner : null };
+        ConfirmWindow w = new(appName, copy);
+        ModalOwner.StandOver(w, owner);
         using (ModalOwner.Hold(w.Owner)) { _ = w.ShowDialog(); }   // the window under the question is off while it is up
         return w.Chosen;
     }
@@ -197,7 +198,7 @@ public partial class ConfirmWindow : Window
     public static bool Tell(string appName, Window? owner, string statement, string text, string? fix)
     {
         ConfirmWindow w = Notice(appName, statement, text, fix);
-        w.Owner = owner is { IsVisible: true } ? owner : null;
+        ModalOwner.StandOver(w, owner);
         using (ModalOwner.Hold(w.Owner)) { _ = w.ShowDialog(); }
         return w.Chosen;
     }
@@ -207,12 +208,5 @@ public partial class ConfirmWindow : Window
         Chosen = true;
         try { DialogResult = true; }
         catch (InvalidOperationException) { Close(); }   // not shown with ShowDialog: only closing is left
-    }
-
-    /// <inheritdoc />
-    protected override void OnSourceInitialized(EventArgs e)
-    {
-        base.OnSourceInitialized(e);
-        if (Owner is null) { WindowStartupLocation = WindowStartupLocation.CenterScreen; }   // no window to centre over (it is in the tray)
     }
 }

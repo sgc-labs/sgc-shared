@@ -50,7 +50,7 @@ public static class ElevatedFlow
             held = ModalOwner.Hold(owner);   // the window about to show is not visible yet, so it is not held with them
             IDisposable release = held;
             window.Closed += (_, _) => release.Dispose();   // however it closes, the app's windows come back
-            if (owner is { IsVisible: true }) { window.Owner = owner; }
+            ModalOwner.StandOver(window, owner);
             window.HeldOpen = true;
             window.Show();
             asked = true;
