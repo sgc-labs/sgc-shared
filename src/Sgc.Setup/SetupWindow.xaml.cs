@@ -219,15 +219,28 @@ public sealed partial class SetupWindow : Window
     public void PageOpening(bool waiting) => _pageOpening = waiting;
 
     /// <summary>
-    /// For when Windows would not open the page: its address goes under the links and is announced. The keyboard stays on the link.
+    /// What came of opening a page: a failure is shown until one opens. A start with no answer in time may still open it.
+    /// </summary>
+    public void PageAnswered(SetupLink link, Sgc.Core.ShellStartOutcome outcome)
+    {
+        if (outcome is Sgc.Core.ShellStartOutcome.Started or Sgc.Core.ShellStartOutcome.TimedOut)
+        {
+            AAddressRow.Visibility = Visibility.Collapsed;
+            return;
+        }
+        ShowAddress(link);
+    }
+
+    /// <summary>
+    /// For when Windows would not open the page: that goes under the links with its address, and is announced. The keyboard stays on the link.
     /// </summary>
     public void ShowAddress(SetupLink link)
     {
         // another page is on show by now
         if (_screen is not { HasLinks: true } || _facts.PageOf(link) is not { Length: > 0 } address) { return; }
-        AAddress.Visibility = Visibility.Visible;   // shown before it is said
-        LiveRegion.Say(AAddress, address, always: true);
-        Reveal(AAddress);
+        AAddressRow.Visibility = Visibility.Visible;   // shown before it is said
+        LiveRegion.Say(AAddress, _words.PageNotOpened + "\n" + address, always: true);   // on its own line an address does not break
+        Reveal(AAddressRow);
     }
 
     private void PressLink(SetupLink link)
@@ -366,7 +379,7 @@ public sealed partial class SetupWindow : Window
         if (before?.Page != screen.Page)
         {
             AMore.IsOpen = AOptions.IsOpen = false;
-            AAddress.Visibility = Visibility.Collapsed;
+            AAddressRow.Visibility = Visibility.Collapsed;
             AScroll.ScrollToTop();
         }
         ShowOptions();

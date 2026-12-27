@@ -88,10 +88,6 @@
     <SolidColorBrush x:Key="Brand.PausedOnHeader" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
     <SolidColorBrush x:Key="Brand.WarningOnHeader" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
     <SolidColorBrush x:Key="Brand.ProblemOnHeader" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
-    <SolidColorBrush x:Key="Brand.GoodTint" Color="Transparent" />
-    <SolidColorBrush x:Key="Brand.PausedTint" Color="Transparent" />
-    <SolidColorBrush x:Key="Brand.WarningTint" Color="Transparent" />
-    <SolidColorBrush x:Key="Brand.ProblemTint" Color="Transparent" />
 
     <!-- the history charts: the allowance is drawn dashed, so the two differ by shape too -->
     <SolidColorBrush x:Key="Brand.ChartUse" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" />
@@ -101,11 +97,9 @@
     <!-- what stands behind the bars of the time pointed at, an outline -->
     <SolidColorBrush x:Key="Brand.ChartMark" Color="{DynamicResource {x:Static SystemColors.HotTrackColorKey}}" />
 
-    <!-- no brand colours: the hairline and the working emblem's ring are in the text colour, as the highlight colour means selection and
-         focus -->
+    <!-- no brand colours: the ring is in the text colour, as the highlight colour means selection and focus -->
     <SolidColorBrush x:Key="Brand.Blue" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
     <SolidColorBrush x:Key="Brand.Orange" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
-    <SolidColorBrush x:Key="Brand.Hairline" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
     <SolidColorBrush x:Key="Brand.Star" Color="Transparent" />
 
     <!-- the picture in a main window: only the ring and the path are drawn -->

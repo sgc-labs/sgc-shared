@@ -106,7 +106,7 @@ public sealed class NoticeLine : ContentControl
         Visibility = now is null ? Visibility.Collapsed : Visibility.Visible;
         _text.Text = Kept(now?.Text ?? string.Empty);
         if (now is null) { _heard = null; }   // the same one, come back, is news again
-        if (now?.News != before?.News)
+        if (now?.News != before?.News || now?.Again != before?.Again)
         {
             // another window is over this one, and may be saying the same: it waits until that has closed
             _heldBack = now is not null && ModalOwner.IsHeld(_window);

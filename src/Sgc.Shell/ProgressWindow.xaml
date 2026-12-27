@@ -27,7 +27,7 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <ContentPresenter x:Name="APicture" />
-        <ScrollViewer x:Name="AScroll" Style="{DynamicResource Brand.Style.ScrollViewer}" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+        <ScrollViewer x:Name="AScroll" Style="{DynamicResource Brand.Style.ScrollViewer}" shell:ScrollAccess.BarOver="True" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
             <!-- the page fades in and rises as the window opens; the picture and the footer stay still -->
             <StackPanel x:Name="APage" Margin="28,32,28,24" d:BrandMotion.Enters="True">
                 <!-- told to a screen reader as it appears -->
@@ -46,7 +46,7 @@
                      is here. -->
                 <d:Disclosure x:Name="AMore" Header="Learn more" Style="{DynamicResource Brand.Style.Disclosure}" Margin="0,12,0,0" HorizontalContentAlignment="Center"
                           AutomationProperties.Name="Learn more" Visibility="Collapsed">
-                    <TextBlock x:Name="AWhy" Style="{DynamicResource Brand.Style.Text.Secondary}" TextAlignment="Center" HorizontalAlignment="Center" />
+                    <TextBlock x:Name="AWhy" Style="{DynamicResource Brand.Style.Text.Secondary}" />
                 </d:Disclosure>
                 <ProgressBar x:Name="ABar" Style="{DynamicResource Brand.Style.ProgressBar}" Margin="0,16,0,0" AutomationProperties.Name="Progress" />
             </StackPanel>

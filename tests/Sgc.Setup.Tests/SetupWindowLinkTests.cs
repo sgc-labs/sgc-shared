@@ -16,6 +16,7 @@ using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using Sgc.Core;
 using Sgc.Shell;
 using Sgc.Shell.Design;
 using static Sgc.Setup.Tests.SetupWindows;
@@ -56,6 +57,7 @@ public sealed class SetupWindowLinkTests
                 {
                     TextBlock words = Descendants<TextBlock>(link).First(t => t.Text.Length > 0);
                     Assert.Contains(words.TextDecorations, d => d.Location == TextDecorationLocation.Underline);
+                    Assert.Equal("Opens in your browser.", AutomationProperties.GetHelpText(link));
                 }
             }
             finally
@@ -120,8 +122,13 @@ public sealed class SetupWindowLinkTests
             Assert.Same(button, FocusManager.GetFocusedElement(w));
             StatusText shown = Assert.IsType<StatusText>(w.AAddress);
             Assert.True(shown is { IsVisible: true, IsReadOnly: true, Focusable: true, IsTabStop: true });
-            Assert.Equal(address, shown.Text);
-            Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(shown));
+            Assert.Equal(Words.PageNotOpened + "\n" + address, shown.Text);
+            // an error, as in About: its colour, its mark, and said at once
+            Assert.Equal(AutomationLiveSetting.Assertive, AutomationProperties.GetLiveSetting(shown));
+            Assert.Same(w.FindResource("Brand.DangerText"), shown.Foreground);
+            StateMark mark = Assert.Single(Descendants<StateMark>(VisualTreeHelper.GetParent(shown)));
+            Assert.Equal((SummaryLevel.Problem, true), (mark.Level, mark.IsVisible));
+            Assert.True(Box(w, mark).Right <= Box(w, shown).Left && Math.Abs(Box(w, mark).Top - Box(w, shown).Top) <= 2);
             AutomationPeer peer = UIElementAutomationPeer.CreatePeerForElement(shown);
             Assert.Equal((shown.Text, AutomationControlType.Text), (peer.GetName(), peer.GetAutomationControlType()));
             Rect at = Box(w, shown);
@@ -135,9 +142,37 @@ public sealed class SetupWindowLinkTests
 
             // another page: the address went with the one it was asked on, and one that comes late is not shown there
             w.Present(SetupScreens.For(SetupStep.Working, SetupJob.Install, SetupRefusal.None, Words));
-            Assert.False(shown.IsVisible);
+            Assert.False(shown.IsVisible || mark.IsVisible);
             w.ShowAddress(link);
-            Assert.False(shown.IsVisible);
+            Assert.False(shown.IsVisible || mark.IsVisible);
+        }
+        finally
+        {
+            w.MayClose = true;
+            w.Close();
+        }
+    });
+
+    [Theory]
+    [InlineData(ShellStartOutcome.Refused, true)]
+    [InlineData(ShellStartOutcome.NoDesktopShell, true)]
+    [InlineData(ShellStartOutcome.NoAnswer, true)]
+    [InlineData(ShellStartOutcome.TimedOut, false)]   // it may still open
+    [InlineData(ShellStartOutcome.Started, false)]
+    public void APageThatDidNotOpenIsSaidUntilOneOpens(ShellStartOutcome outcome, bool said) => Sta.Run(() =>
+    {
+        SetupWindow w = Shown(SetupStep.Ready, SetupJob.Install, SetupRefusal.None);
+        try
+        {
+            w.PageAnswered(SetupLink.Licence, outcome);
+            Assert.Equal(said, w.AAddress.IsVisible);
+            foreach (SetupLink next in new[] { SetupLink.Licence, SetupLink.Privacy })
+            {
+                w.PageAnswered(SetupLink.Licence, ShellStartOutcome.Refused);
+                Assert.True(w.AAddress.IsVisible);
+                w.PageAnswered(next, outcome);
+                Assert.Equal((said, said), (w.AAddress.IsVisible, w.AAddressRow.IsVisible));
+            }
         }
         finally
         {

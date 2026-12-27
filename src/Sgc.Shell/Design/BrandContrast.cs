@@ -107,7 +107,6 @@ public static class BrandContrast
         new("KnobOn", "TextDisabled", Shape, "switch knob when on and greyed out, on its grey track"),
         new("KnobOff", "Well", Shape, "switch knob when off, in a sunken area"),
         new("KnobOff", "Card", Shape, "switch knob when off, on a card"),
-        new("Blue", "Window", Shape, "the working emblem's ring on the window"),
         new("PictureRingDark", "PictureSky", Shape,
             "the picture's dark ring on its sky (the lit one is a gradient in dark: RingPictureTests measures it as drawn)"),
         new("PictureRingDark", "Window", Shape, "the picture's dark ring on the near ground"),
@@ -126,7 +125,7 @@ public static class BrandContrast
     /// </summary>
     public static IReadOnlyDictionary<string, string> UncheckedLines { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        ["Border"] = "the edge of a card, a stat tile, the footer bar, a divider, a menu separator and the hero's disc, which are "
+        ["Border"] = "the edge of a card, a stat tile, the footer bar, a divider and a menu separator, which are "
             + "decoration (the cards also differ by their "
             + "surface and shadow, and what they hold is told by its words). A stat tile whose figure is "
             + "cut takes the keyboard, but only to show the whole figure in a tooltip; pressing it does nothing, and while it "
@@ -135,7 +134,6 @@ public static class BrandContrast
         ["TitleBarLine"] = "the line under the title bar while the page under it is scrolled, which is decoration: the scroll bar tells it",
         ["BorderDisabled"] =
             "the edge of a button or number box that is off, which WCAG exempts (Windows' disabled colour in high contrast, as its text)",
-        ["Hairline"] = "the line under the small band, which is decoration",
         ["Ring"] = "clear in the light and dark sets; Windows' text colour in high contrast, whose pairs are Windows' own",
         ["RingDisabled"] =
             "the edge of a quiet button that is off, which WCAG exempts: clear in the light and dark sets, Windows' "

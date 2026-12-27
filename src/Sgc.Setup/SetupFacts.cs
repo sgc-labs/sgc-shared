@@ -193,6 +193,9 @@ public sealed record SetupWords
     /// <summary>What a screen reader hears after the name of a link that opens a page in the browser.</summary>
     public string BrowserHelp { get; init; } = "Opens in your browser.";
 
+    /// <summary>When Windows would not open the page of a link. The page's address goes under it.</summary>
+    public string PageNotOpened { get; init; } = "The page did not open. Try again, or go to";
+
     public required string LearnMoreButton { get; init; }
 
     /// <summary>
@@ -223,7 +226,7 @@ public sealed record SetupWords
 
 /// <summary>What an app gives the family's setup window.</summary>
 /// <param name="AppName">Shown, with "setup" after it, in the window's title.</param>
-/// <param name="Mark">Makes the app's mark for the title bar, which is a dark surface. Called on the window's own thread.</param>
+/// <param name="Mark">Makes the app's mark for the title bar. Called on the window's own thread.</param>
 /// <param name="ProgramPath">The app's program relative to the 64-bit Program Files folder, such as <c>App\current\App.exe</c>; "Open"
 /// starts it.</param>
 public sealed record SetupFacts(string AppName, Func<ImageSource> Mark, SetupWords Words, string ProgramPath)

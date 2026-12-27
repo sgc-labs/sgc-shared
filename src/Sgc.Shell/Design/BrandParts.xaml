@@ -98,7 +98,7 @@
                                      the words -->
                                 <TextBlock x:Name="AKeep" Visibility="Hidden" Margin="0,2" TextWrapping="Wrap" Style="{DynamicResource Brand.Style.Text.Numeric}" shell:TextScale.FontSize="{DynamicResource Brand.Size.Title}"
                                            shell:TextScale.LineHeight="{DynamicResource Brand.Line.Title}"><Run x:Name="AKeepNumber" Text="0 " /><Run x:Name="AKeepWords" FontFamily="{DynamicResource Brand.Font.Text}" shell:TextScale.FontSize="{DynamicResource Brand.Size.Secondary}" /></TextBlock>
-                                <Button x:Name="AFigure" Style="{DynamicResource Brand.Style.Button.Link}">
+                                <Button x:Name="AFigure" Style="{DynamicResource Brand.Style.Button.Link}" MinHeight="{DynamicResource Brand.Size.Control}">
                                     <TextBlock TextWrapping="Wrap" Style="{DynamicResource Brand.Style.Text.Numeric}" shell:TextScale.FontSize="{DynamicResource Brand.Size.Title}"
                                                shell:TextScale.LineHeight="{DynamicResource Brand.Line.Title}"><Run x:Name="ANumber" /><Run x:Name="AWords" FontFamily="{DynamicResource Brand.Font.Text}" shell:TextScale.FontSize="{DynamicResource Brand.Size.Secondary}" Foreground="{DynamicResource Brand.AccentText}" TextDecorations="Underline" /></TextBlock>
                                 </Button>
@@ -113,7 +113,7 @@
                                     </StackPanel>
                                 </Button>
                             </Grid>
-                            <Button x:Name="ASettings" Style="{DynamicResource Brand.Style.Button.Link}" AutomationProperties.Name="Settings">
+                            <Button x:Name="ASettings" Style="{DynamicResource Brand.Style.Button.Link}" MinHeight="{DynamicResource Brand.Size.Control}" AutomationProperties.Name="Settings">
                                 <StackPanel Orientation="Horizontal">
                                     <!-- level with the word, which stands low in its line as the figure is bigger -->
                                     <Grid VerticalAlignment="Bottom" shell:TextScale.MinHeight="22">
@@ -123,7 +123,7 @@
                                                shell:TextScale.LineHeight="{DynamicResource Brand.Line.Title}"><Run Text="&#x200B;" /><Run Text="Settings" FontFamily="{DynamicResource Brand.Font.Text}" shell:TextScale.FontSize="{DynamicResource Brand.Size.Secondary}" Foreground="{DynamicResource Brand.AccentText}" TextDecorations="Underline" /></TextBlock>
                                 </StackPanel>
                             </Button>
-                            <Button x:Name="AAbout" Style="{DynamicResource Brand.Style.Button.Link}" AutomationProperties.Name="About">
+                            <Button x:Name="AAbout" Style="{DynamicResource Brand.Style.Button.Link}" MinHeight="{DynamicResource Brand.Size.Control}" AutomationProperties.Name="About">
                                 <TextBlock Style="{DynamicResource Brand.Style.Text.Numeric}" shell:TextScale.FontSize="{DynamicResource Brand.Size.Title}"
                                            shell:TextScale.LineHeight="{DynamicResource Brand.Line.Title}"><Run Text="&#x200B;" /><Run Text="About" FontFamily="{DynamicResource Brand.Font.Text}" shell:TextScale.FontSize="{DynamicResource Brand.Size.Secondary}" Foreground="{DynamicResource Brand.AccentText}" TextDecorations="Underline" /></TextBlock>
                             </Button>

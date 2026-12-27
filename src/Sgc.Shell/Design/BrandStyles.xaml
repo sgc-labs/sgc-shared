@@ -11,7 +11,7 @@
      such a combination shall include the source code for the parts of those libraries used
      as well as that of the covered work.
 
-     The family's styles and templates: text, buttons, card, brand header, status hero, stat tile, switch, text box, progress bar,
+     The family's styles and templates: text, buttons, card, About's banner, stat tile, switch, text box, progress bar,
      disclosure, info glyph, scroll area, footer bar and menu. Every colour is a token (Brand.* in BrandLight/BrandDark/BrandHighContrast.xaml) used as a dynamic
      resource, so the same styles are light, dark or high contrast by which tokens are in reach. Sizes go through TextScale, so they follow Windows' Text size.
      Every key starts with "Brand.". Named parts of templates start with A, as in the windows. -->
@@ -612,50 +612,7 @@
         </Setter>
     </Style>
 
-    <!-- ===== brand header ===== -->
-    <Style x:Key="Brand.Style.Header" TargetType="d:BrandHeader">
-        <Setter Property="IsTabStop" Value="False" />
-        <Setter Property="Focusable" Value="False" />
-        <Setter Property="MarkSize" Value="{StaticResource Brand.Size.Mark}" />
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="d:BrandHeader">
-                    <Grid Background="{DynamicResource Brand.Header}">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-                        <!-- the links stand on the same line while they fit, else on the line below, still at the end, and wrap -->
-                        <shell:EdgeRow Margin="28,16,16,16" Gap="8">
-                            <DockPanel LastChildFill="True">
-                                <ContentPresenter x:Name="AMark" DockPanel.Dock="Left" Content="{TemplateBinding Mark}" Width="{TemplateBinding MarkSize}" Height="{TemplateBinding MarkSize}" Margin="0,0,12,0" VerticalAlignment="Center"
-                                                  shell:TextScale.Zoom="True" />
-                                <!-- the name wraps beside the mark when the window is narrow and the text big, never cut short
-                                     (DESIGN_SYSTEM.md section 5) -->
-                                <TextBlock x:Name="AName" Text="{TemplateBinding Title}" VerticalAlignment="Center" TextWrapping="Wrap"
-                                           FontFamily="{StaticResource Brand.Font.Display}" FontWeight="SemiBold" shell:TextScale.FontSize="{StaticResource Brand.Size.Title}" shell:TextScale.LineHeight="{StaticResource Brand.Line.Title}"
-                                           Foreground="{DynamicResource Brand.HeaderText}" d:Heading.Level="1" />
-                            </DockPanel>
-                            <ContentPresenter Content="{TemplateBinding Actions}" VerticalAlignment="Center" />
-                        </shell:EdgeRow>
-                        <Border Grid.Row="1" Height="3" Background="{DynamicResource Brand.Hairline}" />
-                    </Grid>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="ShowName" Value="False">
-                            <Setter TargetName="AName" Property="Visibility" Value="Collapsed" />
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
-
-    <!-- the same band for the setup window, with a larger mark (DESIGN_SYSTEM section 13) -->
-    <Style x:Key="Brand.Style.Header.Setup" TargetType="d:BrandHeader" BasedOn="{StaticResource Brand.Style.Header}">
-        <Setter Property="MarkSize" Value="{StaticResource Brand.Size.Mark.Setup}" />
-    </Style>
-
-    <!-- the same band, large and centred, for About -->
+    <!-- ===== About's banner ===== -->
     <Style x:Key="Brand.Style.Banner" TargetType="d:BrandHeader">
         <Setter Property="IsTabStop" Value="False" />
         <Setter Property="Focusable" Value="False" />
@@ -677,88 +634,6 @@
                     <ControlTemplate.Triggers>
                         <Trigger Property="ShowName" Value="False">
                             <Setter TargetName="AName" Property="Visibility" Value="Collapsed" />
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
-
-    <!-- ===== status hero ===== -->
-    <Style x:Key="Brand.Style.Hero" TargetType="d:StatusHero">
-        <Setter Property="IsTabStop" Value="False" />
-        <Setter Property="Focusable" Value="False" />
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="d:StatusHero">
-                    <StackPanel HorizontalAlignment="Center">
-                        <!-- it grows with the text, but no more than one and a half times: at the biggest text size it would push the words
-                             off the window -->
-                        <Grid x:Name="AEmblem" Width="104" Height="104" HorizontalAlignment="Center" shell:TextScale.ZoomLimit="1.5" shell:TextScale.Zoom="True">
-                            <!-- as the state changes, a picture of the face as it was fades out in AGhost while the new shape fades in
-                                 (DESIGN_SYSTEM section 9.2) -->
-                            <Grid x:Name="AFace">
-                                <Ellipse x:Name="AHalo" Fill="{DynamicResource Brand.PausedTint}" d:BrandMotion.Breathe="{TemplateBinding Breathes}">
-                                    <Ellipse.OpacityMask>
-                                        <RadialGradientBrush>
-                                            <GradientStop Offset="0.62" Color="#FF000000" />
-                                            <GradientStop Offset="1" Color="#00000000" />
-                                        </RadialGradientBrush>
-                                    </Ellipse.OpacityMask>
-                                </Ellipse>
-                                <Ellipse x:Name="ADisc" Margin="14" Fill="{DynamicResource Brand.Card}" Stroke="{DynamicResource Brand.Border}" StrokeThickness="1" />
-                                <Grid x:Name="AMarks">
-                                    <!-- the ring: one colour, the logo's blue, only while the state is good (never blue to orange) -->
-                                    <Ellipse x:Name="AEmblemRing" Margin="14" Stroke="{DynamicResource Brand.Blue}" StrokeThickness="3" Visibility="Collapsed" />
-                                    <!-- working: a disc -->
-                                    <Ellipse x:Name="AShapeGood" Width="30" Height="30" Fill="{DynamicResource Brand.Good}" Visibility="Collapsed" />
-                                    <!-- not helping right now: a ring -->
-                                    <Ellipse x:Name="AShapePaused" Width="30" Height="30" Stroke="{DynamicResource Brand.Paused}" StrokeThickness="4" />
-                                    <!-- working with a warning: a triangle -->
-                                    <Polygon x:Name="AShapeWarning" Points="15,2 28,26 2,26" Fill="{DynamicResource Brand.Warning}" Stroke="{DynamicResource Brand.Warning}"
-                                             StrokeThickness="3" StrokeLineJoin="Round" Width="30" Height="30" Stretch="None" Visibility="Collapsed" />
-                                    <!-- not working: a diamond -->
-                                    <Polygon x:Name="AShapeProblem" Points="15,1 29,15 15,29 1,15" Fill="{DynamicResource Brand.Problem}" Stroke="{DynamicResource Brand.Problem}"
-                                             StrokeThickness="3" StrokeLineJoin="Round" Width="30" Height="30" Stretch="None" Visibility="Collapsed" />
-                                </Grid>
-                            </Grid>
-                            <Image x:Name="AGhost" Stretch="Fill" Visibility="Collapsed" IsHitTestVisible="False" />
-                        </Grid>
-                        <TextBlock x:Name="AHeadline" Margin="0,20,0,0" Style="{StaticResource Brand.Style.Text.Hero}" Text="{TemplateBinding Headline}"
-                                   TextAlignment="Center" HorizontalAlignment="Center" />
-                        <TextBlock x:Name="ALine" Margin="0,8,0,0" Style="{StaticResource Brand.Style.Text.Secondary}" shell:TextScale.FontSize="{StaticResource Brand.Size.Body}" shell:TextScale.LineHeight="{StaticResource Brand.Line.Body}"
-                                   Text="{TemplateBinding Line}" TextAlignment="Center" HorizontalAlignment="Center" />
-                    </StackPanel>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="Line" Value="">
-                            <Setter TargetName="ALine" Property="Visibility" Value="Collapsed" />
-                        </Trigger>
-                        <Trigger Property="Level" Value="Good">
-                            <Setter TargetName="AHalo" Property="Fill" Value="{DynamicResource Brand.GoodTint}" />
-                            <Setter TargetName="AEmblemRing" Property="Visibility" Value="Visible" />
-                            <Setter TargetName="AShapeGood" Property="Visibility" Value="Visible" />
-                            <Setter TargetName="AShapePaused" Property="Visibility" Value="Collapsed" />
-                        </Trigger>
-                        <Trigger Property="Level" Value="Warning">
-                            <Setter TargetName="AHalo" Property="Fill" Value="{DynamicResource Brand.WarningTint}" />
-                            <Setter TargetName="AShapeWarning" Property="Visibility" Value="Visible" />
-                            <Setter TargetName="AShapePaused" Property="Visibility" Value="Collapsed" />
-                        </Trigger>
-                        <Trigger Property="Level" Value="Problem">
-                            <Setter TargetName="AHalo" Property="Fill" Value="{DynamicResource Brand.ProblemTint}" />
-                            <Setter TargetName="AShapeProblem" Property="Visibility" Value="Visible" />
-                            <Setter TargetName="AShapePaused" Property="Visibility" Value="Collapsed" />
-                        </Trigger>
-                        <!-- checking: the shape-less ring, whatever the level (DESIGN_SYSTEM section 12); last, so it wins over the
-                             level -->
-                        <Trigger Property="Checking" Value="True">
-                            <Setter TargetName="AHalo" Property="Fill" Value="{DynamicResource Brand.PausedTint}" />
-                            <Setter TargetName="AEmblemRing" Property="Stroke" Value="{DynamicResource Brand.Paused}" />
-                            <Setter TargetName="AEmblemRing" Property="Visibility" Value="Visible" />
-                            <Setter TargetName="AShapeGood" Property="Visibility" Value="Collapsed" />
-                            <Setter TargetName="AShapePaused" Property="Visibility" Value="Collapsed" />
-                            <Setter TargetName="AShapeWarning" Property="Visibility" Value="Collapsed" />
-                            <Setter TargetName="AShapeProblem" Property="Visibility" Value="Collapsed" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -1018,6 +893,7 @@
 
     <Style x:Key="Brand.Style.Button.Link" TargetType="Button">
         <Setter Property="FocusVisualStyle" Value="{StaticResource Brand.Style.FocusVisual.Link}" />
+        <Setter Property="shell:UacShield.Edged" Value="{DynamicResource Brand.ShieldEdged}" />
         <Setter Property="Foreground" Value="{DynamicResource Brand.AccentText}" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="shell:TextScale.FontSize" Value="{StaticResource Brand.Size.Secondary}" />
@@ -1446,6 +1322,7 @@
         <Setter Property="shell:TextScale.FontSize" Value="{StaticResource Brand.Size.Body}" />
         <Setter Property="Foreground" Value="{DynamicResource Brand.Text}" />
         <Setter Property="Padding" Value="12,8" />
+        <Setter Property="shell:UacShield.Edged" Value="{DynamicResource Brand.ShieldEdged}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="MenuItem">

@@ -132,7 +132,6 @@ public sealed partial class BrandTokenTests
         ["AccentHover"] = ["Window", "Card"],
         ["AccentPressed"] = ["Window", "Card"],
         ["AccentText"] = ["Window", "Card", "Well"],     // the disclosure's chevron, in its text colour; Well when hovered
-        ["Blue"] = ["Window"],                           // the working emblem's ring around the hero
         // a secondary button, the switch's track, a number box, the progress bar's track, the menu
         ["BorderControl"] = ["Window", "Card", "Well"],
         // the outline of a removal button (its label is checked as text as well); Well when hovered
@@ -141,7 +140,7 @@ public sealed partial class BrandTokenTests
         ["FocusOnHeader"] = ["Header"],
         ["HeaderMuted"] = ["Header", "HeaderHover", "HeaderPressed"],   // the edged button on the band (About, under the version)
         ["OnAccent"] = ["Accent"],                       // the tick in a ticked box
-        // the hero's shapes, and its ring while checking (on the card's edge, over the window)
+        // a state's shapes, over the window and on a card
         ["Paused"] = ["Window", "Card"],
         ["Warning"] = ["Window", "Card"],
         ["Problem"] = ["Window", "Card"],
@@ -160,7 +159,6 @@ public sealed partial class BrandTokenTests
         SortedSet<string> lines = LineTokens(XDocument.Parse(Source("BrandStyles.xaml")));
         Assert.Contains("Border", lines);
         Assert.Contains("BorderControl", lines);
-        Assert.Contains("Hairline", lines);
         Assert.Equal(EdgesDrawnOn.Keys.Order(StringComparer.Ordinal), lines.Where(t => !BrandContrast.UncheckedLines.ContainsKey(t)));
         List<string> missing = [.. EdgesDrawnOn.SelectMany(e => e.Value.Select(surface => (Token: e.Key, Surface: surface)))
             .Where(pair => !BrandContrast.Pairings.Any(p => p.Foreground == pair.Token

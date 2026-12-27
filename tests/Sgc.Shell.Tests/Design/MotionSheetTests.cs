@@ -108,33 +108,6 @@ public sealed class MotionSheetTests
             Part<FrameworkElement>(bar, "AReach").SetValue(BrandMotion.ReachedProperty, 0.2 + 0.5 * At(BrandMotion.EaseMove, t));
             return bar;
         }),
-        new("Hero, paused to working, 250 ms", BrandMotion.Normal, t =>
-        {
-            // the old emblem fades out over the fast time with the exit curve;
-            // the new one fades in over the normal time with the enter curve
-            StatusHero was = Styled(new StatusHero { Level = SummaryLevel.Paused }, "Brand.Style.Hero");
-            StatusHero hero = Styled(new StatusHero { Level = SummaryLevel.Good }, "Brand.Style.Hero");
-            Image ghost = Part<Image>(hero, "AGhost");
-            Border old = new() { Child = was };   // drawn in the set, as the real one is when its picture is taken
-            BrandTheme.Use(old, s_mode);
-            // the emblem, without the words under it
-            ghost.Source = new CroppedBitmap(Picture(old, 104, 204), new Int32Rect(0, 0, 104, 104));
-            ghost.Visibility = Visibility.Visible;
-            ghost.Opacity = 1 - At(BrandMotion.EaseExit, t, 0, BrandMotion.Fast / BrandMotion.Normal);
-            Part<FrameworkElement>(hero, "AMarks").Opacity = At(BrandMotion.EaseEnter, t);
-            return hero;
-        }),
-        new("Ring locks in, 1000 ms, enter", BrandMotion.Signature, t =>
-        {
-            StatusHero hero = Styled(new StatusHero { Level = SummaryLevel.Good }, "Brand.Style.Hero");
-            Ellipse ring = Part<Ellipse>(hero, "AEmblemRing");
-            double length = Math.PI * (76 - 3) / 3, p = At(BrandMotion.EaseEnter, t);
-            ring.StrokeDashArray = [length, length];
-            ring.StrokeDashOffset = length * (1 - p);
-            ring.RenderTransformOrigin = new Point(0.5, 0.5);
-            ring.RenderTransform = new RotateTransform(-90 - BrandMotion.LockTurn * (1 - p));
-            return hero;
-        }),
         new("Dialog page enters, 250 ms, enter", BrandMotion.Normal, t =>
         {
             double p = At(BrandMotion.EaseEnter, t);

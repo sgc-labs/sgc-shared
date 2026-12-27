@@ -18,8 +18,6 @@ public sealed partial class GridAndScaleTests
     /// and why it is not on the grid.</summary>
     private static readonly Dictionary<string, string> Geometry = new(StringComparer.Ordinal)
     {
-        ["Ellipse#ADisc.Margin=14"] = "the status emblem's disc, inset in its 92 px halo so the halo's breath shows round it",
-        ["Ellipse#AEmblemRing.Margin=14"] = "the status emblem's ring, drawn on the disc's edge",
         ["Ellipse#AKnob.Margin=6,0,0,0"] = "the switch's knob, centred in the 24 px track's left end ((24 - 12) / 2)",
         ["ContentPresenter#AWords.Margin=0,2,0,0"] = "the switch's words, lined up with the middle of its 24 px track ((24 - 20) / 2)",
         ["Path#AChevron.Margin=8,2,0,0"] =
@@ -45,7 +43,6 @@ public sealed partial class GridAndScaleTests
             "the choice button's chevron, the disclosure's own drawn in code: 8 px from its words, 2 px down so it sits on their middle",
         ["new Thickness(0, 0, 0, 1)"] =
             "the one pixel of Windows' frame a window with the family's title bar keeps, for its shadow and round corners; nobody sees it",
-        ["new Thickness(1)"] ="the 2 px seam between two days of the calendar, part of the calendar's picture",
     };
 
     /// <summary>Text drawn at a size of its own, and why (none: the glyphs are drawn paths, DESIGN_SYSTEM section 7).</summary>

@@ -606,6 +606,8 @@ public sealed class ProgressWindowTests
         longOne.AMore.IsExpanded = true;
         longOne.UpdateLayout();
         Assert.True(longOne.AWhy.IsVisible);
+        Assert.Equal(TextAlignment.Left, longOne.AWhy.TextAlignment);
+        Assert.Equal(28, longOne.AWhy.TranslatePoint(default, longOne.AScroll).X, 0.5);
         longOne.Close();
 
         var partly = new ProgressWindow();
@@ -686,6 +688,8 @@ public sealed class ProgressWindowTests
         Assert.True(w.AScroll.ScrollableHeight > 0);
         // Tab reaches the text, then the arrow and Page keys scroll it
         Assert.True(w.AScroll.IsTabStop && w.AScroll.Focusable);
+        Rect more = Looks.Placed(w.AMore, w.AScroll);
+        Assert.Equal((28, 28), (more.Left, w.AScroll.ActualWidth - more.Right));   // the bar lies in the margin: nothing moves sideways
         Assert.True(w.AClose.TransformToAncestor(w).TransformBounds(new Rect(w.AClose.RenderSize)).Bottom <= w.RenderSize.Height + 0.5);
         w.Close();
     });

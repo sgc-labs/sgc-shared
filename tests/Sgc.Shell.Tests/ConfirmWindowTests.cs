@@ -282,6 +282,8 @@ public sealed class ConfirmWindowTests
         Looks.ShowOutOfSight(w);
         Assert.True(w.AScroll.ScrollableHeight > 0);
         Assert.True(w.AScroll.IsTabStop);                         // the keyboard can scroll it
+        Rect line = Looks.Placed(w.ALine, w.AScroll);
+        Assert.Equal((28, 28), (line.Left, w.AScroll.ActualWidth - line.Right));   // the bar lies in the margin: nothing moves sideways
         w.Close();
     });
 

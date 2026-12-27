@@ -448,7 +448,7 @@ internal static class Program
                     _ = privacyAsked.Wait(TimeSpan.FromSeconds(30));
                     // the answer comes to this thread. A page that was opened shows nothing,
                     // so for that one a short while is given in which it could
-                    FrameworkElement address = (FrameworkElement)ready.FindName("AAddress");
+                    FrameworkElement address = (FrameworkElement)ready.FindName("AAddressRow");
                     DateTime until = DateTime.UtcNow + TimeSpan.FromSeconds(privacy == "refused" ? 30 : 1);
                     while (address.Visibility != Visibility.Visible && DateTime.UtcNow < until)
                     {
@@ -994,9 +994,8 @@ internal static class Program
         }
     }
 
-    // the window's client area as it is drawn, at a display scale, with the edge Windows draws round a window (left,
-    // right and bottom; sgc-labs/sgc-shared#178)
-    private static BitmapSource Picture(Window window, double scale)
+    // the window as it is drawn, with its own title bar, at a display scale
+    private static RenderTargetBitmap Picture(Window window, double scale)
     {
         UIElement root = (UIElement)VisualTreeHelper.GetChild(window, 0);
         Size size = root.RenderSize;
@@ -1004,11 +1003,7 @@ internal static class Program
             96 * scale, PixelFormats.Pbgra32);
         bitmap.Render(window);
         bitmap.Freeze();
-        if (window.TryFindResource("Brand.HeaderRim") is not SolidColorBrush rim)
-        {
-            throw new InvalidOperationException("the window has no rim colour for its edge.");
-        }
-        return Sgc.TestSupport.WindowEdge.Add(bitmap, rim.Color, scale);
+        return bitmap;
     }
 
     [DllImport("user32.dll", ExactSpelling = true)]

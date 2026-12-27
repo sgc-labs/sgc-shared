@@ -83,8 +83,8 @@ All colour comes from tokens (`Brand.<Name>`), referenced as `DynamicResource`. 
 | `BorderControl` | #7A8594 | #7C8591 | WindowText | edges of controls a person uses, and the ring of a menu's highlighted row |
 | `Pressed` | #D9DFE6 | #2D333B | Window | a secondary, quiet or subtle button, a link or Learn more while it is pressed (high contrast shows the press by its ring) |
 | `SubtleHover` | #ECEFF2 | #252A31 | Window | a subtle button while the pointer is on it |
-| `ChartUse` | #1F5FBF | #3D8BFF | Highlight | the history charts' bars, and the calendar's shades (blended from `Card` toward it) |
-| `ChartLimit` | #9A7000 | #F2C230 | WindowText | the history chart's allowance line (dashed in high contrast); blue and yellow stay apart for red-green colour blindness |
+| `ChartUse` | #1F5FBF | #3D8BFF | Highlight | the history charts' bars |
+| `ChartLimit` | #9A7000 | #F2C230 | WindowText | an allowance line in a chart, which none draws today (dashed in high contrast); blue and yellow stay apart for red-green colour blindness |
 | `ChartSecond` | #C2500F | #E76624 | WindowText | upload, beside `ChartUse` for download: the line in MALP's live graph (dashed in high contrast) and the bars in its history |
 | `ChartMark` | #2B14181D | #2BF2F4F6 | HotTrack | behind the bars of the time pointed at (17%, and in high contrast an outline) |
 
@@ -105,7 +105,7 @@ On the band (`Header`) a state mark uses `GoodOnHeader`, `PausedOnHeader`, `Warn
 
 ### 2.3 The brand pair
 
-`Blue` #338CED and `Orange` #E76624 are the family's colours, taken from the marks. They are used in three places only: the **ring** with its light and the craft's path along it (blue alone, never blue-to-orange), in the picture and in About's moving mark; the **craft's engine** in the picture (orange); and the **people** in Chappa'ai's picture (orange lights). Not on buttons, text, icons, lines, progress bars or backgrounds. The progress bar's fill is `Accent`, plain. `ChartSecond` has the same value as `Orange` in dark and is a token of its own, for charts only.
+`Blue` #338CED and `Orange` #E76624 are the family's colours, taken from the marks. They are seen in three places only: the **ring** with its light and the craft's path along it (blue alone, never blue-to-orange), in the picture and in About's moving mark; the **craft's engine** in the picture (orange); and the **people** in Chappa'ai's picture (orange lights). The picture and the mark have them in colours of their own (§2.5); nothing draws with these two tokens. Not on buttons, text, icons, lines, progress bars or backgrounds. The progress bar's fill is `Accent`, plain. `ChartSecond` has the same value as `Orange` in dark and is a token of its own, for charts only.
 
 ### 2.4 Contrast
 
@@ -151,15 +151,15 @@ Segoe UI Variable (Text and Display) on Windows 11, Segoe UI on Windows 10. No o
 | `Caption` | 12 / 16 | Regular | timestamps, legal lines |
 | `Section` | 13 / 18 | Semibold | a group's small heading |
 
-Rules: sentence case everywhere; no all capitals; no italics; no underline except a real link; at most one `Hero` per window; at most three sizes on one page; numbers that change use tabular figures.
+Rules: sentence case everywhere; no all capitals; no italics; no underline except a real link; at most one `Hero` per window; at most four sizes on one page, besides the figure and the words in a tile; numbers that change use tabular figures.
 
 ## 4. Space, size, radius, elevation
 
 - **Grid:** 4 px. Spacing tokens `Brand.Space.1`–`7` = 4, 8, 12, 16, 24, 32, 48. No other spacing value. A control's own inner geometry (where a switch's knob sits, a 2 px optical nudge) is not spacing; each case is named, with its reason, in `GridAndScaleTests`, which fails on any other value off the grid.
-- **Gutter:** 28 px each side of a window (`Brand.Gutter`); 20 px inside a card's rows, 16 px in a card of `CardRows` (rows at least 48 high, a line between each two, the switch or button at the end; a switch that acts at once is a `Switch`); 16 px around the footer's buttons.
+- **Gutter:** 28 px each side of a window (`Brand.Gutter`), and the scroll bar lies in the right one (`ScrollAccess.BarOver`), so nothing moves sideways as a page starts to scroll; 20 px inside a card's rows, 16 px in a card of `CardRows` (rows at least 48 high, a line between each two, the switch or button at the end; a switch that acts at once is a `Switch`); 16 px around the footer's buttons.
 - **Control height:** 36 px minimum (`Brand.Size.Control`), the links in a main window's bottom bar included. At least 32 px: "Learn more", "Options", a link button, links in secondary type inside the text, and a tick box's row. A button inside a card's row may be 32. Touch targets 44 px for glyph buttons.
 - **Alignment:** within a card, labels share one left edge, number boxes one left edge, units one left edge, and glyphs one right edge. A nested option's words start where its parent switch's words start, at every text size, and its own box sits on the parent's column.
-- **Radius:** 6 small (tooltip, the line inside a removal button, the keyboard ring inside a title bar button, and the thin progress and scroll bars, whose ends it rounds fully), 8 control, 12 card/tile/menu, pill for switches. Nothing else.
+- **Radius:** 6 small (tooltip, a tick box, a row in a menu, the outline of a link, the line inside a removal button, the keyboard ring inside a title bar button or a row, and the thin progress and scroll bars, whose ends it rounds fully), 8 control, 12 card/tile/menu, pill for switches. Nothing else.
 - **Elevation:** 0 page; 1 card (1 px `Border` + soft shadow, opacity 0.10 light / 0.35 dark / 0 high contrast); 2 menu/tooltip. Windows draw their own shadow.
 
 ## 5. Window chrome
@@ -191,7 +191,7 @@ Every top-level window of every app is one of six kinds. Nothing else.
 - **One primary button per window**, and it is the safe or expected choice. Removal is never primary.
 - **An action that removes or deletes something** ("Remove Puddle Jumper…", "Delete logs…") is the quiet-danger button, never the filled blue one, and the safe way out stays the main button where there is one. Every other action is the blue button. Apps dress it with `ActionButton.Dress(button, removes)`.
 - **A button the state asks for leads:** while a window shows one that its state asks for more than the footer action, such as a window of an older copy, that one is blue (`ActionButton.Lead`) and the footer action is secondary. When it goes, the footer action is blue again. On a main window the big button turns the app's work on or off, or in an app whose work goes on for weeks does what the person must do next; a waiting update is a link in the notice strip and never takes its place. Where something must be put right in Windows, the button for that stands beside it and is the blue one.
-- **In a question the action has the main place when it is the expected choice** (an update, a put-back, a save): blue, rightmost, with Enter and the keyboard. The way out ("Not now", "Do not save") is the quiet button before it, which Esc presses (`ConfirmCopy.GoesAheadIsMain`). Where the quiet button acts too ("Close without saving"), Esc and the title bar's Close press neither and go back (`ConfirmCopy.EscapeGoesBack`). When going ahead is risky, or removes something, the way out stays the main button and has the keyboard. A removal is never the main button.
+- **In a question the action has the main place when it is the expected choice** (an update, a put-back, a save): blue, rightmost, with Enter and the keyboard. The way out ("Not now", "Do not save") is the edged button before it, which Esc presses (`ConfirmCopy.GoesAheadIsMain`). Where the edged button acts too ("Close without saving"), Esc and the title bar's Close press neither and go back (`ConfirmCopy.EscapeGoesBack`). When going ahead is risky, or removes something, the way out stays the main button and has the keyboard. A removal is never the main button.
 
 ### Room and size
 
@@ -203,7 +203,7 @@ Every top-level window of every app is one of six kinds. Nothing else.
 - **Links side by side** have at least 8 px (`Brand.Space.2`) between their outlines, so in high contrast, where each is boxed, two never touch. A link button's outline stands 4 px outside its words, so the words of two are 16 px apart. Links that wrap keep 8 px down as well.
 - **About's banner** goes on in its colour behind the scroll bar, to the window's edge (`ScrolledBand`); beside it the bar has its thumb and no track.
 - **Desk widget:** small, moved by dragging it, and not in the taskbar. Its menu opens on a right-click, the menu key and Shift+F10, so everything in it can be reached from the keyboard. It reopens where it was left. MALP's live graph is drawn in MALP, from the shared tokens: no other app draws one.
-- **In a picture of a window** the client area gets the edge Windows draws round it, on the left, right and bottom, in `Brand.HeaderRim` (one pixel at 100%, two at 150%; `WindowEdge`).
+- **A picture of a window** shows what the window draws itself, its title bar included, and no edge added to it: in high contrast it has its own 2 px edge on all four sides (`Brand.WindowEdge`).
 
 ### Where windows go
 
@@ -220,7 +220,7 @@ Only the family's controls, from `Sgc.Shell`. An app that needs one the family l
 | Control | What it is |
 |---|---|
 | Window, title bar (`WindowBar`), footer bar and its button row, card, divider, menu, tooltip | §4 and §5 |
-| Band and banner | About |
+| Banner | The band of About |
 | Picture (`RingPicture`) | §2.5 |
 | State line (`StateLine`) | The state's shape (14), the headline in `Hero`, and one line with "Learn more" beside it, which opens its text in place, under the line, and then reads "Show less". No shape while the app is still checking |
 | Bottom bar (`BottomBar`) | A figure that is a link to what it counts at the left, Settings and About at the right, on one base line. Settings wears Windows' shield where opening it always asks |
@@ -231,13 +231,13 @@ Only the family's controls, from `Sgc.Shell`. An app that needs one the family l
 | Chart of data both ways (`TrafficChart`) and its keys (`SeriesKey`: a short line, for upload dashed in high contrast) | Below |
 | Bar of a limit (`LimitBar`) | The progress bar in `Accent`, in `Warning` from 80% and in `Problem` from 100%, always beside the figures in words |
 | Tray state line and card (`TrayState`, `TrayCard`, `StatusCard`) | §8 |
-| Status hero, stat tile, state mark | A row of tiles shares row heights, so the figures stand level |
+| Stat tile, state mark | A row of tiles shares row heights, so the figures stand level |
 | Buttons: primary, secondary, quiet, quiet-danger, subtle, header | A quiet button has a 1 px outline in its label's colour (`Brand.QuietEdge`). A subtle button is words alone (`TextSecondary`, 13, regular) for an action that must stay out of the way: a fill while it is pointed at or pressed, the words then in `Text`, 32 high, an outline in high contrast. A header link is at full text strength and is underlined while the pointer or the keyboard is on it or it is pressed |
 | The band's own buttons | The edged header button is something to press on the band, such as a newer version in About. The band's primary button is the blue one with an edge, since blue alone is too close to the band in light, and has the band's own focus ring |
 | Switch | A setting in a window. It takes effect at once, or with Save in a window that has it, as where Windows asks before settings are changed. Never a bare check box there |
 | Tick box | For setup only (§10): what is ticked takes effect when the person presses the button |
 | Link button, choice of several (`ChoiceButton`) | Below |
-| Move window (`MoveWindowButton`) | The title bar button that opens a menu of five places (§5), right edge on right edge, each row with a small screen that shows the place. 46 × 32, square and edge to edge, lit with `HeaderButtonHover` and `HeaderButtonPressed`, its keyboard ring 2 px inside its edge, in the icon's colour while the button is lit. Enter, Space or Down opens it on the first row, and a screen reader is told the place once the window is there |
+| Move window (`MoveWindowButton`) | The title bar button that opens a menu of five places (§5), right edge on right edge, each row with a small screen that shows the place. 46 × 32, square and edge to edge, lit with `TitleBarButtonHover` and `TitleBarButtonPressed`, its keyboard ring 2 px inside its edge, in the icon's colour while the button is lit. Enter, Space or Down opens it on the first row, and a screen reader is told the place once the window is there |
 | Scroll area (`Brand.Style.ScrollViewer`) | A thin thumb on `BorderControl` over a thin track in `Well` with a `Border` edge, so how much there is and where the person is stays visible at large text. No arrow buttons |
 | Number box, progress bar, disclosure ("Learn more"), info glyph | |
 
@@ -259,7 +259,7 @@ Only the family's controls, from `Sgc.Shell`. An app that needs one the family l
 
 - A stat tile's figure is always one line, level with its neighbours' whatever length the name has. A figure too wide for its tile is drawn smaller, never wrapped or cut.
 - In a list of names and values (`EdgeRowList`), when one row does not fit on a line every row puts its value 4 under its name, and every row that another follows keeps 8 clear below its value, besides the row's own margin.
-- A large mark above the words (the status hero's emblem, About's banner) grows with the text to one and a half times its size and no further. A mark in a band follows the text all the way.
+- A large mark above the words (About's banner) grows with the text to one and a half times its size and no further. A mark in a band follows the text all the way.
 
 ## 7. Icons and marks
 
@@ -351,7 +351,7 @@ The installer is the first screen a person sees, so it is held to the same bar a
 
 - **One download per release:** a setup `.exe` (WiX v7 bundle) carrying the MSI, which has no pages of its own. The window is the family's (**Setup**, §5), with one primary button. The taskbar and a screen reader call it "<App> setup", never by the app's name alone; on a page that says how a job went, or why it cannot start, the headline stands before that ("<App> is installed - <App> setup"), so a person who comes back to the window hears it. The bar in the window keeps "<App> setup". A press of Cancel while a job runs is answered at once: the step becomes "Cancelling…".
 - **The button that starts a job** (Install, Update, Repair, Remove) wears the UAC shield (§6). Remove and repair use the same window and words.
-- **Links:** one row of them on the page: Learn more, Options, Licence and Privacy before an install; Licence and Privacy before an update and a repair too. Each says what a press does (`LinkSign`): Learn more and Options, which open text on the page, wear the chevron, down while closed and up while open; Licence and Privacy, which open the browser, wear an arrow leaving a box, and a screen reader hears that too. The privacy policy opens as the person signed in, and its address is shown when Windows will not open it.
+- **Links:** one row of them on the page: Learn more, Options, Licence and Privacy before an install; Licence and Privacy before an update and a repair too. Each says what a press does (`LinkSign`): Learn more and Options, which open text on the page, wear the chevron, down while closed and up while open; Licence and Privacy, which open the browser, wear an arrow leaving a box, and a screen reader hears that too. The privacy policy opens as the person signed in, and "The page did not open. Try again, or go to" is shown with its address when Windows will not open it.
 - **Forbidden on any installer screen:** the words "Wizard", "Setup Wizard", "Readme Information", "Please read the following information", "Click Next to continue"; stock WiX banners or bitmaps; a licence page that blocks installing (GPL-3.0 section 9: a person need not accept the licence to receive or run the program, so the licence is one click away, not a gate); Times or Tahoma text.
 
 **The pages:**
@@ -414,7 +414,7 @@ The installer is the first screen a person sees, so it is held to the same bar a
 - **High contrast has shapes, not colour:** every window has a 2 px edge in `WindowText` (`Brand.WindowEdge`; none in light and dark). A button that removes something has a second 1 px line inside its edge (`Brand.DangerInset`). A control that is off, including a Learn more header and an info glyph, is drawn in `GrayText`, and nothing lights when the pointer passes over it.
 - **A number that cannot be used is said at the number:** the sentence that says what is wrong sits directly under its box (a state mark at its problem level, then the words in `Brand.Style.Text.FieldError`), the box gets a heavier edge in the danger colour (a 2 px edge in `WindowText` in high contrast), and the window's main button stays off until it is mended. Never a message at the foot of the window.
 - **Keyboard:** every action by keyboard; focus starts on the safe choice. Where a page changes what the buttons do under the keyboard (setup), Enter and Space press nothing for half a second. In every window a key held down presses once: what the press opens is not pressed by the same hold.
-- **Screen reader:** a state change is announced once, politely; errors in a read-only, assertive live text box. A window that already knows its state says it once as it opens. The status hero of a window under another waits until that one has closed.
+- **Screen reader:** a state change is announced once, politely; errors in a read-only, assertive live text box. A window that already knows its state says it once as it opens. The statement of a window under another waits until that one has closed.
 - **Access keys** (Alt and a letter): on the action of a question window, its label's first letter, and on a tray menu's entries, each letter once in a menu. None on Cancel, Close or OK, which have Esc and Enter, and none in a main window, where Tab reaches everything in a few presses. In a question the letter alone does nothing.
 - **States every window designs for.** A state without a designed screen is a bug.
   - Checking (`Checking`): the dark ring and no shape beside the words, in setup an empty bar under them, still, and words ending in an ellipsis, on show and told to a screen reader; never a spinner. In a list of several states, such as ports, a line that is being checked has an open ring, still, in the place of its shape (`StateMark.Checking`), which never stands beside a statement.
@@ -435,7 +435,6 @@ Checked against the code on 25 Dec 2026. None is accepted as the standard, but w
 | The setup window's headings | It runs on the .NET Framework 4.8 that Windows has built in, so setup carries no .NET. WPF there has no heading levels, so Narrator cannot move from heading to heading (§12). Every other name, role and announcement is as in the apps. Accepted on 9 Dec 2026 (`docs/decisions.md`) |
 | A PC without .NET Framework 4.8 (Windows 10 LTSC 1607 and 1809 may lack it) | No setup window. An install, update or repair changes nothing and ends with 1654. A run with the window asks in Windows' own message, No first, whether to open Microsoft's 4.8 page; a quiet or passive run shows nothing; a removal goes on without the window. Accepted on 10 Dec 2026. The message, and 1654 with nothing changed, were seen on Windows 10 1607; not tried on 1809 |
 | MALP and Chappa'ai, not released yet | Their windows are still being built, and not every one has the family's title bar (§5). Chappa'ai has no word budget tests and no page like Puddle Jumper's design document: both are due before its first release |
-| Left from an earlier design | `Brand.Hairline` (the blue-to-orange line), the header's larger mark for setup and the status hero's slow breath have no window left in Puddle Jumper. They go when no app uses them; due for 0.9.3 |
 
 ## 14. How work is checked against this
 

@@ -45,6 +45,7 @@ public sealed class BottomBarTests
                 Assert.Equal(figure, BaseLine(Link(bar, "AAbout"), sheet.Window), 0.7);
                 Assert.InRange(sheet.Place(Link(bar, "AFigure")).Left, 0, 28.5);
                 Assert.InRange(sheet.Place(Link(bar, "AAbout")).Right, 391, 420);
+                Assert.All(s_links, name => Assert.InRange(sheet.Place(Link(bar, name)).Height, 35.9, 37));   // the family's control height
             }
         }
     });

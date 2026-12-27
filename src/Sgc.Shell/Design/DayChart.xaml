@@ -27,7 +27,7 @@
                 <ControlTemplate TargetType="d:DayChart">
                     <Grid>
                         <StackPanel x:Name="ABody" Visibility="Collapsed">
-                            <d:SaidText x:Name="AHeading" Style="{DynamicResource Brand.Style.Text.Subtitle}" d:Heading.Level="2" Margin="0,0,0,8" />
+                            <d:SaidText x:Name="AHeading" Style="{DynamicResource Brand.Style.Text.Section}" d:Heading.Level="2" Margin="0,0,0,8" />
                             <Grid>
                                 <Rectangle x:Name="AFocus" Margin="-8,-4" RadiusX="8" RadiusY="8" Stroke="{DynamicResource Brand.Focus}" StrokeThickness="2" SnapsToDevicePixels="True"
                                            IsHitTestVisible="False" Visibility="Hidden" />
