@@ -30,20 +30,22 @@ public sealed class UpdateNotice : INotice, IDisposable
     private const string PageDidNotOpen = "The download page did not open.";
     private const string OpensPage = "Opens the download page in your browser.";
     private readonly AppUpdate _update;
-    private readonly Action _openPage;
+    private readonly Func<Task> _openPage;
     private readonly TimeProvider _clock;
     private long _settling;
+    private bool _pageOpening;
 
     /// <summary>Starts following an update.</summary>
     /// <param name="update">The app's update of itself.</param>
-    /// <param name="openPage">Opens the app's download page.</param>
-    public UpdateNotice(AppUpdate update, Action openPage)
+    /// <param name="openPage">Opens the app's download page, off the window's thread: Windows can take seconds. It throws when the page
+    /// did not open.</param>
+    public UpdateNotice(AppUpdate update, Func<Task> openPage)
         : this(update, openPage, TimeProvider.System)
     {
     }
 
     /// <summary>The same with the clock <see cref="SettleTime"/> is read from.</summary>
-    internal UpdateNotice(AppUpdate update, Action openPage, TimeProvider clock)
+    internal UpdateNotice(AppUpdate update, Func<Task> openPage, TimeProvider clock)
     {
         ArgumentNullException.ThrowIfNull(update);
         ArgumentNullException.ThrowIfNull(openPage);
@@ -125,7 +127,7 @@ public sealed class UpdateNotice : INotice, IDisposable
             switch (_update.Step)
             {
                 case UpdateStep.NotStarted or UpdateStep.PageOnly:
-                    OpenPage();
+                    await OpenPageAsync();
                     break;
                 case UpdateStep.Ready:
                     await _update.InstallAsync();
@@ -140,14 +142,20 @@ public sealed class UpdateNotice : INotice, IDisposable
         catch (Exception e) when (e is not OutOfMemoryException) { Trace.TraceWarning("The update's notice: " + e.GetType().Name); }
     }
 
-    private void OpenPage()
+    private async Task OpenPageAsync()
     {
+        if (_pageOpening) { return; }
+        _pageOpening = true;
+        UpdateStep step = _update.Step;
+        bool failed = false;
+        try { await _openPage(); }
+        catch (Exception e) when (e is not OutOfMemoryException) { failed = true; }
+        finally { _pageOpening = false; }
         NoticeWords? now = Say(_update);
-        try { _openPage(); }
-        catch (Exception e) when (e is not OutOfMemoryException)
+        if (failed && now is not null && _update.Step == step)
         {
             int again = Words is { Text: PageDidNotOpen } before ? before.Again + 1 : 0;
-            now = now is null ? null : now with { Text = PageDidNotOpen, News = PageDidNotOpen, Again = again };
+            now = now with { Text = PageDidNotOpen, News = PageDidNotOpen, Again = again };
         }
         Put(now);
     }

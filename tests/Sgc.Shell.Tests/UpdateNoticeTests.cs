@@ -60,10 +60,14 @@ public sealed class UpdateNoticeTests
             Notice.Changed += (_, _) => Said.Add(Notice.Words);
         }
 
-        private void OpenPage()
+        /// <summary>When set, the page's answer waits for it.</summary>
+        public TaskCompletionSource? Slow { get; set; }
+
+        private async Task OpenPage()
         {
-            if (NoPage) { throw new InvalidOperationException("no browser"); }
             Pages++;
+            if (Slow is { } slow) { await slow.Task; }
+            if (NoPage) { throw new InvalidOperationException("no browser"); }
         }
 
         public NoticeWords Now => Assert.IsType<NoticeWords>(Notice.Words);
@@ -108,7 +112,7 @@ public sealed class UpdateNoticeTests
     {
         using Told told = new();
         told.Stand.GoTo(UpdateStep.Found);
-        using UpdateNotice later = new(told.Stand.Update, () => { }, told.Clock);
+        using UpdateNotice later = new(told.Stand.Update, () => Task.CompletedTask, told.Clock);
         Assert.Equal(told.Now, later.Words);
     });
 
@@ -223,7 +227,25 @@ public sealed class UpdateNoticeTests
         Assert.Equal((offered.CanWait, offered.Text), (told.Now.CanWait, told.Now.Waiting));
         told.NoPage = false;
         told.Press(told.Now.First);
+        Assert.Equal((2, offered), (told.Pages, told.Now));
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AsAPageIsSlowToOpenAnotherPressOpensNoneAndAFailureThatComesTooLateIsNotSaid(bool putAway) => Sta.Run(() =>
+    {
+        Sta.UseDispatcherContext();
+        using Told told = new() { NoPage = true, Slow = new() };
+        told.Stand.GoTo(UpdateStep.PageOnly);
+        NoticeWords offered = told.Now;
+        told.Press(offered.First);
+        told.Press(offered.First);
         Assert.Equal((1, offered), (told.Pages, told.Now));
+        if (putAway) { told.Press(offered.Second); }
+        told.Slow.SetResult();
+        Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle);
+        Assert.Equal(putAway ? null : "The download page did not open.", told.Notice.Words?.Text);
     });
 
     [Fact]
