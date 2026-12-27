@@ -180,6 +180,21 @@ public sealed class BrandPolishTests
         }
     });
 
+    [Theory]
+    [InlineData("IsMouseOverPropertyKey")]
+    [InlineData("IsKeyboardFocusedPropertyKey")]
+    [InlineData("IsPressedPropertyKey")]
+    public void TheEdgedButtonOnTheDarkBandIsNeverUnderlined(string reached) => Sta.Run(() =>
+    {
+        Button button = new() { Content = "Get version 1.2.3" };
+        button.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Button.Header.Edged");
+        Border host = Host(BrandMode.Light, 300, button);
+        SetReadOnly(button, reached, true);
+        host.UpdateLayout();
+        Assert.False(LinkCue.GetIsUnderlined(button));
+        Assert.Empty(Assert.IsType<TextBlock>(Find<TextBlock>(button)).TextDecorations);
+    });
+
     // ---- a removal button is told apart by an outline, not by its colour alone ----
 
     [Theory]
