@@ -83,7 +83,7 @@ All colour comes from tokens (`Brand.<Name>`), referenced as `DynamicResource`. 
 | `BorderControl` | #7A8594 | #7C8591 | WindowText | edges of controls a person uses, and the ring of a menu's highlighted row |
 | `Pressed` | #D9DFE6 | #2D333B | Window | a secondary or quiet button, a link or Learn more while it is pressed (high contrast shows the press by its ring) |
 | `ChartUse` | #1F5FBF | #3D8BFF | Highlight | the history charts' bars |
-| `ChartLimit` | #9A7000 | #F2C230 | WindowText | the history chart's allowance line (dashed in high contrast); blue and yellow stay apart for red-green colour blindness |
+| `ChartLimit` | #9A7000 | #F2C230 | WindowText | an allowance line in a chart, which none draws today (dashed in high contrast); blue and yellow stay apart for red-green colour blindness |
 | `ChartSecond` | #C2500F | #E76624 | WindowText | upload, beside `ChartUse` for download: the line in MALP's live graph (dashed in high contrast) and the bars in its history |
 
 ### 2.2 State colours
@@ -103,7 +103,7 @@ On the band (`Header`) a state mark uses `GoodOnHeader`, `PausedOnHeader`, `Warn
 
 ### 2.3 The brand pair
 
-`Blue` #338CED and `Orange` #E76624 are the family's colours, taken from the marks. They are used in two places only: the **ring** with its light and the craft's path along it (blue alone, never blue-to-orange), in the picture and in About's moving mark; and the **craft's engine** in the picture (orange). Not on buttons, text, icons, lines, progress bars or backgrounds. The progress bar's fill is `Accent`, plain. `ChartSecond` has the same value as `Orange` in dark and is a token of its own, for charts only.
+`Blue` #338CED and `Orange` #E76624 are the family's colours, taken from the marks. They are seen in two places only: the **ring** with its light and the craft's path along it (blue alone, never blue-to-orange), in the picture and in About's moving mark; and the **craft's engine** in the picture (orange). The picture and the mark have them in colours of their own (§2.5); nothing draws with these two tokens. Not on buttons, text, icons, lines, progress bars or backgrounds. The progress bar's fill is `Accent`, plain. `ChartSecond` has the same value as `Orange` in dark and is a token of its own, for charts only.
 
 ### 2.4 Contrast
 
@@ -147,7 +147,7 @@ Segoe UI Variable (Text and Display) on Windows 11, Segoe UI on Windows 10. No o
 | `Caption` | 12 / 16 | Regular | timestamps, legal lines |
 | `Section` | 13 / 18 | Semibold | a group's small heading |
 
-Rules: sentence case everywhere; no all capitals; no italics; no underline except a real link; at most one `Hero` per window; at most three sizes on one page; numbers that change use tabular figures.
+Rules: sentence case everywhere; no all capitals; no italics; no underline except a real link; at most one `Hero` per window; at most four sizes on one page; numbers that change use tabular figures.
 
 ## 4. Space, size, radius, elevation
 
@@ -155,7 +155,7 @@ Rules: sentence case everywhere; no all capitals; no italics; no underline excep
 - **Gutter:** 28 px each side of a window (`Brand.Gutter`), and the scroll bar lies in the right one (`ScrollAccess.BarOver`), so nothing moves sideways as a page starts to scroll; 20 px inside a card's rows; 16 px around the footer's buttons.
 - **Control height:** 36 px minimum (`Brand.Size.Control`), the links in a main window's bottom bar included. At least 32 px: "Learn more", "Options", a link button, links in secondary type inside the text, and a tick box's row. Touch targets 44 px for glyph buttons.
 - **Alignment:** within a card, labels share one left edge, number boxes one left edge, units one left edge, and glyphs one right edge. A nested option's words start where its parent switch's words start, at every text size, and its own box sits on the parent's column.
-- **Radius:** 6 small (tooltip, the line inside a removal button, the keyboard ring inside a title bar button, and the thin progress and scroll bars, whose ends it rounds fully), 8 control, 12 card/tile/menu, pill for switches. Nothing else.
+- **Radius:** 6 small (tooltip, a tick box, a row in a menu, the outline of a link, the keyboard ring inside a title bar button or a row, and the thin progress and scroll bars, whose ends it rounds fully), 8 control, 12 card/tile/menu, pill for switches. Nothing else.
 - **Elevation:** 0 page; 1 card (1 px `Border` + soft shadow, opacity 0.10 light / 0.35 dark / 0 high contrast); 2 menu/tooltip. Windows draw their own shadow.
 
 ## 5. Window chrome
@@ -187,7 +187,7 @@ Every top-level window of every app is one of six kinds. Nothing else.
 - **One primary button per window**, and it is the safe or expected choice. Removal is never primary.
 - **An action that removes or deletes something** ("Remove Puddle Jumper…", "Delete logs…") is the quiet-danger button, never the filled blue one, and the safe way out stays the main button where there is one. Every other action is the blue button. Apps dress it with `ActionButton.Dress(button, removes)`.
 - **A button the state asks for leads:** while a window shows one that its state asks for more than the footer action, such as a window of an older copy, that one is blue (`ActionButton.Lead`) and the footer action is secondary. When it goes, the footer action is blue again. On a main window the big button always turns the app's work on or off; a waiting update is a link in the notice strip and never takes its place. Where something must be put right in Windows, the button for that stands beside it and is the blue one.
-- **In a question the action has the main place when it is the expected choice** (an update, a put-back, a save): blue, rightmost, with Enter and the keyboard. The way out ("Not now", "Do not save") is the quiet button before it, which Esc presses (`ConfirmCopy.GoesAheadIsMain`). When going ahead is risky, or removes something, the way out stays the main button and has the keyboard. A removal is never the main button.
+- **In a question the action has the main place when it is the expected choice** (an update, a put-back, a save): blue, rightmost, with Enter and the keyboard. The way out ("Not now", "Do not save") is the edged button before it, which Esc presses (`ConfirmCopy.GoesAheadIsMain`). When going ahead is risky, or removes something, the way out stays the main button and has the keyboard. A removal is never the main button.
 
 ### Room and size
 
@@ -233,7 +233,7 @@ Only the family's controls, from `Sgc.Shell`. An app that needs one the family l
 | Switch | A setting in a window. It takes effect at once, or with Save in a window that has it, as where Windows asks before settings are changed. Never a bare check box there |
 | Tick box | For setup only (§10): what is ticked takes effect when the person presses the button |
 | Link button, choice of several (`ChoiceButton`) | Below |
-| Move window (`MoveWindowButton`) | The title bar button that opens a menu of five places (§5), right edge on right edge, each row with a small screen that shows the place. 46 × 32, square and edge to edge, lit with `HeaderButtonHover` and `HeaderButtonPressed`, its keyboard ring 2 px inside its edge, in the icon's colour while the button is lit. Enter, Space or Down opens it on the first row, and a screen reader is told the place once the window is there |
+| Move window (`MoveWindowButton`) | The title bar button that opens a menu of five places (§5), right edge on right edge, each row with a small screen that shows the place. 46 × 32, square and edge to edge, lit with `HeaderHover` and `HeaderPressed`, its keyboard ring 2 px inside its edge, in the icon's colour while the button is lit. Enter, Space or Down opens it on the first row, and a screen reader is told the place once the window is there |
 | Scroll area (`Brand.Style.ScrollViewer`) | A thin thumb on `BorderControl` over a thin track in `Well` with a `Border` edge, so how much there is and where the person is stays visible at large text. No arrow buttons |
 | Number box, progress bar, disclosure ("Learn more"), info glyph | |
 
@@ -340,7 +340,7 @@ The installer is the first screen a person sees, so it is held to the same bar a
 
 - **One download per release:** a setup `.exe` (WiX v7 bundle) carrying the MSI, which has no pages of its own. The window is the family's (**Setup**, §5), with one primary button. The taskbar and a screen reader call it "<App> setup", never by the app's name alone; on a page that says how a job went, or why it cannot start, the headline stands before that ("<App> is installed - <App> setup"), so a person who comes back to the window hears it. The bar in the window keeps "<App> setup". A press of Cancel while a job runs is answered at once: the step becomes "Cancelling…".
 - **The button that starts a job** (Install, Update, Repair, Remove) wears the UAC shield (§6). Remove and repair use the same window and words.
-- **Links:** one row of them on the page: Learn more, Options, Licence and Privacy before an install; Licence and Privacy before an update and a repair too. The privacy policy opens as the person signed in, and its address is shown when Windows will not open it.
+- **Links:** one row of them on the page: Learn more, Options, Licence and Privacy before an install; Licence and Privacy before an update and a repair too. The privacy policy opens as the person signed in, and "The page did not open. Try again, or go to" is shown with its address when Windows will not open it.
 - **Forbidden on any installer screen:** the words "Wizard", "Setup Wizard", "Readme Information", "Please read the following information", "Click Next to continue"; stock WiX banners or bitmaps; a licence page that blocks installing (GPL-3.0 section 9: a person need not accept the licence to receive or run the program, so the licence is one click away, not a gate); Times or Tahoma text.
 
 **The pages:**

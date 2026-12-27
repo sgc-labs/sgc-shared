@@ -18,7 +18,7 @@ namespace Sgc.Shell.Design;
 
 /// <summary>
 /// Colours a window's title bar as what is under it, so the two read as one (Windows 11, build 22000 and later). Windows 10 version 2004
-/// (build 19041) and later gets Windows' own dark title bar instead, in light mode too, as the band is dark in both. Older Windows is left
+/// (build 19041) and later gets Windows' own title bar instead, dark in the dark theme. Older Windows is left
 /// alone, and high contrast keeps Windows' own title bar.
 /// </summary>
 public static class BrandTitleBar
