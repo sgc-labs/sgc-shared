@@ -214,14 +214,14 @@ public sealed partial class SetupWindow : Window
     public void PageOpening(bool waiting) => _pageOpening = waiting;
 
     /// <summary>
-    /// For when Windows would not open the page: its address goes under the links and is announced. The keyboard stays on the link.
+    /// For when Windows would not open the page: that goes under the links with its address, and is announced. The keyboard stays on the link.
     /// </summary>
     public void ShowAddress(SetupLink link)
     {
         // another page is on show by now
         if (_screen is not { HasLinks: true } || _facts.PageOf(link) is not { Length: > 0 } address) { return; }
         AAddress.Visibility = Visibility.Visible;   // shown before it is said
-        LiveRegion.Say(AAddress, address, always: true);
+        LiveRegion.Say(AAddress, _words.PageNotOpened + "\n" + address, always: true);   // on its own line an address does not break
         Reveal(AAddress);
     }
 

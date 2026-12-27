@@ -164,10 +164,11 @@ public static class SetupScreens
         }
         if (string.IsNullOrWhiteSpace(words.RemoveButtonSpoken)
             || string.IsNullOrWhiteSpace(words.LicenceLink)
-            || string.IsNullOrWhiteSpace(words.PrivacyLink))
+            || string.IsNullOrWhiteSpace(words.PrivacyLink)
+            || string.IsNullOrWhiteSpace(words.PageNotOpened))
         {
-            throw new InvalidOperationException($"SetupWords.{nameof(SetupWords.RemoveButtonSpoken)}, {nameof(SetupWords.LicenceLink)} or "
-                + $"{nameof(SetupWords.PrivacyLink)} is blank.");
+            throw new InvalidOperationException($"SetupWords.{nameof(SetupWords.RemoveButtonSpoken)}, {nameof(SetupWords.LicenceLink)}, "
+                + $"{nameof(SetupWords.PrivacyLink)} or {nameof(SetupWords.PageNotOpened)} is blank.");
         }
         CheckNameLine(nameof(SetupWords.NotOpened), words.NotOpened);
         CheckNameLine(nameof(SetupWords.NotOpenedYet), words.NotOpenedYet);

@@ -55,6 +55,7 @@ public sealed class SetupWindowLinkTests
                 {
                     TextBlock words = Descendants<TextBlock>(link).First(t => t.Text.Length > 0);
                     Assert.Contains(words.TextDecorations, d => d.Location == TextDecorationLocation.Underline);
+                    Assert.Equal("Opens in your browser.", AutomationProperties.GetHelpText(link));
                 }
             }
             finally
@@ -119,7 +120,7 @@ public sealed class SetupWindowLinkTests
             Assert.Same(button, FocusManager.GetFocusedElement(w));
             StatusText shown = Assert.IsType<StatusText>(w.AAddress);
             Assert.True(shown is { IsVisible: true, IsReadOnly: true, Focusable: true, IsTabStop: true });
-            Assert.Equal(address, shown.Text);
+            Assert.Equal(Words.PageNotOpened + "\n" + address, shown.Text);
             Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(shown));
             AutomationPeer peer = UIElementAutomationPeer.CreatePeerForElement(shown);
             Assert.Equal((shown.Text, AutomationControlType.Text), (peer.GetName(), peer.GetAutomationControlType()));
