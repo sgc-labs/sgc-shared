@@ -31,7 +31,7 @@ public static class PrivacySwitch
     // Only the app's own files in the app folder, with their .bak, .tmp, .old and damaged copies. ~RF is what Windows leaves of a
     // replacement that was cut short.
     private static readonly Regex Own = new(
-        @"^(history\.json(\.bak|~RF[0-9a-f]+\.tmp|\.damaged-[^\\/]*|\.[^\\/]*\.tmp)?|outages\.json(\.tmp|\.damaged-[^\\/]*)?|errors\.log(\.old)?)$",
+        @"^(history\.json(\.bak|~RF[0-9a-f]+\.tmp|\.damaged-[^\\/]*|\.[^\\/]*\.tmp)?|outages\.json(\.tmp|\.damaged-[^\\/]*)?|errors\.log(\.old)?)\z",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     /// <summary>The settings file in an app folder.</summary>
