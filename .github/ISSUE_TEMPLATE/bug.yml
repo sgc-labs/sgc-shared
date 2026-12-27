@@ -6,7 +6,7 @@ labels: [bug]
 body:
   - type: markdown
     attributes:
-      value: "Please do not put anything private here. For a security problem use the Security tab instead (see SECURITY.md)."
+      value: "Do not put anything private here. For a security problem use the Security tab instead (see SECURITY.md)."
   - type: input
     id: app
     attributes:

@@ -140,7 +140,7 @@ Segoe UI Variable (Text and Display) on Windows 11, Segoe UI on Windows 10. No o
 |---|---|---|---|
 | `Hero` | 28 / 34, Display | Semibold | the one statement of a window |
 | `Numeric` | 32 / 36, Display | Semibold, tabular figures | a figure in a tile |
-| `Title` | 20 / 26 | Semibold | a dialog's question, a window's title |
+| `Title` | 20 / 26, Display | Semibold | a dialog's question, a window's title |
 | `Subtitle` | 16 / 22 | Semibold | a step in progress |
 | `Body` | 14 / 20 | Regular | what a person reads first |
 | `Secondary` | 13 / 18 | Regular | notes, units, what Learn more opens |
