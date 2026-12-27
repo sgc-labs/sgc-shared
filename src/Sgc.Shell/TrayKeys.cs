@@ -50,6 +50,7 @@ public sealed class TrayKeys
     private readonly Func<ContextMenu?> _menu;
     private readonly Func<Guid, bool> _pointerAway;
     private readonly Func<Guid, bool> _pointerOn;
+    private readonly Func<string> _underPointer;
     private readonly Press _select;
     private readonly Press _open;
     private bool _byKey;
@@ -63,7 +64,8 @@ public sealed class TrayKeys
             () => Held(SystemParameters.KeyboardDelay, SystemParameters.KeyboardSpeed)) { }
 
     internal TrayKeys(Action act, Func<Guid> icon, Action<System.Drawing.Point> showMenu, Func<ContextMenu?> menu, TimeProvider clock,
-        Func<Guid, bool> pointerAway, Func<TimeSpan> held, Func<Guid, bool>? pointerOn = null)
+        Func<Guid, bool> pointerAway, Func<TimeSpan> held, Func<Guid, bool>? pointerOn = null,
+        Func<string>? underPointer = null)
     {
         ArgumentNullException.ThrowIfNull(act);
         ArgumentNullException.ThrowIfNull(icon);
@@ -72,6 +74,7 @@ public sealed class TrayKeys
         (_act, _icon, _showMenu, _menu, _pointerAway, _select, _open) = (act, icon, showMenu, menu, pointerAway,
             new Press(clock, held), new Press(clock, held));
         _pointerOn = pointerOn ?? (id => IconPointedAt(id) is not null);
+        _underPointer = underPointer ?? (() => NativeMethods.GetCursorPos(out NativeMethods.Spot at) ? WindowAt(at.X, at.Y) : string.Empty);
     }
 
     /// <summary>The left mouse button was let go on the icon, or Windows 11 says so for a key.</summary>
@@ -90,11 +93,11 @@ public sealed class TrayKeys
 
     /// <summary>
     /// Windows says that the app's notification was clicked. Windows 10 says it for a click on the icon too while one shows, and the
-    /// icon's own message follows.
+    /// icon's own message follows. The notification can lie over the icon, so the window under the pointer tells the two apart.
     /// </summary>
     public void Notice()
     {
-        if (!_pointerOn(_icon())) { _act(); }
+        if (!_pointerOn(_icon()) || !HoldsIcons(_underPointer())) { _act(); }
     }
 
     /// <summary>
@@ -147,6 +150,19 @@ public sealed class TrayKeys
     private static bool PointerAway(Guid icon) =>
         PlaceOf(icon) is { } at && NativeMethods.GetCursorPos(out NativeMethods.Spot pointer)
         && (pointer.X < at.Left || pointer.X >= at.Right || pointer.Y < at.Top || pointer.Y >= at.Bottom);
+
+    /// <summary>Whether a window of this class is the taskbar, or the box of hidden icons of Windows 10 or of Windows 11.</summary>
+    private static bool HoldsIcons(string window) =>
+        window is "Shell_TrayWnd" or "NotifyIconOverflowWindow" or "TopLevelWindowForOverflowXamlIsland";
+
+    /// <summary>The class of the window seen at a place on the screen, in pixels; empty where there is none.</summary>
+    internal static string WindowAt(int x, int y)
+    {
+        const uint Root = 2;
+        char[] name = new char[256];   // the longest a class name can be
+        IntPtr window = NativeMethods.GetAncestor(NativeMethods.WindowFromPoint(new() { X = x, Y = y }), Root);
+        return new string(name, 0, NativeMethods.GetClassNameW(window, name, name.Length));
+    }
 
     /// <summary>In the screen's pixels. Null when Windows does not know the icon, or names a place where the pointer is not.</summary>
     internal static Placement.PixelRect? IconPointedAt(Guid icon) =>
@@ -214,6 +230,18 @@ public sealed class TrayKeys
 
     private static class NativeMethods
     {
+        [DllImport("user32.dll", ExactSpelling = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        internal static extern IntPtr WindowFromPoint(Spot at);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        internal static extern IntPtr GetAncestor(IntPtr window, uint which);
+
+        [DllImport("user32.dll", ExactSpelling = true, CharSet = CharSet.Unicode)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        internal static extern int GetClassNameW(IntPtr window, [Out] char[] name, int size);
+
         [StructLayout(LayoutKind.Sequential)]
         internal struct Identifier
         {
