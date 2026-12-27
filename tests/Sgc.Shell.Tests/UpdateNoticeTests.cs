@@ -2,6 +2,7 @@
 // Copyright (C) 2026 SGC Labs contributors
 using System.IO;
 using System.Windows;
+using System.Windows.Threading;
 using Sgc.Core;
 
 namespace Sgc.Shell.Tests;
@@ -51,11 +52,18 @@ public sealed class UpdateNoticeTests
         public UpdateNotice Notice { get; }
         public List<NoticeWords?> Said { get; } = [];
         public int Pages { get; private set; }
+        public bool NoPage { get; set; }
 
         public Told()
         {
-            Notice = new UpdateNotice(Stand.Update, () => Pages++, Clock);
+            Notice = new UpdateNotice(Stand.Update, OpenPage, Clock);
             Notice.Changed += (_, _) => Said.Add(Notice.Words);
+        }
+
+        private void OpenPage()
+        {
+            if (NoPage) { throw new InvalidOperationException("no browser"); }
+            Pages++;
         }
 
         public NoticeWords Now => Assert.IsType<NoticeWords>(Notice.Words);
@@ -198,6 +206,34 @@ public sealed class UpdateNoticeTests
         told.Press(told.Now.First);
         Assert.Equal(1, told.Pages);
         Assert.Equal(before, told.Stand.Downloads);
+    });
+
+    [Theory]
+    [InlineData(UpdateStep.PageOnly)]
+    [InlineData(UpdateStep.NotStarted)]
+    public void APageThatDoesNotOpenIsSaidAndCanBeTriedAgain(UpdateStep step) => Sta.Run(() =>
+    {
+        using Told told = new() { NoPage = true };
+        told.Stand.GoTo(step);
+        NoticeWords offered = told.Now;
+        told.Press(offered.First);
+        Assert.Equal("The download page did not open.", told.Now.Text);
+        Assert.Equal((offered.First, offered.Second), (told.Now.First, told.Now.Second));
+        told.NoPage = false;
+        told.Press(told.Now.First);
+        Assert.Equal((1, offered), (told.Pages, told.Now));
+    });
+
+    [Fact]
+    public void AFailureOfWhoListensDoesNotEndTheApp() => Sta.Run(() =>
+    {
+        using Told told = new() { NoPage = true };
+        told.Stand.GoTo(UpdateStep.PageOnly);
+        told.Notice.Changed += (_, _) => throw new InvalidOperationException("a window that is gone");
+        told.Press(told.Now.First);
+        Assert.Equal("The download page did not open.", told.Now.Text);
+        // what an async method throws comes back by the queue, and would fail here
+        Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle);
     });
 
     [Fact]
