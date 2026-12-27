@@ -430,7 +430,7 @@ internal static class Program
                     _ = privacyAsked.Wait(TimeSpan.FromSeconds(30));
                     // the answer comes to this thread. A page that was opened shows nothing,
                     // so for that one a short while is given in which it could
-                    FrameworkElement address = (FrameworkElement)ready.FindName("AAddress");
+                    FrameworkElement address = (FrameworkElement)ready.FindName("AAddressRow");
                     DateTime until = DateTime.UtcNow + TimeSpan.FromSeconds(privacy == "refused" ? 30 : 1);
                     while (address.Visibility != Visibility.Visible && DateTime.UtcNow < until)
                     {
