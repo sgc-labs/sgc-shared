@@ -26,7 +26,7 @@ public enum LinkSignKind
     OpensOutside,
 }
 
-/// <summary>The sign of a link button (<c>Brand.Style.Button.Link</c>).</summary>
+/// <summary>The sign of a link button.</summary>
 public static class LinkSign
 {
     public static readonly DependencyProperty KindProperty =
