@@ -82,6 +82,7 @@ public sealed partial class SetupApplication : BootstrapperApplication
         facts.Options?.Check();
         facts.Removal?.Check();
         facts.CheckPages();
+        facts.CheckProgram();
         _facts = facts;
         EndApp = path => EnderFor(facts, new Sgc.Core.WindowsProcessTable()).EndRunning(path, TimeSpan.FromSeconds(10));
     }

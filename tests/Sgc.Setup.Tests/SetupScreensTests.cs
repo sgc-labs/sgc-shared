@@ -262,6 +262,23 @@ public sealed class SetupScreensTests
         _ = Assert.Throws<InvalidOperationException>((SampleSetup.Facts with { PrivacyPage = page! }).CheckPages);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("App.exe")]
+    [InlineData(@"App\")]
+    [InlineData(@"App\readme.txt")]
+    [InlineData(@"\App\App.exe")]
+    [InlineData(@"C:\App\App.exe")]
+    [InlineData(@"..\App\App.exe")]
+    [InlineData(@"App\..\App.exe")]
+    [InlineData("App/App.exe")]
+    public void AProgramThatIsNotInAFolderOfItsOwnIsRefusedAsTheSetupStarts(string? path)
+    {
+        SampleSetup.Facts.CheckProgram();
+        _ = Assert.Throws<InvalidOperationException>((SampleSetup.Facts with { ProgramPath = path! }).CheckProgram);
+    }
+
     [Fact]
     public void WordsThatCannotSayWhatWasNotOpenedAreRefusedWhenTheSetupIsBuilt()
     {

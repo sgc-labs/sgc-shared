@@ -258,6 +258,17 @@ public sealed record SetupFacts(string AppName, Func<ImageSource> Mark, SetupWor
         }
     }
 
+    // the app's folder is made from it, and what runs in that folder is ended
+    internal void CheckProgram()
+    {
+        string[] parts = (ProgramPath ?? string.Empty).Split('\\');
+        bool plain = parts.Length > 1 && parts.All(part => part.Trim(' ', '.').Length > 0 && part.IndexOfAny(['/', ':']) < 0);
+        if (!plain || !ProgramPath!.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("SetupFacts.ProgramPath must be a folder and an .exe, such as App\\current\\App.exe.");
+        }
+    }
+
     /// <summary>
     /// Upgrade codes of earlier installers of another kind. While one has a product on the PC, setup asks for it to be removed first
     /// (<see cref="SetupRefusal.RemoveEarlier"/>). Leave out those that the MSI replaces itself, through its Upgrade table.
