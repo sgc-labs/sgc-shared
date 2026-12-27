@@ -78,7 +78,7 @@ public sealed partial class SetupApplication
             {
                 if (_window is not { } w) { return; }
                 w.PageOpening(false);
-                if (!result.Started) { w.ShowAddress(link); }
+                w.PageAnswered(link, result.Outcome);
             });
         });
     }
