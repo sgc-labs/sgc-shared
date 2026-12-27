@@ -27,7 +27,7 @@ None of them is made by the Tor Project.
 | `tests/Sgc.TestSupport` | Tests the apps share |
 | `tools` | The release gate, the installer test, the audit runner and the personal-data check |
 
-Some parts, such as the live graph, are there for MALP's next versions and are not in a released app yet.
+Some parts, such as the chart of data both ways, are not in a released app yet.
 
 - [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md): the design rules
 - [AGENTS.md](AGENTS.md): how work on the family is done
