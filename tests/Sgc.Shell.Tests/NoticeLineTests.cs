@@ -302,6 +302,19 @@ public sealed class NoticeLineTests
     });
 
     [Fact]
+    public void AScreenReaderHearsTheSameNewsAgainWhenItCameAgain() => Sta.Run(() =>
+    {
+        using Shown shown = new();
+        List<UIElement> heard = [];
+        using IDisposable watch = LiveRegion.Watch(heard);
+        shown.Notice.Say(new("It did not open.", Go, Leave));
+        shown.Notice.Say(new("It did not open.", Go, Leave) { Again = 1 });
+        shown.Notice.Say(new("It did not open.", Go, Leave) { Again = 1 });
+        shown.Notice.Say(new("It did not open.", Go, Leave) { Again = 2 });
+        Assert.Equal([shown.Line.Text, shown.Line.Text, shown.Line.Text], heard);
+    });
+
+    [Fact]
     public void ANoticeThatCameBeforeTheWindowIsSaidOnceTheWindowIsUpAndNotEachTimeItOpens() => Sta.Run(() =>
     {
         Telling notice = new();

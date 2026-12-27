@@ -225,6 +225,20 @@ public sealed class UpdateNoticeTests
     });
 
     [Fact]
+    public void ASecondPageInARowThatDoesNotOpenIsNewsAgain() => Sta.Run(() =>
+    {
+        using Told told = new() { NoPage = true };
+        told.Stand.GoTo(UpdateStep.PageOnly);
+        told.Said.Clear();
+        for (int tries = 1; tries <= 3; tries++)
+        {
+            told.Press(told.Now.First);
+            Assert.Equal(("The download page did not open.", tries - 1), (told.Now.Text, told.Now.Again));
+            Assert.Equal(tries, told.Said.Count);
+        }
+    });
+
+    [Fact]
     public void AFailureOfWhoListensDoesNotEndTheApp() => Sta.Run(() =>
     {
         using Told told = new() { NoPage = true };
