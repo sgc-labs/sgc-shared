@@ -110,6 +110,36 @@ public sealed class SetupWindowRunTests
         }
     });
 
+    /// <summary>Nor the second click of a double click; the window's close box still counts at once.</summary>
+    [Fact]
+    public void ASecondClickDoesNotReachTheButtonThatTookThePlace() => Sta.Run(() =>
+    {
+        SetupWindow w = Shown(SetupStep.Ready, SetupJob.Install, SetupRefusal.None);
+        TimeSpan now = TimeSpan.FromMinutes(1);
+        w.Clock = () => now;
+        List<SetupButton> pressed = [];
+        w.Pressed += pressed.Add;
+        try
+        {
+            w.Present(SetupScreens.For(SetupStep.Working, SetupJob.Install, SetupRefusal.None, Words));
+            Click(w.ASecondary);
+            Assert.Empty(pressed);
+            w.Close();
+            Assert.Equal([SetupButton.Cancel], pressed);
+            now += SetupWindow.Settle;
+            Click(w.ASecondary);
+            Assert.Equal([SetupButton.Cancel, SetupButton.Cancel], pressed);
+        }
+        finally
+        {
+            w.MayClose = true;
+            w.Close();
+        }
+
+        static void Click(System.Windows.Controls.Button button) =>
+            button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+    });
+
     [Fact]
     public void BehindWindowsQuestionAndJustAfterItNoPressCounts() => Sta.Run(() =>
     {

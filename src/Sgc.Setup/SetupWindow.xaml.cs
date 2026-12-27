@@ -77,10 +77,10 @@ public sealed partial class SetupWindow : Window
             if (_focusOnLoad is { } target) { _ = target.Focus(); }
             _focusOnLoad = null;
         };
-        PreviewKeyDown += (_, e) => e.Handled |= e.Key is Key.Enter or Key.Space && _changed is { } at && Clock() - at < Settle;
-        APrimary.Click += (_, _) => Press(_screen?.Primary ?? SetupButton.None);
-        ASecondary.Click += (_, _) => Press(_screen?.Secondary ?? SetupButton.None);
-        ADanger.Click += (_, _) => Press(_screen?.Danger ?? SetupButton.None);
+        PreviewKeyDown += (_, e) => e.Handled |= e.Key is Key.Enter or Key.Space && Settling;
+        APrimary.Click += (_, _) => Click(_screen?.Primary ?? SetupButton.None);
+        ASecondary.Click += (_, _) => Click(_screen?.Secondary ?? SetupButton.None);
+        ADanger.Click += (_, _) => Click(_screen?.Danger ?? SetupButton.None);
         Closing += OnClosing;
         // whole units: the exact height can round past the view, and a bar with nothing to scroll would stay
         AScroll.SizeChanged += (_, e) => AFill.MinHeight = Math.Floor(e.NewSize.Height);
@@ -90,10 +90,12 @@ public sealed partial class SetupWindow : Window
     }
 
     /// <summary>
-    /// Enter and Space press nothing for this long after the buttons change: a second press meant for the button before must not press the
-    /// one that took its place.
+    /// No button counts for this long after the buttons change, by key, mouse or touch: a second press meant for the button before must not
+    /// press the one that took its place.
     /// </summary>
     internal static readonly TimeSpan Settle = TimeSpan.FromMilliseconds(500);
+
+    private bool Settling => _changed is { } at && Clock() - at < Settle;
 
     /// <summary>About as long as Windows itself would keep the window disabled after its question.</summary>
     internal static readonly TimeSpan AfterQuestion = TimeSpan.FromSeconds(1);
@@ -474,6 +476,11 @@ public sealed partial class SetupWindow : Window
             _ => APrimary,
         };
         if (IsLoaded) { _ = target.Focus(); } else { _focusOnLoad = target; }   // the last screen's start, once, when the window has loaded
+    }
+
+    private void Click(SetupButton button)
+    {
+        if (!Settling) { Press(button); }
     }
 
     private void Press(SetupButton button)
