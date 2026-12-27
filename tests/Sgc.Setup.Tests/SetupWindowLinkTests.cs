@@ -153,6 +153,34 @@ public sealed class SetupWindowLinkTests
         }
     });
 
+    [Theory]
+    [InlineData(ShellStartOutcome.Refused, true)]
+    [InlineData(ShellStartOutcome.NoDesktopShell, true)]
+    [InlineData(ShellStartOutcome.NoAnswer, true)]
+    [InlineData(ShellStartOutcome.TimedOut, false)]   // it may still open
+    [InlineData(ShellStartOutcome.Started, false)]
+    public void APageThatDidNotOpenIsSaidUntilOneOpens(ShellStartOutcome outcome, bool said) => Sta.Run(() =>
+    {
+        SetupWindow w = Shown(SetupStep.Ready, SetupJob.Install, SetupRefusal.None);
+        try
+        {
+            w.PageAnswered(SetupLink.Licence, outcome);
+            Assert.Equal(said, w.AAddress.IsVisible);
+            foreach (SetupLink next in new[] { SetupLink.Licence, SetupLink.Privacy })
+            {
+                w.PageAnswered(SetupLink.Licence, ShellStartOutcome.Refused);
+                Assert.True(w.AAddress.IsVisible);
+                w.PageAnswered(next, outcome);
+                Assert.Equal((said, said), (w.AAddress.IsVisible, w.AAddressRow.IsVisible));
+            }
+        }
+        finally
+        {
+            w.MayClose = true;
+            w.Close();
+        }
+    });
+
     /// <summary>
     /// What the app made and may go with it (<see cref="SetupRemoval"/>) is asked on the Remove page itself, ticked, and only there; what
     /// stands under the box, in Learn more and in the box's help text goes with the tick. The keyboard still starts on Cancel.
