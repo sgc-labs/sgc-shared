@@ -82,7 +82,7 @@ All colour comes from tokens (`Brand.<Name>`), referenced as `DynamicResource`. 
 | `RingDisabled` | clear | clear | GrayText | the edge of a quiet button, a link or Learn more that is off |
 | `BorderControl` | #7A8594 | #7C8591 | WindowText | edges of controls a person uses, and the ring of a menu's highlighted row |
 | `Pressed` | #D9DFE6 | #2D333B | Window | a secondary or quiet button, a link or Learn more while it is pressed (high contrast shows the press by its ring) |
-| `ChartUse` | #1F5FBF | #3D8BFF | Highlight | the history charts' bars, and the calendar's shades (blended from `Card` toward it) |
+| `ChartUse` | #1F5FBF | #3D8BFF | Highlight | the history charts' bars |
 | `ChartLimit` | #9A7000 | #F2C230 | WindowText | the history chart's allowance line (dashed in high contrast); blue and yellow stay apart for red-green colour blindness |
 | `ChartSecond` | #C2500F | #E76624 | WindowText | upload, beside `ChartUse` for download: the line in MALP's live graph (dashed in high contrast) and the bars in its history |
 

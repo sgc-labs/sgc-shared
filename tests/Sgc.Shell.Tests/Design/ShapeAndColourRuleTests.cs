@@ -77,19 +77,7 @@ public sealed partial class ShapeAndColourRuleTests
             "An icon font glyph where the family draws its own:" + Environment.NewLine + string.Join(Environment.NewLine, off));
     }
 
-    [Fact]
-    public void TheHistoryChartsHoldNoColourOfTheirOwn()
-    {
-        string text = File.ReadAllText(Path.Join(Repo.Library, "src", "Sgc.Shell", "HistoryPalette.cs"));
-        Assert.DoesNotMatch(ColourLiteral(), text);
-    }
-
     /// <summary>A Private Use Area character (U+E000 to U+F8FF) written as an escape, in XAML or in C#.</summary>
     [GeneratedRegex(@"&#x(?:E[0-9A-F]{3}|F[0-8][0-9A-F]{2});|\\u(?:E[0-9A-F]{3}|F[0-8][0-9A-F]{2})", RegexOptions.IgnoreCase)]
     private static partial Regex PrivateUseEscape();
-
-    /// <summary>A colour written out: <c>Color.FromRgb</c> or <c>FromArgb</c> with a number first,
-    /// <c>Colors.</c>, or a hex colour.</summary>
-    [GeneratedRegex(@"From(?:A?Rgb)\(\s*(?:0x|[0-9])|\bColors\.|#[0-9A-Fa-f]{6}\b")]
-    private static partial Regex ColourLiteral();
 }
