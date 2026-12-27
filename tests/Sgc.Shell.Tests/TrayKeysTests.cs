@@ -3,6 +3,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using Sgc.Shell.Tests.Design;
 using Sgc.TestSupport;
 
@@ -269,6 +270,51 @@ public sealed class TrayKeysTests
         PresentationSource source = PresentationSource.FromVisual((System.Windows.Media.Visual)at);
         at.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, key) { RoutedEvent = Keyboard.KeyDownEvent });
     }
+
+    /// <summary>A window that opened behind another program's has the keyboard of the app's own thread all the same. WPF closes a menu that
+    /// took it from there once the tray package puts the menu in front.</summary>
+    [Theory]
+    [Trait("Tier", "Window")]
+    [InlineData(false, true, false)]
+    [InlineData(true, true, false)]
+    [InlineData(false, false, false)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, true)]
+    [InlineData(false, false, true)]
+    public void TheMenuStaysAlsoWhenTheWindowWasNeverInFront(bool byKey, bool neverInFront, bool clickElsewhere) => Sta.Run(() =>
+    {
+        Sta.UseDispatcherContext();
+        Window window = OnShow();
+        TextBox typed = new();
+        window.Content = new StackPanel { Children = { new Button { Content = "Start" }, typed } };
+        window.UpdateLayout();
+        Assert.Same(typed, Keyboard.Focus(typed));
+        if (!neverInFront) { PlainWindow.Use(IntPtr.Zero); }
+        MenuItem first = new() { Header = "Open" };
+        ContextMenu menu = new() { Items = { first, new MenuItem { Header = "Close" } } };
+        PartSheet.LetHoldTheMouse(menu);
+        TrayKeys? keys = null;
+        keys = new TrayKeys(() => { }, () => Guid.NewGuid(), _ => Open(), () => menu, _clock, _ => false, () => Usual);
+        if (byKey) { keys.Menu(); } else { Open(); }
+        IInputElement holds = byKey ? first : menu;
+        Assert.True(Sta.Until(() => ReferenceEquals(Keyboard.FocusedElement, holds), TimeSpan.FromSeconds(3)),
+            $"the menu is {(menu.IsOpen ? "open" : "closed")}, the keyboard is on {Keyboard.FocusedElement}");
+        Assert.True(menu.IsOpen);
+        if (clickElsewhere) { PlainWindow.TellAnotherProgramIsUsed(HandleOf(menu)); } else { Press(Key.Escape); }
+        Assert.True(Sta.Until(() => !menu.IsOpen, TimeSpan.FromSeconds(3)), "the menu did not close");
+        PlainWindow.Use(new WindowInteropHelper(window).Handle);   // as Windows does when the person comes back to it
+        Assert.Same(typed, Keyboard.FocusedElement);
+        window.Close();
+
+        void Open()   // as the package does
+        {
+            Assert.True(keys!.MenuOpens());
+            menu.IsOpen = true;
+            PlainWindow.Use(HandleOf(menu));
+        }
+
+        static IntPtr HandleOf(ContextMenu menu) => ((HwndSource)PresentationSource.FromVisual(menu)).Handle;
+    });
 
     private void RightClickWithThePointer(bool away) => Sta.Run(() =>
     {

@@ -24,6 +24,9 @@ internal sealed class PlainWindow : IDisposable
     /// <summary>The same for any window of this thread.</summary>
     public static void Use(IntPtr window) => _ = NativeMethods.SetFocus(window);
 
+    /// <summary>What Windows sends a window when the person clicks in another program (WM_ACTIVATEAPP).</summary>
+    public static void TellAnotherProgramIsUsed(IntPtr window) => _ = NativeMethods.SendMessageW(window, 0x001C, IntPtr.Zero, IntPtr.Zero);
+
     /// <summary>Windows' own desktop window, which belongs to another program.</summary>
     public static IntPtr NotOurs => NativeMethods.GetDesktopWindow();
 
@@ -43,6 +46,10 @@ internal sealed class PlainWindow : IDisposable
         [DllImport("user32.dll", ExactSpelling = true, SetLastError = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         internal static extern IntPtr SetFocus(IntPtr window);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        internal static extern IntPtr SendMessageW(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
 
         [DllImport("user32.dll", ExactSpelling = true, SetLastError = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
