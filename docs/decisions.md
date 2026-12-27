@@ -211,7 +211,7 @@ The family's design and architecture decisions, newest first: what was decided, 
 
 ## 8 Dec 2026
 
-**The mark in About keeps moving,** with the same rules for stopping as the breath (#49).
+**The mark in About keeps moving,** and stops where every motion stops (#49).
 
 **`Subtitle` is Semibold.** At Regular, a step in progress barely stands out from the line under it.
 
