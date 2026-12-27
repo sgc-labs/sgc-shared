@@ -68,6 +68,16 @@ public static class ModalOwner
     }
 
     /// <summary>
+    /// Puts a window that is about to show over its owner, or in the middle of the screen when that is not on show (it is in the tray).
+    /// Once the window has a handle it is too late: WPF has chosen the place by then.
+    /// </summary>
+    internal static void StandOver(Window window, Window? owner)
+    {
+        if (owner is { IsVisible: true }) { window.Owner = owner; }
+        else { window.WindowStartupLocation = WindowStartupLocation.CenterScreen; }
+    }
+
+    /// <summary>
     /// The owner, every visible window under the window at the top of its owners (the main window, usually), and any other visible window
     /// of the application.
     /// </summary>
