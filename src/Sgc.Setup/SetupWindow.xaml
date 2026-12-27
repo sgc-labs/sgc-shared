@@ -85,10 +85,12 @@
                     <d:CentredRow x:Name="ALinks" Gap="24" Margin="0,8,0,0">
                         <local:FoldLink x:Name="AMore" Style="{DynamicResource Brand.Style.Button.Link}" />
                         <local:FoldLink x:Name="AOptions" Style="{DynamicResource Brand.Style.Button.Link}" />
-                        <Button x:Name="ALicence" Style="{DynamicResource Brand.Style.Button.Link}" />
-                        <Button x:Name="APrivacy" Style="{DynamicResource Brand.Style.Button.Link}" />
+                        <Button x:Name="ALicence" Style="{DynamicResource Brand.Style.Button.Link}"
+                                AutomationProperties.HelpText="Opens in your browser." />
+                        <Button x:Name="APrivacy" Style="{DynamicResource Brand.Style.Button.Link}"
+                                AutomationProperties.HelpText="Opens in your browser." />
                     </d:CentredRow>
-                    <!-- shown when Windows would not open a page: its address, to be typed into a browser. The keyboard can reach it to
+                    <!-- shown when Windows would not open a page: that, and its address to be typed into a browser. The keyboard can reach it to
                          copy it -->
                     <shell:StatusText x:Name="AAddress" TextWrapping="Wrap" TextAlignment="Center" shell:TextScale.FontSize="{DynamicResource Brand.Size.Secondary}"
                                       Foreground="{DynamicResource Brand.TextSecondary}" CaretBrush="{DynamicResource Brand.Text}"
