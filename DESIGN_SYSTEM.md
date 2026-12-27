@@ -147,7 +147,7 @@ Segoe UI Variable (Text and Display) on Windows 11, Segoe UI on Windows 10. No o
 | `Caption` | 12 / 16 | Regular | timestamps, legal lines |
 | `Section` | 13 / 18 | Semibold | a group's small heading |
 
-Rules: sentence case everywhere; no all capitals; no italics; no underline except a real link; at most one `Hero` per window; at most four sizes on one page; numbers that change use tabular figures.
+Rules: sentence case everywhere; no all capitals; no italics; no underline except a real link; at most one `Hero` per window; at most four sizes on one page, besides the figure and the words in a tile; numbers that change use tabular figures.
 
 ## 4. Space, size, radius, elevation
 
@@ -155,7 +155,7 @@ Rules: sentence case everywhere; no all capitals; no italics; no underline excep
 - **Gutter:** 28 px each side of a window (`Brand.Gutter`), and the scroll bar lies in the right one (`ScrollAccess.BarOver`), so nothing moves sideways as a page starts to scroll; 20 px inside a card's rows; 16 px around the footer's buttons.
 - **Control height:** 36 px minimum (`Brand.Size.Control`), the links in a main window's bottom bar included. At least 32 px: "Learn more", "Options", a link button, links in secondary type inside the text, and a tick box's row. Touch targets 44 px for glyph buttons.
 - **Alignment:** within a card, labels share one left edge, number boxes one left edge, units one left edge, and glyphs one right edge. A nested option's words start where its parent switch's words start, at every text size, and its own box sits on the parent's column.
-- **Radius:** 6 small (tooltip, a tick box, a row in a menu, the outline of a link, the keyboard ring inside a title bar button or a row, and the thin progress and scroll bars, whose ends it rounds fully), 8 control, 12 card/tile/menu, pill for switches. Nothing else.
+- **Radius:** 6 small (tooltip, a tick box, a row in a menu, the outline of a link, the line inside a removal button, the keyboard ring inside a title bar button or a row, and the thin progress and scroll bars, whose ends it rounds fully), 8 control, 12 card/tile/menu, pill for switches. Nothing else.
 - **Elevation:** 0 page; 1 card (1 px `Border` + soft shadow, opacity 0.10 light / 0.35 dark / 0 high contrast); 2 menu/tooltip. Windows draw their own shadow.
 
 ## 5. Window chrome
@@ -233,7 +233,7 @@ Only the family's controls, from `Sgc.Shell`. An app that needs one the family l
 | Switch | A setting in a window. It takes effect at once, or with Save in a window that has it, as where Windows asks before settings are changed. Never a bare check box there |
 | Tick box | For setup only (§10): what is ticked takes effect when the person presses the button |
 | Link button, choice of several (`ChoiceButton`) | Below |
-| Move window (`MoveWindowButton`) | The title bar button that opens a menu of five places (§5), right edge on right edge, each row with a small screen that shows the place. 46 × 32, square and edge to edge, lit with `HeaderHover` and `HeaderPressed`, its keyboard ring 2 px inside its edge, in the icon's colour while the button is lit. Enter, Space or Down opens it on the first row, and a screen reader is told the place once the window is there |
+| Move window (`MoveWindowButton`) | The title bar button that opens a menu of five places (§5), right edge on right edge, each row with a small screen that shows the place. 46 × 32, square and edge to edge, lit with `TitleBarButtonHover` and `TitleBarButtonPressed`, its keyboard ring 2 px inside its edge, in the icon's colour while the button is lit. Enter, Space or Down opens it on the first row, and a screen reader is told the place once the window is there |
 | Scroll area (`Brand.Style.ScrollViewer`) | A thin thumb on `BorderControl` over a thin track in `Well` with a `Border` edge, so how much there is and where the person is stays visible at large text. No arrow buttons |
 | Number box, progress bar, disclosure ("Learn more"), info glyph | |
 
