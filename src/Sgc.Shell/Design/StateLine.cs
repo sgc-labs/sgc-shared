@@ -362,17 +362,3 @@ internal sealed class LearnMoreLink : Button
         }
     }
 }
-
-/// <summary>A text in a control's template that a screen reader is to meet: by itself WPF leaves such a text out.</summary>
-internal sealed class ReadText : TextBlock
-{
-    /// <inheritdoc />
-    protected override AutomationPeer OnCreateAutomationPeer() => new Peer(this);
-
-    private sealed class Peer(ReadText owner) : TextBlockAutomationPeer(owner)
-    {
-        protected override bool IsControlElementCore() => owner.IsVisible;
-
-        protected override bool IsContentElementCore() => owner.IsVisible;
-    }
-}

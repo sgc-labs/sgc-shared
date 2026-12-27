@@ -76,7 +76,7 @@
                             <d:LearnMoreLink x:Name="AMore" Style="{DynamicResource Brand.Style.Button.Link}" Content="Learn more" />
                         </d:CentredRow>
                         <!-- what Learn more opens, in place: read from the left, as every text of several lines -->
-                        <d:ReadText x:Name="ADetails" AutomationProperties.LiveSetting="Polite" Style="{DynamicResource Brand.Style.Text.Secondary}" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed" />
+                        <d:SaidText x:Name="ADetails" AutomationProperties.LiveSetting="Polite" Style="{DynamicResource Brand.Style.Text.Secondary}" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed" />
                     </StackPanel>
                 </ControlTemplate>
             </Setter.Value>
