@@ -10,6 +10,7 @@
 // permission to convey the resulting work. Corresponding Source for a non-source form of
 // such a combination shall include the source code for the parts of those libraries used
 // as well as that of the covered work.
+using System.Diagnostics;
 using System.Globalization;
 
 namespace Sgc.Core;
@@ -26,6 +27,7 @@ public sealed class UpdateNotice : INotice, IDisposable
     /// </summary>
     public static readonly TimeSpan SettleTime = TimeSpan.FromMilliseconds(500);
 
+    private const string PageDidNotOpen = "The download page did not open.";
     private const string OpensPage = "Opens the download page in your browser.";
     private readonly AppUpdate _update;
     private readonly Action _openPage;
@@ -101,7 +103,12 @@ public sealed class UpdateNotice : INotice, IDisposable
 
     private void OnChanged(object? sender, EventArgs e)
     {
-        NoticeWords? before = Words, now = Say(_update);
+        Put(Say(_update));
+    }
+
+    private void Put(NoticeWords? now)
+    {
+        NoticeWords? before = Words;
         if (now == before) { return; }
         if (now?.News != before?.News || now?.First != before?.First || now?.Second != before?.Second)
         {
@@ -113,18 +120,35 @@ public sealed class UpdateNotice : INotice, IDisposable
 
     private async void GoOn()
     {
-        switch (_update.Step)
+        try
         {
-            case UpdateStep.NotStarted or UpdateStep.PageOnly:
-                _openPage();
-                break;
-            case UpdateStep.Ready:
-                await _update.InstallAsync();
-                break;
-            default:
-                await _update.UpdateAsync();
-                break;
+            switch (_update.Step)
+            {
+                case UpdateStep.NotStarted or UpdateStep.PageOnly:
+                    OpenPage();
+                    break;
+                case UpdateStep.Ready:
+                    await _update.InstallAsync();
+                    break;
+                default:
+                    await _update.UpdateAsync();
+                    break;
+            }
         }
+        catch (OperationCanceledException) { }   // the app is closing
+        // the update tells its own failures; one in a listener must not end the app
+        catch (Exception e) when (e is not OutOfMemoryException) { Trace.TraceWarning("The update's notice: " + e.GetType().Name); }
+    }
+
+    private void OpenPage()
+    {
+        NoticeWords? now = Say(_update);
+        try { _openPage(); }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            now = now is null ? null : new(PageDidNotOpen, now.First, now.Second);
+        }
+        Put(now);
     }
 
     private void StepBack()
