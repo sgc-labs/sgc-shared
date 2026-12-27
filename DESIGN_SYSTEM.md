@@ -354,7 +354,7 @@ The installer is the first screen a person sees, so it is held to the same bar a
 | Restart needed | For a job that ended well but that Windows finishes only with a restart: the triangle, the statement asks the person to restart the PC, Close only. A passive run stays open on it. Setup never restarts the PC itself |
 | Failed | What was changed, the reason on the page, and Try again as the primary button with Close beside it |
 
-**The failed page.** The shape is the triangle for a job that stopped part way, the ring where nothing was changed, and Problem otherwise. A failed removal has Try again as its quiet-danger button. A repair or update that stopped part way offers Open first when the app is there to open, and Try again when it is not.
+**The failed page.** A failed job has the diamond. One the person cancelled has the triangle when it had begun, and the ring when nothing was changed. A failed removal has Try again as its quiet-danger button. A repair or update that stopped part way offers Open first when the app is there to open, and Try again when it is not.
 
 **Refusals.** A job this PC's settings refused, or that Windows Installer could not start yet, has its own page, never the failed page's advice to restart and try again. A refusal by policy has no Try again, as a second try would meet the same. The codes, each checked against Microsoft Learn:
 
