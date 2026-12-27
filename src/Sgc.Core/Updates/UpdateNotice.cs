@@ -30,20 +30,22 @@ public sealed class UpdateNotice : INotice, IDisposable
     private const string PageDidNotOpen = "The download page did not open.";
     private const string OpensPage = "Opens the download page in your browser.";
     private readonly AppUpdate _update;
-    private readonly Action _openPage;
+    private readonly Func<Task<bool>> _openPage;
     private readonly TimeProvider _clock;
     private long _settling;
+    private bool _opening, _done;
 
     /// <summary>Starts following an update.</summary>
     /// <param name="update">The app's update of itself.</param>
-    /// <param name="openPage">Opens the app's download page.</param>
-    public UpdateNotice(AppUpdate update, Action openPage)
+    /// <param name="openPage">Opens the app's download page off this thread, since Windows can take ten seconds. False when it did not
+    /// open.</param>
+    public UpdateNotice(AppUpdate update, Func<Task<bool>> openPage)
         : this(update, openPage, TimeProvider.System)
     {
     }
 
     /// <summary>The same with the clock <see cref="SettleTime"/> is read from.</summary>
-    internal UpdateNotice(AppUpdate update, Action openPage, TimeProvider clock)
+    internal UpdateNotice(AppUpdate update, Func<Task<bool>> openPage, TimeProvider clock)
     {
         ArgumentNullException.ThrowIfNull(update);
         ArgumentNullException.ThrowIfNull(openPage);
@@ -70,7 +72,11 @@ public sealed class UpdateNotice : INotice, IDisposable
     }
 
     /// <summary>Stops following; the update goes on without it.</summary>
-    public void Dispose() => _update.Changed -= OnChanged;
+    public void Dispose()
+    {
+        _done = true;
+        _update.Changed -= OnChanged;
+    }
 
     /// <summary>A size as File Explorer and the download page show it: 1,048,576 bytes to the MB, never "0 MB".</summary>
     internal static string Megabytes(long bytes) => Math.Max(1, (bytes + (1 << 19)) >> 20).ToString(CultureInfo.InvariantCulture);
@@ -125,7 +131,7 @@ public sealed class UpdateNotice : INotice, IDisposable
             switch (_update.Step)
             {
                 case UpdateStep.NotStarted or UpdateStep.PageOnly:
-                    OpenPage();
+                    await OpenPageAsync();
                     break;
                 case UpdateStep.Ready:
                     await _update.InstallAsync();
@@ -140,11 +146,17 @@ public sealed class UpdateNotice : INotice, IDisposable
         catch (Exception e) when (e is not OutOfMemoryException) { Trace.TraceWarning("The update's notice: " + e.GetType().Name); }
     }
 
-    private void OpenPage()
+    private async Task OpenPageAsync()
     {
+        if (_opening) { return; }
+        _opening = true;
         NoticeWords? now = Say(_update);
-        try { _openPage(); }
-        catch (Exception e) when (e is not OutOfMemoryException)
+        bool opened;
+        try { opened = await _openPage(); }
+        catch (Exception e) when (e is not OutOfMemoryException) { opened = false; }
+        finally { _opening = false; }
+        if (_done || Say(_update) != now) { return; }   // it says something newer by now
+        if (!opened)
         {
             int again = Words is { Text: PageDidNotOpen } before ? before.Again + 1 : 0;
             now = now is null ? null : now with { Text = PageDidNotOpen, News = PageDidNotOpen, Again = again };

@@ -6,7 +6,7 @@
 How an app of the family does the few things that need administrator rights, who checks whom, and what is still open. What each app's helper can do is in that app's repository: for Puddle Jumper, `docs/elevated-operations.md`.
 
 ## What it is for
-An app runs as the person, never elevated. Work that needs administrator rights is done by the app's helper: a small program with no window, started with `runas`. The person sees Windows' own prompt and the app's progress window (`ElevatedFlow`). The library is made for every app, and Puddle Jumper is the only app with such runs so far.
+An app runs as the person and needs no administrator rights itself. Work that needs administrator rights is done by the app's helper: a small program with no window, started with `runas`. The person sees Windows' own prompt and the app's progress window (`ElevatedFlow`). The library is made for every app, and Puddle Jumper is the only app with such runs so far.
 
 | Part | Where |
 |---|---|

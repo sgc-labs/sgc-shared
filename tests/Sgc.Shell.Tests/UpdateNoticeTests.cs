@@ -54,16 +54,20 @@ public sealed class UpdateNoticeTests
         public int Pages { get; private set; }
         public bool NoPage { get; set; }
 
+        /// <summary>Set while Windows has not answered yet.</summary>
+        public TaskCompletionSource<bool>? Slow { get; set; }
+
         public Told()
         {
             Notice = new UpdateNotice(Stand.Update, OpenPage, Clock);
             Notice.Changed += (_, _) => Said.Add(Notice.Words);
         }
 
-        private void OpenPage()
+        private Task<bool> OpenPage()
         {
-            if (NoPage) { throw new InvalidOperationException("no browser"); }
+            if (NoPage) { return Task.FromResult(false); }
             Pages++;
+            return Slow?.Task ?? Task.FromResult(true);
         }
 
         public NoticeWords Now => Assert.IsType<NoticeWords>(Notice.Words);
@@ -108,7 +112,7 @@ public sealed class UpdateNoticeTests
     {
         using Told told = new();
         told.Stand.GoTo(UpdateStep.Found);
-        using UpdateNotice later = new(told.Stand.Update, () => { }, told.Clock);
+        using UpdateNotice later = new(told.Stand.Update, () => Task.FromResult(true), told.Clock);
         Assert.Equal(told.Now, later.Words);
     });
 
@@ -238,6 +242,58 @@ public sealed class UpdateNoticeTests
             Assert.Equal(("The download page did not open.", tries - 1), (told.Now.Text, told.Now.Again));
             Assert.Equal(tries, told.Said.Count);
         }
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void WhileThePageIsStillOpeningASecondPressOpensNothingAndALateAnswerCounts(bool opens) => Sta.Run(() =>
+    {
+        TaskCompletionSource<bool> slow = new();
+        using Told told = new() { Slow = slow };
+        told.Stand.GoTo(UpdateStep.PageOnly);
+        NoticeWords offered = told.Now;
+        told.Press(offered.First);
+        told.Press(offered.First);
+        Assert.Equal((1, offered), (told.Pages, told.Now));
+        slow.SetResult(opens);
+        Assert.True(Sta.Until(() => opens || told.Now != offered));
+        Assert.Equal(opens ? offered.Text : "The download page did not open.", told.Now.Text);
+        told.Slow = null;
+        told.Press(told.Now.First);
+        Assert.Equal((2, offered), (told.Pages, told.Now));
+    });
+
+    [Theory]
+    [InlineData("step")]
+    [InlineData("later")]
+    [InlineData("done")]
+    public void ALateFailureIsNotSaidOverSomethingNewer(string what) => Sta.Run(() =>
+    {
+        TaskCompletionSource<bool> slow = new();
+        using Told told = new() { Slow = slow };
+        told.Stand.GoTo(UpdateStep.PageOnly);
+        told.Press(told.Now.First);
+        if (what == "step") { told.Stand.GoTo(UpdateStep.NotStarted); }
+        else if (what == "later") { told.Press(told.Now.Second); }
+        else { told.Notice.Dispose(); }
+        NoticeWords? now = told.Notice.Words;
+        int said = told.Said.Count;
+        slow.SetResult(false);
+        Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle);
+        Assert.Equal((now, said), (told.Notice.Words, told.Said.Count));
+    });
+
+    [Fact]
+    public void APageWhoseOpeningThrowsDidNotOpen() => Sta.Run(() =>
+    {
+        using UpdateStandIn stand = new(Source, "0.9.3", "0.9.4");
+        ManualClock clock = new();
+        using UpdateNotice notice = new(stand.Update, () => throw new InvalidOperationException("no browser"), clock);
+        stand.GoTo(UpdateStep.PageOnly);
+        clock.Advance(UpdateNotice.SettleTime);
+        notice.Press(notice.Words!.First!);
+        Assert.Equal("The download page did not open.", notice.Words!.Text);
     });
 
     [Fact]

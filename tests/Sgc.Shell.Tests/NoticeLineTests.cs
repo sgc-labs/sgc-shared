@@ -381,7 +381,7 @@ public sealed class NoticeLineTests
             foreach (UpdateStep step in Enum.GetValues<UpdateStep>().Where(s => s != UpdateStep.None))
             {
                 using UpdateStandIn stand = new(UpdateNoticeTests.Source, "0.9.3", "0.9.4");
-                using UpdateNotice notice = new(stand.Update, () => { });
+                using UpdateNotice notice = new(stand.Update, () => Task.FromResult(true));
                 using Shown shown = new(mode, width, notice);
                 stand.GoTo(step);
                 Looks.Settle(shown.Window);
