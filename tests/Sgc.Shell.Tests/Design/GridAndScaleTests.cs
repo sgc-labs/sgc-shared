@@ -42,7 +42,6 @@ public sealed partial class GridAndScaleTests
             "the choice button's chevron, the disclosure's own drawn in code: 8 px from its words, 2 px down so it sits on their middle",
         ["new Thickness(0, 0, 0, 1)"] =
             "the one pixel of Windows' frame a window with the family's title bar keeps, for its shadow and round corners; nobody sees it",
-        ["new Thickness(1)"] ="the 2 px seam between two days of the calendar, part of the calendar's picture",
     };
 
     /// <summary>Text drawn at a size of its own, and why (none: the glyphs are drawn paths, DESIGN_SYSTEM section 7).</summary>

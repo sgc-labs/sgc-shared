@@ -154,7 +154,6 @@ public sealed class ScreenLimitsTests
         "Sgc.Shell.Tests/Design/StatTileTests.cs",
         "Sgc.Shell.Tests/Design/TextBoxPaddingTests.cs",
         "Sgc.Shell.Tests/Design/TextBoxSelectionTests.cs",   // a picture of its own size and scale
-        "Sgc.Shell.Tests/HistoryViewsTests.cs",
         "Sgc.Shell.Tests/LooksPictureTests.cs",
         "Sgc.Shell.Tests/UnlistedReaderTests.cs",   // what a screen reader hears
         "Sgc.Shell.Tests/WindowCornerWindowTests.cs",   // a made-up screen of its own
