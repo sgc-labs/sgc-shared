@@ -219,6 +219,8 @@ public sealed class UpdateNoticeTests
         told.Press(offered.First);
         Assert.Equal("The download page did not open.", told.Now.Text);
         Assert.Equal((offered.First, offered.Second), (told.Now.First, told.Now.Second));
+        // it waits when the offer did, and then it is the offer that waits
+        Assert.Equal((offered.CanWait, offered.Text), (told.Now.CanWait, told.Now.Waiting));
         told.NoPage = false;
         told.Press(told.Now.First);
         Assert.Equal((1, offered), (told.Pages, told.Now));

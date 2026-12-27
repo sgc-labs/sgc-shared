@@ -48,6 +48,9 @@ public sealed record NoticeWords(string Text, NoticeLink? First = null, NoticeLi
 
     /// <summary>Whether it can wait while the window has something more pressing to say. Nothing the person started can.</summary>
     public bool CanWait { get; init; }
+
+    /// <summary>What there is to say of it while it waits: not that a press just now failed.</summary>
+    public string Waiting { get; init; } = Text;
 }
 
 /// <summary>A link in a notice.</summary>
