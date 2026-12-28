@@ -78,8 +78,7 @@
         <Setter Property="shell:TextScale.LineHeight" Value="{StaticResource Brand.Line.Secondary}" />
         <Setter Property="Foreground" Value="{DynamicResource Brand.TextSecondary}" />
     </Style>
-    <!-- what is wrong with a number box, said directly under it, after a d:StateMark at its problem level; the box has
-         d:InputError.HasError -->
+    <!-- what is wrong with a number box, said directly under it in a d:FieldProblem; the box has d:InputError.HasError -->
     <Style x:Key="Brand.Style.Text.FieldError" TargetType="TextBlock" BasedOn="{StaticResource Brand.Style.Text.Body}">
         <Setter Property="shell:TextScale.FontSize" Value="{StaticResource Brand.Size.Secondary}" />
         <Setter Property="shell:TextScale.LineHeight" Value="{StaticResource Brand.Line.Secondary}" />
@@ -1148,6 +1147,7 @@
                         <Grid.RowDefinitions>
                             <RowDefinition Height="*" />
                             <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
                         <ScrollContentPresenter x:Name="PART_ScrollContentPresenter" Margin="{TemplateBinding Padding}" CanContentScroll="{TemplateBinding CanContentScroll}"
                                                 Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" />
@@ -1159,8 +1159,15 @@
                                    Maximum="{TemplateBinding ScrollableWidth}" ViewportSize="{TemplateBinding ViewportWidth}"
                                    Value="{Binding HorizontalOffset, Mode=OneWay, RelativeSource={RelativeSource TemplatedParent}}"
                                    Visibility="{TemplateBinding ComputedHorizontalScrollBarVisibility}" />
+                        <Border x:Name="AFoot" Grid.Row="2" Grid.ColumnSpan="2" Height="8" BorderThickness="0,1,0,0" Visibility="Collapsed" />
                     </Grid>
                     <ControlTemplate.Triggers>
+                        <Trigger Property="shell:ScrollAccess.FootShown" Value="True">
+                            <Setter TargetName="AFoot" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="shell:ScrollAccess.MoreBelow" Value="True">
+                            <Setter TargetName="AFoot" Property="BorderBrush" Value="{DynamicResource Brand.Border}" />
+                        </Trigger>
                         <Trigger Property="shell:ScrollAccess.BarOver" Value="True">
                             <Setter TargetName="PART_ScrollContentPresenter" Property="Grid.ColumnSpan" Value="2" />
                         </Trigger>

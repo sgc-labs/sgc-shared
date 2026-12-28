@@ -40,7 +40,7 @@ public partial class ProgressWindow : Window
     private ITimer? _hintClock;
     private bool _closed;
     private IDisposable? _following;
-    private readonly string _appName = "";
+    private readonly string _appName;
     private ProgressHeadlines _headlines = ProgressHeadlines.Plain;
 
     /// <summary>
@@ -53,9 +53,15 @@ public partial class ProgressWindow : Window
         set => _headlines = value ?? throw new ArgumentNullException(nameof(value));
     }
 
-    /// <summary>Creates the window, waiting for approval.</summary>
-    public ProgressWindow()
+    /// <summary>
+    /// Creates the window, waiting for approval. Its bar has the app's name, so the person knows whose window it is, and its title says how
+    /// the run ended too (the plain "Working" is for an app that gives no name).
+    /// </summary>
+    /// <param name="appName">The app's name.</param>
+    public ProgressWindow(string? appName = null)
     {
+        if (appName is not null) { ArgumentException.ThrowIfNullOrWhiteSpace(appName); }
+        _appName = appName ?? "";
         BrandMode mode = BrandTheme.Current;   // high contrast included: the same answer the title bar and the follow take
         _ownLook = Application.Current?.TryFindResource("Brand.Style.Window") is null;
         if (_ownLook) { BrandTheme.Use(this, mode); }   // an app without the look (or a test) gets one of its own
@@ -63,7 +69,8 @@ public partial class ProgressWindow : Window
         InitializeComponent();
         AHero.Style = BrandParts.Style("StateLine.Statement");
         ALineSaid.SaidBy = AHero;
-        _ownBar = BrandWindow.GiveSmallBar(this);
+        if (appName is not null) { Title = appName; }
+        _ownBar = BrandWindow.GiveSmallBar(this, appName);
         ScrollAccess.FitToScreen(this);
         ScrollAccess.KeyboardReachable(AScroll, "What is happening, scrolling text");
         AClose.Click += (_, _) => Close();
@@ -87,19 +94,6 @@ public partial class ProgressWindow : Window
 
     // until the sentence it opens with is told: the window has nothing for the keyboard, so only this says what it waits for
     private bool _opening = true;
-
-    /// <summary>
-    /// Creates the window titled with the app's name, so the person knows whose window it is (the plain "Working" is for an app that gives
-    /// none).
-    /// </summary>
-    /// <param name="appName">The app's name.</param>
-    public ProgressWindow(string appName)
-        : this()
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(appName);
-        _appName = appName;
-        Title = appName;
-    }
 
     /// <summary>The clock the waiting hint is timed by; a test sets one it moves by hand, before the window is shown.</summary>
     internal TimeProvider Clock { get; set; } = TimeProvider.System;
