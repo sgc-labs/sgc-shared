@@ -47,10 +47,12 @@ public static class BrandWindow
     /// Gives a question or the progress window the family's title bar, with Close only; false when the app gave no mark, and nothing was
     /// done.
     /// </summary>
-    internal static bool GiveSmallBar(Window window)
+    /// <param name="window">The window.</param>
+    /// <param name="name">The name in the bar, or null for the window's title.</param>
+    internal static bool GiveSmallBar(Window window, string? name = null)
     {
         if ((AppMarkForTest ?? AppMark) is not { } mark) { return false; }
-        WindowBar.Give(window, mark, moves: false);
+        WindowBar.Give(window, mark, moves: false, name: name);
         return true;
     }
 

@@ -47,6 +47,54 @@ public static class ScrollAccess
         viewer.SetValue(BarOverProperty, value);
     }
 
+    /// <summary>Whether a text longer than the area ends clear of what stands under it, with a line while more follows.</summary>
+    public static readonly DependencyProperty FootProperty =
+        DependencyProperty.RegisterAttached("Foot", typeof(bool), typeof(ScrollAccess), new PropertyMetadata(false, OnFootChanged));
+
+    private static readonly DependencyPropertyKey s_footShown =
+        DependencyProperty.RegisterAttachedReadOnly("FootShown", typeof(bool), typeof(ScrollAccess), new PropertyMetadata(false));
+
+    private static readonly DependencyPropertyKey s_moreBelow =
+        DependencyProperty.RegisterAttachedReadOnly("MoreBelow", typeof(bool), typeof(ScrollAccess), new PropertyMetadata(false));
+
+    /// <summary>Whether the room under the text is kept now.</summary>
+    public static readonly DependencyProperty FootShownProperty = s_footShown.DependencyProperty;
+
+    /// <summary>Whether more of the text follows below.</summary>
+    public static readonly DependencyProperty MoreBelowProperty = s_moreBelow.DependencyProperty;
+
+    /// <inheritdoc cref="FootProperty"/>
+    public static bool GetFoot(DependencyObject viewer) =>
+        (bool)(viewer ?? throw new ArgumentNullException(nameof(viewer))).GetValue(FootProperty);
+
+    /// <inheritdoc cref="FootProperty"/>
+    public static void SetFoot(DependencyObject viewer, bool value) =>
+        (viewer ?? throw new ArgumentNullException(nameof(viewer))).SetValue(FootProperty, value);
+
+    /// <inheritdoc cref="FootShownProperty"/>
+    public static bool GetFootShown(DependencyObject viewer) =>
+        (bool)(viewer ?? throw new ArgumentNullException(nameof(viewer))).GetValue(FootShownProperty);
+
+    /// <inheritdoc cref="MoreBelowProperty"/>
+    public static bool GetMoreBelow(DependencyObject viewer) =>
+        (bool)(viewer ?? throw new ArgumentNullException(nameof(viewer))).GetValue(MoreBelowProperty);
+
+    private static void OnFootChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not ScrollViewer viewer) { return; }
+        viewer.ScrollChanged -= LookAtFoot;
+        if ((bool)e.NewValue) { viewer.ScrollChanged += LookAtFoot; }
+    }
+
+    private static void LookAtFoot(object sender, ScrollChangedEventArgs e)
+    {
+        ScrollViewer viewer = (ScrollViewer)sender;
+        // against the whole area, not the viewport: the foot takes from that, and would keep itself
+        bool longer = NeedsScrolling(viewer.ExtentHeight - viewer.ActualHeight);
+        viewer.SetValue(s_footShown, longer);
+        viewer.SetValue(s_moreBelow, longer && NeedsScrolling(viewer.ScrollableHeight - viewer.VerticalOffset));
+    }
+
     /// <summary>
     /// Lets the keyboard reach a scroll viewer exactly while there is something to scroll to, and gives it a name for a screen reader.
     /// While everything fits it is not a stop, so Tab skips it.
