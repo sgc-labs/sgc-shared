@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 SGC Labs contributors
+rules:
+  bot-conditions:
+    ignore:
+      - build.yml   # merge-test-tools also asks who opened the pull request

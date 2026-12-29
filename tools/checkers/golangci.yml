@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 SGC Labs contributors
+# The rules of the fair test at full strength, without style and without rules that repeat errcheck. For changed lines only (-Base).
+version: "2"
+linters:
+  default: none
+  enable: [bodyclose, contextcheck, durationcheck, errcheck, errorlint, exhaustive, forcetypeassert, gocritic, gosec, govet, ineffassign, makezero, nilerr, noctx, staticcheck, wastedassign]
+  settings:
+    errcheck:
+      check-blank: true
+      check-type-assertions: true
+      # their error is never nil, also when the call worked: the first result says it
+      exclude-functions: ['(*syscall.LazyProc).Call', '(*golang.org/x/sys/windows.LazyProc).Call']
+    errorlint: { errorf: true, asserts: true, comparison: true }
+    exhaustive: { check: [switch, mapliteral, typeswitch], default-signifies-exhaustive: false }
+    gocritic: { disable-all: true, enabled-checks: [deferInLoop] }
+    gosec: { severity: low, confidence: low, excludes: [G103, G104] }
+    govet: { enable-all: true, disable: [fieldalignment, shadow] }
+    staticcheck: { checks: ["SA*"] }
+issues: { max-issues-per-linter: 0, max-same-issues: 0 }
+run: { timeout: 5m, tests: true, relative-path-mode: gomod }

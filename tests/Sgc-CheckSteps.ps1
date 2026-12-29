@@ -7,7 +7,7 @@
 #   The parent starts the units in lanes (each lane one unit after another, the lanes side by side, each unit on a desktop of its own through tests\Run-Hidden.ps1),
 #   then reads every result.txt and prints the lines in the order the check has always printed them. A unit that left no result, said nothing, ran no test or
 #   was stopped is a FAIL, with the path of its full output.
-# Units: pd (the personal-data check), weakened (tools\Test-WeakenedTests.ps1 on the commits not on origin/main yet), pushgate, attest, lifecycle, signoff, guard, chappaai (the PowerShell tests), small (the window tests on the runner's small screen),
+# Units: pd (the personal-data check), weakened (tools\Test-WeakenedTests.ps1 on the commits not on origin/main yet), pushgate, attest, lifecycle, signoff, guard, checkertests, chappaai (the PowerShell tests), checkers (tools\checkers, the code checkers), small (the window tests on the runner's small screen),
 #   debug (the Debug build still names its folder), test:<project> (one test project), part:<project>:<n> (one part of a test project, tests\check-parts.json),
 #   listing:<project> (the test names of a project, for the parts guard), fast:<project> (the plain tests of a project, for tests\fast.ps1),
 #   class:<project>:<class> (one test class, for tests\fast.ps1 -Test).
@@ -594,6 +594,29 @@ function Add-GroupProblem($R, $Group, [string[]]$Out, [string]$Mark) {
     if ($odd.Count) { Add-UnitSay $R $false "$($Group.Said)`: $($odd -join '; ')" }
 }
 
+# the code checkers: this repository's (the library), or those of the library it pins; '' when there are none
+function Get-CodeCheckers([string]$Repo) {
+    foreach ($f in 'tools\checkers\Invoke-CodeCheckers.ps1', 'lib\sgc-shared\tools\checkers\Invoke-CodeCheckers.ps1') {
+        $p = Join-Path $Repo $f
+        if (Test-Path -LiteralPath $p -PathType Leaf) { return $p }
+    }
+    ''
+}
+
+# what the code checkers said, as the lines of a step: exactly one PASS, FAIL or SKIP line for each of the four, and an exit code that agrees
+function Add-CheckerLines($R, [string[]]$Out, [int]$Code) {
+    foreach ($l in $Out) {
+        if ($l -cmatch '^(PASS|FAIL|SKIP)  |^      ') { $R.Lines.Add($l) }
+        if ($l -cmatch '^FAIL  ') { $R.Fails++ }
+    }
+    if ($R.Fails -ne $Code) { Add-UnitSay $R $false "the code checkers ended with exit code $Code after $($R.Fails) FAIL line(s)" }
+    if ($Code) { return }
+    foreach ($name in 'golangci-lint', 'zizmor', 'PSScriptAnalyzer', 'InspectCode') {
+        $lines = @($Out | Where-Object { $_ -cmatch "^(PASS|SKIP)  ${name}: " })
+        if ($lines.Count -ne 1) { Add-UnitSay $R $false "the code checker $name said nothing of what it found" }
+    }
+}
+
 # runs one unit and writes output.log and result.txt into $Dir; returns the number of FAIL lines
 function Invoke-CheckUnit([string]$Name, [string]$Dir, [string]$Repo, [string]$Dotnet, [string]$Sln, [bool]$Quick, [bool]$EmulateAll) {
     New-Item -ItemType Directory -Force -Path $Dir | Out-Null
@@ -631,6 +654,12 @@ function Invoke-CheckUnit([string]$Name, [string]$Dir, [string]$Repo, [string]$D
             $mc = [regex]::Match([string]$last, '(\d+) passed, (\d+) failed'); if ($counted -and $mc.Success) { $R.Total += [int]$mc.Groups[1].Value + [int]$mc.Groups[2].Value; $R.Failed += [int]$mc.Groups[2].Value }
             foreach ($l in @($out | Where-Object { $_ -match '^\s*FAIL\s' } | Select-Object -First 20)) { $R.Lines.Add('      ' + $l.Trim()) }
         }
+        'checkers' {
+            $pwsh = Get-Command pwsh -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+            if (-not $pwsh) { Add-UnitSay $R $false 'the code checkers need PowerShell 7. Get it with: winget install Microsoft.PowerShell'; break }
+            $out = @(Invoke-Program $pwsh.Source @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Get-CodeCheckers $Repo), '-Repo', $Repo))
+            Add-CheckerLines $R $out $LASTEXITCODE
+        }
         'weakened' {
             $out = @(Invoke-Program (Get-WindowsPowerShell) @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Get-WeakenedGuard $Repo), '-Repo', $Repo))
             Add-GuardLines $R $out $LASTEXITCODE
@@ -657,8 +686,9 @@ function Invoke-CheckUnit([string]$Name, [string]$Dir, [string]$Repo, [string]$D
                 foreach ($l in @($said | Where-Object { $_ -match '^FAIL\s' } | Select-Object -First 20)) { $R.Lines.Add('      ' + $l.Trim()) }
             }
         }
-        { $_ -in 'lifecycle', 'signoff', 'guard' } {
-            $label, $file = @{ lifecycle = @('Lifecycle', 'Lifecycle.Tests.ps1'); signoff = @('SignOff', 'AuditSignOff.Tests.ps1'); guard = @('WeakenedTests', 'WeakenedTests.Tests.ps1') }[$kind]
+        { $_ -in 'lifecycle', 'signoff', 'guard', 'checkertests' } {
+            $label, $file = @{ lifecycle = @('Lifecycle', 'Lifecycle.Tests.ps1'); signoff = @('SignOff', 'AuditSignOff.Tests.ps1'); guard = @('WeakenedTests', 'WeakenedTests.Tests.ps1')
+                checkertests = @('CodeCheckers', 'CodeCheckers.Tests.ps1') }[$kind]
             # signoff:<n>: one group of the file's Describes, and it must have run each of them and no other
             $g = Get-ScriptGroup $R $Repo $file $arg1; if (-not $g) { break }
             $out = @(Invoke-PesterFile (Join-Path $Repo "tests\$file") $label $g.Names)
