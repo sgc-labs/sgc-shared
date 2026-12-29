@@ -20,7 +20,6 @@ public enum SetupJob
 
     Update,
 
-    /// <summary>Puts this same version back as it should be.</summary>
     Repair,
 
     Remove,
@@ -84,10 +83,8 @@ public enum SetupRefusal
 /// <summary>What Burn found on the PC.</summary>
 /// <param name="Requested">What the command line asked for: Install from a double-click, Uninstall or Modify from Windows' Apps
 /// list.</param>
-/// <param name="ThisInstalled">This bundle, at this version, is installed.</param>
-/// <param name="WindowsMissingUpdates">Windows 10 without the updates the app needs.</param>
-/// <param name="EarlierInstalled">An earlier install made by another installer is on the PC.</param>
-/// <param name="WindowsTooOld">Windows is older than any the app starts on.</param>
+/// <param name="ThisInstalled">This bundle, at this version.</param>
+/// <param name="EarlierInstalled">Made by another installer (<see cref="EarlierInstalls"/>).</param>
 /// <param name="RestartWaits">Windows still has files of the app to delete or replace at its next restart.</param>
 public sealed record SetupDetection(LaunchAction Requested, bool ThisInstalled, bool OlderInstalled, bool NewerInstalled,
     bool WindowsMissingUpdates, bool EarlierInstalled = false,
@@ -209,7 +206,6 @@ public static class SetupFlow
     /// As WiX's own setup window gives it: 0, 3010 when Windows needs a restart, a Windows error's own number, else the HRESULT as it is.
     /// </summary>
     /// <param name="status">The HRESULT Burn gave the end of the run.</param>
-    /// <param name="restartRequired">Burn says Windows needs a restart to finish.</param>
     public static int ExitCodeFor(int status, bool restartRequired)
     {
         if (restartRequired) { return status >= 0 ? RestartRequired : FailedRestartRequired; }
@@ -224,7 +220,6 @@ public static class SetupFlow
     /// What a run the app itself started (<c>/startedbyapp</c>) does when nothing refuses the job. The person chose to install in the app,
     /// so an update starts at once. Anything else is not what they chose, so its page asks.
     /// </summary>
-    /// <param name="found">What Burn found.</param>
     /// <param name="programThere">The app's program is where the setup installs it.</param>
     public static StartedByApp ByTheApp(SetupDetection found, bool programThere)
     {

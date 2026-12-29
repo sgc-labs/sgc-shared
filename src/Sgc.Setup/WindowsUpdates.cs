@@ -16,11 +16,10 @@ namespace Sgc.Setup;
 
 /// <summary>
 /// Refuses a Windows 10 that lacks the CET fix. .NET 9 and later mark apps as shadow-stack (CET) compatible, and on a CET-capable processor
-/// the runtime ends the app before any of its code runs if ntdll.dll is too old. The apps cannot report this, so setup checks before
-/// installing anything, on every processor. Builds 19041 to 19045 share one ntdll.dll and one update number (UBR), and updates are
-/// cumulative, so one number divides them (<see cref="LeastUpdate"/>). Neither an MSI launch condition (it reads a DWORD as text, such as
-/// "#6456") nor a bundle condition can compare the UBR as a number, so it is done in code. Any other build, or a missing or non-numeric
-/// value, passes.
+/// an older ntdll.dll ends the app before any of its code runs. The app cannot report this, so setup checks first, on every processor.
+/// Builds 19041 to 19045 share one ntdll.dll and one update number (UBR), and updates are cumulative, so one number divides them
+/// (<see cref="LeastUpdate"/>). It is done in code because neither an MSI launch condition (it reads a DWORD as text, such as "#6456") nor
+/// a bundle condition can compare the UBR as a number. Any other build, or a missing or non-numeric value, passes.
 /// </summary>
 public static class WindowsUpdates
 {
@@ -28,14 +27,13 @@ public static class WindowsUpdates
     public const int FirstBuild = 19041, LastBuild = 19045;
 
     /// <summary>
-    /// The least update number let through. No Microsoft page names the first fixed ntdll.dll; revision 5007 is known to have the fix. It
-    /// came with the update of 8 October 2024 (KB5044273, number 5011). The update before it is number 4957, so any value from 4958 to 5011
-    /// divides the same updates.
+    /// No Microsoft page names the first fixed ntdll.dll; revision 5007 is known to have the fix. It came with the update of 8 October 2024
+    /// (KB5044273, number 5011). The update before it is number 4957, so any value from 4958 to 5011 divides the same updates.
     /// </summary>
     public const int LeastUpdate = 5007;
 
     /// <summary>
-    /// Where Windows keeps its build (<c>CurrentBuildNumber</c>, text) and update number (<c>UBR</c>, a number), under HKEY_LOCAL_MACHINE.
+    /// Under HKEY_LOCAL_MACHINE: Windows' build (<c>CurrentBuildNumber</c>, text) and update number (<c>UBR</c>, a number).
     /// </summary>
     public const string RegistryKey = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
 
@@ -45,27 +43,23 @@ public static class WindowsUpdates
     /// </summary>
     public const int FirstSupportedBuild = 14393;
 
-    /// <summary>
-    /// Windows Update in Windows' Settings (Microsoft Learn, "Launch the Windows Settings app": ms-settings:windowsupdate).
-    /// </summary>
+    /// <summary>Windows Update in Windows' Settings (Microsoft Learn, "Launch the Windows Settings app").</summary>
     public const string SettingsPage = "ms-settings:windowsupdate";
 
     /// <summary>
-    /// Whether this build (such as 19045) and update number (such as 6456) lack the fix. Null means Windows gave no value; it passes.
+    /// This build (such as 19045) and update number (such as 6456) lack the fix. Null means Windows gave no value; it passes.
     /// </summary>
     public static bool Missing(int? build, int? update) => build is >= FirstBuild and <= LastBuild && update is { } u && u < LeastUpdate;
 
     /// <summary>
-    /// Whether a Windows with this build is older than any the apps start on (<see cref="FirstSupportedBuild"/>). Null is a value Windows
-    /// did not give, and passes.
+    /// This build, such as 9600 (Windows 8.1), is older than any the apps start on. Null means Windows gave no value; it passes.
     /// </summary>
-    /// <param name="build">The build, such as 9600 (Windows 8.1).</param>
     public static bool TooOld(int? build) => build is { } b && b < FirstSupportedBuild;
 
-    /// <summary>Whether this PC lacks the fix, from the 64-bit registry as it is.</summary>
+    /// <summary>From the 64-bit registry.</summary>
     public static bool MissingOnThisPc() => Read((build, update) => Missing(build, update));
 
-    /// <summary>Whether this PC's Windows is older than any the apps start on, from the 64-bit registry as it is.</summary>
+    /// <summary>From the 64-bit registry.</summary>
     public static bool TooOldOnThisPc() => Read((build, _) => TooOld(build));
 
     private static bool Read(Func<int?, int?, bool> judge)
@@ -83,7 +77,6 @@ public static class WindowsUpdates
     }
 
     /// <summary>A registry value as a number: a DWORD as it is, text of plain digits as that number, anything else null.</summary>
-    /// <param name="value">The value.</param>
     internal static int? Number(object? value) => value switch
     {
         int n => n,

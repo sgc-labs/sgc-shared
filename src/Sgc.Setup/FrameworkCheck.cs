@@ -29,19 +29,16 @@ internal static class FrameworkCheck
     /// </summary>
     internal const int MinimumRelease = 528040;
 
-    /// <summary>
-    /// Microsoft's page for .NET Framework 4.8's runtime (dotnet.microsoft.com), which the setup offers to open where it is missing.
-    /// </summary>
+    /// <summary>Microsoft's page for .NET Framework 4.8's runtime.</summary>
     internal const string DownloadPage = "https://dotnet.microsoft.com/download/dotnet-framework/net48";
 
-    /// <summary>Whether 4.8 is missing: no <c>Release</c> value, or one below <see cref="MinimumRelease"/>.</summary>
     /// <param name="release">The <c>Release</c> value, or null when there is none.</param>
     internal static bool IsMissing(int? release) => release is not >= MinimumRelease;
 
     /// <summary>
-    /// The <c>Release</c> value under <c>HKLM\SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full</c>, or null when there is none. Reads the
-    /// 64-bit view: a 32-bit program on 64-bit Windows would see the key under WOW6432Node. On .NET 11 nothing is read: that build is never
-    /// a setup program.
+    /// The value under <c>HKLM\SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full</c>, or null when there is none. Reads the 64-bit view: a
+    /// 32-bit program on 64-bit Windows would see the key under WOW6432Node. On .NET 11 nothing is read: that build is never a setup
+    /// program.
     /// </summary>
     internal static int? ReadRelease()
     {

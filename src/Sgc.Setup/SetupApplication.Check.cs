@@ -43,7 +43,6 @@ public sealed partial class SetupApplication
         }
     }
 
-    /// <inheritdoc />
     protected override void OnDetectBegin(DetectBeginEventArgs args)
     {
         ArgumentNullException.ThrowIfNull(args);
@@ -51,7 +50,6 @@ public sealed partial class SetupApplication
         _thisInstalled = args.RegistrationType == RegistrationType.Full;
     }
 
-    /// <inheritdoc />
     protected override void OnDetectRelatedBundle(DetectRelatedBundleEventArgs args)
     {
         ArgumentNullException.ThrowIfNull(args);
@@ -62,7 +60,6 @@ public sealed partial class SetupApplication
         Log($"found version {args.Version} installed ({(order < 0 ? "newer" : order > 0 ? "older" : "the same")})");
     }
 
-    /// <inheritdoc />
     protected override void OnDetectRelatedMsiPackage(DetectRelatedMsiPackageEventArgs args)
     {
         ArgumentNullException.ThrowIfNull(args);
@@ -73,7 +70,6 @@ public sealed partial class SetupApplication
             + $"{(earlier ? ": an earlier version this replaces" : "")}");
     }
 
-    /// <inheritdoc />
     protected override void OnDetectComplete(DetectCompleteEventArgs args)
     {
         ArgumentNullException.ThrowIfNull(args);

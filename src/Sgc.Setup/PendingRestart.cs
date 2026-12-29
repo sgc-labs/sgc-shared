@@ -30,14 +30,13 @@ public static class PendingRestart
     private static readonly string[] Temporary = [".tmp", ".rbf"];
 
     /// <summary>
-    /// Whether a file inside <paramref name="folder"/> waits for a restart. An entry whose file is not there holds nobody up:
-    /// what it would do to a new file, <see cref="LosesFilesIn"/> says after the job. A list that cannot be read counts as empty.
+    /// A file inside <paramref name="folder"/> (the app's own, full path) waits for a restart. An entry whose file is not there holds
+    /// nobody up: what it would do to a new file, <see cref="LosesFilesIn"/> says after the job. A list that cannot be read counts as
+    /// empty.
     /// </summary>
-    /// <param name="folder">The full path of the app's own folder.</param>
     public static bool WaitsForFilesIn(string folder) => WaitingIn(Read(), folder).Any(File.Exists);
 
-    /// <summary>Whether the restart takes away a file that is inside <paramref name="folder"/> now, or may, and puts none there.</summary>
-    /// <param name="folder">The full path of the app's own folder.</param>
+    /// <summary>The restart takes away a file that is inside <paramref name="folder"/> now, or may, and puts none there.</summary>
     public static bool LosesFilesIn(string folder)
     {
         List<PendingMove> list = Read();
@@ -73,7 +72,7 @@ public static class PendingRestart
         return gone;
     }
 
-    /// <summary>Whether an entry names <paramref name="folder"/> in a way that cannot be read with certainty.</summary>
+    /// <summary>An entry names <paramref name="folder"/> in a way that cannot be read with certainty.</summary>
     internal static bool AnyUnclear(IEnumerable<PendingMove> list, string folder)
     {
         string inside = Inside(folder);

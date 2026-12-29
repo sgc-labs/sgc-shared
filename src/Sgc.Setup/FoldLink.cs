@@ -27,10 +27,9 @@ internal sealed class FoldLink : Button
 {
     private bool _isOpen;
 
-    /// <summary>Raised when it opened or closed, by the person or by the window.</summary>
+    /// <summary>It opened or closed, by the person or by the window.</summary>
     internal event EventHandler? Turned;
 
-    /// <summary>Whether what it opens is on show.</summary>
     internal bool IsOpen
     {
         get => _isOpen;
@@ -45,14 +44,12 @@ internal sealed class FoldLink : Button
         }
     }
 
-    /// <inheritdoc />
     protected override void OnClick()
     {
         base.OnClick();
         IsOpen = !IsOpen;
     }
 
-    /// <inheritdoc />
     protected override AutomationPeer OnCreateAutomationPeer() => new Peer(this);
 
     private sealed class Peer(FoldLink owner) : ButtonAutomationPeer(owner), IExpandCollapseProvider
