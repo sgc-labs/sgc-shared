@@ -26,7 +26,7 @@ public sealed class SettingsStore
     public const string StandardInUse =
         "Your saved settings could not be read, so the standard ones are in use. Changes are not being saved.";
 
-    /// <summary>Said by <see cref="Unreadable"/> when the file stopped being readable after that.</summary>
+    /// <summary>Said by <see cref="Unreadable"/> when the file cannot be read now, but was read or saved before.</summary>
     public const string NotBeingSaved = "Your settings file cannot be read, so changes are not being saved.";
 
     /// <summary>The button beside <see cref="Unreadable"/>, which does <see cref="Fix"/>.</summary>
@@ -148,8 +148,8 @@ public sealed class SettingsStore
 
     /// <summary>
     /// Picks up edits made to the file-only settings while the app runs, so a save does not put the old values back. After a
-    /// <see cref="Load"/> that failed, or found nothing, a file that is there now waits for the next <see cref="Load"/>: its other settings
-    /// are not known here, and a save would replace them.
+    /// <see cref="Load"/> that failed, or a first one that found nothing, a file that holds something now waits for the next
+    /// <see cref="Load"/>: its other settings are not known here, and a save would replace them.
     /// </summary>
     public void SyncFileOnlyKeys()
     {

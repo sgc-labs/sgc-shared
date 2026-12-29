@@ -47,7 +47,7 @@ public sealed record TrafficTime(DateTime At, string Words)
 }
 
 /// <param name="Name">The list's name to a screen reader, such as "Data by day".</param>
-/// <param name="Room">How many stretches there is room for. Fewer start from the left, so a bar never changes its width.</param>
+/// <param name="Room">How many stretches there is room for. Fewer stand at the right, so a bar never changes its width.</param>
 /// <param name="Page">How many Page Up and Page Down go.</param>
 /// <param name="Each">How long one is, for the scale: "a day", "in 5 min".</param>
 /// <param name="Times">Oldest first, with none missing between them.</param>
@@ -76,7 +76,7 @@ public sealed record TrafficSpan(string Name, int Room, int Page, string Each, I
 }
 
 /// <summary>
-/// Data over time as bars both ways from one line and, when it was measured, how fast the internet answered under them.
+/// Data over time as bars both ways from one line and, under them, how fast the internet answered, when that was measured.
 /// <para>One stretch at a time is put in words: the one pointed at, else the one the keyboard is on, else <see cref="TrafficSpan.AtRest"/>
 /// or the one chosen last. To the keyboard and a screen reader it is one list.</para>
 /// </summary>

@@ -49,7 +49,7 @@ public sealed class PersonalValues
     /// now), then the key and the one above it where nothing is left in them. An account whose keys cannot be opened is passed over, and no
     /// registry link is followed. Never throws.
     /// </summary>
-    /// <returns>How many accounts had any of them.</returns>
+    /// <returns>How many accounts had any of them removed.</returns>
     public int RemoveFromLoadedAccounts(RegistryKey users)
     {
         ArgumentNullException.ThrowIfNull(users);

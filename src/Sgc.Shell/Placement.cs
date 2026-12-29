@@ -166,8 +166,9 @@ public static class Placement
     }
 
     /// <summary>
-    /// The window's normal rectangle, in device pixels. RestoreBounds, not Windows' WINDOWPLACEMENT, whose workspace coordinates would make
-    /// a window creep when the taskbar is at the top.
+    /// Where the window is (a snapped one as snapped), or was before it was maximised or minimised, in device pixels. In the second case
+    /// from RestoreBounds, not Windows' WINDOWPLACEMENT, whose workspace coordinates would make a window creep when the taskbar is at the
+    /// top.
     /// </summary>
     private static PixelRect? BoundsOf(Window window)
     {

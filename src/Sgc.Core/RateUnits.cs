@@ -48,7 +48,7 @@ public static class RateUnits
 
     public const int TopLevel = 2;
 
-    /// <summary>The most a figure shows. Only the top unit reaches it: below that, a larger reading picks its unit outright.</summary>
+    /// <summary>The most a figure shows. Only the top unit is held at it: below that, a larger reading picks its unit outright.</summary>
     public const double MostShown = 9999;
 
     // The edges of what a figure prints, compared on the 15-digit decimal that is printed (FrameworkNumber.ToDecimal):
@@ -90,7 +90,10 @@ public static class RateUnits
         return "Mbps";
     }
 
-    /// <summary>The unit of a figure that does not step, such as an alert level: Mbps or MB/s in Automatic.</summary>
+    /// <summary>
+    /// The unit of a figure that does not step, such as an alert level: Mbps or MB/s in Automatic, as <see cref="Formats.ConvertRate"/>
+    /// converts.
+    /// </summary>
     public static string LabelNow(string? unit)
     {
         RateFamily? f = FamilyOf(unit);

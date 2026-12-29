@@ -127,8 +127,8 @@ public sealed class KeepAwake
     }
 
     /// <summary>
-    /// Puts each noted time back where the PC still never sleeps, and drops the note. Any other time was chosen since, so it stays. The
-    /// plan in use never changes. A note whose time could not be put back is kept.
+    /// Puts each noted time back where the PC still never sleeps, and drops the note. Any other time was chosen since, so it stays. Which
+    /// plan is in use never changes. A note whose time could not be put back is kept.
     /// </summary>
     public KeepAwakeResult PutBack() => PutBack(null);
 
@@ -183,7 +183,7 @@ internal interface IPowerPlans
     /// <exception cref="Win32Exception">Windows does not say.</exception>
     Guid Active();
 
-    /// <summary>By a policy, while plugged in.</summary>
+    /// <summary>Whether a policy sets when the PC goes to sleep while plugged in.</summary>
     bool IsSetByOrganisation();
 
     /// <summary>The seconds until the PC goes to sleep while plugged in, 0 for never; null when there is no such plan.</summary>

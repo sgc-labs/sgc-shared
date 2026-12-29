@@ -15,8 +15,9 @@ using System.Runtime.InteropServices;
 namespace Sgc.Shell;
 
 /// <summary>
-/// A window's invisible borders, there to be grabbed for sizing: how far the rectangle Windows gives (GetWindowRect) and WPF's Left, Top
-/// and size reach beyond the frame a person sees. In the units Windows gives this thread its rectangle in: device pixels in the apps.
+/// A window's invisible borders, there to be grabbed for sizing, but also on a window that cannot be sized: how far the rectangle Windows
+/// gives (GetWindowRect) and WPF's Left, Top and size reach beyond the frame a person sees. In the units Windows gives this thread its
+/// rectangle in: device pixels in the apps.
 /// </summary>
 internal readonly record struct HiddenBorder(int Left, int Top, int Right, int Bottom)
 {

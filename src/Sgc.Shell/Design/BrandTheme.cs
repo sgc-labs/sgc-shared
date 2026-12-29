@@ -122,7 +122,7 @@ public static class BrandTheme
         if (Contrast.IsHighContrastSetting(e)) { WindowsChanged(); }
     }
 
-    /// <summary>Theme or high contrast: Windows' own messages end here too.</summary>
+    /// <summary>Has every follower look again at the theme and high contrast. Windows' own messages call this too.</summary>
     internal static void WindowsChanged()
     {
         Follower[] followers;

@@ -39,8 +39,9 @@ public static class ModalOwner
     public static bool IsHeld(Window? window) => window is not null && Held.TryGetValue(window, out State? state) && state.Holds > 0;
 
     /// <summary>
-    /// Switches off every visible app window until disposed, then puts them back, with the keyboard back in <paramref name="owner"/>. Holds
-    /// nest per window and end in any order. If one window cannot be put back the others still are, and the first error is rethrown.
+    /// Switches off every visible app window until disposed, then puts them back, with the keyboard back in <paramref name="owner"/>. Call
+    /// it before the new window is shown, or that one is switched off too. Holds nest per window and end in any order. If one window cannot
+    /// be put back the others still are, and the first error is rethrown.
     /// </summary>
     public static IDisposable Hold(Window? owner)
     {

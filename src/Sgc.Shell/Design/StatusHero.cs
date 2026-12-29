@@ -162,7 +162,10 @@ public sealed class StatusHero : Control
         });
     }
 
-    /// <summary>Says the state when the window comes up: a screen reader reads only its title and the control in focus.</summary>
+    /// <summary>
+    /// Says the state when the window comes up: a screen reader reads only its title and the control in focus. A statement that is first
+    /// shown in a window already open is announced by whoever shows it.
+    /// </summary>
     private void FollowWindow()
     {
         Window? window = Window.GetWindow(this);

@@ -18,7 +18,7 @@ namespace Sgc.Shell.Design;
 
 /// <summary>
 /// Colours a window's title bar as what is under it (Windows 11, build 22000 and later). Windows 10 version 2004 and later gets Windows'
-/// own title bar, dark in the dark theme. Older Windows and high contrast are left alone.
+/// own title bar, dark in the dark theme. Older Windows is left alone; in high contrast the colours are set back to Windows' own.
 /// </summary>
 public static class BrandTitleBar
 {

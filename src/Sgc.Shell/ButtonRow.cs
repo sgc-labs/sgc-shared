@@ -51,7 +51,7 @@ public sealed class ButtonRow : Panel
             new FrameworkPropertyMetadata(false,
                 FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsArrange));
 
-    /// <summary>Lines right under each other, for words and links.</summary>
+    /// <summary>Lines right under each other, for words and links; under a line with a link, <see cref="UnderLinks"/> apart.</summary>
     public bool ClosedUp
     {
         get => (bool)GetValue(ClosedUpProperty);

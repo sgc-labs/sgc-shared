@@ -199,7 +199,7 @@ public static partial class TextScale
                 return next;
             }
 
-            /// <summary>Takes a size as someone's choice when it is not what was last set.</summary>
+            /// <summary>Takes the first size, and a later one that is <paramref name="chosen"/> and not what was last set.</summary>
             internal void Note(double current, double applied, bool chosen)
             {
                 if (double.IsNaN(current) || double.IsInfinity(current)) { return; }

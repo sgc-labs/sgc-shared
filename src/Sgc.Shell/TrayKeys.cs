@@ -19,8 +19,9 @@ using System.Windows.Threading;
 namespace Sgc.Shell;
 
 /// <summary>
-/// The keyboard on a tray icon (DESIGN_SYSTEM.md, section 8). Windows 10 has messages of its own for it (Shell_NotifyIcon) and sends Enter
-/// twice; Windows 11 sends the mouse's (seen on build 26300, not documented). This takes both kinds and acts once for each press.
+/// The keyboard on a tray icon (DESIGN_SYSTEM.md, section 8). Windows 10 has messages of its own for it (Shell_NotifyIcon), which the
+/// apps' tray package does not act on, and sends Enter twice; Windows 11 sends the mouse's (seen on build 26300, not documented). This
+/// takes both kinds and acts once for each press.
 /// </summary>
 /// <remarks>
 /// The app hands on five events of its <c>TaskbarIcon</c>: <c>TrayLeftMouseUp</c> to <see cref="Click"/>, <c>TrayKeyboardKeySelect</c> to

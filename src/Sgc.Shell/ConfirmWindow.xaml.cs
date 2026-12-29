@@ -33,7 +33,7 @@ public partial class ConfirmWindow : Window
     /// <summary>Said for the shield (<see cref="ConfirmCopy.AsksForPermission"/>), which is drawn and never spoken.</summary>
     public const string AsksForPermissionHelp = "Windows asks for your permission.";
 
-    /// <summary>Said for the other button, unless the copy has words of its own (<see cref="ConfirmCopy.NoHelp"/>).</summary>
+    /// <summary>Said for the button that changes nothing, unless the copy has its own words (<see cref="ConfirmCopy.NoHelp"/>).</summary>
     public const string ChangesNothingHelp = "Changes nothing.";
 
     public const string ClosesNoticeHelp = "Closes this message.";

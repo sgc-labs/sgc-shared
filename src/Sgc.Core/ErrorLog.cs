@@ -46,7 +46,8 @@ public sealed class ErrorLog
     }
 
     /// <summary>
-    /// The app's folder under %APPDATA%, else under Windows' Roaming folder. Empty when neither is a full path, and then no log is written.
+    /// The app's folder under %APPDATA%, or under Windows' Roaming folder when that is not set. Empty when the one used is not a full path,
+    /// and then no log is written.
     /// </summary>
     /// <param name="folderName">One plain folder name, never a path.</param>
     public static string AppDirFor(string folderName) =>
