@@ -125,6 +125,58 @@ public sealed class HistoryStoreTests : IDisposable
         Assert.StartsWith("loading history (not saving): ", _logged[0]);
     }
 
+    [Theory]
+    [InlineData("not json")]
+    [InlineData(null)]
+    public void ABackupThatCannotBeReadIsNotSavedOver(string? main)
+    {
+        HistoryStore h = NewStore();
+        h.Add(1000, 200, 0, 0, 0, 0, _t0);
+        string good = h.ToJson();
+        Directory.CreateDirectory(_dir);
+        File.WriteAllText(_path + ".bak", good);
+        if (main is not null) { File.WriteAllText(_path, main); }
+        h = NewStore();
+        h.Waits = false;
+        using (new FileStream(_path + ".bak", FileMode.Open, FileAccess.Read, FileShare.None)) { h.Load(); }
+        Assert.Equal((true, false), (h.LoadFailed, h.WasDamaged));
+        Assert.StartsWith("loading history (not saving): ", Assert.Single(_logged));
+        Assert.Contains("history.json.bak", _logged[0]);
+
+        h.Add(1, 1, 0, 0, 0, 0, _t0);
+        h.Save();
+        h.Save();                                            // with no file there, the second save would make the first one the .bak
+        Assert.Equal(good, File.ReadAllText(_path + ".bak"));
+        Assert.Equal(main, File.Exists(_path) ? File.ReadAllText(_path) : null);
+        Assert.Empty(Directory.GetFiles(_dir, "history.json.damaged-*"));
+
+        h = NewStore();
+        h.Load();                                            // the next start
+        Assert.Equal((false, main is not null), (h.LoadFailed, h.WasDamaged));
+        Assert.Equal(1000, h.Days[Today][0]);
+    }
+
+    [Fact]
+    public void SavingGoesOnFromTheBackup()
+    {
+        HistoryStore h = NewStore();
+        h.Add(1000, 200, 0, 0, 0, 0, _t0);
+        Directory.CreateDirectory(_dir);
+        File.WriteAllText(_path + ".bak", h.ToJson());
+        File.WriteAllText(_path, "not json");
+        h = NewStore();
+        h.Load();
+        Assert.Equal((false, true), (h.LoadFailed, h.WasDamaged));
+        Assert.Single(Directory.GetFiles(_dir, "history.json.damaged-*"));
+
+        h.Add(1, 1, 0, 0, 0, 0, _t0);
+        h.Save();
+        h = NewStore();
+        h.Load();
+        Assert.Equal((false, false), (h.LoadFailed, h.WasDamaged));
+        Assert.Equal(1001, h.Days[Today][0]);
+    }
+
     [Fact]
     public void WithoutACopyTheLogDoesNotSayThereIsOne()
     {

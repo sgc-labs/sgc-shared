@@ -74,10 +74,15 @@ public sealed partial class HistoryStore
     /// <summary>Something is not yet saved, or a save failed.</summary>
     public bool Dirty { get; set; }
 
-    /// <summary>The file was there but could not be read (locked, no permission). <see cref="Save"/> then never overwrites it.</summary>
+    /// <summary>
+    /// The file could not be read (locked, no permission), or it was damaged or gone and the .bak could not be read. <see cref="Save"/>
+    /// then writes neither.
+    /// </summary>
     public bool LoadFailed { get; set; }
 
-    /// <summary>True when the file was damaged: the figures are those of the save before, or none.</summary>
+    /// <summary>
+    /// True when the file was damaged: the figures are those of the save before, or none. False while <see cref="LoadFailed"/>.
+    /// </summary>
     public bool WasDamaged { get; set; }
 
     /// <summary>True while a background save has been started and not yet collected by <see cref="CompleteSave"/>.</summary>
@@ -357,8 +362,9 @@ public sealed partial class HistoryStore
     }
 
     /// <summary>
-    /// A file that cannot be read is left alone, and <see cref="LoadFailed"/> stops any save over it. A damaged one is copied to a dated
-    /// '.damaged-' name and the .bak is tried; failing that the history starts empty.
+    /// A file that cannot be read is left alone, and <see cref="LoadFailed"/> stops any save over it. For one that is damaged or gone the
+    /// .bak is read, and a .bak that cannot be read stops the saves too; the figures held then stay as they are. Else a damaged file is
+    /// copied to a dated '.damaged-' name, and the history is that of the .bak, or empty when that is damaged or not there.
     /// </summary>
     public void Load()
     {
@@ -385,7 +391,18 @@ public sealed partial class HistoryStore
             return;
         }
         catch (Exception) { /* damaged, or not there: the backup is next */ }
-        // the main file is damaged: keep a dated copy, then try the backup from the save before
+        string? before = null;
+        try
+        {
+            if (File.Exists(bak)) { before = ReadTextRetry(bak); }
+        }
+        catch (Exception ex)
+        {
+            // the next saves would replace it. No copy yet: an app may load again and again until it can be read
+            LoadFailed = true;
+            _logError?.Invoke("loading history (not saving)", ex);
+            return;
+        }
         WasDamaged = text is not null;
         bool copied = false;
         try
@@ -399,7 +416,7 @@ public sealed partial class HistoryStore
         catch (Exception) { /* the copy is a courtesy; loading goes on without it */ }
         try
         {
-            Import(ReadTextRetry(bak));
+            Import(before ?? throw new InvalidDataException("no save before"));
             Limit();
             if (WasDamaged) { _logError?.Invoke(Damaged(), new InvalidDataException("the save before is in use")); }
         }
