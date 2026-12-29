@@ -183,7 +183,9 @@ The tests that need administrator rights are marked `[ElevatedFact]`.
 | GitHub's Windows Server 2025 machine, which runs tests as an administrator | The library's at every build. On 24 Dec 2026, commit `9e06abb9`: 2,116 passed, none failed |
 | Windows 10 (19045) and Windows 11 (26300), test machines | Puddle Jumper's, 21 Dec 2026, commit `455dffe`: 1,671 passed, 8 skipped, none failed, on each |
 | A Windows 11 PC | Puddle Jumper's, 5 Dec 2026: 1,032 passed, 4 skipped, none failed |
-| Windows 10 or 11 | The library's own have not been run there with administrator rights. Run them with `tests/Run-ElevatedTests.ps1`, which takes only a .NET SDK installed in Program Files |
+| Windows 10 and Windows 11, test machines | For Puddle Jumper 0.9.3, 29 Dec 2026, commit `c0e51ae6`: 45 of its own and 22 of the library's passed, none failed, on each |
+
+Run the library's own with `tests/Run-ElevatedTests.ps1`, which takes only a .NET SDK installed in Program Files.
 
 ## Gaps that remain
 - **The helper can be started without the launcher.** Any program of the person's may ask Windows to run `<App>.Elevated.Helper.exe` as administrator. The person's variables then reach it, and so do the .NET host's own options, such as `--depsfile`, which can make it load a library from a folder of theirs. The prompt names that file, where the app's own names `<App>.Elevated.exe`, but it can come just when the person expects one: a program of theirs can write code into the app. No check inside the helper can prevent this.
