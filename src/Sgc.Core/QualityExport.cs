@@ -17,17 +17,23 @@ using System.Text.RegularExpressions;
 namespace Sgc.Core;
 
 /// <summary>
-/// Outages and connection quality in the CSV export and in Copy as text, for a complaint to a provider. CSV numbers and dates are in the
-/// invariant culture, empty where nothing was recorded; text is in the current culture with en-AU dates.
+/// Outages and connection quality in the CSV export and in Copy as text, for a complaint to a provider. CSV marks are those of the
+/// <see cref="CsvFormat"/> given, dates are always the same, and a cell is empty where nothing was recorded; text is in the current culture
+/// with en-AU dates.
 /// <para>The quality columns come after the older ones, so a spreadsheet built on an earlier file keeps working. The monitor app's file is
 /// the relay app's without the Tor, clients and relays columns, with the same 'pc_' names. Outage minutes are empty for a day without
 /// probes or older than the 30 days outages are kept. The outage list is a file of its own, so each file stays one table a spreadsheet can
 /// sort. 'local network' outages (the router did not answer) are written 'router'. An outage over midnight is split between its days, in
 /// the local time zone given.</para>
+/// <para>Time without a network (<see cref="NotConnected"/>) is in the outage list only: it is nobody's failure, so no total here has it and no
+/// text for a provider.</para>
 /// </summary>
 public static partial class QualityExport
 {
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+
+    /// <summary>The kind of an outage in which the PC had no network at all, as with Wi-Fi off or the cable out.</summary>
+    public const string NotConnected = "not connected";
 
     /// <summary>The daily file's columns in the relay app (with the Tor relay's).</summary>
     public const string ChappaaiDailyHeader =
@@ -56,7 +62,10 @@ public static partial class QualityExport
         _ => kind,
     };
 
-    /// <summary>The outages inside the local day of <paramref name="day"/>: how many touch it, and the seconds of them inside it.</summary>
+    /// <summary>
+    /// The outages inside the local day of <paramref name="day"/>, those without a network left out: how many touch it, and the seconds of
+    /// them inside it.
+    /// </summary>
     public static (int Count, double Seconds) OutagesOn(IReadOnlyList<Outage> outages, DateTime day, TimeZoneInfo? zone = null)
     {
         ArgumentNullException.ThrowIfNull(outages);
@@ -66,7 +75,7 @@ public static partial class QualityExport
             to = day.Date == DateTime.MaxValue.Date ? DateTime.MaxValue.Ticks : DayStartUtc(day.Date.AddDays(1), z).Ticks;
         int n = 0;
         double secs = 0;
-        foreach (Outage o in outages)
+        foreach (Outage o in outages.Where(IsOutage))
         {
             // inside the day: overlapping it, or (one of no length) starting in it
             bool inside = o.StartTicks < to && (o.EndTicks > from || (o.EndTicks == o.StartTicks && o.StartTicks >= from));
@@ -87,48 +96,50 @@ public static partial class QualityExport
     /// <param name="relayColumns">True for the relay app's file, with the Tor, clients and relays columns.</param>
     /// <param name="nowUtc">Now, to know which days the outages kept still cover.</param>
     /// <param name="zone">The local time zone; the PC's when left out.</param>
+    /// <param name="format">The file's marks; <see cref="CsvFormat.Plain"/> when left out.</param>
     public static string DailyCsv(IReadOnlyDictionary<string, double[]> days, IReadOnlyList<Outage> outages, bool relayColumns,
-        DateTime nowUtc, TimeZoneInfo? zone = null)
+        DateTime nowUtc, TimeZoneInfo? zone = null, CsvFormat? format = null)
     {
         ArgumentNullException.ThrowIfNull(days);
         ArgumentNullException.ThrowIfNull(outages);
         TimeZoneInfo z = zone ?? TimeZoneInfo.Local;
+        CsvFormat f = format ?? CsvFormat.Plain;
         long kept = nowUtc.AddDays(-30).Ticks;
         var sb = new StringBuilder();
-        sb.Append(relayColumns ? ChappaaiDailyHeader : MalpDailyHeader).Append("\r\n");
+        sb.Append(f.Header(relayColumns ? ChappaaiDailyHeader : MalpDailyHeader));
         int needed = relayColumns ? 6 : 2;
         foreach (string k in days.Keys.Where(k => DayKey().IsMatch(k)).Order(StringComparer.Ordinal))
         {
             double[] d = days[k];
             if (d is null || d.Length < needed) { continue; }
-            sb.Append(k).Append(',').Append(F(d[0], "0")).Append(',').Append(F(d[1], "0"));
-            if (relayColumns)
-            {
-                for (int i = 2; i < 6; i++) { sb.Append(',').Append(F(d[i], "0")); }
-            }
+            List<string> cells = [k, .. d.Take(needed).Select(bytes => f.Number(bytes, "0"))];
             double? lat = AverageLatency(d), loss = LossPercent(d);
-            sb.Append(',').Append(lat is double l ? F(l, "0.#") : string.Empty);
-            sb.Append(',').Append(loss is double p ? F(p, "0.##") : string.Empty);
+            cells.Add(lat is double l ? f.Number(l, "0.#") : string.Empty);
+            cells.Add(loss is double p ? f.Number(p, "0.##") : string.Empty);
             bool real = DateTime.TryParseExact(k, "yyyy-MM-dd", Inv, DateTimeStyles.None, out DateTime date);
             bool known = real && d.Length >= 10 && d[9] > 0 && DayStartUtc(date, z).Ticks >= kept;
-            sb.Append(',').Append(known ? F(OutagesOn(outages, date, z).Seconds / 60, "0.#") : string.Empty);
-            sb.Append("\r\n");
+            cells.Add(known ? f.Number(OutagesOn(outages, date, z).Seconds / 60, "0.#") : string.Empty);
+            sb.Append(f.Row(cells));
         }
         return sb.ToString();
     }
 
     /// <summary>
-    /// The outage CSV: each outage oldest first, in UTC and local time to the second, its minutes and 'router' or 'internet'.
+    /// The outage CSV: each outage oldest first, in UTC and local time to the second, its minutes and 'router', 'internet' or 'not
+    /// connected'.
     /// </summary>
     /// <param name="outages">The outages, in any order.</param>
     /// <param name="zone">The local time zone; the PC's when left out.</param>
     /// <param name="newestGoesOn">Whether the newest is not over: it has no end then, and its minutes are those so far.</param>
-    public static string OutagesCsv(IReadOnlyList<Outage> outages, TimeZoneInfo? zone = null, bool newestGoesOn = false)
+    /// <param name="format">The file's marks; <see cref="CsvFormat.Plain"/> when left out.</param>
+    public static string OutagesCsv(IReadOnlyList<Outage> outages, TimeZoneInfo? zone = null, bool newestGoesOn = false,
+        CsvFormat? format = null)
     {
         ArgumentNullException.ThrowIfNull(outages);
         TimeZoneInfo z = zone ?? TimeZoneInfo.Local;
+        CsvFormat f = format ?? CsvFormat.Plain;
         var sb = new StringBuilder();
-        sb.Append(OutagesHeader).Append("\r\n");
+        sb.Append(f.Header(OutagesHeader));
         Outage[] ordered = [.. outages.OrderBy(o => o.StartTicks)];
         for (int i = 0; i < ordered.Length; i++)
         {
@@ -136,12 +147,15 @@ public static partial class QualityExport
             bool over = !newestGoesOn || i < ordered.Length - 1;
             var s = new DateTime(o.StartTicks, DateTimeKind.Utc);
             var e = new DateTime(o.EndTicks, DateTimeKind.Utc);
-            sb.Append(s.ToString("yyyy-MM-ddTHH:mm:ssZ", Inv)).Append(',')
-              .Append(Local(s, z).ToString("yyyy-MM-dd HH:mm:ss", Inv)).Append(',')
-              .Append(over ? e.ToString("yyyy-MM-ddTHH:mm:ssZ", Inv) : "").Append(',')
-              .Append(over ? Local(e, z).ToString("yyyy-MM-dd HH:mm:ss", Inv) : "").Append(',')
-              .Append(F((o.EndTicks - o.StartTicks) / 6e8, "0.#")).Append(',')
-              .Append(KindCsv().Replace(Kind(o.Kind), string.Empty)).Append("\r\n");
+            sb.Append(f.Row(
+                [
+                    s.ToString("yyyy-MM-ddTHH:mm:ssZ", Inv),
+                    Local(s, z).ToString("yyyy-MM-dd HH:mm:ss", Inv),
+                    over ? e.ToString("yyyy-MM-ddTHH:mm:ssZ", Inv) : "",
+                    over ? Local(e, z).ToString("yyyy-MM-dd HH:mm:ss", Inv) : "",
+                    f.Number((o.EndTicks - o.StartTicks) / 6e8, "0.#"),
+                    KindCsv().Replace(Kind(o.Kind), string.Empty),
+                ]));
         }
         return sb.ToString();
     }
@@ -152,13 +166,13 @@ public static partial class QualityExport
         (int n, double secs) = OutagesOn(outages, day, zone);
         if (n == 0) { return string.Empty; }
         return n == 1
-            ? "1 outage, " + Minutes(secs)
-            : string.Format(CultureInfo.CurrentCulture, "{0} outages, {1} in all", n, Minutes(secs));
+            ? "1 outage, " + Length(secs)
+            : string.Format(CultureInfo.CurrentCulture, "{0} outages, {1} in all", n, Length(secs));
     }
 
     /// <summary>
-    /// Copy as text's outages of the last 30 days (<see cref="WindowStartUtc"/>), oldest first, one a line: 'Tue 3 Nov 14:05 to 14:27 (22
-    /// min): the router answered, the internet did not'.
+    /// Copy as text's outages of the last 30 days (<see cref="WindowStartUtc"/>), those without a network left out, oldest first, one a
+    /// line: 'Tue 3 Nov 14:05 to 14:27 (22 min): the internet did not answer'.
     /// </summary>
     public static IReadOnlyList<string> OutageLines(IReadOnlyList<Outage> outages, DateTime nowUtc, TimeZoneInfo? zone = null)
     {
@@ -167,12 +181,12 @@ public static partial class QualityExport
         CultureInfo au = CultureInfo.GetCultureInfo("en-AU");
         long cut = WindowStartUtc(nowUtc, z).Ticks;
         var lines = new List<string>();
-        foreach (Outage o in outages.Where(o => InWindow(o, cut)).OrderBy(o => o.StartTicks))
+        foreach (Outage o in outages.Where(o => IsOutage(o) && InWindow(o, cut)).OrderBy(o => o.StartTicks))
         {
             DateTime s = Local(new DateTime(o.StartTicks, DateTimeKind.Utc), z), e = Local(new DateTime(o.EndTicks, DateTimeKind.Utc), z);
             string end = e.Date == s.Date ? e.ToString("HH:mm", au) : e.ToString("ddd d MMM HH:mm", au);
             lines.Add(s.ToString("ddd d MMM HH:mm", au) + " to " + end + " ("
-                + Minutes((o.EndTicks - o.StartTicks) / 1e7) + "): " + Cause(o.Kind));
+                + Length((o.EndTicks - o.StartTicks) / 1e7) + "): " + Cause(o.Kind));
         }
         return lines;
     }
@@ -208,7 +222,7 @@ public static partial class QualityExport
                 worst = (d, loss, lat);
             }
         }
-        List<Outage> inside = outages.Where(o => InWindow(o, cut)).ToList();
+        List<Outage> inside = outages.Where(o => IsOutage(o) && InWindow(o, cut)).ToList();
         if (measured == 0 && inside.Count == 0) { return "Connection quality was not measured in the last 30 days."; }
 
         var sb = new StringBuilder("Connection quality over the last 30 days, measured from this PC: ");
@@ -218,16 +232,16 @@ public static partial class QualityExport
             double Secs(Outage o) => (o.EndTicks - Math.Max(o.StartTicks, cut)) / 1e7;
             int atRouter = inside.Count(o => o.Kind == "local network"), net = inside.Count - atRouter;
             sb.Append(inside.Count == 1 ? "1 outage, " : string.Format(c, "{0} outages, ", inside.Count))
-                .Append(Minutes(inside.Sum(Secs)))
+                .Append(Length(inside.Sum(Secs)))
                 .Append(" in all");
             var where = new List<string>();
-            if (net > 0) { where.Add(string.Format(c, "{0} on the internet side (the router answered, the internet did not)", net)); }
+            if (net > 0) { where.Add(string.Format(c, "{0} on the internet side (the internet did not answer)", net)); }
             if (atRouter > 0) { where.Add(string.Format(c, "{0} at the router (it did not answer)", atRouter)); }
             sb.Append("; ").Append(string.Join(", ", where));
             Outage longest = inside.MaxBy(o => o.EndTicks - o.StartTicks)!;
             DateTime ls = Local(new DateTime(longest.StartTicks, DateTimeKind.Utc), z);
             sb.Append(inside.Count == 1 ? "; it lasted " : "; the longest lasted ")
-              .Append(Minutes((longest.EndTicks - longest.StartTicks) / 1e7))
+              .Append(Length((longest.EndTicks - longest.StartTicks) / 1e7))
               .Append(", from ").Append(ls.ToString("HH:mm", au)).Append(" on ").Append(ls.ToString("ddd d MMM", au)).Append('.');
         }
         if (measured > 0)
@@ -250,14 +264,22 @@ public static partial class QualityExport
         return sb.ToString();
     }
 
-    /// <summary>Whole minutes in words, as a list of outages has them: '22 min', or 'under 1 min' below a minute.</summary>
-    private static string Minutes(double seconds) =>
-        seconds < 60 ? "under 1 min" : FrameworkNumber.Format(Math.Floor(seconds / 60), "N0", CultureInfo.CurrentCulture) + " min";
+    /// <summary>How long an outage was, in words and cut to whole minutes: 'under 1 min', '22 min', '1 h', '1 h 5 min'.</summary>
+    public static string Length(double seconds)
+    {
+        if (seconds < 60) { return "under 1 min"; }
+        double minutes = Math.Floor(seconds / 60), hours = Math.Floor(minutes / 60), rest = minutes - (60.0 * hours);
+        string min = FrameworkNumber.Format(rest, "0", Inv) + " min";
+        if (hours < 1) { return min; }
+        return FrameworkNumber.Format(hours, "N0", CultureInfo.CurrentCulture) + " h" + (rest < 1 ? string.Empty : " " + min);
+    }
+
+    private static bool IsOutage(Outage o) => o.Kind != NotConnected;
 
     private static string Cause(string? kind) => kind switch
     {
         "local network" => "the router did not answer",
-        "internet" => "the router answered, the internet did not",
+        "internet" => "the internet did not answer",
         _ => kind ?? string.Empty,
     };
 
@@ -287,8 +309,6 @@ public static partial class QualityExport
         for (int i = 0; i < 24 * 4 && zone.IsInvalidTime(t); i++) { t = t.AddMinutes(15); }
         return TimeZoneInfo.ConvertTimeToUtc(t, zone);
     }
-
-    private static string F(double value, string format) => FrameworkNumber.Format(value, format, Inv);
 
     /// <summary>A day key: 'yyyy-MM-dd' in ASCII digits, nothing before or after (not even a line end).</summary>
     [GeneratedRegex(@"\A[0-9]{4}-[0-9]{2}-[0-9]{2}\z")]

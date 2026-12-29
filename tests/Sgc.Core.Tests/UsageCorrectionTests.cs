@@ -168,6 +168,9 @@ public sealed class UsageCorrectionTests : IDisposable
     {
         Assert.NotNull(UsageCorrection.FromJson("{\"periodStart\":\"2026-11-01\",\"setAt\":\"2026-11-01T00:00:00\",\"providerBytes\":5,"
             + "\"countedBytes\":8,\"networkKey\":\"\",\"countService\":true}"));
+        // a month's last day is where a period of the 31st starts and ends
+        Assert.NotNull(UsageCorrection.FromJson("{\"periodStart\":\"2026-02-28\",\"setAt\":\"2026-03-30T23:59:59\",\"providerBytes\":5,"
+            + "\"countedBytes\":8,\"networkKey\":\"\",\"countService\":true}"));
         Assert.NotNull(UsageCorrection.FromJson("{\"periodStart\":\"2026-11-15\",\"setAt\":\"2026-12-14T23:59:59\",\"providerBytes\":5,"
             + "\"countedBytes\":8,\"networkKey\":\"\",\"countService\":true}"));
     }
@@ -195,8 +198,8 @@ public sealed class UsageCorrectionTests : IDisposable
         + "\"networkKey\":null,\"countService\":true}")]
     [InlineData("{\"periodStart\":\"2026-11-01\",\"setAt\":\"2026-11-05T14:20:07\",\"providerBytes\":5,\"countedBytes\":8,"
         + "\"networkKey\":\"\",\"countService\":\"true\"}")]
-    // no period starts on the 29th
-    [InlineData("{\"periodStart\":\"2026-11-29\",\"setAt\":\"2026-12-05T14:20:07\",\"providerBytes\":5,\"countedBytes\":8,"
+    // the longest period from the 29th was over
+    [InlineData("{\"periodStart\":\"2026-11-29\",\"setAt\":\"2026-12-29T00:00:00\",\"providerBytes\":5,\"countedBytes\":8,"
         + "\"networkKey\":\"\",\"countService\":true}")]
     // no month comes after it
     [InlineData("{\"periodStart\":\"9999-12-01\",\"setAt\":\"9999-12-05T14:20:07\",\"providerBytes\":5,\"countedBytes\":8,"
