@@ -44,7 +44,7 @@ public sealed class FilledButtonTests
             {
                 for (int across = 0; across < deep; across++)
                 {
-                    int off = int.MaxValue;
+                    int off = 3 * byte.MaxValue;
                     for (int i = 0; i < deep; i++)
                     {
                         int now = Off(seen.At(x + (dx * (across + i)), y + (dy * i)), fill);
