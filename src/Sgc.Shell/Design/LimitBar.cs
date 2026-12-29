@@ -15,26 +15,22 @@ using System.Windows.Controls;
 
 namespace Sgc.Shell.Design;
 
-/// <summary>How much of a limit is used, in percent: <c>Accent</c>, <c>Warning</c> from 80 and <c>Problem</c> from 100.</summary>
+/// <summary>How much of a limit is used, in percent, in the colour of its <see cref="Level"/>.</summary>
 public sealed class LimitBar : ProgressBar
 {
-    /// <summary>From here it is nearly used up.</summary>
     public const double Nearly = 80;
 
     private static readonly DependencyPropertyKey LevelKey =
         DependencyProperty.RegisterReadOnly(nameof(Level), typeof(LimitLevel), typeof(LimitBar), new PropertyMetadata(LimitLevel.Within));
 
-    /// <summary>Where it stands.</summary>
     public static readonly DependencyProperty LevelProperty = LevelKey.DependencyProperty;
 
-    /// <summary>Creates the bar with its own look.</summary>
     public LimitBar()
     {
         Maximum = 100;
         Style = BrandParts.Style("LimitBar", "TrafficParts.xaml");
     }
 
-    /// <summary>Where it stands.</summary>
     public LimitLevel Level => (LimitLevel)GetValue(LevelProperty);
 
     /// <inheritdoc />
@@ -45,15 +41,13 @@ public sealed class LimitBar : ProgressBar
     }
 }
 
-/// <summary>How near a limit is.</summary>
 public enum LimitLevel
 {
-    /// <summary>Under 80%.</summary>
     Within,
 
     /// <summary>From 80%.</summary>
     Nearly,
 
-    /// <summary>All of it is used, or more.</summary>
+    /// <summary>From 100%.</summary>
     Reached,
 }

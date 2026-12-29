@@ -21,25 +21,23 @@ namespace Sgc.Shell.Design;
 /// <summary>What a <see cref="StatusCard"/> says. Whatever is empty takes no room.</summary>
 public sealed record StatusFacts
 {
-    /// <summary>What it is about, above the state.</summary>
+    /// <summary>The subject, above the state.</summary>
     public string About { get; init; } = string.Empty;
 
     /// <summary>The state in a few words.</summary>
     public string State { get; init; } = string.Empty;
 
-    /// <summary>The state's shape; null for none, while it is not known yet.</summary>
+    /// <summary>Null for no shape, while the state is not known yet.</summary>
     public SummaryLevel? Level { get; init; }
 
-    /// <summary>The figures, one to a row.</summary>
     public IReadOnlyList<TrayFigure> Figures { get; init; } = [];
 
     /// <summary>What to do about it, a sentence or two.</summary>
     public string Advice { get; init; } = string.Empty;
 
-    /// <summary>A second figure of another kind, under a line.</summary>
+    /// <summary>Another kind of figure, under a line.</summary>
     public TrayFigure? Second { get; init; }
 
-    /// <summary>A line about the second figure.</summary>
     public string SecondNote { get; init; } = string.Empty;
 
     /// <summary>What else there is to know, last.</summary>
@@ -59,29 +57,25 @@ public sealed record StatusFacts
 /// </summary>
 public sealed class StatusCard : Control
 {
-    /// <summary>What it says.</summary>
     public static readonly DependencyProperty FactsProperty =
         DependencyProperty.Register(nameof(Facts), typeof(StatusFacts), typeof(StatusCard),
             new PropertyMetadata(new StatusFacts(), OnFacts, static (_, value) => value ?? new StatusFacts()));
 
-    /// <summary>A picture under the figures, or null. A screen reader is not told of it.</summary>
     public static readonly DependencyProperty FootProperty =
         DependencyProperty.Register(nameof(Foot), typeof(UIElement), typeof(StatusCard),
             new PropertyMetadata(null, static (d, _) => ((StatusCard)d).Fill()));
 
     private const double Wide = 280, Widest = 2;
 
-    /// <summary>Creates the card with its own look.</summary>
     public StatusCard()
     {
         Style = BrandParts.Style("StatusCard", "TrafficParts.xaml");
         TextScale.SetFontSize(this, 14);   // only to hear of a new text size
     }
 
-    /// <summary>What it says.</summary>
     public StatusFacts Facts { get => (StatusFacts)GetValue(FactsProperty); set => SetValue(FactsProperty, value); }
 
-    /// <summary>A picture under the figures, or null. A screen reader is not told of it.</summary>
+    /// <summary>A picture under the figures, or null. A screen reader does not meet it.</summary>
     public UIElement? Foot { get => (UIElement?)GetValue(FootProperty); set => SetValue(FootProperty, value); }
 
     /// <inheritdoc />
@@ -107,7 +101,7 @@ public sealed class StatusCard : Control
         ((StatusCard)d).Fill();
     }
 
-    /// <summary>What there is nothing to say of is not there, and its space neither.</summary>
+    /// <summary>What is empty takes no room.</summary>
     private void Fill()
     {
         StatusFacts facts = Facts;

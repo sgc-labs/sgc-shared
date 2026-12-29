@@ -18,46 +18,41 @@ using Sgc.Core;
 namespace Sgc.Shell.Design;
 
 /// <summary>
-/// The first row of a tray menu: the state's shape and words. It is text, not something to choose, so the arrow keys pass it by. A
-/// Separator, because that is the one thing a menu takes as it is without making an item of it.
+/// The first row of a tray menu: the state's shape and words, which the arrow keys pass by. A Separator, because that is the one thing a
+/// menu takes as it is without making an item of it.
 /// </summary>
 public sealed class TrayState : Separator
 {
-    /// <summary>Which shape stands before the words.</summary>
     public static readonly DependencyProperty LevelProperty =
         DependencyProperty.Register(nameof(Level), typeof(SummaryLevel), typeof(TrayState), new PropertyMetadata(SummaryLevel.Paused));
 
-    /// <summary>No shape: the state is not known yet.</summary>
     public static readonly DependencyProperty CheckingProperty =
         DependencyProperty.Register(nameof(Checking), typeof(bool), typeof(TrayState), new PropertyMetadata(false));
 
-    /// <summary>The state in the words of the main window.</summary>
     public static readonly DependencyProperty WordsProperty =
         DependencyProperty.Register(nameof(Words), typeof(string), typeof(TrayState),
             new PropertyMetadata(string.Empty, null, BrandParts.Words));
 
-    /// <summary>Which shape stands before the words.</summary>
     public SummaryLevel Level
     {
         get => (SummaryLevel)GetValue(LevelProperty);
         set => SetValue(LevelProperty, value);
     }
 
-    /// <summary>No shape: the state is not known yet.</summary>
+    /// <summary>The state is not known yet, so it has no shape.</summary>
     public bool Checking
     {
         get => (bool)GetValue(CheckingProperty);
         set => SetValue(CheckingProperty, value);
     }
 
-    /// <summary>The state in the words of the main window.</summary>
+    /// <summary>In the words of the main window.</summary>
     public string Words
     {
         get => (string)GetValue(WordsProperty);
         set => SetValue(WordsProperty, value);
     }
 
-    /// <summary>Creates the row with its own look.</summary>
     public TrayState() => Style = BrandParts.Style("TrayState");
 
     /// <inheritdoc />

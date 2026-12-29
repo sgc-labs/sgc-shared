@@ -16,22 +16,21 @@ using System.Windows.Media;
 namespace Sgc.Shell.Design;
 
 /// <summary>
-/// The bars of <see cref="TrafficChart"/> on the ground, against the sky: download above it, upload below it, on one scale. What is still
-/// counting is paler with a clear edge, in high contrast striped, and what nobody counted is a gap. With no times there is only the sky
-/// with its stars and the ground.
+/// The bars of <see cref="TrafficChart"/>: download above the ground and upload below it, on one scale. What is still counting is paler
+/// with a clear edge, striped in high contrast, and what nobody counted is a gap. With no times there is only the sky with its stars.
 /// </summary>
 internal sealed class TrafficBars : FrameworkElement
 {
     private const double Tall = 104, Ground = 84, LowTall = 74, LowGround = 60, NoneTall = 80, NoneLowTall = 44;
     private const double Share = 0.62, Corner = 2, OutlineWidth = 1.5, LeastMark = 3, HighMark = 2;
 
-    /// <summary>How strong the inside of what is still counting is.</summary>
+    /// <summary>The strength of the inside of what is still counting.</summary>
     private const double Pale = 0.5;
 
-    /// <summary>In high contrast its inside is stripes, this many dots of the screen each and as many between two.</summary>
+    /// <summary>The width of its stripes in high contrast, and of the gaps between them, in dots of the screen.</summary>
     private const double Stripe = 2;
 
-    /// <summary>Narrower than this, the bars stand edge to edge: the space between them would take most of each.</summary>
+    /// <summary>Narrower bars stand edge to edge: the space between them would take most of each.</summary>
     private const double Wide = 6;
 
     public static readonly DependencyProperty DownProperty = Colour(nameof(Down));
@@ -43,7 +42,7 @@ internal sealed class TrafficBars : FrameworkElement
         nameof(Beside), typeof(Thickness), typeof(TrafficBars),
         new FrameworkPropertyMetadata(default(Thickness), FrameworkPropertyMetadataOptions.AffectsRender));
 
-    /// <summary>The faint stars of a dark sky: the share of the width, the way down, how wide, how strong.</summary>
+    /// <summary>The share of the width, the way down, how wide, how strong.</summary>
     private static readonly (double Across, double Down, double Radius, double Strength)[] s_stars =
         [(0.11, 14, 0.8, 0.5), (0.33, 30, 0.6, 0.35), (0.588, 10, 0.9, 0.5), (0.788, 26, 0.7, 0.4), (0.94, 12, 0.8, 0.45)];
 
@@ -51,28 +50,25 @@ internal sealed class TrafficBars : FrameworkElement
     private int _room = 1, _marked = -1;
     private bool _counting, _low;
 
-    /// <summary>The text size is set only so that the bars hear of a new one: they grow with the words, up to half as high again.</summary>
+    /// <summary>The text size is set only to hear of a new one: the bars grow with the words, up to half as high again.</summary>
     public TrafficBars() => TextScale.SetFontSize(this, 14);
 
-    /// <summary>The bars above the line.</summary>
     public Brush? Down { get => (Brush?)GetValue(DownProperty); set => SetValue(DownProperty, value); }
 
-    /// <summary>The bars below it.</summary>
     public Brush? Up { get => (Brush?)GetValue(UpProperty); set => SetValue(UpProperty, value); }
 
     /// <summary>The line the bars stand on.</summary>
     public Brush? Foot { get => (Brush?)GetValue(FootProperty); set => SetValue(FootProperty, value); }
 
-    /// <summary>What stands behind the marked one: faint, and only its outline in high contrast.</summary>
+    /// <summary>Stands behind the marked one: faint, and only its outline in high contrast.</summary>
     public Brush? Mark { get => (Brush?)GetValue(MarkProperty); set => SetValue(MarkProperty, value); }
 
-    /// <summary>The stars.</summary>
     public Brush? Star { get => (Brush?)GetValue(StarProperty); set => SetValue(StarProperty, value); }
 
     /// <summary>How far the ground runs on at the left and at the right.</summary>
     public Thickness Beside { get => (Thickness)GetValue(BesideProperty); set => SetValue(BesideProperty, value); }
 
-    /// <summary>The marked one, -1 for none.</summary>
+    /// <summary>-1 for none.</summary>
     internal int Marked
     {
         get => _marked;
@@ -84,7 +80,7 @@ internal sealed class TrafficBars : FrameworkElement
         }
     }
 
-    /// <summary>The bytes that the height above the line stands for.</summary>
+    /// <summary>The bytes that the height above the ground stands for.</summary>
     internal double Top { get; private set; } = 1000;
 
     /// <summary>The share of the height above the ground: half when more goes up than there is room for below.</summary>
@@ -94,7 +90,6 @@ internal sealed class TrafficBars : FrameworkElement
         DependencyProperty.Register(name, typeof(Brush), typeof(TrafficBars),
             new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
 
-    /// <summary>Shows these times, with room for as many as the span says.</summary>
     internal void Show(IReadOnlyList<TrafficTime> times, TrafficSpan span)
     {
         (_times, _room, _counting, _low) = (times, span.Room, span.LastIsCounting, span.Low);
@@ -107,8 +102,7 @@ internal sealed class TrafficBars : FrameworkElement
         InvalidateVisual();
     }
 
-    /// <summary>Shows that there are none.</summary>
-    /// <param name="low">Whether something stands above in the same sky.</param>
+    /// <param name="low">Something stands above in the same sky.</param>
     internal void ShowNone(bool low)
     {
         (_times, _low, Above) = ([], low, 1);

@@ -19,18 +19,16 @@ using System.Windows.Media;
 namespace Sgc.Shell.Design;
 
 /// <summary>
-/// The rows of a card (<c>Brand.Style.Card</c> without its padding), one under another with a line between each two that are shown: a row
-/// that is hidden takes its line with it.
+/// The rows of a card (<c>Brand.Style.Card</c> without its padding), with a line between each two that are shown: a hidden row takes its
+/// line with it.
 /// </summary>
 public sealed class CardRows : Panel
 {
-    /// <summary>The colour of the lines.</summary>
     public static readonly DependencyProperty LineProperty = DependencyProperty.Register(nameof(Line), typeof(Brush), typeof(CardRows),
         new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsArrange));
 
     private readonly DrawingVisual _lines = new();
 
-    /// <summary>A card with no rows yet.</summary>
     public CardRows()
     {
         AddVisualChild(_lines);
@@ -49,7 +47,7 @@ public sealed class CardRows : Panel
 
     private UIElement[] Shown => [.. InternalChildren.Cast<UIElement>().Where(static row => row.Visibility != Visibility.Collapsed)];
 
-    // One of the screen's own pixels at 100%, and never part of one.
+    // one pixel at 100%, and always a whole number of them
     private double Thick
     {
         get

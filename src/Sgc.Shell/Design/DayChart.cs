@@ -19,23 +19,20 @@ using Sgc.Core;
 
 namespace Sgc.Shell.Design;
 
-/// <summary>What was counted on one day. No connections and no data is the same as a day that is not there: nothing counted.</summary>
-/// <param name="Day">The day; its time is not looked at.</param>
-/// <param name="Connections">How many connections.</param>
-/// <param name="Bytes">How much data they used.</param>
+/// <summary>What was counted on one day. No connections and no data is the same as a day that is not there.</summary>
+/// <param name="Day">Its time is not looked at.</param>
 public readonly record struct DayCount(DateTime Day, long Connections, double Bytes)
 {
-    /// <summary>Whether anything was counted.</summary>
     public bool Counted => Connections > 0 || Bytes > 0;
 }
 
 /// <summary>
-/// The last 30 days, today included, as two rows of bars, connections and data. One day at a time is said in words under them: the one
-/// pointed at, else the one chosen, else today. To the keyboard and a screen reader it is one list of days, with one stop.
+/// The last 30 days, today included, as two rows of bars: connections and data. One day at a time is put in words under them: the one
+/// pointed at, else the one chosen, else today. To the keyboard and a screen reader it is one list.
 /// </summary>
 public sealed class DayChart : Control
 {
-    /// <summary>How many days there is room for. Fewer days start from the left, so a bar never changes its width.</summary>
+    /// <summary>Fewer days start from the left, so a bar never changes its width.</summary>
     internal const int Slots = 30;
 
     private const int Week = 7;
@@ -51,22 +48,19 @@ public sealed class DayChart : Control
     private DateTime? _chosen;   // null: today, also when the day turns
     private bool _filling;
 
-    /// <summary>Creates the part with its own look.</summary>
     public DayChart() => Style = BrandParts.Style("DayChart", "DayChart.xaml");
 
-    /// <summary>The days it shows, the last one today.</summary>
+    /// <summary>The last one is today.</summary>
     internal IReadOnlyList<DayCount> Days => _days;
 
     /// <summary>The day the line of words is about.</summary>
     private int Said => _pointed >= 0 ? _pointed : _list?.SelectedIndex ?? -1;
 
     /// <summary>
-    /// Shows what was counted, in any order; days missing between the first one and <paramref name="today"/> are days nobody counted, and
-    /// days more than 29 back are left out. Two counts of one day are added together. A chosen day stays chosen and the keyboard stays
-    /// where it is; with no day left it goes on to what comes next.
+    /// Shows what was counted, in any order. Days missing up to <paramref name="today"/> are days nobody counted, days more than 29 back
+    /// are left out, and two counts of one day are added together. The chosen day and the keyboard stay where they are; with no day left
+    /// the keyboard goes on to what comes next.
     /// </summary>
-    /// <param name="counted">What was counted on each day.</param>
-    /// <param name="today">Today, which is still counting.</param>
     public void Show(IEnumerable<DayCount> counted, DateTime today)
     {
         ArgumentNullException.ThrowIfNull(counted);
@@ -124,7 +118,7 @@ public sealed class DayChart : Control
         return 10 * ten;
     }
 
-    /// <summary>One day in words: what stands under the chart, and the day's name to a screen reader.</summary>
+    /// <summary>One day in words, under the chart and as the day's name to a screen reader.</summary>
     internal string Says(int at)
     {
         DayCount day = _days[at];
@@ -190,8 +184,7 @@ public sealed class DayChart : Control
         int at = _list.SelectedIndex;
         if (at < 0 && _days.Count > 0)
         {
-            // one day is always chosen: Ctrl with a click or the space bar takes the choice away, and the keyboard would have nowhere to
-            // stop
+            // one is always chosen: Ctrl with a click or the space bar takes the choice away, and the keyboard would have nowhere to stop
             at = _chosen is { } chosen ? _days.FindIndex(d => d.Day == chosen) : _days.Count - 1;
             _filling = true;
             _list.SelectedIndex = at;
@@ -201,10 +194,7 @@ public sealed class DayChart : Control
         Say();
     }
 
-    /// <summary>
-    /// Puts the day in words, marks it in both rows, and makes the chosen one the list's one stop. Today is marked only once somebody
-    /// points or comes to it.
-    /// </summary>
+    /// <summary>Today is marked only once somebody points or comes to it.</summary>
     private void Say()
     {
         if (_list is null || _connections is null || _data is null) { return; }
@@ -214,10 +204,7 @@ public sealed class DayChart : Control
         _connections.Marked = _data.Marked = _pointed >= 0 || _chosen is not null || _list.IsKeyboardFocusWithin ? said : -1;
     }
 
-    /// <summary>
-    /// The mouse at a place in the window and across the chart. WPF also tells of a mouse that did not move, each time the window is laid
-    /// out.
-    /// </summary>
+    /// <summary>WPF also reports a mouse that did not move, each time the window is laid out.</summary>
     internal void Pointer(Point? inWindow, double x)
     {
         if (inWindow is not null && inWindow == _mouse) { return; }
@@ -282,7 +269,7 @@ public sealed class DayChart : Control
         Say();
     }
 
-    /// <summary>A day that asks to be seen shows the whole chart with its words, not only its own strip.</summary>
+    /// <summary>Brings the whole chart with its words into view, not only the one day's strip.</summary>
     private void OnBringIntoView(object sender, RequestBringIntoViewEventArgs e)
     {
         if (ReferenceEquals(e.TargetObject, this)) { return; }

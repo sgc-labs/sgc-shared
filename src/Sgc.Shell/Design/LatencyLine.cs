@@ -31,10 +31,9 @@ internal sealed class LatencyLine : FrameworkElement
     private IReadOnlyList<TrafficTime> _times = [];
     private int _room = 1, _marked = -1;
 
-    /// <summary>Creates the line. The text size is set only so that it hears of a new one.</summary>
+    /// <summary>The text size is set only to hear of a new one.</summary>
     public LatencyLine() => TextScale.SetFontSize(this, 14);
 
-    /// <summary>The level.</summary>
     public Brush? Stroke { get => (Brush?)GetValue(StrokeProperty); set => SetValue(StrokeProperty, value); }
 
     /// <summary>The marks where something was lost.</summary>
@@ -46,7 +45,7 @@ internal sealed class LatencyLine : FrameworkElement
     /// <summary>The upright line at the marked one.</summary>
     public Brush? Mark { get => (Brush?)GetValue(MarkProperty); set => SetValue(MarkProperty, value); }
 
-    /// <summary>The marked one, -1 for none.</summary>
+    /// <summary>-1 for none.</summary>
     internal int Marked
     {
         get => _marked;

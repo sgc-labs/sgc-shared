@@ -20,72 +20,68 @@ using Sgc.Core;
 
 namespace Sgc.Shell.Design;
 
-/// <summary>What went each way in one stretch of time.</summary>
-/// <param name="Down">Bytes that came in.</param>
-/// <param name="Up">Bytes that went out.</param>
+/// <param name="Down">Bytes.</param>
+/// <param name="Up">Bytes.</param>
 public readonly record struct TrafficCount(double Down, double Up);
 
-/// <summary>How the internet answered in one stretch of time.</summary>
-/// <param name="Milliseconds">How long an answer took on average; null when none came.</param>
-/// <param name="Lost">How much was lost, in percent.</param>
+/// <param name="Milliseconds">The average answer time; null when none came.</param>
+/// <param name="Lost">In percent.</param>
 public readonly record struct TrafficLatency(double? Milliseconds, double Lost);
 
 /// <summary>One stretch of time in a <see cref="TrafficChart"/>: a day, or five minutes.</summary>
-/// <param name="At">When it began. The same stretch has the same time whenever the chart is shown anew.</param>
-/// <param name="Words">What stands under the bars while it is pointed at or chosen.</param>
+/// <param name="At">When it began: the same stretch keeps the same time.</param>
+/// <param name="Words">Shown under the bars while it is pointed at or chosen.</param>
 public sealed record TrafficTime(DateTime At, string Words)
 {
     /// <summary>A second line under the first, or ''.</summary>
     public string More { get; init; } = string.Empty;
 
-    /// <summary>What went each way; null when nobody counted.</summary>
+    /// <summary>Null when nobody counted.</summary>
     public TrafficCount? Count { get; init; }
 
-    /// <summary>How the internet answered; null when it was not measured.</summary>
+    /// <summary>Null when it was not measured.</summary>
     public TrafficLatency? Latency { get; init; }
 
-    /// <summary>What stands under the latency while this is pointed at or chosen, or ''.</summary>
+    /// <summary>Shown under the latency while this is pointed at or chosen, or ''.</summary>
     public string LatencyWords { get; init; } = string.Empty;
 }
 
-/// <summary>What a <see cref="TrafficChart"/> shows.</summary>
 /// <param name="Name">The list's name to a screen reader, such as "Data by day".</param>
 /// <param name="Room">How many stretches there is room for. Fewer start from the left, so a bar never changes its width.</param>
 /// <param name="Page">How many Page Up and Page Down go.</param>
 /// <param name="Each">How long one is, for the scale: "a day", "in 5 min".</param>
-/// <param name="Times">The stretches, oldest first, with none missing between them.</param>
+/// <param name="Times">Oldest first, with none missing between them.</param>
 public sealed record TrafficSpan(string Name, int Room, int Page, string Each, IReadOnlyList<TrafficTime> Times)
 {
     /// <summary>The words under the bars: at the left, in the middle, at the right.</summary>
     public (string From, string Middle, string To) Ends { get; init; } = (string.Empty, string.Empty, string.Empty);
 
-    /// <summary>What stands under the bars while nothing is pointed at or chosen. With '' no words stand there at all.</summary>
+    /// <summary>Shown under the bars while nothing is pointed at or chosen. With '' no words stand there at all.</summary>
     public string AtRest { get; init; } = string.Empty;
 
     /// <summary>A second line under <see cref="AtRest"/>, or ''.</summary>
     public string MoreAtRest { get; init; } = string.Empty;
 
-    /// <summary>What stands in place of the chart when there are no times.</summary>
+    /// <summary>Shown in place of the chart when there are no times.</summary>
     public string Nothing { get; init; } = "Nothing counted yet.";
 
-    /// <summary>What stands under the latency while nothing is pointed at or chosen. With '' there is no latency.</summary>
+    /// <summary>Shown under the latency while nothing is pointed at or chosen. With '' there is no latency.</summary>
     public string LatencyAtRest { get; init; } = string.Empty;
 
-    /// <summary>Whether the last one is still counting: its bars are paler where they are wide enough for it.</summary>
+    /// <summary>The last one is still counting: its bars are paler where they are wide enough for it.</summary>
     public bool LastIsCounting { get; init; }
 
-    /// <summary>Whether the bars take about half the height, to leave room for the latency.</summary>
+    /// <summary>The bars take about half the height, to leave room for the latency.</summary>
     public bool Low { get; init; }
 }
 
 /// <summary>
-/// Data over time as bars both ways from one line, and under them, when it was measured, how fast the internet answered.
-/// <para>One stretch at a time is said in words: the one pointed at, else the one the keyboard is on, else <see cref="TrafficSpan.AtRest"/>
+/// Data over time as bars both ways from one line and, when it was measured, how fast the internet answered under them.
+/// <para>One stretch at a time is put in words: the one pointed at, else the one the keyboard is on, else <see cref="TrafficSpan.AtRest"/>
 /// or the one chosen last. To the keyboard and a screen reader it is one list.</para>
 /// </summary>
 public sealed class TrafficChart : Control
 {
-    /// <summary>What stands above the bars at the left, beside the scale: the choice of what is shown.</summary>
     public static readonly DependencyProperty LeadProperty = DependencyProperty.Register(nameof(Lead), typeof(object),
         typeof(TrafficChart), new PropertyMetadata(null));
 
@@ -100,17 +96,16 @@ public sealed class TrafficChart : Control
     private DateTime? _chosen;   // null: the last one, also when another comes
     private bool _filling;
 
-    /// <summary>Creates the part with its own look.</summary>
     public TrafficChart() => Style = BrandParts.Style("TrafficChart", "TrafficParts.xaml");
 
-    /// <summary>What stands above the bars at the left, beside the scale: the choice of what is shown.</summary>
+    /// <summary>Stands above the bars at the left, beside the scale: the choice of what is shown.</summary>
     public object? Lead { get => GetValue(LeadProperty); set => SetValue(LeadProperty, value); }
 
     private IReadOnlyList<TrafficTime> Times => _span?.Times ?? [];
 
     /// <summary>
-    /// Shows these times. The choice and the keyboard stay where they are as long as that time is still shown, and a screen reader says
-    /// nothing of it. Another <see cref="TrafficSpan.Name"/> is another list, with nothing chosen.
+    /// Shows these times. The choice and the keyboard stay where they are while that time is still shown, and a screen reader is silent.
+    /// Another <see cref="TrafficSpan.Name"/> is another list, with nothing chosen.
     /// </summary>
     public void Show(TrafficSpan span)
     {
@@ -147,10 +142,10 @@ public sealed class TrafficChart : Control
         Fill(true);
     }
 
-    /// <summary>For the tests: where the mouse was last heard of, or null.</summary>
+    /// <summary>For the tests.</summary>
     internal Point? Mouse => _mouse;
 
-    /// <summary>WPF tells of a mouse that did not move each time the window is laid out: that says nothing new.</summary>
+    /// <summary>WPF also reports a mouse that did not move, each time the window is laid out.</summary>
     internal void Pointer(Point? inWindow, double x)
     {
         if (inWindow is not null && inWindow == _mouse) { return; }
@@ -171,7 +166,6 @@ public sealed class TrafficChart : Control
         Say();
     }
 
-    /// <summary>One of them to a screen reader: all that is said of it under the chart.</summary>
     internal static string Spoken(TrafficTime time) =>
         string.Join(", ", new[] { time.Words, time.More, time.LatencyWords }.Where(static t => t.Length > 0));
 
@@ -190,7 +184,7 @@ public sealed class TrafficChart : Control
         DependencyObject scope = FocusManager.GetFocusScope(_list);
         ListBoxItem? holder = FocusManager.GetFocusedElement(scope) is ListBoxItem item && _list.Items.Contains(item) ? item : null;
         if (holder is not null && !any) { BrandParts.PassOn(holder); }
-        // the keyboard stays on its time when a new last one comes: going along would be said each time
+        // the keyboard stays on its time when a new last one comes: moving along would be read out each time
         if (holder is not null && any && !other) { _chosen ??= _listed[_list.Items.IndexOf(holder)]; }
         bool lead = Lead is UIElement { Visibility: Visibility.Visible };   // another choice may have something to show
         Shown("AHead", any || lead);
@@ -245,7 +239,7 @@ public sealed class TrafficChart : Control
         Say();
     }
 
-    /// <summary>An item for each time. One that is still shown keeps its item, so the keyboard on it does not move.</summary>
+    /// <summary>A time that is still shown keeps its item, so the keyboard on it does not move.</summary>
     private void List(ItemCollection items, IReadOnlyList<TrafficTime> times, bool other)
     {
         if (other)
@@ -276,7 +270,7 @@ public sealed class TrafficChart : Control
     }
 
     /// <summary>
-    /// A screen reader says a new name of the item it is on, so that one keeps its name until the keyboard goes there again.
+    /// A screen reader reads out a new name of the item it is on, so that one keeps its name until the keyboard comes back to it.
     /// </summary>
     private void Names(bool quiet)
     {
@@ -309,7 +303,6 @@ public sealed class TrafficChart : Control
         Say();
     }
 
-    /// <summary>Puts one in words, marks it in both charts, and makes the chosen one the list's one stop.</summary>
     private void Say()
     {
         if (_list is null || _bars is null || _latency is null || _span is null) { return; }
@@ -373,7 +366,7 @@ public sealed class TrafficChart : Control
         Say();
     }
 
-    /// <summary>A time that asks to be seen shows the whole chart with its words, not only its own strip.</summary>
+    /// <summary>Brings the whole chart with its words into view, not only the one time's strip.</summary>
     private void OnBringIntoView(object sender, RequestBringIntoViewEventArgs e)
     {
         if (ReferenceEquals(e.TargetObject, this)) { return; }
@@ -381,7 +374,7 @@ public sealed class TrafficChart : Control
         if (InputManager.Current.MostRecentInputDevice is not MouseDevice) { BringIntoView(); }
     }
 
-    /// <summary>Keeps room for the longest of these, so that nothing under the words moves away from the pointer.</summary>
+    /// <summary>Keeps room for the longest of these, so that nothing under the words moves.</summary>
     private void Room(string name, IEnumerable<string> all)
     {
         if (GetTemplateChild(name) is not TextBlock shown) { return; }

@@ -16,8 +16,8 @@ using System.Windows.Media;
 namespace Sgc.Shell.Design;
 
 /// <summary>
-/// One row of <see cref="DayChart"/>'s bars. Today is an outline while it is still counting, a day with a count of nothing is a thin line
-/// and a day nobody counted is a gap. The marked day has a plate behind it and a line under it, so it shows also where there is no bar.
+/// One row of <see cref="DayChart"/>'s bars. Today is an outline while it is still counting, a count of nothing is a thin line and a day
+/// nobody counted is a gap. The marked day has a plate behind it and a line under it, so it shows where there is no bar too.
 /// </summary>
 internal sealed class DayBars : FrameworkElement
 {
@@ -33,12 +33,9 @@ internal sealed class DayBars : FrameworkElement
     private double _top = 1;
     private int _marked = -1;
 
-    /// <summary>
-    /// Creates the row. Its text size is set only so that it hears of a new one: the row grows with the words, up to half as high again.
-    /// </summary>
+    /// <summary>The text size is set only to hear of a new one: the row grows with the words, up to half as high again.</summary>
     public DayBars() => TextScale.SetFontSize(this, 14);
 
-    /// <summary>The bars.</summary>
     public Brush? Bar { get => (Brush?)GetValue(BarProperty); set => SetValue(BarProperty, value); }
 
     /// <summary>The thin line at the scale's top.</summary>
@@ -50,10 +47,10 @@ internal sealed class DayBars : FrameworkElement
     /// <summary>The line under the marked day.</summary>
     public Brush? Mark { get => (Brush?)GetValue(MarkProperty); set => SetValue(MarkProperty, value); }
 
-    /// <summary>What stands behind the marked day.</summary>
+    /// <summary>Stands behind the marked day.</summary>
     public Brush? Plate { get => (Brush?)GetValue(PlateProperty); set => SetValue(PlateProperty, value); }
 
-    /// <summary>The marked day, -1 for none.</summary>
+    /// <summary>-1 for none.</summary>
     internal int Marked
     {
         get => _marked;
@@ -69,9 +66,8 @@ internal sealed class DayBars : FrameworkElement
         DependencyProperty.Register(name, typeof(Brush), typeof(DayBars),
             new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
 
-    /// <summary>
-    /// Shows these days, the last one today; null is a day nobody counted. <paramref name="top"/> is what the row's full height stands for.
-    /// </summary>
+    /// <param name="values">The last one is today; null is a day nobody counted.</param>
+    /// <param name="top">What the row's full height stands for.</param>
     internal void Show(IReadOnlyList<double?> values, double top)
     {
         _values = values;
