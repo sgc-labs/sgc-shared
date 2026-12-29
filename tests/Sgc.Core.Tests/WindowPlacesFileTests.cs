@@ -14,6 +14,13 @@ public sealed class WindowPlacesFileTests : IDisposable
     private readonly string _root = Path.Join(Path.GetTempPath(), "sgc-places-" + Guid.NewGuid().ToString("N"));
     private readonly List<string> _log = [];
 
+    [Fact]
+    public void TheAppsFolderIsTheOneThePlacesAreIn()
+    {
+        string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        Assert.Equal(Path.GetDirectoryName(WindowPlacesFile.PathIn(local, App)), WindowPlacesFile.FolderFor(App));
+    }
+
     public WindowPlacesFileTests() => Directory.CreateDirectory(_root);
 
     public void Dispose()

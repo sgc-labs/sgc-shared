@@ -161,8 +161,8 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(
         [
             saved + "settings-unreadable.json.", saved + "settings-unreadable-2.json.", saved + "settings-unreadable-3.json.",
-            saved + "settings-unreadable.json, in place of the oldest of three.",
-            saved + "settings-unreadable-2.json, in place of the oldest of three.",
+            saved + "settings-unreadable.json, in place of the oldest copy.",
+            saved + "settings-unreadable-2.json, in place of the oldest copy.",
         ], said);
         Assert.Equal(["{ 5", "{ 3", "{ 4"],
             "-2,-3,".Split(',').Select(n => File.ReadAllText(Path.Join(_dir, "settings-unreadable" + n + ".json"))));
@@ -189,7 +189,7 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal("{ 4", File.ReadAllText(_path));
         Assert.Equal(["{ 1", "{ 2", "{ 3"],
             ",-2,-3".Split(',').Select(n => File.ReadAllText(Path.Join(_dir, "settings-unreadable" + n + ".json"))));
-        Assert.EndsWith("settings-unreadable.json, in place of the oldest of three.", s.Fix(), StringComparison.Ordinal);
+        Assert.EndsWith("settings-unreadable.json, in place of the oldest copy.", s.Fix(), StringComparison.Ordinal);
         Assert.Equal(4, Directory.GetFiles(_dir).Length);
     }
 
@@ -287,7 +287,7 @@ public sealed class SettingsStoreTests : IDisposable
         File.WriteAllText(_path, "");   // caught while something else writes it
         SettingsStore s = NewStore();
         s.Load();
-        Assert.Equal("", s.Unreadable);
+        Assert.Equal(SettingsStore.StandardInUse, s.Unreadable);
         const string back = "{\"Unit\": \"KB/s\"}";
         File.WriteAllText(_path, back);
         Assert.False(s.Save());
@@ -310,18 +310,19 @@ public sealed class SettingsStoreTests : IDisposable
         File.WriteAllText(_path, "");
         s = NewStore();
         s.Load();
-        Assert.True(s.Save());
+        Assert.Equal("Standard settings saved.", s.Fix());
         Assert.Equal("mine", File.ReadAllText(copy));
         Assert.Equal([_path, copy], Directory.GetFiles(_dir).Order(StringComparer.Ordinal));
     }
 
     [Fact]
-    public void AnEmptyReadOnlyFileIsWritten()
+    public void AnEmptyReadOnlyFileIsWrittenByFix()
     {
         File.WriteAllText(_path, "");
         File.SetAttributes(_path, FileAttributes.ReadOnly);
         SettingsStore s = NewStore();
         s.Load();
+        Assert.Equal("Standard settings saved.", s.Fix());
         Assert.True(s.Save());
         Assert.Equal([_path], Directory.GetFiles(_dir));   // and nothing is left beside it
 
@@ -346,7 +347,7 @@ public sealed class SettingsStoreTests : IDisposable
         File.WriteAllText(_path, "{");
         SettingsStore s = NewStore();
         s.Load();
-        Assert.Contains("is kept as settings-unreadable.json, in place of the oldest of three", s.Fix(), StringComparison.Ordinal);
+        Assert.Contains("is kept as settings-unreadable.json, in place of the oldest copy", s.Fix(), StringComparison.Ordinal);
         Assert.False(File.Exists(left));
     }
 
@@ -601,22 +602,44 @@ public sealed class SettingsStoreTests : IDisposable
     }
 
     [Fact]
-    public void NoFileOrAnEmptyOneLeavesTheDefaultsAndIsNotAnError()
+    public void NoFileLeavesTheDefaultsAndIsNotAnError()
     {
         SettingsStore s = NewStore();
         s.Load();
         Assert.Equal("", s.Unreadable);
         Assert.Equal(0.96, s["Opacity"]);
-
-        foreach (string nothing in new[] { "", "  \r\n", "null" })
-        {
-            File.WriteAllText(_path, nothing);
-            s.Load();
-            Assert.Equal("", s.Unreadable);
-            Assert.Equal(9035, s["MetricsPort"]);
-        }
-        Assert.True(s.Save());                               // nothing in it to protect: it is written
+        Assert.True(s.Save());
         Assert.Contains("\"Opacity\":  0.96", File.ReadAllText(_path));
+    }
+
+    /// <summary>A power cut can leave the file empty: the person's settings are gone, and are not replaced without a word.</summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("  \r\n")]
+    public void AFileEmptyAtTheFirstLoadIsSaidAndNotSavedOver(string nothing)
+    {
+        File.WriteAllText(_path, nothing);
+        SettingsStore s = NewStore();
+        s.Load();
+        Assert.Equal((SettingsStore.StandardInUse, 9035), (s.Unreadable, s["MetricsPort"]));
+        Assert.False(s.Save());
+        Assert.Equal(nothing, File.ReadAllText(_path));
+        Assert.StartsWith("Standard settings saved.", s.Fix(), StringComparison.Ordinal);
+        Assert.Equal("", s.Unreadable);
+        Assert.True(s.Save());
+    }
+
+    [Fact]
+    public void AFileThatEmptiesOnceTheSettingsAreKnownIsWrittenAgain()
+    {
+        File.WriteAllText(_path, "{\"Unit\": \"KB/s\"}");
+        SettingsStore s = NewStore();
+        s.Load();
+        File.WriteAllText(_path, "");
+        s.Load();
+        Assert.Equal("", s.Unreadable);
+        Assert.True(s.Save());
+        Assert.Contains("KB/s", File.ReadAllText(_path), StringComparison.Ordinal);
     }
 
     [Fact]

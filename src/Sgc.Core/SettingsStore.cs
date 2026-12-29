@@ -82,7 +82,7 @@ public sealed class SettingsStore
     public string Path { get; }
 
     /// <summary>
-    /// '' normally; when the file exists but cannot be read, the sentence to show (<see cref="StandardInUse"/> or
+    /// '' normally; when the file exists but cannot be read, or was empty at the first <see cref="Load"/>, the sentence to show (<see cref="StandardInUse"/> or
     /// <see cref="NotBeingSaved"/>), with <see cref="FixLabel"/> beside it. While it is set, <see cref="Save"/> never overwrites the file.
     /// </summary>
     public string Unreadable { get; private set; } = "";
@@ -151,7 +151,11 @@ public sealed class SettingsStore
         {
             ReadInto(_order.ToArray(), out bool there);
             if (there) { NowInFile(); }   // a file that is away or empty for a moment has not been read
-            else if (!_known) { _loadProblem ??= StandardInUse; }   // so one that comes back is not overwritten with the defaults
+            else if (!_known)
+            {
+                _loadProblem ??= StandardInUse;   // so one that comes back is not overwritten with the defaults
+                if (File.Exists(Path)) { Unreadable = _loadProblem; }   // cut short, or caught while something else writes it
+            }
         }
         catch (Exception ex)
         {
@@ -163,12 +167,12 @@ public sealed class SettingsStore
     /// <summary>
     /// Picks up edits made to the file-only settings while the app runs, so a save does not put the old values back. After a
     /// <see cref="Load"/> that failed, a file that is there waits for the next <see cref="Load"/>, even when repaired since: its other
-    /// settings are not known here, and a save would replace them. So does one that was missing or empty at the first <see cref="Load"/>
-    /// and holds something now.
+    /// settings are not known here, and a save would replace them. So does one that was missing at the first <see cref="Load"/> and is there
+    /// now, and one that was empty then.
     /// </summary>
     public void SyncFileOnlyKeys()
     {
-        if (_loadProblem is not null && File.Exists(Path) && !IsEmpty())
+        if (_loadProblem is not null && File.Exists(Path))
         {
             Unreadable = _loadProblem;
             return;
@@ -198,7 +202,6 @@ public sealed class SettingsStore
             if (Unreadable.Length > 0) { return false; }
             string tmp = WriteBeside();
             if (File.Exists(Path) && _loadProblem is null) { File.Replace(tmp, Path, null); }
-            else if (File.Exists(Path) && IsEmpty()) { TakeThePlace(tmp); }
             else { File.Move(tmp, Path); }   // fails when a file has come back since the look above
             NowInFile();
             return true;
@@ -324,7 +327,7 @@ public sealed class SettingsStore
             }
         }
         catch (Exception ex) { _logError?.Invoke("saving settings", ex); }   // the settings are saved all the same
-        return free is null ? name + ", in place of the oldest of three" : name;
+        return free is null ? name + ", in place of the oldest copy" : name;
     }
 
     /// <summary>
@@ -354,7 +357,10 @@ public sealed class SettingsStore
     private string WriteBeside()
     {
         string tmp = Path + ".tmp";
-        File.WriteAllText(tmp, ToJson() + "\r\n", new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+        using FileStream file = File.Create(tmp);
+        file.Write(Encoding.UTF8.GetPreamble());
+        file.Write(Encoding.UTF8.GetBytes(ToJson() + "\r\n"));
+        file.Flush(flushToDisk: true);   // or a power cut after the swap can leave an empty file
         return tmp;
     }
 
@@ -385,13 +391,6 @@ public sealed class SettingsStore
         string text = File.ReadAllText(Path, Encoding.UTF8);
         there = !string.IsNullOrWhiteSpace(text);
         return PsJson.Parse(text);
-    }
-
-    /// <summary>Whether the file that is there holds nothing; one that cannot be read may hold something.</summary>
-    private bool IsEmpty()
-    {
-        try { return string.IsNullOrWhiteSpace(File.ReadAllText(Path, Encoding.UTF8)); }
-        catch (Exception) { return false; }
     }
 
     /// <summary>
