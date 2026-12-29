@@ -19,26 +19,20 @@ namespace Sgc.Shell.Design;
 
 /// <summary>
 /// Marks a text element as a screen-reader heading: <c>d:Heading.Level="1"</c>. On .NET Framework 4.8 (the setup window) it does nothing,
-/// since WPF added heading levels in 4.8.1 (DESIGN_SYSTEM.md section 13). Every heading in a shared window uses this, so one XAML builds
-/// for both.
+/// since WPF added heading levels in 4.8.1 (DESIGN_SYSTEM.md section 13). Shared windows use it so that one XAML builds for both.
 /// </summary>
 public static class Heading
 {
-    /// <summary>The heading level: 1 to 9, or 0 for none (the default).</summary>
+    /// <summary>1 to 9, or 0 for none.</summary>
     public static readonly DependencyProperty LevelProperty =
         DependencyProperty.RegisterAttached("Level", typeof(int), typeof(Heading), new PropertyMetadata(0, OnLevel), IsLevel);
 
-    /// <summary>The element's heading level, 0 for none.</summary>
-    /// <param name="element">The element.</param>
     public static int GetLevel(DependencyObject element)
     {
         ArgumentNullException.ThrowIfNull(element);
         return (int)element.GetValue(LevelProperty);
     }
 
-    /// <summary>Makes the element a heading of this level (1 to 9), or no heading (0).</summary>
-    /// <param name="element">The element.</param>
-    /// <param name="value">The level.</param>
     public static void SetLevel(DependencyObject element, int value)
     {
         ArgumentNullException.ThrowIfNull(element);
@@ -50,7 +44,7 @@ public static class Heading
     private static void OnLevel(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
 #if NET
-        // AutomationHeadingLevel numbers its values the same way: None is 0, Level1 to Level9 are 1 to 9.
+        // the values are the same: None is 0, Level1 to Level9 are 1 to 9
         AutomationProperties.SetHeadingLevel(d, (AutomationHeadingLevel)(int)e.NewValue);
 #else
         _ = (d, e);

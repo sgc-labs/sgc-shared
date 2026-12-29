@@ -20,18 +20,17 @@ using System.Windows.Data;
 namespace Sgc.Shell.Design;
 
 /// <summary>
-/// Keeps a menu item's tick column only if its menu has a tickable entry, so plain command menus like the tray's get no empty gutter.
+/// Keeps a menu item's tick column only if its menu has a tickable entry, so a plain menu like the tray's has no empty gutter.
 /// </summary>
 public sealed class MenuTicks : IMultiValueConverter
 {
-    /// <summary>The one converter the menu item's template uses.</summary>
     public static readonly MenuTicks Instance = new();
 
     [ThreadStatic] static bool _refreshing;
 
     /// <summary>
-    /// Whether <paramref name="item"/> or any sibling in its menu is checkable or checked. Checking <see cref="MenuItem.IsChecked"/> too
-    /// keeps the tick in menus that mark the current choice without <see cref="MenuItem.IsCheckable"/>.
+    /// Whether the item or a sibling is checkable or checked: some menus mark the current choice without
+    /// <see cref="MenuItem.IsCheckable"/>.
     /// </summary>
     public static bool HasColumn(MenuItem? item)
     {
@@ -43,11 +42,8 @@ public sealed class MenuTicks : IMultiValueConverter
 
     static bool Ticks(MenuItem item) => item.IsCheckable || item.IsChecked;
 
-    /// <summary>
-    /// Visible if the item's menu has a tick, else collapsed. Each call asks the neighbours again, so labels stay lined up when a tick
-    /// moves or an entry is added.
-    /// </summary>
-    /// <param name="values">The item, then its IsCheckable and IsChecked (bound only so a change to either re-runs this).</param>
+    /// <summary>Each call asks the neighbours again, so labels stay lined up when a tick moves or an entry is added.</summary>
+    /// <param name="values">The item, then its IsCheckable and IsChecked, bound only so that a change to either runs this again.</param>
     public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
     {
         MenuItem? item = values is { Length: > 0 } ? values[0] as MenuItem : null;

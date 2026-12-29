@@ -15,21 +15,17 @@ using System.Windows;
 namespace Sgc.Shell.Design;
 
 /// <summary>
-/// Marks a button as one that removes something, so its template can draw a second line inside the edge, a cue that is a shape and not a
-/// colour. <c>Brand.DangerInset</c> gives it a thickness only in high contrast. Set by <c>Brand.Style.Button.QuietDanger</c>; an app never
-/// sets it.
+/// Marks a button that removes something, so its template draws a second line inside the edge: a cue that is a shape, not a colour.
+/// <c>Brand.DangerInset</c> gives it a thickness only in high contrast. Set by <c>Brand.Style.Button.QuietDanger</c>; an app never sets it.
 /// </summary>
 public static class RemovalCue
 {
-    /// <summary>Whether the button removes something.</summary>
     public static readonly DependencyProperty IsOnProperty =
         DependencyProperty.RegisterAttached("IsOn", typeof(bool), typeof(RemovalCue), new PropertyMetadata(false));
 
-    /// <summary>Whether <paramref name="element"/> is a removal button.</summary>
     public static bool GetIsOn(DependencyObject element) =>
         (bool)(element ?? throw new ArgumentNullException(nameof(element))).GetValue(IsOnProperty);
 
-    /// <summary>Marks <paramref name="element"/> as a removal button, or not.</summary>
     public static void SetIsOn(DependencyObject element, bool value) =>
         (element ?? throw new ArgumentNullException(nameof(element))).SetValue(IsOnProperty, value);
 }

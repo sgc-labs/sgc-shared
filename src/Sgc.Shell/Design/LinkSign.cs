@@ -14,7 +14,6 @@ using System.Windows;
 
 namespace Sgc.Shell.Design;
 
-/// <summary>What a link wears after its words, to say what a press does.</summary>
 public enum LinkSignKind
 {
     None,
@@ -22,17 +21,16 @@ public enum LinkSignKind
     /// <summary>A chevron, for a link that opens text on the page: down while it is closed, up while it is open.</summary>
     Unfolds,
 
-    /// <summary>An arrow leaving a box, for a link that opens a page in the browser.</summary>
+    /// <summary>An arrow leaving a box, for a link that opens the browser.</summary>
     OpensOutside,
 }
 
-/// <summary>The sign of a link button.</summary>
 public static class LinkSign
 {
     public static readonly DependencyProperty KindProperty =
         DependencyProperty.RegisterAttached("Kind", typeof(LinkSignKind), typeof(LinkSign), new PropertyMetadata(LinkSignKind.None));
 
-    /// <summary>Whether what the link unfolds is on show.</summary>
+    /// <summary>What the link unfolds is shown.</summary>
     public static readonly DependencyProperty OpenProperty =
         DependencyProperty.RegisterAttached("Open", typeof(bool), typeof(LinkSign), new PropertyMetadata(false));
 

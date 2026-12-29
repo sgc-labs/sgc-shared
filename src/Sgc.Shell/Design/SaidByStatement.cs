@@ -17,12 +17,12 @@ using System.Windows.Controls;
 namespace Sgc.Shell.Design;
 
 /// <summary>
-/// Holds lines that are on show beneath a statement whose name says them (<see cref="StatusHero.More"/>): a screen reader does not meet
-/// them, so they are heard once, and a point on them finds the statement.
+/// Holds lines shown beneath a statement whose name already has them (<see cref="StatusHero.More"/>). A screen reader does not meet them,
+/// so they are heard once, and a point on them finds the statement.
 /// </summary>
 public sealed class SaidByStatement : Decorator
 {
-    /// <summary>The statement whose name says these lines: what pointing at them finds.</summary>
+    /// <summary>The statement whose name has these lines.</summary>
     public UIElement? SaidBy { get; set; }
 
     /// <inheritdoc />

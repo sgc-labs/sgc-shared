@@ -18,16 +18,13 @@ using System.Windows.Shell;
 
 namespace Sgc.Shell.Design;
 
-/// <summary>What one of Windows' three buttons does.</summary>
 internal enum CaptionPart
 {
-    /// <summary>Puts the window on the taskbar.</summary>
     Minimise,
 
-    /// <summary>Makes the window as large as its screen, or its own size again.</summary>
+    /// <summary>Maximises the window, or restores it.</summary>
     Maximise,
 
-    /// <summary>Closes the window.</summary>
     Close,
 }
 
@@ -58,7 +55,6 @@ internal sealed class CaptionButton : Button
         Named();
     }
 
-    /// <summary>What the button does.</summary>
     internal CaptionPart Part => _part;
 
     /// <summary>Whether a point of the screen, as a mouse message gives it, is on the button.</summary>
@@ -70,14 +66,13 @@ internal sealed class CaptionButton : Button
             && x < box.Right && y >= box.Top && y < box.Bottom;
     }
 
-    /// <summary>Lights and presses the button, for the mouse that Windows keeps for itself.</summary>
+    /// <summary>Windows keeps the mouse for itself here, so the look is set by hand.</summary>
     internal void Show(bool pointedAt, bool held)
     {
         SetValue(WindowBar.PointedAtProperty, pointedAt);
         IsPressed = held;
     }
 
-    /// <summary>Does what a click does.</summary>
     internal void Choose() => OnClick();
 
     /// <inheritdoc />
@@ -114,7 +109,7 @@ internal sealed class CaptionButton : Button
     }
 }
 
-/// <summary>The sign of Minimise, Maximise, Restore or Close, to the measure of Windows' own: 10 wide and 10 high.</summary>
+/// <summary>To the measure of Windows' own signs: 10 by 10.</summary>
 internal sealed class CaptionSign : PixelSign
 {
     private readonly CaptionPart _part;
@@ -122,7 +117,7 @@ internal sealed class CaptionSign : PixelSign
 
     internal CaptionSign(CaptionPart part) : base(10, 10) => _part = part;
 
-    /// <summary>Whether the window is maximised: Maximise is then Restore.</summary>
+    /// <summary>The window is maximised: Maximise is then Restore.</summary>
     internal bool Full
     {
         get => _full;

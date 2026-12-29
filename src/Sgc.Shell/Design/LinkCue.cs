@@ -15,20 +15,17 @@ using System.Windows;
 namespace Sgc.Shell.Design;
 
 /// <summary>
-/// Tells a button's template to underline its words while the link is reached (pointer over it, the keyboard on it, or pressed): a shape,
-/// so it is seen in high contrast too. Set by <c>Brand.Style.Button.Header</c>; an app never sets it.
+/// Underlines a link button's words while it is pointed at, pressed or has the keyboard: a shape, so it is seen in high contrast too. Set
+/// by <c>Brand.Style.Button.Header</c>; an app never sets it.
 /// </summary>
 public static class LinkCue
 {
-    /// <summary>Whether the button's words are underlined.</summary>
     public static readonly DependencyProperty IsUnderlinedProperty =
         DependencyProperty.RegisterAttached("IsUnderlined", typeof(bool), typeof(LinkCue), new PropertyMetadata(false));
 
-    /// <summary>Whether <paramref name="element"/>'s words are underlined.</summary>
     public static bool GetIsUnderlined(DependencyObject element) =>
         (bool)(element ?? throw new ArgumentNullException(nameof(element))).GetValue(IsUnderlinedProperty);
 
-    /// <summary>Underlines <paramref name="element"/>'s words, or not.</summary>
     public static void SetIsUnderlined(DependencyObject element, bool value) =>
         (element ?? throw new ArgumentNullException(nameof(element))).SetValue(IsUnderlinedProperty, value);
 }

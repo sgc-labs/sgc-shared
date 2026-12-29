@@ -16,9 +16,8 @@ using System.Windows.Controls;
 namespace Sgc.Shell.Design;
 
 /// <summary>
-/// A "Learn more" expander that a screen reader and the keyboard meet once, as its header. A stock expander is a group holding a button of
-/// the same name, so a reader heard the name twice. A style cannot fix that because the expander makes its own automation peer. Use it
-/// wherever <c>Brand.Style.Disclosure</c> is used.
+/// A "Learn more" expander that the keyboard and a screen reader meet once, as its header. A stock expander is a group holding a button of
+/// the same name, which was read twice, and no style can change that. Use it wherever <c>Brand.Style.Disclosure</c> is used.
 /// </summary>
 public sealed class Disclosure : Expander
 {

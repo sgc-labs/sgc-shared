@@ -19,17 +19,16 @@ using System.Windows.Controls.Primitives;
 namespace Sgc.Shell.Design;
 
 /// <summary>
-/// The small round "i" that shows or hides a setting's note. A screen reader hears "collapsed" and "expanded", not "off" and "on". Its
-/// shape shows the state too: outlined closed, solid open. Style: <c>Brand.Style.InfoGlyph</c>.
-/// <para>The <see cref="Note"/> stands right under the glyph's own row, before any other sentence of that row.</para>
+/// The small round "i" that shows or hides a setting's note, outlined while closed and solid while open. A screen reader hears "collapsed"
+/// and "expanded", not "off" and "on". The <see cref="Note"/> stands right under the glyph's own row, before any other sentence of that
+/// row.
 /// </summary>
 public sealed class InfoGlyphButton : ToggleButton
 {
-    /// <summary>The note it shows and hides, and has read out as it opens.</summary>
     public static readonly DependencyProperty NoteProperty = DependencyProperty.Register(nameof(Note), typeof(FrameworkElement),
         typeof(InfoGlyphButton), new PropertyMetadata(null, OnNoteChanged));
 
-    /// <summary>The note it shows and hides, and has read out as it opens.</summary>
+    /// <summary>Shown and hidden by the glyph, and read out as it opens.</summary>
     public FrameworkElement? Note
     {
         get => (FrameworkElement?)GetValue(NoteProperty);
@@ -77,7 +76,7 @@ public sealed class InfoGlyphButton : ToggleButton
     {
         protected override string GetClassNameCore() => nameof(InfoGlyphButton);
 
-        // It expands and collapses a note; it is not an "on" and "off" switch, so a screen reader is not offered the toggle pattern.
+        // it expands a note and is no "on" and "off" switch, so the toggle pattern is left out
         public override object? GetPattern(PatternInterface patternInterface) => patternInterface switch
         {
             PatternInterface.ExpandCollapse => this,

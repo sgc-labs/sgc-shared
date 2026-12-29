@@ -18,12 +18,12 @@ using Sgc.Core;
 namespace Sgc.Shell.Design;
 
 /// <summary>
-/// The strip under the title bar of a main window (<c>DESIGN_SYSTEM.md</c> section 5): a <see cref="NoticeLine"/>, and along its foot how
-/// far a download has come. The window gives it room from its picture; it takes none while there is nothing to say.
+/// The strip under a main window's title bar (<c>DESIGN_SYSTEM.md</c> section 5): a <see cref="NoticeLine"/>, and along its foot how far a
+/// download has come. The window gives it room from its picture; it takes none while there is nothing to say.
 /// </summary>
 public sealed class NoticeStrip : Decorator
 {
-    /// <summary>How much of the strip is out, 0 to 1: what the transition moves.</summary>
+    /// <summary>How much of the strip is out, 0 to 1.</summary>
     internal static readonly DependencyProperty OutProperty = DependencyProperty.Register(
         "Out", typeof(double), typeof(NoticeStrip),
         new FrameworkPropertyMetadata(0.0,
@@ -42,7 +42,6 @@ public sealed class NoticeStrip : Decorator
     };
     private INotice? _notice;
 
-    /// <summary>An empty strip, which takes no room; <see cref="Follow"/> gives it something to say.</summary>
     public NoticeStrip()
     {
         ClipToBounds = true;
@@ -60,27 +59,21 @@ public sealed class NoticeStrip : Decorator
         Child = all;
     }
 
-    /// <summary>
-    /// Raised when the link that had the keyboard is gone and there is no other: the window gives the keyboard a place
-    /// (<see cref="NoticeLine.KeyboardLeft"/>).
-    /// </summary>
+    /// <summary>Raised when the link that had the keyboard is gone and there is no other (<see cref="NoticeLine.KeyboardLeft"/>).</summary>
     public event EventHandler? KeyboardLeft
     {
         add => _line.KeyboardLeft += value;
         remove => _line.KeyboardLeft -= value;
     }
 
-    /// <summary>The sentence and its links.</summary>
     internal NoticeLine Line => _line;
 
-    /// <summary>The line along the foot.</summary>
     internal FrameworkElement Progress => _progress;
 
     /// <summary>The picture of the last words.</summary>
     internal Image Last => _last;
 
-    /// <summary>Shows a notice from now on, in place of the one before.</summary>
-    /// <param name="notice">The notice; null for none, as when the window closes.</param>
+    /// <summary>Shows this notice in place of the one before; null for none, as when the window closes.</summary>
     public void Follow(INotice? notice)
     {
         if (ReferenceEquals(notice, _notice)) { return; }
@@ -102,8 +95,8 @@ public sealed class NoticeStrip : Decorator
     private void AfterTheLine(object? sender, EventArgs e) => Show();
 
     /// <summary>
-    /// Before the line changes: the line says new words at once, so the strip must have its place by then; words about to go leave their
-    /// picture.
+    /// Runs before the line changes: a screen reader hears new words at once, so the strip must have its place by then, and words about to
+    /// go leave their picture.
     /// </summary>
     private void Ready()
     {

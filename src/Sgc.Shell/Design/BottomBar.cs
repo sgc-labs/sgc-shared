@@ -18,50 +18,42 @@ using System.Windows.Documents;
 namespace Sgc.Shell.Design;
 
 /// <summary>
-/// The bar at the foot of a small window, of small quiet buttons: a figure at the start ("8 connections today"), which opens what it
-/// counts, and Settings and About at the end. While there is no figure its words hold the room of the last one, so nothing moves when it
-/// comes back. An app whose work goes on for weeks has its way to stop it there instead (<see cref="Action"/>).
+/// The bar at the foot of a small window: a figure at the start ("8 connections today"), which opens what it counts, and Settings and About
+/// at the end. While there is no figure its words hold the room of the last one, so nothing moves when it comes back. An app whose work
+/// goes on for weeks has its way to stop it there instead (<see cref="Action"/>).
 /// </summary>
 public sealed class BottomBar : Control
 {
-    /// <summary>The figure as it is read, such as "1,284"; empty for no figure.</summary>
     public static readonly DependencyProperty FigureProperty =
         DependencyProperty.Register(nameof(Figure), typeof(string), typeof(BottomBar),
             new PropertyMetadata(string.Empty, OnWords, BrandParts.Words));
 
-    /// <summary>What the figure counts, such as "connections today".</summary>
     public static readonly DependencyProperty FigureWordsProperty =
         DependencyProperty.Register(nameof(FigureWords), typeof(string), typeof(BottomBar),
             new PropertyMetadata(string.Empty, OnWords, BrandParts.Words));
 
-    /// <summary>What pressing the figure does, for a screen reader.</summary>
     public static readonly DependencyProperty FigureHelpProperty =
         DependencyProperty.Register(nameof(FigureHelp), typeof(string), typeof(BottomBar),
             new PropertyMetadata(string.Empty, OnWords, BrandParts.Words));
 
-    /// <summary>Whether the bar holds Settings.</summary>
     public static readonly DependencyProperty HasSettingsProperty =
         DependencyProperty.Register(nameof(HasSettings), typeof(bool), typeof(BottomBar), new PropertyMetadata(true, OnWords));
 
-    /// <summary>Whether Settings wears Windows' shield: pressing it always ends in Windows' permission question.</summary>
     public static readonly DependencyProperty SettingsAsksProperty =
         DependencyProperty.Register(nameof(SettingsAsks), typeof(bool), typeof(BottomBar), new PropertyMetadata(false, OnWords));
 
-    /// <summary>An action in the figure's place, such as "Stop the bridge"; empty for none.</summary>
     public static readonly DependencyProperty ActionProperty =
         DependencyProperty.Register(nameof(Action), typeof(string), typeof(BottomBar),
             new PropertyMetadata(string.Empty, OnWords, BrandParts.Words));
 
-    /// <summary>What the action does, for a screen reader.</summary>
     public static readonly DependencyProperty ActionHelpProperty =
         DependencyProperty.Register(nameof(ActionHelp), typeof(string), typeof(BottomBar),
             new PropertyMetadata(string.Empty, OnWords, BrandParts.Words));
 
-    /// <summary>Whether the action wears Windows' shield: pressing it always ends in Windows' permission question.</summary>
     public static readonly DependencyProperty ActionAsksProperty =
         DependencyProperty.Register(nameof(ActionAsks), typeof(bool), typeof(BottomBar), new PropertyMetadata(false, OnWords));
 
-    /// <summary>The figure as it is read, such as "1,284"; empty for no figure.</summary>
+    /// <summary>As it is read, such as "1,284"; empty for none.</summary>
     public string Figure
     {
         get => (string)GetValue(FigureProperty);
@@ -82,21 +74,20 @@ public sealed class BottomBar : Control
         set => SetValue(FigureHelpProperty, value);
     }
 
-    /// <summary>Whether the bar holds Settings.</summary>
     public bool HasSettings
     {
         get => (bool)GetValue(HasSettingsProperty);
         set => SetValue(HasSettingsProperty, value);
     }
 
-    /// <summary>Whether Settings wears Windows' shield: pressing it always ends in Windows' permission question.</summary>
+    /// <summary>Settings wears Windows' shield: pressing it always ends in Windows' permission question.</summary>
     public bool SettingsAsks
     {
         get => (bool)GetValue(SettingsAsksProperty);
         set => SetValue(SettingsAsksProperty, value);
     }
 
-    /// <summary>An action in the figure's place, such as "Stop the bridge"; empty for none.</summary>
+    /// <summary>In the figure's place, such as "Stop the bridge"; empty for none.</summary>
     public string Action
     {
         get => (string)GetValue(ActionProperty);
@@ -110,7 +101,7 @@ public sealed class BottomBar : Control
         set => SetValue(ActionHelpProperty, value);
     }
 
-    /// <summary>Whether the action wears Windows' shield: pressing it always ends in Windows' permission question.</summary>
+    /// <summary>The action wears Windows' shield: pressing it always ends in Windows' permission question.</summary>
     public bool ActionAsks
     {
         get => (bool)GetValue(ActionAsksProperty);
@@ -129,23 +120,18 @@ public sealed class BottomBar : Control
     private Button? _about;
     private UIElement? _shield;
 
-    /// <summary>Creates the part with its own look.</summary>
     public BottomBar()
     {
         Style = BrandParts.Style("BottomBar");
         BrandParts.PressOnce(this);
     }
 
-    /// <summary>The figure was pressed.</summary>
     public event EventHandler? FigurePressed;
 
-    /// <summary>The action was pressed.</summary>
     public event EventHandler? ActionPressed;
 
-    /// <summary>Settings was pressed.</summary>
     public event EventHandler? SettingsPressed;
 
-    /// <summary>About was pressed.</summary>
     public event EventHandler? AboutPressed;
 
     /// <inheritdoc />
