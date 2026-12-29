@@ -348,5 +348,5 @@ Checked on 8 Dec 2026 against the code and real screenshots, and each row again 
 
 1. Build with the family's controls and tokens only.
 2. Render the gallery and the real windows (`PJ_DESIGN_OUT` in Puddle Jumper; the same for each app) in light, dark, high contrast, 100% and 150%.
-3. Run the independent audit: `tools/Invoke-AgyAudit.ps1` (prompt: `docs/audit/agy-audit-prompt.md`).
+3. For a public release, run the independent audit: `tools/Invoke-AgyAudit.ps1` (prompt: `docs/audit/agy-audit-prompt.md`).
 4. Fix every BLOCKER and MAJOR before the work is called done; a finding that is disputed is written up with both sides for the maintainer.

@@ -16,7 +16,7 @@ We say this up front because you should know how the software you run was made. 
 AI makes mistakes, so every change is checked:
 
 - **Tests.** Each repository has a full check: its automated tests, including tests of the windows, and the project's own rule checks. It has to pass on the exact commit before that commit is pushed. GitHub builds and tests it again.
-- **A second, independent reader.** At each milestone and before every release, an AI model from a different company (Google's Gemini, run through its Antigravity tool) reads the code, the pictures of the windows and the installer pages against the published rules. It gets only those files and the rules, not our explanations. Every serious finding is fixed and the review runs again. A finding we disagree with goes to the person who runs the project to decide.
+- **A second, independent reader.** Before every public release, an AI model from a different company (Google's Gemini, run through its Antigravity tool) reads the code, the pictures of the windows and the installer pages against the published rules. It gets only those files and the rules, not our explanations. Serious findings are fixed and the fixes are read again. One that stays open goes to the person who runs the project to decide.
 - **The real installer, on real Windows.** Before an app with an installer is released, the exact setup file that will be published is installed, repaired, updated and removed in test virtual machines. Puddle Jumper's test runs on Windows 10 and Windows 11 and includes sharing for real, over the internet.
 - **A release needs a person's yes.** The rules say nothing is tagged or published until the person who runs the project approves it.
 
