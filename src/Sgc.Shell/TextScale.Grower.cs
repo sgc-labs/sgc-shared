@@ -61,8 +61,7 @@ public static partial class TextScale
                     if (_fitAgain && !_window.Dispatcher.HasShutdownStarted) { _ = _window.Dispatcher.InvokeAsync(FitAgain); }
                 };
             }
-            // ScreenFollower knows the window's screen and owns the rule; it calls this now and whenever the screen, its DPI or its usable
-            // area changes
+            // ScreenFollower owns the rule: it calls this now and whenever the screen, its DPI or its usable area changes
             ScreenFollower.Of(_window).Grow(Apply, Note);
         }
 
@@ -102,8 +101,7 @@ public static partial class TextScale
         }
 
         /// <summary>
-        /// Whether a size-to-content window still fits its content at <paramref name="size"/>. WPF stops fitting on a resize, but also on a
-        /// maximise, when the window still has the size its content gave it.
+        /// WPF stops fitting the content on a resize, but also on a maximise, when the window still has the size its content gave it.
         /// </summary>
         private bool FitsContent(Size size) => _designedFit != SizeToContent.Manual
             && (_window.SizeToContent == _designedFit
@@ -124,8 +122,8 @@ public static partial class TextScale
         private void OnChanged(object? sender, PropertyChangedEventArgs e) => ScreenFollower.Of(_window).Refit(force: true);
 
         /// <summary>
-        /// Sizes the window for the current text size and the usable <paramref name="area"/> of its screen, from its designed size.
-        /// <paramref name="suggested"/> is unused: <see cref="Note"/> has already taken any size the person chose.
+        /// Sizes the window for its screen from its designed size. <paramref name="suggested"/> is unused: <see cref="Note"/> has already
+        /// taken any size the person chose.
         /// </summary>
         private void Apply(Rect area, Size? suggested)
         {
@@ -133,8 +131,8 @@ public static partial class TextScale
             double across = !GetColumn(_window) ? growth : Percent >= WideFrom ? Wider : 1;
             double most = Math.Max(0, ScreenShare * area.Height);
             double widest = Math.Max(0, ScreenShare * area.Width);
-            // Each is worked out from the designed size, not from the last answer, which a clamp to a small screen may have cut, and all
-            // four before any is set: a minimum above the width or height makes the window raise it by itself.
+            // From the designed size, not the last answer, which a small screen may have cut. All four before any is set: a minimum above
+            // the width or height makes the window raise it by itself.
             double minWidth = _minWidth.At(_window.MinWidth, _appliedAcross, across, v => Math.Min(v, widest), chosen: true);
             double minHeight = _minHeight.At(_window.MinHeight, _applied, growth, v => Math.Min(v, most), chosen: true);
             double width = _width.At(Side(_window.Width, SizeToContent.Width), _appliedAcross, across,
@@ -160,8 +158,8 @@ public static partial class TextScale
         }
 
         /// <summary>
-        /// Records a width or height the person chose since the last Size (letting go of a resize runs no Size). A size from the DPI-change
-        /// rectangle Windows suggested (<paramref name="suggested"/>), from a screen clamp or from the content is not theirs.
+        /// Records a size the person chose. One that Windows suggested for a DPI change, or that came from a screen's limit or from the
+        /// content, is not theirs.
         /// </summary>
         private void Note(Size now, Size? suggested)
         {
@@ -174,25 +172,20 @@ public static partial class TextScale
         }
 
         /// <summary>
-        /// One size of the window and what it was designed at: the size it has at 100%. A change by anyone else (the person, the window's
-        /// own code) is taken as the new size at the growth it was made at. The rectangle Windows suggests for a DPI change is not: it is
-        /// no one's choice.
+        /// One side of the window and its size at 100%. A change by the person or by the window's own code is taken as the new design, at
+        /// the growth it was made at.
         /// </summary>
         private sealed class Designed
         {
             private double _design = double.NaN;
             private double _set = double.NaN;
 
-            /// <summary>The size at 100%.</summary>
             internal double Design => _design;
 
             /// <summary>Takes <paramref name="design"/> as someone's choice at 100%, whatever size the window has now.</summary>
             internal void Choose(double design, double current) => (_design, _set) = (design, current);
 
-            /// <summary>
-            /// Whether the window is as big as its screen lets it be (<paramref name="most"/>) and was to be bigger: the screen's doing,
-            /// not a choice.
-            /// </summary>
+            /// <summary>Whether the screen made the window smaller than it was to be: that is no choice of the person's.</summary>
             internal bool CutTo(double current, double most) => Is(current, most) && _set > most;
 
             internal double At(double current, double applied, double growth, Func<double, double> hold, bool chosen)
@@ -206,10 +199,7 @@ public static partial class TextScale
                 return next;
             }
 
-            /// <summary>
-            /// Takes <paramref name="current"/> as the size at <paramref name="applied"/> growth when it is someone's choice: it is not
-            /// what was last set, and <paramref name="chosen"/>.
-            /// </summary>
+            /// <summary>Takes a size as someone's choice when it is not what was last set.</summary>
             internal void Note(double current, double applied, bool chosen)
             {
                 if (double.IsNaN(current) || double.IsInfinity(current)) { return; }
@@ -220,10 +210,7 @@ public static partial class TextScale
                 }
             }
 
-            /// <summary>
-            /// Whether a size the window has is <paramref name="size"/>. WPF rounds a window to whole device pixels, so the two can differ
-            /// by a fraction.
-            /// </summary>
+            /// <summary>WPF rounds a window to whole device pixels, so the two can differ by a fraction.</summary>
             internal static bool Is(double current, double? size) => size is { } s && !double.IsNaN(s) && Math.Abs(current - s) <= 1.0;
         }
     }

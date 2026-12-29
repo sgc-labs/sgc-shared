@@ -18,38 +18,28 @@ using System.Windows.Input;
 namespace Sgc.Shell;
 
 /// <summary>
-/// A question with two buttons named for what they do, or a notice with Close and an optional fix button. An app window, not a Windows
-/// message box, so it follows Windows' Text size.
-/// <para>The button that changes nothing is the default and has focus; Enter and Esc both press it, and going ahead takes a click or Tab
-/// and Space. Where going ahead is the safe, expected action (<see cref="ConfirmCopy.GoesAheadIsMain"/>) it is the default and has focus,
-/// and Esc still changes nothing.</para>
+/// A question with two buttons named for what they do, or a notice with Close and an optional fix button. Not a Windows message box, so
+/// that it follows Windows' Text size.
+/// <para>The button that changes nothing is the default and has the keyboard, so going ahead takes a click or Tab and Space.
+/// <see cref="ConfirmCopy.GoesAheadIsMain"/> turns that round. Esc never goes ahead.</para>
 /// </summary>
 public partial class ConfirmWindow : Window
 {
-    /// <summary>The label of the button that closes a notice: a verb, as every button's (<c>DESIGN_SYSTEM.md</c> section 11).</summary>
     public const string CloseLabel = "Close";
 
     /// <summary>What a screen reader says the button that goes ahead does.</summary>
     public const string GoesAheadHelp = "Goes ahead.";
 
-    /// <summary>
-    /// What a screen reader says it does when it wears the shield (<see cref="ConfirmCopy.AsksForPermission"/>), which is drawn and never
-    /// spoken.
-    /// </summary>
+    /// <summary>Said for the shield (<see cref="ConfirmCopy.AsksForPermission"/>), which is drawn and never spoken.</summary>
     public const string AsksForPermissionHelp = "Windows asks for your permission.";
 
-    /// <summary>
-    /// What a screen reader says the button that changes nothing does (unless the copy says something else,
-    /// <see cref="ConfirmCopy.NoHelp"/>).
-    /// </summary>
+    /// <summary>Said for the other button, unless the copy has words of its own (<see cref="ConfirmCopy.NoHelp"/>).</summary>
     public const string ChangesNothingHelp = "Changes nothing.";
 
-    /// <summary>What a screen reader says a notice's one button does.</summary>
     public const string ClosesNoticeHelp = "Closes this message.";
 
-    /// <summary>Builds a question from its words.</summary>
-    /// <param name="appName">The app's name, which is the window's title.</param>
-    /// <param name="copy">The question, the line, Learn more and the two buttons.</param>
+    /// <param name="appName">The window's title.</param>
+    /// <param name="copy">The words of the question.</param>
     public ConfirmWindow(string appName, ConfirmCopy copy)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(appName);
@@ -84,8 +74,7 @@ public partial class ConfirmWindow : Window
         ActionButton.WithAccessKey(AYes, copy.AsksForPermission);
         AutomationProperties.SetName(AYes, copy.Yes);
         AutomationProperties.SetName(ANo, copy.No);
-        // The question and its line are announced as the window opens, and nowhere else: as the window's description too they were given
-        // twice.
+        // the question and its line are announced as the window opens and nowhere else: as its description too they were heard twice
         AutomationProperties.SetHelpText(AYes, copy.AsksForPermission ? AsksForPermissionHelp : GoesAheadHelp);
         AutomationProperties.SetHelpText(ANo, copy.NoHelp ?? ChangesNothingHelp);
         AutomationProperties.SetName(this, Title);
@@ -118,37 +107,27 @@ public partial class ConfirmWindow : Window
         block.Visibility = string.IsNullOrWhiteSpace(text) ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    /// <summary>The words this window shows.</summary>
     public ConfirmCopy Copy { get; }
 
-    /// <summary>
-    /// True once the person chose the button that goes ahead (also when the window was not shown as a dialog, as in a test).
-    /// </summary>
+    /// <summary>True once the person chose to go ahead, or pressed a notice's fix.</summary>
     public bool Chosen { get; private set; }
 
     /// <summary>True once the person pressed the other button of a question whose Esc is neither (<see cref="ConfirmCopy.EscapeGoesBack"/>).</summary>
     public bool Declined { get; private set; }
 
-    /// <summary>
-    /// A notice tells the person something; its Close button closes it, and its one other button, when it has one, is the fix.
-    /// </summary>
+    /// <summary>A notice tells the person something. Its one other button, when it has one, is the fix.</summary>
     public bool IsNotice { get; private init; }
 
-    /// <summary>Builds a notice: a sentence and one button that closes it.</summary>
-    /// <param name="appName">The app's name, which is the window's title.</param>
-    /// <param name="text">What to tell the person.</param>
     public static ConfirmWindow Notice(string appName, string text) => Notice(appName, string.Empty, text, null);
 
     /// <summary>
-    /// Builds a notice with a statement line (what happened), the sentence under it and, when there is a fix, a button that does it
-    /// (<c>DESIGN_SYSTEM.md</c> section 11). The fix is then the main button and has the keyboard, and Esc presses Close.
-    /// <see cref="Chosen"/> says whether the fix was pressed.
+    /// A fix is the main button and has the keyboard, and Esc presses Close. <see cref="Chosen"/> says whether it was pressed.
     /// </summary>
-    /// <param name="appName">The app's name, which is the window's title.</param>
+    /// <param name="appName">The window's title.</param>
     /// <param name="statement">What happened, in a few words; empty for none.</param>
     /// <param name="text">What to tell the person.</param>
-    /// <param name="fix">The label of the button that does the fix, a verb (for example "Open installed apps"); null for none.</param>
-    /// <param name="address">Where to go, on a line of its own that can be copied (<see cref="ConfirmCopy.Address"/>).</param>
+    /// <param name="fix">The label of the button that does the fix, a verb; null for none.</param>
+    /// <param name="address">Where to go, on a line of its own that can be copied.</param>
     public static ConfirmWindow Notice(string appName, string statement, string text, string? fix, string address = "")
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
@@ -171,8 +150,7 @@ public partial class ConfirmWindow : Window
     }
 
     /// <summary>
-    /// Turns the question around for an action that is the safe, expected choice (an update, a put-back, a save): the action is the main
-    /// button, rightmost, and Enter presses it; Esc presses the way out, the quiet button before it (<c>DESIGN_SYSTEM.md</c> section 5).
+    /// Puts the action rightmost, where Enter presses it. Esc presses the quiet button before it (DESIGN_SYSTEM.md, section 5).
     /// </summary>
     private void MakeGoingAheadTheMainButton()
     {
@@ -186,13 +164,9 @@ public partial class ConfirmWindow : Window
         FocusManager.SetFocusedElement(this, AYes);
     }
 
-    /// <summary>What a screen reader says a notice's fix button does.</summary>
     public const string FixesHelp = "Does the fix, then closes this message.";
 
-    /// <summary>Asks the question and returns whether the person chose to go ahead. Closing it any other way is no.</summary>
-    /// <param name="appName">The app's name, which is the window's title.</param>
-    /// <param name="owner">The window it belongs to, or null (it is then centred on the screen).</param>
-    /// <param name="copy">The question, its line, Learn more and the two buttons.</param>
+    /// <summary>True when the person chose to go ahead. Closing it any other way is no.</summary>
     public static bool Ask(string appName, Window? owner, ConfirmCopy copy)
     {
         ConfirmWindow w = new(appName, copy);
@@ -202,15 +176,9 @@ public partial class ConfirmWindow : Window
     }
 
     /// <summary>Tells the person something, with one button to close it.</summary>
-    /// <param name="appName">The app's name, which is the window's title.</param>
-    /// <param name="owner">The window it belongs to, or null.</param>
-    /// <param name="text">What to tell them.</param>
     public static void Tell(string appName, Window? owner, string text) => _ = Tell(appName, owner, string.Empty, text, null);
 
-    /// <summary>Shows a notice with a statement line and an optional fix button; returns whether the fix was chosen.</summary>
-    /// <param name="statement">What happened, in a few words; empty for none.</param>
-    /// <param name="fix">The fix button's label, or null for Close alone.</param>
-    /// <param name="address">Where to go, on a line of its own that can be copied; empty for none.</param>
+    /// <summary>Shows a <see cref="Notice(string, string, string, string?, string)"/>. True when its fix was chosen.</summary>
     public static bool Tell(string appName, Window? owner, string statement, string text, string? fix, string address = "")
     {
         ConfirmWindow w = Notice(appName, statement, text, fix, address);

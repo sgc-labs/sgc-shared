@@ -23,22 +23,19 @@ public enum ThemeChoice
     /// <summary>Windows' own theme, and every change of it.</summary>
     SameAsWindows = 0,
 
-    /// <summary>Always light.</summary>
     Light = 1,
 
-    /// <summary>Always dark.</summary>
     Dark = 2,
 }
 
 /// <summary>
-/// The two choices a person has about an app's own windows: its theme, and whether they stay in front of other apps' windows. The app keeps
-/// the choices, and calls this as it starts and after a change. A Windows contrast theme always wins over the choice of a theme.
+/// A person's two choices for an app's windows: the theme, and whether they stay in front of other apps'. The app keeps the choices, and
+/// calls this as it starts and after a change. A Windows contrast theme always wins over the choice of a theme.
 /// </summary>
 public static class AppLook
 {
     /// <summary>
-    /// Set to True on an app's main window so that it follows <see cref="KeepOnTop"/>. The windows it owns come with it: Windows makes them
-    /// topmost with their owner.
+    /// Set on an app's main window so that it follows <see cref="KeepOnTop"/>. Windows makes the windows it owns topmost with it.
     /// </summary>
     public static readonly DependencyProperty KeepsOnTopProperty =
         DependencyProperty.RegisterAttached("KeepsOnTop", typeof(bool), typeof(AppLook), new PropertyMetadata(false, OnKeepsOnTopChanged));
@@ -46,14 +43,12 @@ public static class AppLook
     private static readonly List<WeakReference<Window>> s_windows = [];
     private static bool s_reads;
 
-    /// <summary>The theme in use.</summary>
     public static ThemeChoice Theme { get; private set; }
 
-    /// <summary>Whether the app's windows stay in front.</summary>
     public static bool OnTop { get; private set; }
 
-    /// <summary>Puts a theme to work, in the windows that are open and in those opened later. Call it on the app's own thread.</summary>
-    /// <param name="choice">The theme. A number that is no choice counts as Windows' own.</param>
+    /// <summary>For the windows that are open and those opened later. Call it on the app's own thread.</summary>
+    /// <param name="choice">A number that is no choice counts as Windows' own theme.</param>
     public static void UseTheme(ThemeChoice choice)
     {
         if (choice is not (ThemeChoice.Light or ThemeChoice.Dark)) { choice = ThemeChoice.SameAsWindows; }
@@ -83,8 +78,7 @@ public static class AppLook
         BrandTheme.WindowsChanged();
     }
 
-    /// <summary>Keeps the app's windows in front of other apps' windows, or stops doing so. Call it on the app's own thread.</summary>
-    /// <param name="on">Whether they stay in front.</param>
+    /// <summary>Call it on the app's own thread.</summary>
     public static void KeepOnTop(bool on)
     {
         OnTop = on;
@@ -102,14 +96,12 @@ public static class AppLook
         }
     }
 
-    /// <summary>Sets <see cref="KeepsOnTopProperty"/>.</summary>
     public static void SetKeepsOnTop(DependencyObject element, bool value)
     {
         ArgumentNullException.ThrowIfNull(element);
         element.SetValue(KeepsOnTopProperty, value);
     }
 
-    /// <summary>Gets <see cref="KeepsOnTopProperty"/>.</summary>
     public static bool GetKeepsOnTop(DependencyObject element)
     {
         ArgumentNullException.ThrowIfNull(element);
@@ -124,9 +116,8 @@ public static class AppLook
     }
 
     /// <summary>
-    /// Puts a window and those it owns among the windows in front, each over its owner as before. Asked for the owner, Windows marks the
-    /// owned one and leaves the owner behind (seen on Windows 11, and not what SetWindowPos's page says). Taking them all back needs one
-    /// call, which WPF makes.
+    /// Puts a window and those it owns in front, each over its owner as before. Asked for the owner, Windows marks the owned window and
+    /// leaves the owner behind (seen on Windows 11, and not what SetWindowPos's page says).
     /// </summary>
     private static void BringForward(Window window)
     {

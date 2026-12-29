@@ -15,25 +15,17 @@ using System.Runtime.InteropServices;
 namespace Sgc.Shell;
 
 /// <summary>
-/// The invisible borders of a window, there to be grabbed for sizing: how far the rectangle Windows gives for it (Microsoft Learn,
-/// GetWindowRect) and WPF's Left, Top and size reach beyond the frame a person sees. Several pixels at the left, right and bottom of a
-/// window with a title bar, also on one that cannot be sized. In the units Windows gives this thread its rectangle in (device pixels in the
-/// apps).
+/// A window's invisible borders, there to be grabbed for sizing: how far the rectangle Windows gives (GetWindowRect) and WPF's Left, Top
+/// and size reach beyond the frame a person sees. In the units Windows gives this thread its rectangle in: device pixels in the apps.
 /// </summary>
-/// <param name="Left">At the left.</param>
-/// <param name="Top">At the top.</param>
-/// <param name="Right">At the right.</param>
-/// <param name="Bottom">At the bottom.</param>
 internal readonly record struct HiddenBorder(int Left, int Top, int Right, int Bottom)
 {
     private const int ExtendedFrameBounds = 9;   // DWMWA_EXTENDED_FRAME_BOUNDS: device pixels, whatever the window's scale
     private static readonly IntPtr EachScreensOwnScale = new(-3);   // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE
 
     /// <summary>
-    /// The borders of a window now. Windows 10 tells of none before the window is shown. None too when Windows cannot tell, or tells of a
-    /// frame that is not inside the window.
+    /// None where Windows cannot tell, as on Windows 10 before the window is shown, or gives a frame that is not inside the window.
     /// </summary>
-    /// <param name="window">The window's handle.</param>
     internal static HiddenBorder Of(IntPtr window)
     {
         if (window == IntPtr.Zero
@@ -54,8 +46,7 @@ internal readonly record struct HiddenBorder(int Left, int Top, int Right, int B
     }
 
     /// <summary>
-    /// The window's rectangle in device pixels, as the frame is given. A program that Windows scales is given made-up numbers for the one
-    /// and not for the other (Microsoft Learn, GetWindowRect).
+    /// In device pixels, as the frame is: a program that Windows scales is given made-up numbers for the one and not for the other.
     /// </summary>
     private static bool InDevicePixels(IntPtr window, out NativeRect rect)
     {

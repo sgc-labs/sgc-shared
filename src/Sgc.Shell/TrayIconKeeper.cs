@@ -16,20 +16,19 @@ using System.Windows.Threading;
 namespace Sgc.Shell;
 
 /// <summary>
-/// Puts an app's icon in the tray and keeps trying while Windows does not take it: there is no taskbar yet, or it is too busy to answer.
-/// Puts it back when the taskbar it was in is gone. Use it on the UI thread.
+/// Puts an app's icon in the tray, and keeps trying while there is no taskbar yet or it is too busy to answer. Puts it back when its
+/// taskbar is gone. Use it on the UI thread.
 /// </summary>
 public sealed class TrayIconKeeper : IDisposable
 {
-    /// <summary>How long after a failed try the next one is made, during the first <see cref="Patience"/>.</summary>
+    /// <summary>The wait between two tries during the first <see cref="Patience"/>.</summary>
     internal static readonly TimeSpan Soon = TimeSpan.FromSeconds(5);
 
-    /// <summary>The same after that, and how often it looks whether the taskbar is still the one the icon was added to.</summary>
+    /// <summary>The wait between two tries after that, and between two looks at whether the icon's taskbar is still there.</summary>
     internal static readonly TimeSpan Later = TimeSpan.FromSeconds(30);
 
     /// <summary>
-    /// How long the icon may be missing before <see cref="Missing"/>: enough for a slow sign-in, and short enough for a person who waits
-    /// for the app.
+    /// How long the icon may be missing before <see cref="Missing"/>: enough for a slow sign-in, short enough for a person who waits.
     /// </summary>
     internal static readonly TimeSpan Patience = TimeSpan.FromMinutes(1);
 
@@ -43,8 +42,8 @@ public sealed class TrayIconKeeper : IDisposable
     private bool _saidMissing;
     private bool _disposed;
 
-    /// <summary>Makes the keeper; nothing is tried until <see cref="Put"/>.</summary>
-    /// <param name="add">Adds the icon, again if it was in a taskbar that is gone. It may throw.</param>
+    /// <summary>Nothing is tried until <see cref="Put"/>.</summary>
+    /// <param name="add">Adds the icon, again if its taskbar is gone. It may throw.</param>
     /// <param name="there">Whether the tray library has it as added.</param>
     /// <param name="failed">Told why a try failed, once until the icon is there.</param>
     public TrayIconKeeper(Action add, Func<bool> there, Action<Exception> failed)
@@ -54,10 +53,8 @@ public sealed class TrayIconKeeper : IDisposable
         OnUi = act => _ = ui.BeginInvoke(act);
     }
 
-    /// <summary>The clock; a test's own in a test.</summary>
     internal TimeProvider Clock { get; set; } = TimeProvider.System;
 
-    /// <summary>Runs something on the UI thread.</summary>
     internal Action<Action> OnUi { get; set; }
 
     /// <summary>The taskbar now, 0 for none.</summary>
@@ -70,12 +67,10 @@ public sealed class TrayIconKeeper : IDisposable
     /// <summary>Raised once when the icon has been missing for <see cref="Patience"/>. The tries go on.</summary>
     public event Action? Missing;
 
-    /// <summary>Whether the icon is in the tray.</summary>
     public bool IsThere => !_disposed && _bar != 0 && _there() && Taskbar() == _bar;
 
     /// <summary>
-    /// Adds the icon now, or keeps trying. Call it to start, and again when Windows says the taskbar was made (<c>TaskbarCreated</c>).
-    /// Never throws what the add throws.
+    /// Call it to start, and again when Windows says the taskbar was made (<c>TaskbarCreated</c>). Never throws what the add throws.
     /// </summary>
     public void Put()
     {

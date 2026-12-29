@@ -16,17 +16,12 @@ using System.Windows.Controls;
 
 namespace Sgc.Shell;
 
-/// <summary>
-/// Shared look for the notice and question dialogs: a title bar in the brand's surface that stays right
-/// when high contrast changes while open, and the text styles for lines built in code.
-/// </summary>
+/// <summary>The title bar of the notice and question dialogs, and the text styles of lines built in code.</summary>
 public static class DialogLook
 {
-    /// <summary>
-    /// Colours the title bar now and again on each high contrast change, until the dialog closes.
-    /// </summary>
-    /// <param name="hideTitle">True when the dialog has a band that shows the name.</param>
-    /// <param name="refresh">Optional extra redraw, such as the band's mark, whose rim follows high contrast.</param>
+    /// <summary>Colours the title bar now and at each high contrast change, until the dialog closes.</summary>
+    /// <param name="hideTitle">The dialog has a band that shows the name.</param>
+    /// <param name="refresh">One more redraw, such as of the band's mark, whose rim follows high contrast.</param>
     public static void Follow(Window window, bool hideTitle, Action? refresh = null)
     {
         ArgumentNullException.ThrowIfNull(window);
@@ -44,10 +39,7 @@ public static class DialogLook
         window.Closed += (_, _) => SystemParameters.StaticPropertyChanged -= look;
     }
 
-    /// <summary>
-    /// A line of app-supplied text, such as from a <see cref="ConfirmCopy"/>, in a family text style
-    /// (e.g. <c>Brand.Style.Text.Body</c>) looked up in <paramref name="owner"/>'s resources, with <paramref name="top"/> space above.
-    /// </summary>
+    /// <summary>A line of the app's own words in a family text style, such as <c>Brand.Style.Text.Body</c>.</summary>
     public static TextBlock Line(FrameworkElement owner, string style, string text, double top)
     {
         ArgumentNullException.ThrowIfNull(owner);

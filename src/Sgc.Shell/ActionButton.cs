@@ -18,38 +18,29 @@ using System.Windows.Input;
 namespace Sgc.Shell;
 
 /// <summary>
-/// The look of a window's one action button, which changes with what the action does (<c>DESIGN_SYSTEM.md</c> section 5: one main button
-/// per window, and removal is never the main button). A removal wears the quiet-danger look. An action that gives way, because the state
-/// asks for another button more, is the secondary button. Every other action is the main one. An app calls
-/// <see cref="Dress(Button, bool, bool, bool)"/> each time the action or the other button changes, so the window never shows two main
+/// The look of a window's one action button, by what the action does (DESIGN_SYSTEM.md, section 5). Call
+/// <see cref="Dress(Button, bool, bool, bool)"/> each time the action or the window's other button changes, so there are never two main
 /// buttons.
 /// </summary>
 public static class ActionButton
 {
-    /// <summary>The style key of the main button, for an action that is the expected choice.</summary>
     public const string MainStyleKey = "Brand.Style.Button.Primary";
 
-    /// <summary>The style key of a removal action: the quiet-danger button, never the filled main one.</summary>
+    /// <summary>For a removal, which is never the filled main button.</summary>
     public const string RemovalStyleKey = "Brand.Style.Button.QuietDanger";
 
-    /// <summary>The style key of an action that gives way to another main button in the same window: the secondary button.</summary>
+    /// <summary>For an action that gives way to another main button in the same window.</summary>
     public const string GivesWayStyleKey = "Brand.Style.Button.Secondary";
 
-    /// <summary>The style key an action wears.</summary>
-    /// <param name="removes">True when the action removes or deletes something.</param>
     public static string StyleKey(bool removes) => StyleKey(removes, givesWay: false);
 
-    /// <summary>The style key an action wears. A removal keeps the quiet-danger look whether or not it gives way.</summary>
-    /// <param name="removes">True when the action removes or deletes something.</param>
-    /// <param name="givesWay">True while the window shows another button as the main one.</param>
+    /// <summary>A removal keeps its look whether or not it gives way.</summary>
     public static string StyleKey(bool removes, bool givesWay) => removes ? RemovalStyleKey : givesWay ? GivesWayStyleKey : MainStyleKey;
 
-    /// <summary>Gives a button the look of the action it now does (a resource reference, so it follows the theme).</summary>
     /// <param name="button">The footer action's button.</param>
-    /// <param name="removes">True when the action removes or deletes something.</param>
-    /// <param name="givesWay">True while the window shows another button as the main one.</param>
-    /// <param name="asksForPermission">True when pressing the button always makes Windows ask for permission straight away
-    /// (<see cref="Shield"/>).</param>
+    /// <param name="removes">The action removes or deletes something.</param>
+    /// <param name="givesWay">The window shows another button as the main one.</param>
+    /// <param name="asksForPermission">Pressing it always makes Windows ask for permission straight away (<see cref="Shield"/>).</param>
     public static void Dress(Button button, bool removes, bool givesWay = false, bool asksForPermission = false)
     {
         ArgumentNullException.ThrowIfNull(button);
@@ -57,9 +48,7 @@ public static class ActionButton
         Shield(button, asksForPermission);
     }
 
-    /// <summary>Gives the button the state asks for most the main look, or the secondary look while it is not that.</summary>
-    /// <param name="button">A button outside the footer that can be the window's main one, such as an update's.</param>
-    /// <param name="leads">True while it is the window's main button; the footer action is then dressed as giving way.</param>
+    /// <summary>For a button outside the footer, such as an update's. While it leads, the footer action gives way.</summary>
     public static void Lead(Button button, bool leads)
     {
         ArgumentNullException.ThrowIfNull(button);
@@ -67,12 +56,9 @@ public static class ActionButton
     }
 
     /// <summary>
-    /// Puts the UAC shield before the button's label, or takes it off (<c>DESIGN_SYSTEM.md</c> section 6, "Buttons that ask Windows for
-    /// permission"). Only for an action that always ends in Windows' permission prompt: the shield promises it. Where Windows gives no
-    /// shield the button is left as it is.
+    /// Puts the UAC shield before the label, or takes it off (DESIGN_SYSTEM.md, section 6). Only for an action that always ends in Windows'
+    /// permission prompt: the shield promises it. Where Windows gives no shield the button is left as it is.
     /// </summary>
-    /// <param name="button">The button.</param>
-    /// <param name="asksForPermission">True to wear the shield, false to take it off.</param>
     public static void Shield(Button button, bool asksForPermission)
     {
         ArgumentNullException.ThrowIfNull(button);
@@ -80,11 +66,8 @@ public static class ActionButton
     }
 
     /// <summary>
-    /// Gives a question's action its access key: Alt and its label's first letter (<c>DESIGN_SYSTEM.md</c> section 12). The label stays the
-    /// button's content and its spoken name. The letter alone does nothing: going ahead is never one stray key.
+    /// Gives a question's action Alt and its label's first letter. The letter alone does nothing: going ahead is never one stray key.
     /// </summary>
-    /// <param name="button">The button that goes ahead.</param>
-    /// <param name="asksForPermission">True when it also wears the UAC shield (<see cref="Shield"/>).</param>
     internal static void WithAccessKey(Button button, bool asksForPermission)
     {
         button.ContentTemplate = (asksForPermission ? UacShield.CreateLabelTemplate(accessKey: true) : null)
@@ -97,12 +80,9 @@ public static class ActionButton
         });
     }
 
-    /// <summary>
-    /// What WPF gives as the access key when Enter is pressed: every button that <see cref="Button.IsDefault"/> is registered for it.
-    /// </summary>
+    /// <summary>WPF gives this as the access key for Enter, and registers every <see cref="Button.IsDefault"/> button for it.</summary>
     internal static readonly string EnterKey = ((char)13).ToString();
 
-    /// <summary>A label with its first letter as its access key, for a template.</summary>
     internal static FrameworkElementFactory CreateAccessKeyLabel()
     {
         FrameworkElementFactory label = new(typeof(AccessText));
@@ -110,7 +90,7 @@ public static class ActionButton
         return label;
     }
 
-    /// <summary>Whether Alt is held now; a test sets its own.</summary>
+    /// <summary>A test's own answer.</summary>
     [field: ThreadStatic]
     internal static Func<bool>? AltHeldForTest { get; set; }
 

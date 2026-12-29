@@ -16,13 +16,11 @@ using System.Windows.Controls;
 namespace Sgc.Shell;
 
 /// <summary>
-/// A footer row: the first child at the start and the buttons at the end, on one line while they fit. Otherwise the buttons move below the
-/// first child, still at the end, and wrap among themselves, so nothing is cut off. Children of different heights are centred on their
-/// line.
+/// A footer row: the first child at the start and the buttons at the end, on one line while they fit. Otherwise the buttons go below it,
+/// still at the end, and wrap among themselves, so nothing is cut off.
 /// </summary>
 public sealed class EdgeRow : Panel
 {
-    /// <summary>The space between the children, across and down (in a list, 4 down).</summary>
     public static readonly DependencyProperty GapProperty =
         DependencyProperty.Register(nameof(Gap), typeof(double), typeof(EdgeRow),
             new FrameworkPropertyMetadata(8.0,
@@ -37,8 +35,7 @@ public sealed class EdgeRow : Panel
     }
 
     /// <summary>
-    /// Put the rest below the first child though they would fit, at the start and 4 below: <see cref="EdgeRowList"/> sets it so its rows
-    /// match. A list's rows are a name and its value, so on two lines the value reads under the name.
+    /// Set by <see cref="EdgeRowList"/>: the rest goes below the first child, at the start, so that a value reads under its name.
     /// </summary>
     internal static readonly DependencyProperty StackedProperty =
         DependencyProperty.Register("Stacked", typeof(bool), typeof(EdgeRow),
@@ -46,23 +43,19 @@ public sealed class EdgeRow : Panel
                 FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsArrange));
 
     /// <summary>
-    /// A stacked row of a list that another row follows keeps <see cref="ListStep"/> clear below it, or the next name would read as the end
-    /// of this row's value.
+    /// Another row follows: <see cref="ListStep"/> stays clear below, or the next name would read as the end of this row's value.
     /// </summary>
     internal static readonly DependencyProperty FollowedProperty =
         DependencyProperty.Register("Followed", typeof(bool), typeof(EdgeRow),
             new FrameworkPropertyMetadata(false,
                 FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsArrange));
 
-    /// <summary>The extra space under a stacked row that another follows.</summary>
     internal const double ListStep = 8;
 
     private bool _stacked;
     private List<List<UIElement>> _lines = [];
 
-    /// <summary>
-    /// The space between lines: in a list, the smallest step, so a value on two lines stays with its name.
-    /// </summary>
+    /// <summary>The smallest step in a list, so that a value on two lines stays with its name.</summary>
     private double Down => (bool)GetValue(StackedProperty) ? 4 : Gap;
 
     private IEnumerable<UIElement> Shown => InternalChildren.Cast<UIElement>().Where(c => c.Visibility != Visibility.Collapsed);

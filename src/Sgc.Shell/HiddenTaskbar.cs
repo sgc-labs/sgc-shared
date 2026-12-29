@@ -15,46 +15,39 @@ using System.Runtime.InteropServices;
 namespace Sgc.Shell;
 
 /// <summary>
-/// The room left for a taskbar that hides itself. Windows counts nothing for it in a screen's usable area, and for the pointer it comes out
-/// only at the edge it hides at: a window kept in front that covers that edge keeps it away, and so does one whose inside fills the screen,
-/// which Windows takes for a full screen one. Chromium and Windows Terminal leave the same two pixels.
+/// The room left for a taskbar that hides itself. Windows counts nothing for it in a screen's usable area, and a window kept in front that
+/// covers its edge keeps it from coming out. So does one whose inside fills the screen, which Windows takes for a full screen one. Chromium
+/// and Windows Terminal leave the same two pixels.
 /// </summary>
 internal static class HiddenTaskbar
 {
-    /// <summary>How much of the edge is left free, in device pixels.</summary>
+    /// <summary>In device pixels.</summary>
     internal const int Room = 2;
 
     /// <summary>
-    /// For a test: whether a taskbar hides at an edge (left, top, right, bottom), in place of what Windows says. The usable part of the
-    /// screen then stands for all of it, since a real taskbar that stays out takes room from the one and not from the other.
+    /// For a test: whether a taskbar hides at an edge (left, top, right, bottom). The usable area then stands for the whole screen, as a
+    /// real taskbar that stays out takes room only from the first.
     /// </summary>
     [ThreadStatic]
     internal static Func<int, bool>? HidesAt;
 
     /// <summary>
-    /// The edges of a screen where a taskbar hides: left, top, right, bottom. Windows is asked only about an edge that
-    /// <paramref name="part"/> reaches.
+    /// Whether a taskbar hides at the left, top, right and bottom. Windows is asked only about an edge that <paramref name="part"/>
+    /// reaches.
     /// </summary>
-    /// <param name="screen">The whole screen, in device pixels.</param>
-    /// <param name="part">What a window may fill of it.</param>
     internal static bool[] Edges(Box screen, Box part) =>
     [
         part.Left < screen.Left + Room && At(0, screen), part.Top < screen.Top + Room && At(1, screen),
         part.Right > screen.Right - Room && At(2, screen), part.Bottom > screen.Bottom - Room && At(3, screen),
     ];
 
-    /// <summary>That part of the screen without the room for a taskbar that hides at one of its edges.</summary>
-    /// <param name="screen">The whole screen, in device pixels.</param>
-    /// <param name="part">What a window may fill of it.</param>
-    /// <param name="hides">The edges where one hides (<see cref="Edges"/>).</param>
+    /// <summary>A part of the screen, without the room for a taskbar that hides at one of its edges.</summary>
     internal static Box Clear(Box screen, Box part, bool[] hides) => new(
         hides[0] ? Math.Max(part.Left, screen.Left + Room) : part.Left, hides[1] ? Math.Max(part.Top, screen.Top + Room) : part.Top,
         hides[2] ? Math.Min(part.Right, screen.Right - Room) : part.Right,
         hides[3] ? Math.Min(part.Bottom, screen.Bottom - Room) : part.Bottom);
 
     /// <summary>The usable area of a screen, without that room.</summary>
-    /// <param name="screen">The whole screen, in device pixels.</param>
-    /// <param name="usable">Its usable area, as Windows gives it.</param>
     internal static Box Clear(Box screen, Box usable)
     {
         if (HidesAt is not null) { screen = usable; }

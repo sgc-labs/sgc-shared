@@ -18,13 +18,11 @@ using System.Windows.Media;
 namespace Sgc.Shell;
 
 /// <summary>
-/// The band at the top of a page that scrolls (About), carried on behind the scroll bar to the window's edge, or the page would show beside
-/// the band there. Placed under the scroll area, in the same cell; it takes no room of its own. Beside the band the bar has its thumb and
-/// no track.
+/// Carries the band at the top of a page that scrolls (About) on behind the scroll bar to the window's edge. Placed under the scroll area,
+/// in the same cell; it takes no room of its own. Beside the band the bar has its thumb and no track.
 /// </summary>
 public sealed class ScrolledBand : FrameworkElement
 {
-    /// <summary>The band's colour.</summary>
     public static readonly DependencyProperty FillProperty = DependencyProperty.Register(nameof(Fill), typeof(Brush), typeof(ScrolledBand),
         new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
 
@@ -35,23 +33,20 @@ public sealed class ScrolledBand : FrameworkElement
     private FrameworkElement? _band;
     private double _foot;
 
-    /// <summary>Makes one that a click, the keyboard and a screen reader pass by.</summary>
+    /// <summary>A click, the keyboard and a screen reader pass it by.</summary>
     public ScrolledBand()
     {
         IsHitTestVisible = false;
         Focusable = false;
     }
 
-    /// <inheritdoc cref="FillProperty"/>
     public Brush? Fill
     {
         get => (Brush?)GetValue(FillProperty);
         set => SetValue(FillProperty, value);
     }
 
-    /// <summary>
-    /// Follows <paramref name="band"/>, the first thing in <paramref name="viewer"/>, as it scrolls away and as it grows.
-    /// </summary>
+    /// <summary>Follows <paramref name="band"/>, the first thing in <paramref name="viewer"/>, as it scrolls away and grows.</summary>
     public void Follow(ScrollViewer viewer, FrameworkElement band)
     {
         ArgumentNullException.ThrowIfNull(viewer);
