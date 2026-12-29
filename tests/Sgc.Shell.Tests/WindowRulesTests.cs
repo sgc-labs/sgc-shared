@@ -117,6 +117,36 @@ public class WindowRulesTests
         w.Close();
     });
 
+    [Theory]
+    [InlineData(100)]
+    [InlineData(225)]
+    public void ANoteAwayFromItsRowIsFound(int text) => Sta.Run(() =>
+    {
+        using IDisposable size = TextScale.Force(text);
+        TextBlock between = new() { Text = "Up to 1.6 GB a day." };
+        TextBlock note = new() { Text = "Unused data does not carry over.", TextWrapping = TextWrapping.Wrap };
+        InfoGlyphButton glyph = new() { Name = "AInfo", HorizontalAlignment = HorizontalAlignment.Right };
+        glyph.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.InfoGlyph");
+        StackPanel column = new() { Children = { new Grid { Children = { new TextBlock { Text = "Spread it" }, glyph } }, between, note } };
+        using PartSheet sheet = new(column, BrandMode.Light, 420);
+        Assert.Equal(["AInfo: no note"], Faults());
+        glyph.Note = note;
+        Assert.Equal(["AInfo: Up to 1.6 GB a day. stands before its note"], Faults());
+        Assert.False(glyph.IsChecked);
+        column.Children.Remove(between);
+        column.Children.Add(between);
+        Assert.Empty(Faults());
+        column.Children.Remove(note);
+        column.Children.Insert(0, note);
+        Assert.Equal(["AInfo: its note is not below it"], Faults());
+
+        IReadOnlyList<string> Faults()
+        {
+            Looks.Settle(sheet.Window);
+            return WindowRules.NotesAwayFromTheirRow(sheet.Window, [(glyph, glyph.Note)]);
+        }
+    });
+
     [Fact]
     public void EachLetterIsUsedOnceInAMenuAndEveryEntryHasOne() => Sta.Run(() =>
     {
