@@ -255,4 +255,95 @@ public sealed class ScrollStyleTests
             window.Close();
         }
     });
+
+    private static Border Foot(ScrollViewer viewer) => (Border)viewer.Template.FindName("AFoot", viewer);
+
+    [Fact]
+    public void ATextLongerThanItsAreaEndsClearOfWhatFollowsWithALineWhileThereIsMore() => Sta.Run(() =>
+    {
+        foreach (BrandMode mode in Modes)
+        {
+            (Window window, ScrollViewer viewer) = Build(mode, 60);
+            ScrollAccess.SetFoot(viewer, true);
+            Looks.ShowOutOfSight(window);
+            try
+            {
+                Looks.Settle(window);
+                Color line = ((SolidColorBrush)window.FindResource("Brand.Border")).Color;
+                Assert.Equal(viewer.ActualHeight - 8, viewer.ViewportHeight, 0.5);
+                Assert.Equal(line, Assert.IsType<SolidColorBrush>(Foot(viewer).BorderBrush).Color);
+                if (Environment.GetEnvironmentVariable("SGC_LOOKS_DIR") is { Length: > 0 } dir)
+                {
+                    BitmapSource picture = Looks.Picture(window, 1, ((SolidColorBrush)window.FindResource("Brand.Window")).Color);
+                    PngBitmapEncoder png = new();
+                    png.Frames.Add(BitmapFrame.Create(picture));
+                    using FileStream file = File.Create(Path.Join(dir, $"scroll-foot-{mode.ToString().ToLowerInvariant()}-100.png"));
+                    png.Save(file);
+                }
+                viewer.ScrollToEnd();
+                Looks.Settle(window);
+                Assert.Null(Foot(viewer).BorderBrush);                                       // nothing more below
+                Assert.Equal(viewer.ActualHeight - 8, viewer.ViewportHeight, 0.5);           // its room stays, so nothing jumps
+                Assert.Equal(viewer.ScrollableHeight, viewer.VerticalOffset, 0.5);
+                viewer.LineUp();
+                Looks.Settle(window);
+                Assert.NotNull(Foot(viewer).BorderBrush);
+            }
+            finally
+            {
+                window.Close();
+            }
+        }
+    });
+
+    [Theory]
+    [InlineData(-8, false)]
+    [InlineData(0, false)]
+    [InlineData(1, false)]
+    [InlineData(2, true)]
+    [InlineData(8, true)]
+    [InlineData(9, true)]
+    public void TheFootIsThereOnlyWhereTheTextIsLongerThanTheWholeArea(double over, bool shown) => Sta.Run(() =>
+    {
+        (Window window, ScrollViewer viewer) = Build(BrandMode.Light, 1);
+        Border text = new();
+        viewer.Content = text;
+        ScrollAccess.KeyboardReachable(viewer, "Text");
+        ScrollAccess.SetFoot(viewer, true);
+        Looks.ShowOutOfSight(window);
+        try
+        {
+            double[] befores = [500, 10];
+            foreach (double from in befores)   // the same from a longer text as from a shorter one
+            {
+                text.Height = from;
+                Looks.Settle(window);
+                text.Height = viewer.ActualHeight + over;
+                Looks.Settle(window);
+                Assert.Equal(shown, ScrollAccess.GetFootShown(viewer));
+                Assert.Equal(shown, viewer.IsTabStop);
+                Assert.Equal(shown ? Visibility.Visible : Visibility.Collapsed, Foot(viewer).Visibility);
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    [Fact]
+    public void AnAreaThatDidNotAskHasNoFoot() => Sta.Run(() =>
+    {
+        (Window window, ScrollViewer viewer) = Build(BrandMode.Light, 60);
+        Looks.ShowOutOfSight(window);
+        try
+        {
+            Looks.Settle(window);
+            Assert.Equal(viewer.ActualHeight, viewer.ViewportHeight, 0.5);
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
 }

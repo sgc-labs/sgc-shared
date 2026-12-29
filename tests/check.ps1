@@ -28,6 +28,8 @@
 #    they skip on it): the build-output checks must still see a real path, or they are blind (-Quick leaves it out);
 # 2. -Ps also parses every PowerShell file git tracks here with Windows PowerShell 5.1's parser (one FAIL line naming the first errors), and runs
 #    tests\Test-Chappaai.ps1 where a repository still has it; a full run needs -Ps wherever git tracks a PowerShell file, which is every repository of the family;
+# 2b. the code checkers (tools\checkers) on what is not on origin/main yet, when every other step has ended: golangci-lint, zizmor,
+#    PSScriptAnalyzer and InspectCode, each only where a file it reads changed (-Quick leaves them out). Get-CodeCheckers.ps1 there downloads them;
 # 3. smoke-runs each WPF app that has an exe, on the SDK's own runtime: it must stay up for 6 seconds with .NET started in it, then it is stopped
 #    (-NoSmoke skips this; a second copy of Puddle Jumper must exit by itself);
 # 4. -Push pushes main, then checks that every pushed commit is Verified on GitHub, clears away finished worktrees and puts any open issue missing from the
@@ -303,7 +305,7 @@ elseif (Test-Path -LiteralPath (Join-Path $repo 'lib\sgc-shared\tests\check.ps1'
 }
 # the push gate's tests (in every repository that carries a copy of the gate's scripts, and in the library) and the audit tests, the two longest;
 # the server-side release check and its starter, the installer lifecycle record and the weakened tests' guard. Each in a lane of its own
-foreach ($s in @(@('pushgate', 'Test-PushGate.ps1'), @('attest', 'Test-AuditAttestation.ps1'), @('lifecycle', 'Lifecycle.Tests.ps1'), @('signoff', 'AuditSignOff.Tests.ps1'), @('guard', 'WeakenedTests.Tests.ps1'))) {
+foreach ($s in @(@('pushgate', 'Test-PushGate.ps1'), @('attest', 'Test-AuditAttestation.ps1'), @('lifecycle', 'Lifecycle.Tests.ps1'), @('signoff', 'AuditSignOff.Tests.ps1'), @('guard', 'WeakenedTests.Tests.ps1'), @('checkertests', 'CodeCheckers.Tests.ps1'))) {
     if ((Test-Path -LiteralPath (Join-Path $repo "tests\$($s[1])")) -and -not (Test-LeftOut $s[1])) {
         # the longest may be split into groups of their own (tests\check-parts.json, Read-ScriptParts), each a lane; then one line and one count for the whole file
         $split = if ($s[0] -in 'pushgate', 'signoff', 'guard') { Read-ScriptParts $repo $s[1] }
@@ -319,6 +321,16 @@ if ($built -and -not $Quick -and $debugUnit) { [void]$scriptLane.Add($debugUnit)
 # the tests of the review tools, in the library only (sgc-shared#255): it holds them, and an app has no tools\claude
 if (Test-Path -LiteralPath (Join-Path $repo 'tools\claude')) { $u = New-Step 'claude'; Add-Slot $u; [void]$lanes.Add([System.Collections.ArrayList]@($u)) }
 foreach ($l in @($plainLane, $scriptLane, $pdLane)) { if ($l.Count) { [void]$lanes.Add($l) } }
+
+# the code checkers read the Release build, and wait for every other step: InspectCode takes much of the PC, and the window tests are timed
+if (-not (Get-CodeCheckers $repo)) { Add-Slot (Skip 'the code checkers: no tools\checkers in this repository or in the library it pins') }
+elseif ($Quick) { Add-Slot (Skip 'the code checkers: a quick run leaves them out') }
+elseif ($built) {
+    $u = New-Step 'checkers'
+    $u.After = @($units | Where-Object { $_.Name -ne 'checkers' })
+    Add-Slot $u
+    [void]$lanes.Add([System.Collections.ArrayList]@($u))
+}
 
 # each script test that may be left out some day leaves a mark now, so a run that is ended part way is not forgotten
 $marks = @{}

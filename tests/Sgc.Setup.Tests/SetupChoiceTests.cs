@@ -382,6 +382,7 @@ public sealed class SetupChoiceTests : IDisposable
         SetupOptions[] bad =
         [
             good with { Button = " " },
+            good with { HideButton = "" },
             good with { Saving = "" },
             good with { Choices = [], Additions = [] },
             good with { Choices = [SampleSetup.Choice with { Label = "" }] },
@@ -452,7 +453,7 @@ public sealed class SetupChoiceTests : IDisposable
     });
 
     [Fact]
-    public void OptionsIsAClosedLinkAndOpeningItPutsTheTickBoxesInThePlaceOfTheFacts() => Sta.Run(() =>
+    public void OptionsIsAClosedLinkAndOpeningItPutsTheTickBoxesUnderTheFacts() => Sta.Run(() =>
     {
         using IDisposable motion = MotionPreference.Force(still: true);
         SetupWindow w = Shown(SampleSetup.OptionsFacts, SetupStep.Ready, SetupJob.Install, SetupRefusal.None, [true, true]);
@@ -467,7 +468,7 @@ public sealed class SetupChoiceTests : IDisposable
             w.AOptions.IsOpen = true;
             Looks.Settle(w);
             Assert.All(Boxes(w), box => Assert.True(box.IsVisible && box.Focusable && box.IsTabStop));
-            Assert.False(w.AFacts.IsVisible);
+            Assert.True(w.AFacts.IsVisible);   // what is agreed to stays on show
             // the same statement: nothing to say again
             Assert.Equal(heard, UIElementAutomationPeer.CreatePeerForElement(w.AHero).GetName());
             // lined up on their left, one under another, under Options and above the buttons
@@ -475,9 +476,8 @@ public sealed class SetupChoiceTests : IDisposable
             Assert.All(at, r => Assert.Equal(at[0].Left, r.Left, 1.0));
             Assert.All(at.Zip(at.Skip(1)),
                 pair => Assert.True(pair.First.Bottom <= pair.Second.Top + 0.5, $"{pair.First} is not above {pair.Second}"));
-            Assert.True(at[^1].Bottom <= On(w, w.APrimary).Top);
             Assert.True(at[0].Top >= On(w, w.AOptions).Bottom);
-            Assert.True(w.AScroll.ScrollableHeight < 0.5, "at normal text the open page scrolls");
+            Assert.True(at[0].Bottom <= On(w, w.AFooter).Top, "at normal text no tick box is in view");
 
             w.AOptions.IsOpen = false;
             Looks.Settle(w);
@@ -511,6 +511,8 @@ public sealed class SetupChoiceTests : IDisposable
                 _ = Assert.Single(walked, n => n == label);
                 if (line.Length > 0) { Assert.DoesNotContain(line, walked); }
                 SaidByStatement heard = Assert.IsType<SaidByStatement>(box.Content);
+                box.BringIntoView();   // the boxes stand under the facts, and the page may scroll
+                Looks.Settle(w);
                 Point middle = heard.PointToScreen(new Point(heard.ActualWidth / 2, heard.ActualHeight / 2));
                 Assert.Same(peer, UIElementAutomationPeer.CreatePeerForElement(heard).GetPeerFromPoint(middle));
             }
@@ -577,6 +579,8 @@ public sealed class SetupChoiceTests : IDisposable
             Assert.Equal(SampleSetup.Choice.NotSaved + Environment.NewLine + SampleSetup.StartChoice.NotSaved, w.ANotSavedLine.Text);
             // the page says first that something was not saved, so it cannot be read as a complete success
             Assert.Equal("Some choices were not saved.", w.ANotSavedHeading.Text);
+            // several lines are read from the left, as the facts are
+            Assert.Equal((TextAlignment.Left, TextAlignment.Left), (w.ANotSavedHeading.TextAlignment, w.ANotSavedLine.TextAlignment));
             string heard = UIElementAutomationPeer.CreatePeerForElement(w.AHero).GetName();
             Assert.Contains(w.ANotSavedHeading.Text, heard, StringComparison.Ordinal);
             Assert.True(heard.IndexOf(w.ANotSavedHeading.Text,

@@ -61,8 +61,9 @@ public sealed class NoOwnerPlaceTests
     private static Vector OffTheMiddle(Window window)
     {
         Rect screen = Assert.IsType<Rect>(ScrollAccess.OnScreenWorkArea(window));
-        return new Vector(window.Left + (window.ActualWidth / 2) - (screen.Left + (screen.Width / 2)),
-            window.Top + (window.ActualHeight / 2) - (screen.Top + (screen.Height / 2)));
+        Rect seen = SeenFrame.Of(window);
+        return new Vector(seen.Left + (seen.Width / 2) - (screen.Left + (screen.Width / 2)),
+            seen.Top + (seen.Height / 2) - (screen.Top + (screen.Height / 2)));
     }
 
     private static void AssertInTheMiddle(Vector? off)

@@ -3,6 +3,7 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Xml.Linq;
 
 namespace Sgc.TestSupport;
@@ -44,7 +45,7 @@ public static class WindowRules
 
     /// <summary>
     /// The files under <paramref name="source"/> that name the link button's style outside the places a link is allowed in
-    /// (DESIGN_SYSTEM.md section 6), by file name. The notice strip, the state line and the bottom bar bring their own links,
+    /// (DESIGN_SYSTEM.md section 6), by file name. The notice strip and the state line bring their own links,
     /// so an app names the style in About only.
     /// </summary>
     /// <param name="source">A source folder; its bin and obj folders are left out.</param>
@@ -69,6 +70,43 @@ public static class WindowRules
         return [.. Tree.Descendants<Button>(window)
             .Where(b => b.IsVisible && Wears(b.Style, main))
             .Select(b => b.Content?.ToString() ?? b.Name)];
+    }
+
+    /// <summary>
+    /// The info glyphs whose note does not open right under their own row, empty when each does: a glyph without a note, a note that is
+    /// not below its glyph, and one with something else between the two (DESIGN_SYSTEM.md section 6). Leaves every note as it was.
+    /// </summary>
+    /// <param name="window">The window, shown and laid out in the state to look at.</param>
+    /// <param name="glyphs">Every InfoGlyphButton in view with the row it stands in (at large text a row takes two lines) and its Note,
+    /// or null when it has none.</param>
+    public static IReadOnlyList<string> NotesAwayFromTheirRow(Window window,
+        IEnumerable<(ToggleButton Glyph, FrameworkElement Row, FrameworkElement? Note)> glyphs)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+        ArgumentNullException.ThrowIfNull(glyphs);
+        List<string> faults = [];
+        foreach ((ToggleButton glyph, FrameworkElement row, FrameworkElement? note) in glyphs)
+        {
+            if (note is null) { faults.Add($"{glyph.Name}: no note"); continue; }
+            bool? was = glyph.IsChecked;
+            glyph.IsChecked = true;
+            Looks.Settle(window);
+            double foot = Place(row).Bottom, top = Place(note).Top;
+            FrameworkElement? between = Tree.Descendants<FrameworkElement>(window).FirstOrDefault(e => e.IsVisible && e.ActualHeight > 0
+                && e is Control or TextBlock { Text.Length: > 0 } && !note.IsAncestorOf(e)
+                && Place(e).Top is double at && at >= foot - 0.5 && at < top - 0.5);
+            if (!note.IsVisible) { faults.Add($"{glyph.Name}: its note does not show"); }
+            else if (top < foot - 0.5) { faults.Add($"{glyph.Name}: its note is not below it"); }
+            else if (between is not null)
+            {
+                faults.Add($"{glyph.Name}: {(between as TextBlock)?.Text ?? between.GetType().Name} stands before its note");
+            }
+            glyph.IsChecked = was;
+            Looks.Settle(window);
+        }
+        return faults;
+
+        Rect Place(FrameworkElement part) => part.TransformToAncestor(window).TransformBounds(new Rect(part.RenderSize));
     }
 
     /// <summary>What is wrong with a tray menu's access keys, empty when every entry has a letter and no letter is used twice.</summary>

@@ -74,14 +74,18 @@ public static class ModalOwner
     internal static void StandOver(Window window, Window? owner)
     {
         if (owner is { IsVisible: true }) { window.Owner = owner; }
+#if NET
+        SecondWindow.Place(window, owner);
+#else
         else { window.WindowStartupLocation = WindowStartupLocation.CenterScreen; }
+#endif
     }
 
     /// <summary>
     /// The owner, every visible window under the window at the top of its owners (the main window, usually), and any other visible window
     /// of the application.
     /// </summary>
-    private static List<Window> Family(Window owner)
+    internal static List<Window> Family(Window owner)
     {
         Window top = owner;
         while (top.Owner is { } above) { top = above; }

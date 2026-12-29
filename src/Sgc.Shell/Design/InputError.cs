@@ -16,8 +16,8 @@ namespace Sgc.Shell.Design;
 
 /// <summary>
 /// Marks a number box as holding something that cannot be used, so its template draws a second, heavier edge in the danger colour (in high
-/// contrast, where colour is gone, the thickness is the cue). The sentence that says what is wrong sits directly under the box, in
-/// <c>Brand.Style.Text.FieldError</c>, after a <c>d:StateMark</c> at its problem level.
+/// contrast, where colour is gone, the thickness is the cue). The sentence that says what is wrong stands directly under its row, in a
+/// <see cref="FieldProblem"/>.
 /// </summary>
 public static class InputError
 {

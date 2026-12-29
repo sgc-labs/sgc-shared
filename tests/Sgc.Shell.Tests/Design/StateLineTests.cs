@@ -169,7 +169,7 @@ public sealed class StateLineTests
         more.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         Looks.Settle(sheet.Window);
         UIElement text = Assert.Single(said);
-        Assert.Equal("What sharing does.", Assert.IsType<ReadText>(text).Text);
+        Assert.Equal("What sharing does.", Assert.IsType<SaidText>(text).Text);
         Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(text));
         more.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         Looks.Settle(sheet.Window);
@@ -217,6 +217,7 @@ public sealed class StateLineTests
             using PartSheet sheet = new(line, mode, 420);
             Button more = PartSheet.Inside<Button>(line, "AMore");
             double closed = line.ActualHeight;
+            Rect at = sheet.Place(more);
             Assert.DoesNotContain(Looks.ControlView(sheet.Window), p => p.GetName().Contains("firewall", StringComparison.Ordinal));
             Assert.True(more.Focus());
             more.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
@@ -224,6 +225,7 @@ public sealed class StateLineTests
             foreach (double scale in PartSheet.Scales) { _ = sheet.Draw($"state-open-text{text}", scale); }
             Assert.Equal(("Show less", 1), ((string)more.Content, pressed));
             Assert.True(line.ActualHeight > closed + 40);
+            Assert.Equal(at, sheet.Place(more));   // it does not move under the pointer
             Assert.True(more.IsKeyboardFocused);   // the same link closes it
             IExpandCollapseProvider said = (IExpandCollapseProvider)UIElementAutomationPeer.CreatePeerForElement(more)
                 .GetPattern(PatternInterface.ExpandCollapse);

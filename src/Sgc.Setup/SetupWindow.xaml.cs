@@ -58,6 +58,7 @@ public sealed partial class SetupWindow : Window
         APrivacy.Click += (_, _) => PressLink(SetupLink.Privacy);
         AMore.Turned += (_, _) => Fold(AMore, AOptions, AParagraphs);
         AOptions.Turned += (_, _) => Fold(AOptions, AMore, ATicks);
+        APutAway.Click += (_, _) => PutAway(AOptions.IsOpen ? AOptions : AMore);
         if (facts.Options is { } options)
         {
             AOptions.Content = options.Button;
@@ -82,10 +83,10 @@ public sealed partial class SetupWindow : Window
             if (_focusOnLoad is { } target) { _ = target.Focus(); }
             _focusOnLoad = null;
         };
-        PreviewKeyDown += (_, e) => e.Handled |= e.Key is Key.Enter or Key.Space && _changed is { } at && Clock() - at < Settle;
-        APrimary.Click += (_, _) => Press(_screen?.Primary ?? SetupButton.None);
-        ASecondary.Click += (_, _) => Press(_screen?.Secondary ?? SetupButton.None);
-        ADanger.Click += (_, _) => Press(_screen?.Danger ?? SetupButton.None);
+        PreviewKeyDown += (_, e) => e.Handled |= e.Key is Key.Enter or Key.Space && Settling;
+        APrimary.Click += (_, _) => Click(_screen?.Primary ?? SetupButton.None);
+        ASecondary.Click += (_, _) => Click(_screen?.Secondary ?? SetupButton.None);
+        ADanger.Click += (_, _) => Click(_screen?.Danger ?? SetupButton.None);
         Closing += OnClosing;
         ScrollAccess.FitToScreen(this);   // at large text the page scrolls and the footer stays in view (DESIGN_SYSTEM.md section 5)
         ScrollAccess.KeyboardReachable(AScroll, facts.AppName + " setup, scrolling text");
@@ -93,10 +94,12 @@ public sealed partial class SetupWindow : Window
     }
 
     /// <summary>
-    /// Enter and Space press nothing for this long after the buttons change: a second press meant for the button before must not press the
-    /// one that took its place.
+    /// No button counts for this long after the buttons change, by key, mouse or touch: a second press meant for the button before must not
+    /// press the one that took its place.
     /// </summary>
     internal static readonly TimeSpan Settle = TimeSpan.FromMilliseconds(500);
+
+    private bool Settling => _changed is { } at && Clock() - at < Settle;
 
     /// <summary>About as long as Windows itself would keep the window disabled after its question.</summary>
     internal static readonly TimeSpan AfterQuestion = TimeSpan.FromSeconds(1);
@@ -136,6 +139,7 @@ public sealed partial class SetupWindow : Window
     private void ShowLinkWords()
     {
         AMore.Content = _words.LearnMoreButton;
+        ShowPutAway();
         ALicence.Content = _words.LicenceLink;
         APrivacy.Content = _words.PrivacyLink;
         AutomationProperties.SetHelpText(ALicence, _words.BrowserHelp);
@@ -248,16 +252,27 @@ public sealed partial class SetupWindow : Window
         if (!_pageOpening) { LinkPressed?.Invoke(link); }
     }
 
-    // One at a time; Options stands in the place of the facts
+    // one at a time
     private void Fold(FoldLink link, FoldLink other, FrameworkElement opens)
     {
         if (link.IsOpen) { other.IsOpen = false; }
         BrandMotion.SetUnfolded(opens, link.IsOpen);
-        opens.Visibility = Shown(link.IsOpen);         // folded away at once: what it stood in the place of is back
-        ShowFacts();
+        opens.Visibility = Shown(link.IsOpen);
+        ShowPutAway();
     }
 
-    private void ShowFacts() => ASaid.Visibility = Shown(AFacts.HasItems && !AOptions.IsOpen);
+    private void ShowPutAway()
+    {
+        APutAway.Content = AOptions.IsOpen ? _facts.Options?.HideButton : _words.ShowLessButton;
+        APutAway.Visibility = Shown(AMore.IsOpen || AOptions.IsOpen);
+    }
+
+    // the link that was pressed is gone: the keyboard goes to the one that opens it again
+    private static void PutAway(FoldLink link)
+    {
+        _ = link.Focus();
+        link.IsOpen = false;
+    }
 
     // to the end of an address just shown, but never so far that the row it was asked for in is out of view: the keyboard is there.
     // A fold does not scroll: the page stays at its top and the scroll bar says there is more.
@@ -383,7 +398,7 @@ public sealed partial class SetupWindow : Window
             AScroll.ScrollToTop();
         }
         ShowOptions();
-        ShowFacts();
+        ASaid.Visibility = Shown(AFacts.HasItems);
         Dress(APrimary, screen.Primary, screen, words);
         Dress(ASecondary, screen.Secondary, screen, words);
         // The button that starts the job wears the UAC shield, as Windows' guideline asks: setup asks for permission as soon as it is
@@ -480,6 +495,11 @@ public sealed partial class SetupWindow : Window
             _ => APrimary,
         };
         if (IsLoaded) { _ = target.Focus(); } else { _focusOnLoad = target; }   // the last screen's start, once, when the window has loaded
+    }
+
+    private void Click(SetupButton button)
+    {
+        if (!Settling) { Press(button); }
     }
 
     private void Press(SetupButton button)

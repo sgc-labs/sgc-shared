@@ -34,9 +34,12 @@ namespace Sgc.Shell;
 public sealed record ConfirmCopy(string Question, string Line, string More, string Yes, string No, string? NoHelp = null,
     bool Removes = false, bool GoesAheadIsMain = false, bool AsksForPermission = false, bool EscapeGoesBack = false)
 {
+    /// <summary>An address under the line, which a person can select and copy; empty for none.</summary>
+    public string Address { get; init; } = string.Empty;
+
     /// <summary>
-    /// The window's description and the question's name for a screen reader: the question and its line, so that both are heard before a
-    /// button is pressed.
+    /// The window's description and the question's name for a screen reader: the question, its line and its address, so that all are heard
+    /// before a button is pressed.
     /// </summary>
-    public string Spoken => string.Join(" ", new[] { Question, Line }.Where(part => !string.IsNullOrWhiteSpace(part)));
+    public string Spoken => string.Join(" ", new[] { Question, Line, Address }.Where(part => !string.IsNullOrWhiteSpace(part)));
 }

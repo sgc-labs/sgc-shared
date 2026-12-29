@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using Sgc.Core;
 using Sgc.Shell.Design;
+using Sgc.Shell.Tests.Design;
 using Sgc.TestSupport;
 
 namespace Sgc.Shell.Tests;
@@ -55,7 +56,7 @@ public class WindowRulesTests
     [Fact]
     public void LinksStandOnlyWhereTheFamilyAllowsThemAndOneElsewhereIsFound()
     {
-        // the style; the state line and the bottom bar; the notice; setup's links
+        // the style; the state line; the notice; setup's links
         string[] places = ["BrandStyles.xaml", "BrandParts.xaml", "NoticeLine.cs", "SetupWindow.xaml"];
         string source = Path.Join(Repo.Library, "src");
         Assert.Empty(WindowRules.LinksElsewhere(source, places));
@@ -115,6 +116,39 @@ public class WindowRulesTests
         w.ANo.Visibility = Visibility.Collapsed;
         Assert.Equal(["Open installed apps"], WindowRules.MainButtons(w));
         w.Close();
+    });
+
+    [Theory]
+    [InlineData(100)]
+    [InlineData(225)]
+    public void ANoteAwayFromItsRowIsFound(int text) => Sta.Run(() =>
+    {
+        using IDisposable size = TextScale.Force(text);
+        TextBlock between = new() { Text = "Up to 1.6 GB a day." };
+        TextBlock note = new() { Text = "Unused data does not carry over.", TextWrapping = TextWrapping.Wrap };
+        InfoGlyphButton glyph = new() { Name = "AInfo", HorizontalAlignment = HorizontalAlignment.Right };
+        glyph.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.InfoGlyph");
+        // the box is too wide to stand beside the words, so the row takes two lines
+        Grid words = new() { Children = { new TextBlock { Text = "Spread it" }, glyph } };
+        EdgeRow row = new() { Children = { words, new TextBox { Width = 360 } } };
+        StackPanel column = new() { Children = { row, between, note } };
+        using PartSheet sheet = new(column, BrandMode.Light, 420);
+        Assert.Equal(["AInfo: no note"], Faults());
+        glyph.Note = note;
+        Assert.Equal(["AInfo: Up to 1.6 GB a day. stands before its note"], Faults());
+        Assert.False(glyph.IsChecked);
+        column.Children.Remove(between);
+        column.Children.Add(between);
+        Assert.Empty(Faults());
+        column.Children.Remove(note);
+        column.Children.Insert(0, note);
+        Assert.Equal(["AInfo: its note is not below it"], Faults());
+
+        IReadOnlyList<string> Faults()
+        {
+            Looks.Settle(sheet.Window);
+            return WindowRules.NotesAwayFromTheirRow(sheet.Window, [(glyph, row, glyph.Note)]);
+        }
     });
 
     [Fact]

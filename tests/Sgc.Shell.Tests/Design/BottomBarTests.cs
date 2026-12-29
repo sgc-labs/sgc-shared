@@ -12,7 +12,7 @@ using Sgc.TestSupport;
 
 namespace Sgc.Shell.Tests.Design;
 
-/// <summary>The bar at the foot of a small window: one base line, one height, and three links that say what they are.</summary>
+/// <summary>The bar at the foot of a small window: one base line, one height, and three small buttons that say what they are.</summary>
 [Trait("Tier", "Window")]
 [Collection("TextScale")]
 public sealed class BottomBarTests
@@ -45,7 +45,7 @@ public sealed class BottomBarTests
                 Assert.Equal(figure, BaseLine(Link(bar, "AAbout"), sheet.Window), 0.7);
                 Assert.InRange(sheet.Place(Link(bar, "AFigure")).Left, 0, 28.5);
                 Assert.InRange(sheet.Place(Link(bar, "AAbout")).Right, 391, 420);
-                Assert.All(s_links, name => Assert.InRange(sheet.Place(Link(bar, name)).Height, 35.9, 37));   // the family's control height
+                Assert.All(s_links, name => Assert.InRange(sheet.Place(Link(bar, name)).Height, 31.9, 32.7));   // a small button's
             }
         }
     });

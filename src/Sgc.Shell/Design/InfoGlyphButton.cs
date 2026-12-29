@@ -21,9 +21,30 @@ namespace Sgc.Shell.Design;
 /// <summary>
 /// The small round "i" that shows or hides a setting's note. A screen reader hears "collapsed" and "expanded", not "off" and "on". Its
 /// shape shows the state too: outlined closed, solid open. Style: <c>Brand.Style.InfoGlyph</c>.
+/// <para>The <see cref="Note"/> stands right under the glyph's own row, before any other sentence of that row.</para>
 /// </summary>
 public sealed class InfoGlyphButton : ToggleButton
 {
+    /// <summary>The note it shows and hides, and has read out as it opens.</summary>
+    public static readonly DependencyProperty NoteProperty = DependencyProperty.Register(nameof(Note), typeof(FrameworkElement),
+        typeof(InfoGlyphButton), new PropertyMetadata(null, OnNoteChanged));
+
+    /// <summary>The note it shows and hides, and has read out as it opens.</summary>
+    public FrameworkElement? Note
+    {
+        get => (FrameworkElement?)GetValue(NoteProperty);
+        set => SetValue(NoteProperty, value);
+    }
+
+    private static void OnNoteChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.NewValue is not FrameworkElement note) { return; }
+        bool open = ((InfoGlyphButton)d).IsChecked == true;
+        AutomationProperties.SetLiveSetting(note, AutomationLiveSetting.Polite);
+        note.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        BrandMotion.SetUnfolded(note, open);
+    }
+
     /// <inheritdoc />
     protected override AutomationPeer OnCreateAutomationPeer() => new InfoGlyphPeer(this);
 
@@ -31,6 +52,12 @@ public sealed class InfoGlyphButton : ToggleButton
     protected override void OnChecked(RoutedEventArgs e)
     {
         base.OnChecked(e);
+        if (Note is { } note)
+        {
+            BrandMotion.SetUnfolded(note, true);
+            note.UpdateLayout();   // a screen reader finds only what has a place
+            LiveRegion.Announce(note);
+        }
         Changed(ExpandCollapseState.Collapsed, ExpandCollapseState.Expanded);
     }
 
@@ -38,6 +65,7 @@ public sealed class InfoGlyphButton : ToggleButton
     protected override void OnUnchecked(RoutedEventArgs e)
     {
         base.OnUnchecked(e);
+        if (Note is { } note) { BrandMotion.SetUnfolded(note, false); }
         Changed(ExpandCollapseState.Expanded, ExpandCollapseState.Collapsed);
     }
 

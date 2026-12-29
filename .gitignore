@@ -127,6 +127,10 @@ obj/
 !/tools/Test-WeakenedTests.ps1
 !/tools/SgcTestSource.cs
 !/tests/WeakenedTests.Tests.ps1
+# the code checkers of tests/check.ps1; the programs themselves live in .sgc-labs in the user's folder
+!/tools/checkers/
+!/tools/checkers/**
+!/tests/CodeCheckers.Tests.ps1
 # independent audits: screenshots are made again for each run, and reports can describe weaknesses not fixed yet, so neither is committed
 /docs/audit/reports/
 /docs/audit/screenshots/

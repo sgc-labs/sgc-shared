@@ -22,6 +22,9 @@ public sealed record SetupOptions
     /// <summary>The words of the link that opens them, such as "Options". With one box there is no link.</summary>
     public required string Button { get; init; }
 
+    /// <summary>The words of the link at their end that puts them away again.</summary>
+    public string HideButton { get; init; } = "Hide options";
+
     /// <summary>The step shown above the full progress bar while a job that has ended well saves what the person chose.</summary>
     public required string Saving { get; init; }
 
@@ -36,7 +39,7 @@ public sealed record SetupOptions
     // as SetupChoice.Check: an app's mistake is found as its setup starts
     internal void Check()
     {
-        if (string.IsNullOrWhiteSpace(Button) || string.IsNullOrWhiteSpace(Saving))
+        if (string.IsNullOrWhiteSpace(Button) || string.IsNullOrWhiteSpace(HideButton) || string.IsNullOrWhiteSpace(Saving))
         {
             throw new InvalidOperationException("SetupOptions has a blank part.");
         }

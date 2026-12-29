@@ -324,7 +324,7 @@ public sealed class ShieldButtonTests
         }
     });
 
-    /// <summary>The link in a main window's bottom bar and a row of the tray's menu have styles of their own.</summary>
+    /// <summary>A link and a row of the tray's menu have styles of their own.</summary>
     [Theory]
     [InlineData("Brand.Style.Button.Link")]
     [InlineData("Brand.Style.MenuItem")]

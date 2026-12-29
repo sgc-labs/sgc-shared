@@ -15,7 +15,7 @@ namespace Sgc.Shell.Tests.Design;
 /// </summary>
 public sealed partial class ShapeAndColourRuleTests
 {
-    /// <summary>The radius tokens' values (BrandMetrics.xaml): Small, Control and Card; Pill is 999 in its own definition.</summary>
+    /// <summary>The radius tokens' values (BrandMetrics.xaml): Small, Control and Card.</summary>
     /// <remarks>A glyph's own geometry (an <c>EllipseGeometry</c> or <c>RectangleGeometry</c> in a path) is a drawing,
     /// not a corner, and is not counted.</remarks>
     private static readonly double[] TokenRadii = [6, 8, 12];
@@ -53,7 +53,7 @@ public sealed partial class ShapeAndColourRuleTests
             }
         }
         Assert.True(off.Count == 0,
-            "A corner that is not a radius token (6, 8, 12, or Brand.Radius.Pill):" + Environment.NewLine
+            "A corner that is not a radius token (6, 8 or 12):" + Environment.NewLine
                 + string.Join(Environment.NewLine, off));
     }
 

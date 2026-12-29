@@ -73,10 +73,11 @@ public sealed class ChoiceButton : Button
             VerticalAlignment = VerticalAlignment.Center,
         };
         _ = chevron.SetBinding(Shape.StrokeProperty, new Binding(nameof(Foreground)) { Source = this });
-        TextScale.SetZoom(chevron, true);
+        Border arrow = new() { Child = chevron };   // the frame is what zooms, so the gap beside the words grows with them
+        TextScale.SetZoom(arrow, true);
         DockPanel content = new();
-        DockPanel.SetDock(chevron, Dock.Right);
-        _ = content.Children.Add(chevron);
+        DockPanel.SetDock(arrow, Dock.Right);
+        _ = content.Children.Add(arrow);
         _ = content.Children.Add(_words);
         TextScale.SetWidth(content, 148);
         Content = _content = content;

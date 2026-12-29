@@ -30,6 +30,15 @@ public static class Tree
         }
     }
 
+    /// <summary>The nearest element of type <typeparamref name="T"/> above <paramref name="part"/> in the visual tree.</summary>
+    /// <param name="part">Where to start (laid out).</param>
+    public static T Above<T>(DependencyObject part) where T : DependencyObject
+    {
+        DependencyObject? next = VisualTreeHelper.GetParent(part);
+        while (next is not (null or T)) { next = VisualTreeHelper.GetParent(next); }
+        return next as T ?? throw new InvalidOperationException($"no {typeof(T).Name} above {part}");
+    }
+
     /// <summary>
     /// The scroll areas a window puts in its own content without the family's style (a scroll area inside a control's template, such as a
     /// text box's, is the control's and is not counted). Each is named by its own name,

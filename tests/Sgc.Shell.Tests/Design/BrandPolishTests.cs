@@ -75,9 +75,10 @@ public sealed class BrandPolishTests
     /// the keyboard on it), as the input system does.</summary>
     private static void SetReadOnly(UIElement element, string keyField, bool value)
     {
-        System.Reflection.FieldInfo field = typeof(UIElement).GetField(keyField,
+        Type holder = keyField == "IsPressedPropertyKey" ? typeof(System.Windows.Controls.Primitives.ButtonBase) : typeof(UIElement);
+        System.Reflection.FieldInfo field = holder.GetField(keyField,
             System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
-            ?? throw new InvalidOperationException(keyField + " is not on UIElement in this version of WPF");
+            ?? throw new InvalidOperationException($"{keyField} is not on {holder.Name} in this version of WPF");
         element.SetValue((DependencyPropertyKey)field.GetValue(null)!, value);
     }
 
@@ -178,6 +179,44 @@ public sealed class BrandPolishTests
             Assert.True(BrandContrast.Ratio(label.Color, band.Color) >= BrandContrast.Text,
                 $"{mode}: the words {label.Color} on the band {band.Color}");
         }
+    });
+
+    [Theory]
+    [InlineData(BrandMode.Light)]
+    [InlineData(BrandMode.Dark)]
+    public void ALinkCanBeReadOnTheBand(BrandMode mode) => Sta.Run(() =>
+    {
+        Button link = new() { Content = "Open the download page" };
+        link.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Button.Link");
+        Border host = Host(mode, 300, link);
+        Color band = Assert.IsType<SolidColorBrush>(host.FindResource("Brand.Header")).Color;
+        Color words = Assert.IsType<SolidColorBrush>(link.Foreground).Color;
+        Assert.True(BrandContrast.Ratio(words, band) >= BrandContrast.Text, $"{mode}: the words {words} on the band {band}");
+    });
+
+    [Fact]
+    public void TheEdgedButtonOnTheBandIsAsHeavyAsTheOneOnThePage() => Sta.Run(() =>
+    {
+        Button band = new() { Content = "Check" }, page = new() { Content = "Save" };
+        band.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Button.Header.Edged");
+        page.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Button.Secondary");
+        _ = Host(BrandMode.Light, 300, new StackPanel { Children = { band, page } });
+        Assert.Equal((page.FontWeight, page.FontSize), (band.FontWeight, band.FontSize));
+    });
+
+    [Theory]
+    [InlineData("IsMouseOverPropertyKey")]
+    [InlineData("IsKeyboardFocusedPropertyKey")]
+    [InlineData("IsPressedPropertyKey")]
+    public void TheEdgedButtonOnTheDarkBandIsNeverUnderlined(string reached) => Sta.Run(() =>
+    {
+        Button button = new() { Content = "Get version 1.2.3" };
+        button.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Button.Header.Edged");
+        Border host = Host(BrandMode.Light, 300, button);
+        SetReadOnly(button, reached, true);
+        host.UpdateLayout();
+        Assert.False(LinkCue.GetIsUnderlined(button));
+        Assert.Empty(Assert.IsType<TextBlock>(Find<TextBlock>(button)).TextDecorations);
     });
 
     // ---- a removal button is told apart by an outline, not by its colour alone ----

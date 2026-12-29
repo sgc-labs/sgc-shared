@@ -171,13 +171,13 @@ public sealed class AppShell<TWindow> : IDisposable
     /// </summary>
     public void OnSessionEnding() => _exiting = true;
 
-    /// <summary>Shows the window, restored and in front.</summary>
+    /// <summary>Shows the window, restored and in front, or what is open over it (<see cref="SecondWindow"/>).</summary>
     public void ShowWindow()
     {
         if (_window is null) { return; }
         _window.Show();
         if (_window.IsMinimised) { _window.Restore(); }
-        _window.Activate();
+        if (!SecondWindow.BringForward()) { _window.Activate(); }
     }
 
     /// <summary>

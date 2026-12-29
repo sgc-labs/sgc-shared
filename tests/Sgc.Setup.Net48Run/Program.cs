@@ -531,8 +531,16 @@ internal static class Program
                 last = refused.Screen.Step + " " + refused.Screen.Primary + " \"" + refused.Screen.Page.Headline + "\"";
                 setup.Press(SetupButton.Close);
             }
-            // the app is open again; the person reads why the update failed, and closes the page
-            if (point == "opened-again") { setup.Press(SetupButton.Close); }
+            // the person reads why the update failed, and whether the app is open again, and closes the page
+            if (point == "opened-again")
+            {
+                SetupScreen? why = Application.Current.Windows.OfType<SetupWindow>().FirstOrDefault()?.Screen;
+                if (why is not null && why.Page.Line.EndsWith(" did not open again.", StringComparison.Ordinal))
+                {
+                    stayed = why.Step + " " + why.Primary + " " + why.Secondary + " \"" + why.Page.Line + "\"";
+                }
+                setup.Press(SetupButton.Close);
+            }
             if (point == "not-opened")
             {
                 // the window stayed, saying what could not be opened: the person reads it and closes it

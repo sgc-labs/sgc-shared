@@ -198,6 +198,9 @@ public sealed record SetupWords
 
     public required string LearnMoreButton { get; init; }
 
+    /// <summary>The link at the end of what <see cref="LearnMoreButton"/> opened.</summary>
+    public string ShowLessButton { get; init; } = "Show less";
+
     /// <summary>
     /// What a screen reader hears after the name of the button that starts a job, such as that Windows asks for permission.
     /// </summary>
@@ -216,6 +219,11 @@ public sealed record SetupWords
     /// As <see cref="NotOpened"/>, when Windows had not answered in time and may still open it, so the line must be true either way.
     /// </summary>
     public required string NotOpenedYet { get; init; }
+
+    /// <summary>
+    /// On the page that says why an update did not finish, when the app that started it was closed and could not be opened again.
+    /// </summary>
+    public string NotOpenedAgain { get; init; } = "{name} did not open again.";
 
     /// <summary>Above the lines of <see cref="SetupChoice.NotSaved"/>, so the last page does not read as a complete success.</summary>
     public string NotSavedHeading { get; init; } = "Some choices were not saved.";
@@ -271,6 +279,17 @@ public sealed record SetupFacts(string AppName, Func<ImageSource> Mark, SetupWor
             {
                 throw new InvalidOperationException("SetupFacts.LicencePage and PrivacyPage must be https addresses, or empty.");
             }
+        }
+    }
+
+    // the app's folder is made from it, and what runs in that folder is ended
+    internal void CheckProgram()
+    {
+        string[] parts = (ProgramPath ?? string.Empty).Split('\\');
+        bool plain = parts.Length > 1 && parts.All(part => part.Trim(' ', '.').Length > 0 && part.IndexOfAny(['/', ':']) < 0);
+        if (!plain || !ProgramPath!.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("SetupFacts.ProgramPath must be a folder and an .exe, such as App\\current\\App.exe.");
         }
     }
 

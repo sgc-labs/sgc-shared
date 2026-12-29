@@ -5,6 +5,17 @@
 
 The family's design and architecture decisions, newest first: what was decided, why, and what was not taken. A decision is changed only by a newer one. The issue beside each has the research.
 
+## 29 Dec 2026
+
+**Four code checkers run in the full check** (#323): golangci-lint for Go, zizmor for the workflows, PSScriptAnalyzer for scripts, InspectCode for C# and windows.
+- They were picked by a trial on 105 known faults. InspectCode is the only one that reads windows (XAML).
+- For Go and scripts only findings on changed lines, or about a whole changed file, count: old ones there are mostly harmless. So a fault that a change causes on a line it did not touch is missed.
+- InspectCode runs with ten rules. The rest were nearly always wrong on our code.
+- A checker that is missing or stops part way is a FAIL. The versions are pinned with their hashes, and nothing is installed.
+- They run offline. InspectCode has no switch for that, so its network leads nowhere and it is stopped when it is seen to call out.
+- They read what the Windows release build reads. A changed Go or C# file outside it is named beside the answer.
+- They run on the PC and not in GitHub's Build.
+
 ## 24 Dec 2026
 
 **Setup is one of the family's small windows:** 420 wide and one height for every page, with the family's title bar and a picture in place of the band. The buttons stay in one place while the pages change. The ring in the picture is always dark: setup does not know whether the app is at work, and must not look as if it does.

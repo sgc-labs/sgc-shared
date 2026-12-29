@@ -82,7 +82,7 @@ public sealed partial record NetworkIdentity(string? ProfileName, string? Gatewa
     [GeneratedRegex(@"[\s:\-.]")]
     private static partial Regex MacSeparators();
 
-    [GeneratedRegex("^[0-9A-F]{12}$")]
+    [GeneratedRegex(@"^[0-9A-F]{12}\z")]
     private static partial Regex Hex12();
 }
 

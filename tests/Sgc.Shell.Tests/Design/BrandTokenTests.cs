@@ -128,9 +128,7 @@ public sealed partial class BrandTokenTests
     /// </summary>
     private static readonly Dictionary<string, string[]> EdgesDrawnOn = new(StringComparer.Ordinal)
     {
-        ["Accent"] = ["Window", "Card"],                 // the primary button's edge, the switch's track when on
-        ["AccentHover"] = ["Window", "Card"],
-        ["AccentPressed"] = ["Window", "Card"],
+        ["Accent"] = ["Window", "Card"],                 // the progress bar's fill; the switch and the tick box when on
         ["AccentText"] = ["Window", "Card", "Well"],     // the disclosure's chevron, in its text colour; Well when hovered
         // a secondary button, the switch's track, a number box, the progress bar's track, the menu
         ["BorderControl"] = ["Window", "Card", "Well"],
@@ -225,20 +223,6 @@ public sealed partial class BrandTokenTests
         Assert.True(BrandContrast.Ratio(edge, window) >= BrandContrast.Shape,
             $"{mode}: the track's edge {edge} on the window {window}: {BrandContrast.Ratio(edge, window):0.00}");
         Assert.NotEqual(track, edge);   // the samples are where they are meant to be: inside the track, and on its edge
-    });
-
-    [Theory]
-    [InlineData("Brand.Blue")]
-    [InlineData("Brand.Orange")]
-    public void InHighContrastTheBrandColoursAreTheTextColourNotTheHighlight(string token) => Sta.Run(() =>
-    {
-        // the highlight colour is for what is selected or has the keyboard; the working emblem's ring is neither
-        Border host = new();
-        host.Resources[SystemColors.WindowColorKey] = Colors.Black;   // a stand-in for Windows' "High contrast black"
-        host.Resources[SystemColors.WindowTextColorKey] = Colors.White;
-        host.Resources[SystemColors.HighlightColorKey] = Color.FromRgb(0x1A, 0xEB, 0xFF);
-        BrandTheme.Use(host, BrandMode.HighContrast);
-        Assert.Equal(Colors.White, ((SolidColorBrush)host.FindResource(token)).Color);
     });
 
     [Theory]

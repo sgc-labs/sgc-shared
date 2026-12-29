@@ -13,7 +13,7 @@
 
      The family's setup window (DESIGN_SYSTEM.md sections 5 and 10): a Setup window, one height for every page. The family's title bar, a still picture (the ring dark and the
      app's craft beside it: setup never knows whether the app is at work, so it does not look as if), one headline, one line under it, the bar while a job runs, the
-     facts, and one row of links. What a link opens stands under the row, Options in the place of the facts; a single choice stands
+     facts, and one row of links. What a link opens stands under the row, with a link that puts it away again; a single choice stands
          above the row and needs no link. The buttons are in the footer, always in view. Where the
      room is short the picture gives way first, then the page scrolls. Every style is a dynamic resource of the family's look. -->
 <Window x:Class="Sgc.Setup.SetupWindow"
@@ -79,8 +79,8 @@
                     <!-- on the last page when a choice made in setup could not be saved: where to set it instead -->
                     <d:SaidByStatement x:Name="ANotSaved" Margin="0,16,0,0" Visibility="Collapsed">
                         <StackPanel>
-                            <TextBlock x:Name="ANotSavedHeading" Style="{DynamicResource Brand.Style.Text.Body}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,0,0,4" />
-                            <TextBlock x:Name="ANotSavedLine" Style="{DynamicResource Brand.Style.Text.Secondary}" TextWrapping="Wrap" TextAlignment="Center" />
+                            <TextBlock x:Name="ANotSavedHeading" Style="{DynamicResource Brand.Style.Text.Body}" TextWrapping="Wrap" Margin="0,0,0,4" />
+                            <TextBlock x:Name="ANotSavedLine" Style="{DynamicResource Brand.Style.Text.Secondary}" TextWrapping="Wrap" />
                         </StackPanel>
                     </d:SaidByStatement>
                     <!-- the one tick box of an app that offers only one (SetupOptions), centred under the line -->
@@ -107,6 +107,8 @@
                     <StackPanel x:Name="AParagraphs" Margin="0,8,0,0" Visibility="Collapsed" />
                     <!-- before a first install only (SetupOptions): what may be turned off or added -->
                     <StackPanel x:Name="ATicks" Margin="0,8,0,0" Visibility="Collapsed" />
+                    <!-- at the end of what a link of the row opened: the way back -->
+                    <Button x:Name="APutAway" Style="{DynamicResource Brand.Style.Button.Link}" HorizontalAlignment="Center" Margin="0,8,0,0" Visibility="Collapsed" />
                 </StackPanel>
             </Grid>
         </ScrollViewer>

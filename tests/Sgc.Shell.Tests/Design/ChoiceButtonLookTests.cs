@@ -214,7 +214,7 @@ public sealed class ChoiceButtonLookTests
                 Assert.Equal(((DockPanel)small.Content).ActualWidth, ((DockPanel)large.Content).ActualWidth);
                 Assert.Equal((148.0 * percent / 100) + 40,
                     ((DockPanel)small.Content).ActualWidth + small.Padding.Left + small.Padding.Right, 1.0);
-                Shape chevron = ((DockPanel)large.Content).Children.OfType<Shape>().Single();
+                Shape chevron = Assert.Single(Tree.Descendants<Shape>((DockPanel)large.Content));
                 TextBlock words = ((DockPanel)large.Content).Children.OfType<TextBlock>().Single();
                 double Right(FrameworkElement part, double to) => part.TransformToAncestor(large).Transform(new Point(to, 0)).X;
                 Assert.True(Right(words, words.ActualWidth) < Right(chevron, 0), $"{percent}%: the words run into the arrow");
@@ -281,7 +281,7 @@ public sealed class ChoiceButtonLookTests
                     {
                         DockPanel content = (DockPanel)each.Content;
                         Color words = ((SolidColorBrush)content.Children.OfType<TextBlock>().Single().Foreground).Color;
-                        Assert.Equal(words, ((SolidColorBrush)content.Children.OfType<Shape>().Single().Stroke).Color);
+                        Assert.Equal(words, ((SolidColorBrush)Assert.Single(Tree.Descendants<Shape>(content)).Stroke).Color);
                         if (each == off) { Assert.Equal(Of("TextDisabled"), words); }
                     }
                     Opener(open).Expand();
