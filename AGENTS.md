@@ -1,10 +1,12 @@
 ---
-description: Roles, quality bar, suite-wide unification, research discipline, the independent audit and the pre-release gate for all work on the SGC Labs family (Puddle Jumper, Chappa'ai, MALP, sgc-shared). Read DESIGN_SYSTEM.md before any UI, wording, installer or documentation work.
+description: Roles, quality bar, suite-wide unification, research discipline, the independent audit and the pre-release gate for all work on the SGC Labs family (Puddle Jumper, Chappa'ai, MALP, Window of Opportunity, sgc-shared). Read DESIGN_SYSTEM.md before any UI, wording, installer or documentation work.
 ---
 
 # Working on the SGC Labs family
 
-These rules hold in every session, for every agent, in every repository of the family: `sgc-shared` (this one), `PuddleJumper`, `Chappaai` and `MALP`. Read `DESIGN_SYSTEM.md` (in this repository; `lib/sgc-shared/DESIGN_SYSTEM.md` from an app) before any window, wording, installer, icon, tray, motion or documentation work. It is binding.
+These rules hold in every session, for every agent, in every repository of the family: `sgc-shared` (this one), `PuddleJumper`, `Chappaai`, `MALP` and `Window-of-Opportunity`. Read `DESIGN_SYSTEM.md` (in this repository; `lib/sgc-shared/DESIGN_SYSTEM.md` from an app) before any window, wording, installer, icon, tray, motion or documentation work. It is binding.
+
+Window of Opportunity joined on 29 December 2026 and its repository is private for now. Every rule here holds for it, the full check included, with one difference: the independent audit, the release gate and the installer test start with its first public release.
 
 ## 1. Roles and decisions
 

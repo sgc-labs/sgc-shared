@@ -3,7 +3,7 @@
 
 # How SGC Labs apps are built
 
-SGC Labs makes free Windows apps: Puddle Jumper, Chappa'ai and MALP, and a library they share (this repository). They are free software under the GPL, version 3 or later.
+SGC Labs makes free Windows apps: Puddle Jumper, Chappa'ai, MALP and Window of Opportunity, and a library they share (this repository). They are free software under the GPL, version 3 or later.
 
 ## Who does the work
 

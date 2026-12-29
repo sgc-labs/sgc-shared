@@ -1,5 +1,5 @@
 ---
-description: The one design system of the SGC Labs family (Puddle Jumper, Chappa'ai, MALP): palette, type, spacing, window chrome, icons, tray, installer, tone, accessibility. Every window, dialog, tray menu, installer screen, picture and document follows it.
+description: The one design system of the SGC Labs family (Puddle Jumper, Chappa'ai, MALP, Window of Opportunity): palette, type, spacing, window chrome, icons, tray, installer, tone, accessibility. Every window, dialog, tray menu, installer screen, picture and document follows it.
 ---
 
 <!-- SPDX-License-Identifier: GPL-3.0-or-later
@@ -7,7 +7,7 @@ description: The one design system of the SGC Labs family (Puddle Jumper, Chappa
 
 # SGC Labs design system
 
-One product family: **Puddle Jumper**, **Chappa'ai** and **MALP**. They share one look, one set of controls and one voice, and differ only by their mark and their words. This document is the rulebook. It is strict on purpose: a rule here is not a suggestion, and a window that breaks one is not finished.
+One product family: **Puddle Jumper**, **Chappa'ai**, **MALP** and **Window of Opportunity**. They share one look, one set of controls and one voice, and differ only by their mark and their words. This document is the rulebook. It is strict on purpose: a rule here is not a suggestion, and a window that breaks one is not finished.
 
 **Where the truth lives.**
 
@@ -315,7 +315,7 @@ The installer is the first screen a person sees, so it is held to the same bar a
 - **Word budgets:** each window has a hard budget of words on show, tested (`WordBudgetTests` in Puddle Jumper; Chappa'ai and MALP get their own). Consent facts are never cut to meet a budget.
 - **No jargon:** broker, bridge (except where a fact is only about bridges), NAT, proxy, service, host, daemon, registry, port forwarding. Say "relay" for Chappa'ai's Tor relay.
 - **Honest:** every sentence is true to the code; nothing claims what has not been checked.
-- **Names:** Puddle Jumper, Chappa'ai, MALP, SGC Labs. No other product's name or imagery. Every app that runs Tor software says it is not made by the Tor Project.
+- **Names:** Puddle Jumper, Chappa'ai, MALP, Window of Opportunity, SGC Labs. No other product's name or imagery. Every app that runs Tor software says it is not made by the Tor Project.
 - **Mechanics:** sentence case; buttons are verbs naming what they do ("Start sharing", "Stop sharing", "Remove Puddle Jumper…"); an ellipsis on a button that asks a question first; a line about what is happening now ends in an ellipsis, as Windows' progress text does ("Checking this PC…", "Installing files…"; the shared progress and setup windows add it, `ProgressLine`), and an outcome in a full stop; numbers as figures; dates as "1 Dec"; no exclamation marks; no "please"; no "oops".
 - **Documentation** (README, release notes, help pages) uses the same voice, the same names and pictures from the gallery or the real app, never mock-ups passed off as real.
 

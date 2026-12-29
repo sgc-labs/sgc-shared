@@ -1,6 +1,6 @@
 # Contributing
 
-- Open an issue first, so we can agree on the change before you spend time on it. A change here reaches Chappa'ai, MALP and Puddle Jumper, so say which of them needs it.
+- Open an issue first, so we can agree on the change before you spend time on it. A change here reaches Chappa'ai, MALP, Puddle Jumper and Window of Opportunity, so say which of them needs it.
 - An app's own logo, words and settings stay in its repository.
 - Add a test that fails without your change. `tests\check.ps1` runs the checks, and the build treats warnings as errors.
 - The check also runs four code checkers. Get them once with PowerShell 7: `pwsh tools\checkers\Get-CodeCheckers.ps1 -Repo .`. They go into `.sgc-labs` in your user folder.
