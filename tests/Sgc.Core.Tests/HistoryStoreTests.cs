@@ -492,16 +492,35 @@ public sealed class HistoryStoreTests : IDisposable
     }
 
     [Fact]
-    public void AFileWithFiguresForEachHourKeepsTheRestAndIsWrittenWithoutThem()
+    public void ASaveLeavesOutWhatIsTooOld()
+    {
+        HistoryStore h = NewStore();
+        h.Add(1, 1, 1, 1, 1, 1, _t0);
+        h.Add(2, 2, 2, 2, 2, 2, _t0.AddHours(-25));
+        h.Add(3, 3, 3, 3, 3, 3, _t0.AddDays(-401));
+        h.Save();
+        HistoryStore back = NewStore();
+        back.Import(File.ReadAllText(_path));                // Load would drop them too
+        Assert.Equal([HistoryStore.UnixMinute(_t0.ToUniversalTime())], back.Minutes.Keys);
+        Assert.Equal([_t0.AddHours(-25).ToString("yyyy-MM-dd", Inv), Today], back.Days.Keys.Order(StringComparer.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("{\"495000\":[40,2,3,25,6,2]}")]
+    [InlineData("{\"1\":[\"x\",1,1,1]}")]
+    [InlineData("[1,2]")]
+    public void AFileWithFiguresForEachHourKeepsTheRestAndIsWrittenWithoutThem(string hours)
     {
         string minute = HistoryStore.UnixMinute(_t0.ToUniversalTime()).ToString(Inv);
         string rest = "\"days\":{\"" + Today + "\":[1,2,3,4,5,6,7]},\"minutes\":{\"" + minute + "\":[1,2,3,4,0,0,0,0,0,0]}";
         Directory.CreateDirectory(_dir);
-        File.WriteAllText(_path, "{\"v\":2,\"lastClient\":0," + rest + ",\"hours\":{\"495000\":[40,2,3,25,6,2]}}");
+        File.WriteAllText(_path, "{\"v\":2,\"lastClient\":0," + rest + ",\"hours\":" + hours + "}");
         HistoryStore h = NewStore();
         h.Load();
+        Assert.False(h.WasDamaged);
         h.Save();
         Assert.Empty(_logged);
+        Assert.Empty(Directory.GetFiles(_dir, "history.json.damaged-*"));
         string text = File.ReadAllText(_path);
         Assert.EndsWith(rest + "}", text);
         Assert.DoesNotContain("hours", text);
