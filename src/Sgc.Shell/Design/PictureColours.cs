@@ -36,8 +36,7 @@ internal sealed class PictureColours
         EdgeDark = Pick("EdgeDark", page);
         Glow = Pick("Glow", page);
         Bloom = Pick("Bloom", page);
-        Runner = Pick("Runner", ink);
-        Path = Pick("Path", ink);
+        Trail = Pick("Trail", ink);
     }
 
     internal BrandMode Mode { get; }
@@ -72,9 +71,7 @@ internal sealed class PictureColours
 
     internal Brush Bloom { get; }
 
-    internal Brush Runner { get; }
-
-    internal Brush Path { get; }
+    internal Brush Trail { get; }
 
     /// <summary>
     /// The colours for <paramref name="element"/>, from the token set it stands in: a window's border has a width only in the high contrast

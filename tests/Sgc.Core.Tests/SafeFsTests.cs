@@ -34,6 +34,20 @@ public sealed class SafeFsTests
         Assert.True(root.IsDirectory);
     }
 
+    /// <summary>A program that holds a folder keeps others from listing it, never from seeing whose it is.</summary>
+    [Fact]
+    public void AHeldFoldersPermissionsCanStillBeRead()
+    {
+        using TestFolder folder = new();
+        using SafeNode held = SafeFs.OpenFromDrive(folder.Path, true, SafeAccess.None, 0, null);
+        Assert.ThrowsAny<IOException>(() => SafeFs.OpenRoot(folder.Path, directory: true));
+        using SafeNode node = SafeFs.OpenRootForPermissions(folder.Path);
+        Assert.NotEmpty(SafeFs.GetSecurity(node));
+        string file = folder.Combine("file");
+        File.WriteAllText(file, "x");
+        Assert.Throws<UnsafePathException>(() => SafeFs.OpenRootForPermissions(file));
+    }
+
     [Fact]
     public void ASecondOpenOfTheSameFolderHasTheSameId()
     {

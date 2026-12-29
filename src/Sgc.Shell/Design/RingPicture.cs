@@ -20,27 +20,33 @@ namespace Sgc.Shell.Design;
 /// <summary>What the picture in a window shows.</summary>
 public enum RingState
 {
-    /// <summary>The ring is dark and the craft stands beside it.</summary>
+    /// <summary>The ring is dark and the craft stands on the ground before it.</summary>
     Off,
 
-    /// <summary>The ring is lit and the craft still stands beside it: ready, with nobody through yet.</summary>
+    /// <summary>The ring fills as the work does (<see cref="RingPicture.Fill"/>), and the craft still stands on the ground.</summary>
+    Filling,
+
+    /// <summary>The ring is lit and the craft still stands on the ground: done, with nothing to fly for (setup's last page).</summary>
+    Whole,
+
+    /// <summary>The ring is lit and the craft has lifted off and waits before it: ready, with nobody through yet.</summary>
     Lit,
 
-    /// <summary>The ring is lit and the craft is on its way out of it.</summary>
+    /// <summary>The craft has gone through the ring and is on its way.</summary>
     On,
 }
 
 /// <summary>What an app needs to know to draw its craft for <see cref="RingPicture.Craft"/>.</summary>
 /// <param name="Mode">The colour set the picture is drawn in.</param>
-/// <param name="Flying">True on its way out of the ring, false where it stands.</param>
+/// <param name="Flying">True once it is off the ground, false where it stands.</param>
 /// <param name="Ink">The window's text colour: the craft itself in high contrast.</param>
 /// <param name="Page">The window's page colour: what is cut out of the craft in high contrast.</param>
 public readonly record struct CraftLook(BrandMode Mode, bool Flying, Brush Ink, Brush Page);
 
 /// <summary>
 /// The picture at the top of a window: sky, ground, the family's ring, and the app's own craft (<see cref="Craft"/>). The words under it
-/// say the state, so a screen reader does not meet it. When the state becomes <see cref="RingState.On"/> a light runs round the ring and
-/// the craft comes out, once, in <see cref="BrandMotion.Signature"/>; every other change fades in <see cref="BrandMotion.Normal"/>. It
+/// say the state, so a screen reader does not meet it. The craft stands left of the ring and goes through it from left to right. A step
+/// forward plays its part of one journey (<see cref="Signature"/>); every other change fades in <see cref="BrandMotion.Normal"/>. It
 /// gives way before the words do: it asks for no more than <see cref="Least"/> and fills what it is given.
 /// </summary>
 public sealed class RingPicture : FrameworkElement
@@ -49,6 +55,10 @@ public sealed class RingPicture : FrameworkElement
     public static readonly DependencyProperty StateProperty = DependencyProperty.Register(nameof(State),
         typeof(RingState), typeof(RingPicture),
         new PropertyMetadata(RingState.Off, (d, e) => ((RingPicture)d).Change((RingState)e.OldValue, (RingState)e.NewValue)));
+
+    /// <summary>Identifies <see cref="Fill"/>.</summary>
+    public static readonly DependencyProperty FillProperty = DependencyProperty.Register(nameof(Fill),
+        typeof(double?), typeof(RingPicture), new PropertyMetadata(null, (d, _) => ((RingPicture)d).FillOn()));
 
     /// <summary>Identifies <see cref="Craft"/>.</summary>
     public static readonly DependencyProperty CraftProperty = DependencyProperty.Register(nameof(Craft),
@@ -75,6 +85,11 @@ public sealed class RingPicture : FrameworkElement
         typeof(double), typeof(RingPicture),
         new FrameworkPropertyMetadata(1.0, FrameworkPropertyMetadataOptions.AffectsRender));
 
+    // how much of the ring is filled now, 0 to 1
+    internal static readonly DependencyProperty FilledProperty = DependencyProperty.Register("Filled",
+        typeof(double), typeof(RingPicture),
+        new FrameworkPropertyMetadata(0.0, FrameworkPropertyMetadataOptions.AffectsRender));
+
     // The window's own page and text colours: a change of either (a new theme) draws the picture again.
     private static readonly DependencyProperty PageProperty = DependencyProperty.Register("Page", typeof(Brush), typeof(RingPicture),
         new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
@@ -89,9 +104,15 @@ public sealed class RingPicture : FrameworkElement
     /// <summary>How far along its path the craft rests.</summary>
     private const double Rest = 0.45;
 
-    /// <summary>The parts of the one second: when each begins and ends, 0 to 1.</summary>
-    private static readonly (double From, double To) s_leaves = (0, 0.24), s_runs = (0, 0.42), s_fades = (0.37, 0.46),
-        s_lights = (0.33, 0.51), s_flies = (0.40, 1);
+    /// <summary>
+    /// How full the ring gets by itself while nobody knows how long the work takes, and how full it stands where nothing may move.
+    /// </summary>
+    internal const double NeverFuller = 0.92, StandsAt = 0.6;
+
+    /// <summary>The parts of the journey, in seconds: when each begins and ends.</summary>
+    private static readonly (double From, double To) s_closes = (0, 0.45), s_lights = (0.40, 0.85), s_lifts = (0.90, 2.0),
+        s_leaves = (2.0, 2.8), s_flies = (2.4, 4.2),
+        s_trails = (2.0, 2.35), s_trailEnds = (3.68, 4.2);   // by then the craft has as good as stopped
 
     /// <summary>The stars: how far across and down (0 to 1), how big, how strong.</summary>
     private static readonly (double X, double Y, double Radius, double Strength)[] s_stars =
@@ -101,10 +122,11 @@ public sealed class RingPicture : FrameworkElement
         (.71, .12, .8, .5), (.80, .48, .7, .35), (.88, .30, 1.1, .6), (.95, .56, .8, .4), (.49, .70, .7, .3), (.06, .80, .7, .3),
     ];
 
-    private static readonly KeySpline s_even = Even();
+    private static readonly KeySpline s_even = Straight(0, 0, 1, 1);   // the clock runs evenly; each part of the journey has its own ease
+    private static readonly KeySpline s_slows = Straight(0.16, 1, 0.3, 1);   // ever more slowly
 
     private readonly Dictionary<(BrandMode Mode, bool Flying), (Brush Ink, Brush Page, Drawing Drawing)> _drawn = [];
-    private Move _move = new(RingState.Off, RingState.Off, null);
+    private Move _move = new(RingState.Off, RingState.Off);
     private bool _atOnce;
 
     static RingPicture()
@@ -130,6 +152,16 @@ public sealed class RingPicture : FrameworkElement
     {
         get => (RingState)GetValue(StateProperty);
         set => SetValue(StateProperty, value);
+    }
+
+    /// <summary>
+    /// How much of the work is done, 0 to 1, while the state is <see cref="RingState.Filling"/>; null while nobody knows. Then the ring
+    /// fills ever more slowly, and closes only when the state says the work is done.
+    /// </summary>
+    public double? Fill
+    {
+        get => (double?)GetValue(FillProperty);
+        set => SetValue(FillProperty, value);
     }
 
     /// <summary>
@@ -163,8 +195,9 @@ public sealed class RingPicture : FrameworkElement
     }
 
     /// <summary>
-    /// Whether the next change to <see cref="RingState.On"/> is the app's one signature moment (<c>DESIGN_SYSTEM.md</c> section 9.3).
-    /// Switch it off once that was shown, or people who come and go would each look like a beginning.
+    /// Whether the next step forward plays: the ring closes and lights, the craft lifts off, the craft goes through
+    /// (<c>DESIGN_SYSTEM.md</c> section 9.3). Switch it off once the craft has gone through, or people who come and go would each look
+    /// like a beginning.
     /// </summary>
     public bool Signature { get; set; } = true;
 
@@ -204,114 +237,143 @@ public sealed class RingPicture : FrameworkElement
         Draw(drawingContext, scene, _move, (double)GetValue(ProgressProperty));
     }
 
-    private static KeySpline Even()
+    private static KeySpline Straight(double x1, double y1, double x2, double y2)
     {
-        KeySpline even = new(0, 0, 1, 1);   // the clock itself runs evenly; each part of the movement has its own ease
-        even.Freeze();
-        return even;
+        KeySpline spline = new(x1, y1, x2, y2);
+        spline.Freeze();
+        return spline;
     }
 
     private void Change(RingState from, RingState to)
     {
+        double filled = (double)GetValue(FilledProperty), at = (double)GetValue(ProgressProperty);
+        Stand(FilledProperty, to == RingState.Filling ? 0 : filled);
         if (_atOnce)
         {
             Settle(to);
+            FillOn();
             return;
         }
-        double at = (double)GetValue(ProgressProperty);
         // a change that comes during another fades from what is on screen then, not from where that one was going
         Move? cut = at < 1 ? _move with { Cut = null, CutAt = 1 } : null;
-        bool rises = to == RingState.On && Signature;
-        _move = new Move(from, to, cut, at, rises);
-        Progress(0);   // the change has begun, though the clock's first tick is still to come
-        BrandMotion.Go(this, this, ProgressProperty, 1, rises ? BrandMotion.Signature : BrandMotion.Normal, s_even, 0, () =>
+        bool rises = Signature && EndOf(to) > EndOf(from);
+        _move = rises && cut is { Rises: true }
+            ? _move with { From = from, To = to, Start = _move.Time(at), Cut = null }   // the same journey, only further
+            : new Move(from, to, EndOf(from), from == RingState.Off ? 0 : filled, rises, cut, at);
+        Stand(ProgressProperty, 0);   // the change has begun, though the clock's first tick is still to come
+        BrandMotion.Go(this, this, ProgressProperty, 1, rises ? _move.Lasts : BrandMotion.Normal, s_even, 0, () =>
         {
             if (State == to) { Settle(to); }   // not when another state was put meanwhile
         });
+        FillOn();
+    }
+
+    private void FillOn()
+    {
+        if (State != RingState.Filling) { return; }
+        if (Fill is { } known)
+        {
+            BrandMotion.Go(this, this, FilledProperty, Math.Clamp(known, 0, 1), BrandMotion.Normal, BrandMotion.EaseMove);
+        }
+        else if (!BrandMotion.Moves(this)) { Stand(FilledProperty, StandsAt); }
+        else { BrandMotion.Go(this, this, FilledProperty, NeverFuller, BrandMotion.Waiting, s_slows, frames: 20); }
     }
 
     private void Settle(RingState state)
     {
-        _move = new Move(state, state, null);
-        Progress(1);
+        _move = new Move(state, state);
+        Stand(ProgressProperty, 1);
         InvalidateVisual();
     }
 
-    /// <summary>Lets the clock go, so a finished change costs nothing, and stands at <paramref name="at"/>.</summary>
-    private void Progress(double at)
+    /// <summary>Lets the property's clock go, so a finished change costs nothing, and stands at <paramref name="at"/>.</summary>
+    private void Stand(DependencyProperty property, double at)
     {
-        BeginAnimation(ProgressProperty, null);
-        SetValue(ProgressProperty, at);
+        BeginAnimation(property, null);
+        SetValue(property, at);
     }
 
     private void Draw(DrawingContext dc, Scene scene, Move move, double at)
     {
         if (at >= 1 || move.To == move.From)
         {
-            Still(dc, scene, move.To);
+            Paint(dc, scene, AtRest(move.To, (double)GetValue(FilledProperty)));
             return;
         }
-        if (!move.Rises)
+        double left = 1 - at;
+        if (move.Rises)
         {
-            // the new picture is whole underneath and the old one fades over it, so the two are never both faint
-            Still(dc, scene, move.To);
-            dc.PushOpacity(1 - at);
-            if (move.Cut is { } cut) { Draw(dc, scene, cut, move.CutAt); } else { Still(dc, scene, move.From); }
-            dc.Pop();
-            return;
+            Paint(dc, scene, OnTheWay(move.Time(at), move.Filled));
+            left = 1 - (at * move.Lasts.TotalSeconds / BrandMotion.Normal.TotalSeconds);
+            if (move.Cut is null || left <= 0) { return; }
         }
-        Rise(dc, scene, move, at);
-        double left = 1 - Part(at, s_leaves);
-        if (move.Cut is { } old && left > 0)
-        {
-            dc.PushOpacity(left);
-            Draw(dc, scene, old, move.CutAt);
-            dc.Pop();
-        }
-    }
-
-    /// <summary>The picture of a state at rest.</summary>
-    private void Still(DrawingContext dc, Scene scene, RingState state)
-    {
-        double lit = state == RingState.Off ? 0 : 1;
-        scene.Ground(dc, lit);
-        scene.Ring(dc, lit);
-        if (state == RingState.On)
-        {
-            scene.Path(dc, 1);
-            Place(dc, scene, scene.Along(Rest), true, 1);
-        }
-        else { Place(dc, scene, scene.Parked, false, 1); }
-    }
-
-    /// <summary>One moment of the craft setting out: the light round the ring, the ring lighting, and the craft coming out.</summary>
-    private void Rise(DrawingContext dc, Scene scene, Move move, double at)
-    {
-        bool dark = move.From == RingState.Off;
-        double lit = dark ? Part(at, s_lights) : 1;
-        scene.Ground(dc, lit);
-        scene.Ring(dc, lit);
-        if (dark && at < s_fades.To) { scene.Runner(dc, InOut(Part(at, s_runs)), 1 - Part(at, s_fades)); }
-        Place(dc, scene, scene.Parked, false, 1 - Part(at, s_leaves));   // the parked craft goes first: it is the one that comes out
-        double out_ = 1 - Math.Pow(1 - Part(at, s_flies), 3);
-        if (out_ <= 0) { return; }
-        scene.Path(dc, out_);
-        dc.PushClip(scene.Near);
-        Place(dc, scene, scene.Along(-0.10 + ((Rest + 0.10) * out_)), true, 1);
+        // the new picture is whole underneath and the old one fades over it, so the two are never both faint
+        else { Paint(dc, scene, AtRest(move.To, (double)GetValue(FilledProperty))); }
+        dc.PushOpacity(left);
+        if (move.Cut is { } cut) { Draw(dc, scene, cut, move.CutAt); } else { Paint(dc, scene, AtRest(move.From, move.Filled)); }
         dc.Pop();
     }
+
+    /// <summary>Where the journey has come to when a state is reached, in seconds.</summary>
+    private static double EndOf(RingState state) => state switch
+    {
+        RingState.Whole => s_lights.To,
+        RingState.Lit => s_lifts.To,
+        RingState.On => s_flies.To,
+        _ => 0,
+    };
+
+    private static Moment AtRest(RingState state, double filled) => state switch
+    {
+        RingState.Off => default,
+        RingState.Filling => new Moment(filled, 0, 0, 0, 0),
+        _ => OnTheWay(EndOf(state), 1),
+    };
+
+    private static Moment OnTheWay(double time, double filled) => new(
+        filled + ((1 - filled) * Smooth(Part(time, s_closes))),
+        Smooth(Part(time, s_lights)),
+        Smooth(Part(time, s_lifts)),
+        (0.45 * Smooth(Part(time, s_leaves))) + (0.55 * (1 - Math.Pow(1 - Part(time, s_flies), 3))),
+        Smooth(Part(time, s_trails)) * (1 - Smooth(Part(time, s_trailEnds))));
 
     private static double Part(double at, (double From, double To) part) => Math.Clamp((at - part.From) / (part.To - part.From), 0, 1);
 
-    private static double InOut(double t) => t < 0.5 ? 4 * t * t * t : 1 - (Math.Pow((-2 * t) + 2, 3) / 2);
+    private static double Smooth(double t) => t * t * (3 - (2 * t));
 
-    private void Place(DrawingContext dc, Scene scene, Matrix place, bool flying, double strength)
+    private void Paint(DrawingContext dc, Scene scene, Moment now)
     {
-        if (strength <= 0 || CraftFor(scene.Colours, flying) is not { } craft) { return; }
-        dc.PushOpacity(strength);
-        dc.PushTransform(new MatrixTransform(place));
-        dc.DrawDrawing(craft);
+        scene.Ground(dc, Math.Max(now.Lit, now.Fill * 0.45));
+        if (now.Through > 0)
+        {
+            dc.PushClip(scene.Behind);
+            scene.Trail(dc, now);
+            Place(dc, scene, now);
+            dc.Pop();
+        }
+        scene.Ring(dc, now.Lit);
+        if (now.Fill > 0 && now.Lit < 1) { scene.Arc(dc, now.Fill); }
+        if (now.Through <= 0)
+        {
+            Place(dc, scene, now);
+            return;
+        }
+        dc.PushClip(scene.Near);
+        scene.Trail(dc, now);
+        Place(dc, scene, now);
         dc.Pop();
+    }
+
+    private void Place(DrawingContext dc, Scene scene, Moment now)
+    {
+        dc.PushTransform(new MatrixTransform(scene.CraftAt(now)));
+        if (now.Up < 1 && CraftFor(scene.Colours, false) is { } standing) { dc.DrawDrawing(standing); }
+        if (now.Up > 0 && CraftFor(scene.Colours, true) is { } flying)
+        {
+            dc.PushOpacity(Math.Min(now.Up * 2, 1));
+            dc.DrawDrawing(flying);
+            dc.Pop();
+        }
         dc.Pop();
     }
 
@@ -329,14 +391,35 @@ public sealed class RingPicture : FrameworkElement
         return made;
     }
 
-    /// <summary>A change from one state to another, and the change it cut short, at <paramref name="CutAt"/>, if it did.</summary>
-    private sealed record Move(RingState From, RingState To, Move? Cut, double CutAt = 1, bool Rises = false);
+    /// <summary>One moment of the picture, each part 0 to 1.</summary>
+    /// <param name="Fill">How much of the ring is filled.</param>
+    /// <param name="Lit">How strongly the whole ring is lit.</param>
+    /// <param name="Up">The craft from the ground to where it waits.</param>
+    /// <param name="Through">The craft from there through the ring to where it rests on its way.</param>
+    /// <param name="Trail">How much of its trail the craft has: none at rest.</param>
+    private readonly record struct Moment(double Fill, double Lit, double Up, double Through, double Trail);
+
+    /// <summary>
+    /// A change from one state to another: along the journey from <paramref name="Start"/>, with the ring as full as it was, or a fade;
+    /// and the change it cut short, at <paramref name="CutAt"/>, if it did.
+    /// </summary>
+    private sealed record Move(RingState From, RingState To, double Start = 0, double Filled = 0, bool Rises = false, Move? Cut = null,
+        double CutAt = 1)
+    {
+        internal TimeSpan Lasts => TimeSpan.FromSeconds(EndOf(To) - Start);
+
+        internal double Time(double at) => Start + ((EndOf(To) - Start) * at);
+    }
 
     /// <summary>Where everything stands in a picture of one size, and how each part is drawn.</summary>
     private sealed class Scene
     {
-        private readonly double _w, _h, _rx, _ry, _rim, _small;
-        private readonly Point _middle, _bend, _end;
+        /// <summary>How far along its path beyond the ring the craft rests.</summary>
+        internal const double Rests = 0.45;
+
+        private readonly double _w, _h, _rx, _ry, _rim, _small, _before;
+        private readonly Point _middle, _bend, _end, _waits;
+        private readonly Vector _way;
         private readonly RotateTransform _lean;
 
         internal Scene(double w, double h, double ringX, double ringSize, PictureColours colours)
@@ -353,32 +436,46 @@ public sealed class RingPicture : FrameworkElement
             _small = Math.Clamp(h / 208, 0.5, 1);
             _lean = new RotateTransform(60, _middle.X, _middle.Y);
             _lean.Freeze();
-            Near = NearSide();
+            _way = _bend - _middle;
+            _way.Normalize();
+            double ahead = 1.6 * _rx;
+            _waits = _middle - (_way * ahead);   // the way in is the path carried on behind the ring, so the whole way is one line
+            Matrix end = Along(Rests);
+            _before = ahead / (ahead + (new Point(end.OffsetX, end.OffsetY) - _middle).Length);
+            (Near, Behind) = (Side(1), Side(-1));
         }
 
         internal PictureColours Colours { get; }
 
         /// <summary>
-        /// The side of the ring that faces the person. The craft and its path are cut to it, so nothing of them shows behind the ring.
+        /// The two sides of the ring. Beyond it the craft and its trail are cut to the near one, and on its way in they are drawn on the
+        /// other before the ring is, so that they go through and not over.
         /// </summary>
         internal Geometry Near { get; }
 
+        /// <summary>See <see cref="Near"/>.</summary>
+        internal Geometry Behind { get; }
+
         private double Craft => 0.0083 * _rx;
 
-        /// <summary>Where the craft stands beside the ring.</summary>
-        internal Matrix Parked
+        /// <summary>Where the craft is at one moment, turned the way it goes.</summary>
+        internal Matrix CraftAt(Moment now)
         {
-            get
-            {
-                Matrix m = Matrix.Identity;
-                m.Scale(Craft, Craft);
-                m.Translate(_middle.X + (1.7 * _rx), _h - (12 * _small) - (18 * Craft));
-                return m;
-            }
+            if (now.Through > _before) { return Along(Beyond(now.Through)); }
+            double ground = _h - (12 * _small) - (18 * Craft);
+            Point at = _waits + (_way * 1.6 * _rx * (now.Through / _before));
+            Matrix m = Matrix.Identity;
+            m.Scale(Craft, Craft);
+            m.Rotate(Math.Atan2(_way.Y, _way.X) * 180 / Math.PI * now.Up);
+            m.Translate(at.X, ground + ((at.Y - ground) * now.Up));
+            return m;
         }
 
+        /// <summary>How far along its path beyond the ring the craft is: 0 until it has come to the ring.</summary>
+        internal double Beyond(double through) => Rests * Math.Max(0, through - _before) / (1 - _before);
+
         /// <summary>The craft on its path, <paramref name="t"/> of the way (0 to 1), turned the way it goes.</summary>
-        internal Matrix Along(double t)
+        private Matrix Along(double t)
         {
             double u = 1 - t;
             Vector way = (u * (_bend - _middle)) + (t * (_end - _bend));
@@ -443,56 +540,115 @@ public sealed class RingPicture : FrameworkElement
             if (!Colours.High) { dc.DrawEllipse(null, new Pen(edge, 1), _middle, _rx + edgeAt, _ry + edgeAt); }
         }
 
-        /// <summary>The light that runs round the ring, <paramref name="round"/> of the way (0 to 1).</summary>
-        internal void Runner(DrawingContext dc, double round, double strength)
+        /// <summary>The filled part of the ring, clockwise from its top, by the length of its edge.</summary>
+        internal void Arc(DrawingContext dc, double fill)
         {
-            double wide = Colours.Mode == BrandMode.Light ? _rim : 3, about = Around(_rx, _ry) / wide;
-            Pen pen = new(Colours.Runner,
-                wide) { DashStyle = new DashStyle([about * 0.14, about * 2], -about * round), DashCap = PenLineCap.Round };
-            dc.PushOpacity(strength);
+            StreamGeometry arc = Edge(Math.Min(fill, 1));
+            double rim = Colours.High ? 6 : _rim;
             dc.PushTransform(_lean);
-            dc.DrawGeometry(null, pen, new EllipseGeometry(_middle, _rx, _ry));
+            if (!Colours.High)
+            {
+                for (int i = 9; i >= 1; i--) { dc.DrawGeometry(null, Rounded(Colours.Bloom, _rim + (i * _rim * 0.42)), arc); }
+            }
+            dc.PushClip(arc.GetWidenedPathGeometry(Rounded(Brushes.Black, rim)));   // the whole ring's own shading, as far as it is filled
+            dc.DrawEllipse(null, new Pen(Colours.RingLit, rim), _middle, _rx, _ry);
             dc.Pop();
             dc.Pop();
         }
 
-        /// <summary>The craft's path, drawn as far as <paramref name="reach"/> (0 to 1).</summary>
-        internal void Path(DrawingContext dc, double reach)
+        private static Pen Rounded(Brush brush, double wide) =>
+            new(brush, wide) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round };
+
+        private StreamGeometry Edge(double part)
         {
-            // the first part of the same curve
-            Point bend = _middle + (reach * (_bend - _middle)), on = _bend + (reach * (_end - _bend)), end = bend + (reach * (on - bend));
-            StreamGeometry course = new();
-            using (StreamGeometryContext draw = course.Open())
+            const int Steps = 240;
+            double[] sum = new double[Steps + 1];
+            for (int i = 1; i <= Steps; i++) { sum[i] = sum[i - 1] + (At(i) - At(i - 1)).Length; }
+            double end = sum[Steps] * part;
+            StreamGeometry edge = new();
+            using (StreamGeometryContext draw = edge.Open())
             {
-                draw.BeginFigure(_middle, false, false);
-                draw.QuadraticBezierTo(bend, end, true, false);
+                draw.BeginFigure(At(0), false, part >= 1);
+                for (int i = 1; i <= Steps && sum[i - 1] < end; i++)
+                {
+                    double share = Math.Min(1, (end - sum[i - 1]) / (sum[i] - sum[i - 1]));
+                    draw.LineTo(At(i - 1) + ((At(i) - At(i - 1)) * share), true, true);
+                }
             }
-            course.Freeze();
-            dc.PushClip(Near);
-            dc.DrawGeometry(null, new Pen(Colours.Path, Colours.High ? 2 : 1.75), course);
+            edge.Freeze();
+            return edge;
+
+            Point At(int i)
+            {
+                double angle = Math.PI + (2 * Math.PI * i / Steps);   // it leans by 60 degrees, so this end is the top
+                return new(_middle.X + (_rx * Math.Cos(angle)), _middle.Y + (_ry * Math.Sin(angle)));
+            }
+        }
+
+        /// <summary>What the moving craft leaves behind it: strongest at its tail, and fading to nothing over its length.</summary>
+        internal void Trail(DrawingContext dc, Moment now)
+        {
+            const int Steps = 300;
+            const double Longest = 1.1;   // of the ring: 44 at 100%, as the trails of an app's own scene
+            double begins = 40 * Craft, length = Longest * _rx * now.Trail, gone = 0;
+            if (length < 1) { return; }
+            List<Point> way = [];
+            Point last = Middle(now.Through);
+            for (int i = 1; i <= Steps && gone < begins + length; i++)
+            {
+                double through = now.Through - (i / (double)Steps);
+                if (through < 0) { break; }
+                Point at = Middle(through);
+                gone += (at - last).Length;
+                last = at;
+                if (gone >= begins) { way.Add(at); }
+            }
+            if (way.Count < 2) { return; }
+            StreamGeometry line = new();
+            using (StreamGeometryContext draw = line.Open())
+            {
+                draw.BeginFigure(way[0], false, false);
+                draw.PolyLineTo([.. way.Skip(1)], true, true);
+            }
+            line.Freeze();
+            Vector whole = way[way.Count - 1] - way[0];
+            whole *= length / whole.Length;   // as long as it would be, though it has only just begun
+            LinearGradientBrush fades = new() { MappingMode = BrushMappingMode.Absolute, StartPoint = way[0], EndPoint = way[0] + whole };
+            for (int i = 0; i <= 8; i++)
+            {
+                double left = 1 - (i / 8.0);
+                fades.GradientStops.Add(new GradientStop(Color.FromScRgb((float)Smooth(left), 0, 0, 0), i / 8.0));
+            }
+            dc.PushOpacity(Math.Min(1, now.Trail * 1.4));
+            dc.PushOpacityMask(fades);
+            dc.DrawGeometry(null, new Pen(Colours.Trail, Colours.High ? 2 : 1.75), line);
             dc.Pop();
+            dc.Pop();
+        }
+
+        private Point Middle(double through)
+        {
+            Matrix at = CraftAt(new Moment(1, 1, 1, through, 0));
+            return new Point(at.OffsetX, at.OffsetY);
         }
 
         /// <summary>
-        /// Half of everything, on the far side of a line along the ring. In high contrast it starts past the ring's edge, so that no line
-        /// cuts the ring.
+        /// Half of everything, on one side of a line along the ring: 1 for the near side, -1 for the other. In high contrast it starts past
+        /// the ring's edge, so that no line cuts the ring.
         /// </summary>
-        private StreamGeometry NearSide()
+        private StreamGeometry Side(int which)
         {
-            Vector along = new(0.5, 0.866), away = new(0.866, -0.5);
+            Vector along = new(0.5, 0.866), away = new Vector(0.866, -0.5) * which;
             double far = (_w + _h) * 2;
             Point c = _middle + (away * (Colours.High ? _ry + 4 : 0)), a = c - (along * far), b = c + (along * far);
-            StreamGeometry near = new();
-            using (StreamGeometryContext draw = near.Open())
+            StreamGeometry side = new();
+            using (StreamGeometryContext draw = side.Open())
             {
                 draw.BeginFigure(a, true, true);
                 draw.PolyLineTo([b, b + (away * far), a + (away * far)], false, false);
             }
-            near.Freeze();
-            return near;
+            side.Freeze();
+            return side;
         }
-
-        /// <summary>The length of an ellipse's edge (Ramanujan's first approximation).</summary>
-        private static double Around(double a, double b) => Math.PI * ((3 * (a + b)) - Math.Sqrt(((3 * a) + b) * (a + (3 * b))));
     }
 }

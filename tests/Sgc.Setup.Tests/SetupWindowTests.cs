@@ -231,6 +231,30 @@ public sealed class SetupWindowTests
     });
 
     [Fact]
+    public void TheRingAndTheAppsOwnPictureFillAsTheBarDoesButNotForARemoval() => Sta.Run(() =>
+    {
+        List<double> heard = [];
+        SetupWindow w = new(Facts with { Picture = () => new Border(), PictureProgress = (_, part) => heard.Add(part) });
+        foreach (SetupJob job in new[] { SetupJob.Install, SetupJob.Update, SetupJob.Repair, SetupJob.Remove })
+        {
+            heard.Clear();
+            Show(SetupStep.Ready, job);
+            w.Progress(90);   // nothing runs yet
+            Show(SetupStep.Working, job);
+            w.Progress(40);
+            Assert.Equal(job == SetupJob.Remove ? RingState.Off : RingState.Filling, w.APicture.State);
+            if (job != SetupJob.Remove) { Assert.Equal(0.4, w.APicture.Fill); }
+            w.Progress(120);
+            Show(SetupStep.Done, job);
+            Assert.Equal(job == SetupJob.Remove ? [] : [0, 0.4, 1], heard);
+        }
+        w.MayClose = true;
+        w.Close();
+
+        void Show(SetupStep step, SetupJob job) => w.Present(SetupScreens.For(step, job, SetupRefusal.None, Words));
+    });
+
+    [Fact]
     public void APictureThatCannotBeMadeLeavesTheRing() => Sta.Run(() =>
     {
         SetupWindow w = new(Facts with { Picture = () => throw new InvalidOperationException() });
@@ -327,8 +351,12 @@ public sealed class SetupWindowTests
             WindowBar bar = Assert.IsType<WindowBar>(WindowBar.GetBar(w));
             Assert.Contains(Tree.Descendants<TextBlock>(bar), t => t.Text == name);
             Assert.Contains(Tree.Descendants<Image>(bar), i => i.Source is not null);   // the app's mark
-            // it never looks as if the app were at work
-            Assert.True(w.APicture.IsVisible && w.APicture.State == RingState.Off && w.APicture.Craft is not null);
+            // the ring fills with the bar and is lit once the app is there. The craft stays on the ground: the app is not at work
+            RingState ring = w.Screen.IsInstalled ? RingState.Whole
+                : step == SetupStep.Working && job != SetupJob.Remove ? RingState.Filling
+                : RingState.Off;
+            Assert.Equal(ring, w.APicture.State);
+            Assert.True(w.APicture.IsVisible && w.APicture.Craft is not null);
             Assert.False(string.IsNullOrWhiteSpace(w.AHero.Headline));
             // no shape before a question or while work goes on, a state's shape otherwise
             Assert.Equal(step is SetupStep.Checking or SetupStep.Ready or SetupStep.Working, w.AHero.Checking);

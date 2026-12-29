@@ -12,6 +12,7 @@
 // as well as that of the covered work.
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.InteropServices;
 
 namespace Sgc.Core;
 
@@ -23,9 +24,12 @@ public sealed class UpdateNotice : INotice, IDisposable
 {
     /// <summary>
     /// For this long after the links change a press is not taken: the second half of a double-click on Update would land on Cancel, which
-    /// takes its place. Windows' own double-click time is 500 ms (Microsoft Learn, SetDoubleClickTime).
+    /// takes its place. It is the double-click time set in Windows, and never under Windows' own, 500 ms (Microsoft Learn,
+    /// SetDoubleClickTime).
     /// </summary>
-    public static readonly TimeSpan SettleTime = TimeSpan.FromMilliseconds(500);
+    public static TimeSpan SettleTime => SettleFor(NativeMethods.GetDoubleClickTime());
+
+    internal static TimeSpan SettleFor(uint doubleClick) => TimeSpan.FromMilliseconds(Math.Max(500, doubleClick));
 
     private const string PageDidNotOpen = "The download page did not open.";
     private const string OpensPage = "Opens the download page in your browser.";
@@ -169,5 +173,12 @@ public sealed class UpdateNotice : INotice, IDisposable
     {
         if (_update.Step == UpdateStep.Downloading) { _update.Cancel(); }
         else { _update.Later(); }
+    }
+
+    private static class NativeMethods
+    {
+        [DllImport("user32.dll", ExactSpelling = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        internal static extern uint GetDoubleClickTime();
     }
 }

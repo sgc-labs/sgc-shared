@@ -126,7 +126,7 @@ Text 4.5:1, any shape or edge a person must see 3:1 (WCAG 2.2 AA), in light and 
 
 ### 2.5 The picture
 
-The picture (`RingPicture`) shows the state in shapes: the ring lit and the craft coming through while the app's work is under way; the ring lit and the craft parked while it is ready and nobody has come yet; the ring dark and the craft parked in every other state. It is decoration to a screen reader: the statement says the same in words. The state's shape stands small (14) beside the headline.
+The picture (`RingPicture`) shows the state in shapes. The craft stands left of the ring and goes through it from left to right. The ring is dark and the craft on the ground while nothing is on; the ring fills clockwise from its top while the work starts, or as setup's bar does; it is lit once that is done. In a main window the craft then lifts off and waits, and is through the ring while the app's work is under way; in setup it stays on the ground, because the app is not at work. It is decoration to a screen reader: the statement says the same in words. The state's shape stands small (14) beside the headline.
 
 The craft and its colours belong to its app, which hands them in (`RingPicture.Craft`); the ring, the sky, the ground, the stars and the way they move are the family's. Its colours are tokens of their own, used nowhere else:
 
@@ -142,8 +142,8 @@ The craft and its colours belong to its app, which hands them in (`RingPicture.C
 | `EdgeLit` | clear | #D6EAFF at 50% | clear | the lit ring's inner edge |
 | `EdgeDark` | clear | #566273 at 70% | clear | the dark ring's inner edge |
 | `Glow`, `Bloom` | clear | #338CED, at most 30% and 6% | clear | the light round the lit ring |
-| `Runner` | #338CED | #FFFFFF | WindowText | the light that runs round the ring as it lights |
-| `Path` | #338CED, fading in | #338CED, fading in | WindowText | the craft's path |
+| `Runner` | #338CED | #FFFFFF | WindowText | a light that runs round the ring, in an app's own scene |
+| `Trail` | #2F84E3 at 62% | #338CED | WindowText | the trail behind the moving craft |
 
 In high contrast the lit ring is drawn heavy and the dark one thin, so the two differ by shape.
 
@@ -224,7 +224,7 @@ Every top-level window of every app is one of six kinds. Nothing else.
 - **Second windows** (`SecondWindow`): Settings, About and every other window opened from one of the app's own opens centred over that window, on its screen, all of it in view, each time; a resizable one keeps the size the person gave it. With no window of the app on show it opens in the middle of the screen in use. Questions and progress do the same.
 - **Settings and About lock the app's other windows** while they are open. Asked for again, or when a locked window is pressed, the open one comes to the front.
 - **The places are kept** in one small file of the person's own (`%LOCALAPPDATA%\SGC Labs\<app>\windows.json`). Setup deletes it for the person who removes the app, but not when setup itself was started as administrator or by the system: nobody's own files are touched then. An app that setup asks to close saves no places. The app's privacy page says so.
-- **Edge to edge** (`WindowSnap`): a Primary or Secondary window, or the desk widget, that the person drops within 10 px of another window of the family, or of an edge of the screen's usable area, moves itself flush against it. Side by side, their tops line up when they are already close; stacked, their left sides do. Only the dropped window moves, once: nothing is resized, no window follows another, and nothing is shown or announced. Alt held while letting go (or with the Enter that ends a move by keyboard) turns it off for that drop. A window that Windows Snap or FancyZones placed is left alone. The edge that counts is the one a person sees.
+- **Edge to edge** (`WindowSnap`): a Primary or Secondary window, or the desk widget, that the person drops within 20 px of another window of the family, or of an edge of the screen's usable area, moves itself flush against it. Side by side, their tops line up when they are already close; stacked, their left sides do. Only the dropped window moves, once: nothing is resized, no window follows another, and nothing is announced. While the window is in hand and that near, a 4 px line in `Accent` stands on both edges that will meet (`EdgeLines`), 8 short of a window's corners and the whole length of a screen's edge; it fades in over `Fast` with `EaseEnter` and out with `EaseExit`. Alt held while letting go (or with the Enter that ends a move by keyboard) turns it off for that drop, and takes the lines away. A window that Windows Snap or FancyZones placed is left alone. The edge that counts is the one a person sees.
 - **Sent to a corner** (`WindowCorner`, the Move window button): to one of the four corners of the usable area of its screen, or to the middle, at its own size, flush with the screen's edges and the taskbar. When a window of the family can be seen in that corner the new one goes flush after it along the same side of the screen, beside it when there is no room that way, and on top only when there is none there either. No other window moves. The button is for the windows a person keeps open (main window, Settings, About), not for a question, a progress window or setup.
 - **Where the taskbar hides itself** (`HiddenTaskbar`), a window sent to a corner, pulled back inside, snapped or reopened there leaves two pixels free at that edge, and so does one kept in front when it grows or is let go of flush with the right or the bottom: it would otherwise stop the taskbar from coming out. A window as large as the usable area has no such room to leave.
 
@@ -313,7 +313,8 @@ Motion is Windows' own: short, quiet and for a reason. It shows that something c
 |---|---|---|---|
 | `Fast` | 167 ms | `ControlFastAnimationDuration` | a control's own change: hover, press, the switch knob, anything leaving |
 | `Normal` | 250 ms | `ControlNormalAnimationDuration` | something arriving or moving: a state's new picture, Learn more opening, the progress bar, a dialog's entrance |
-| `Signature` | 1000 ms at most | (the family's own) | the app's one signature moment (§9.3) |
+| `Signature` | 1000 ms at most | (the family's own) | a signature moment an app draws itself (§9.3) |
+| `Waiting` | 90 s | (the family's own) | the ring fills by itself while nobody knows how long the work takes (§9.3) |
 | `AlertFlash` | 600 ms | (the family's own) | one way of the desk widget's alert flash (§9.4) |
 | `WidgetAppear` | 380 ms | (the family's own) | the desk widget's fade the first time it is shown |
 | `Walk` | 3640 ms | (the family's own) | a light walks in when somebody comes (§9.3) |
@@ -344,7 +345,9 @@ Everyday motion lasts 150 to 300 ms; only the signature moment, the walk and the
 
 ### 9.3 The signature moment
 
-Each app has one signature moment, in its main window: a light runs round the ring, the ring lights and the picture comes to life when the app's work begins (Puddle Jumper: when sharing connects). It lasts `Signature` (one second) in all, plays once when the change happens (not when a window opens on a state that was already reached), and ends in the still drawing of the state. It never repeats or loops, and it never delays what the window says or lets a person do. `RingPicture` plays it when its state becomes `On` while the window is in view; a window that opens on that state shows the still picture.
+Each app has one signature moment, in its main window: the picture comes to life when the app's work begins (Puddle Jumper: when sharing connects). In `RingPicture` it is one journey with a rest on the way: the ring closes and lights and the craft lifts off once the app is ready (2 s), and the craft goes through the ring when the first person comes (2.2 s), with a trail behind it 44 long that fades as it stops. An app that draws its own scene keeps to `Signature`. Each part plays once when its change happens (not when a window opens on a state that was already reached), and ends in the still drawing of the state; people who come and go later only fade. It never repeats or loops, and it never delays what the window says or lets a person do.
+
+**The ring fills** (`RingPicture.Fill`) as setup's bar does, over `Normal` with `EaseMove`. Where nobody knows how long the work takes, as when sharing starts, it fills by itself, ever more slowly, to nine tenths and no further: it closes only when the work is done. That one run lasts `Waiting` at 20 fps and never begins again. Where nothing may move it stands at six tenths.
 
 **Somebody comes or goes** (Chappa'ai's main window): their light walks in (`Walk`), or the one furthest along goes out (`Leaving`). One at a time, `BetweenWalks` apart; whoever comes or goes meanwhile fades in or out over `Normal`, so the lights are always as many as the people, up to five.
 

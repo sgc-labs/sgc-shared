@@ -11,6 +11,7 @@
 // such a combination shall include the source code for the parts of those libraries used
 // as well as that of the covered work.
 using System.Buffers;
+using System.Runtime.ExceptionServices;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 
@@ -152,14 +153,24 @@ public sealed class UpdateFolder
     /// <summary>
     /// The file that says an update is going on, held so that no other copy can open it. Windows lets go of it however this copy ends.
     /// </summary>
-    private static SafeNode Busy(SafeNode updates)
+    private static SafeNode Busy(SafeNode updates) => OpenOrMake(
+        () => SafeFs.OpenChild(updates, BusyName, directory: false, SafeAccess.Read, exclusive: true),
+        () => SafeFs.CreateChild(updates, BusyName, directory: false, securityDescriptor: null, exclusive: true));
+
+    /// <summary>Opens a file, or makes it. Where another copy made it just now, that one is opened.</summary>
+    internal static T OpenOrMake<T>(Func<T> open, Func<T> make)
     {
-        try { return SafeFs.OpenChild(updates, BusyName, directory: false, SafeAccess.Read, exclusive: true); }
-        catch (IOException e) when (SafeFs.IsNotThere(e))
+        try { return open(); }
+        catch (IOException e) when (SafeFs.IsNotThere(e)) { }
+        try { return make(); }
+        catch (IOException e)
         {
-            try { return SafeFs.CreateChild(updates, BusyName, directory: false, securityDescriptor: null, exclusive: true); }
-            // another copy made it just now
-            catch (IOException) { return SafeFs.OpenChild(updates, BusyName, directory: false, SafeAccess.Read, exclusive: true); }
+            try { return open(); }
+            catch (IOException again) when (SafeFs.IsNotThere(again))
+            {
+                ExceptionDispatchInfo.Throw(e);   // nobody made it: why it could not be made is what counts, such as a full disk
+                throw;
+            }
         }
     }
 

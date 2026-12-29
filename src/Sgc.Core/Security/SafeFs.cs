@@ -64,6 +64,21 @@ public static partial class SafeFs
         OpenFromDrive(path, directory, access, denyDelete ? ShareRead | ShareWrite : ShareAll, null);
 
     /// <summary>
+    /// <see cref="OpenRoot"/> for a folder's attributes and permissions alone. As with <see cref="OpenDriveRoot"/>, a program that holds the
+    /// folder cannot stop it, and neither can a folder that nobody may list. The handle holds nothing.
+    /// </summary>
+    /// <param name="path">The folder's full path.</param>
+    /// <exception cref="UnsafePathException">As for <see cref="OpenRoot"/>.</exception>
+    /// <exception cref="IOException">It cannot be opened.</exception>
+    public static SafeNode OpenRootForPermissions(string path)
+    {
+        SafeNode node = OpenFromDrive(path, null, SafeAccess.None, ShareAll, null);
+        if (node.IsDirectory) { return node; }
+        node.Dispose();
+        throw new UnsafePathException($"{path} is not a folder; refused.");
+    }
+
+    /// <summary>
     /// Opens a drive's root for its attributes and permissions alone. Windows' sharing rules do not count such an open (MS-FSA, "Algorithm
     /// to Check Sharing Access"), so a program that holds the root cannot stop it. The handle cannot list the root, and holds nothing.
     /// </summary>
@@ -244,6 +259,15 @@ public static partial class SafeFs
         Child(parent, name, directory, (uint)access | Meta | (directory ? ListDirectory : 0u), FileOpen, null, exclusive ? 0u : ShareAll);
 
     /// <summary>
+    /// Opens a file as a lock: shared with no one, and never to be read or written through this. So the holder of an oplock on it, whom
+    /// Windows asks to let go first, cannot keep it from being taken.
+    /// </summary>
+    /// <exception cref="IOException">Someone has it open for its data (error 32), or it cannot be opened.</exception>
+    /// <exception cref="UnsafePathException">It is a link, a hard-linked file, or a folder.</exception>
+    internal static SafeNode OpenLock(SafeNode parent, string name) =>
+        Child(parent, name, wantDirectory: false, (uint)SafeAccess.ReadWrite | Meta, FileOpen, null, share: 0u, holdOnly: true);
+
+    /// <summary>
     /// Opens a child, never following a link, so that nobody can change, delete or rename it until this is closed. Others may read and
     /// start a file, and make and change files in a folder. Fails while anyone has the file open for writing.
     /// </summary>
@@ -260,8 +284,9 @@ public static partial class SafeFs
         RequirePlainName(name);
         try
         {
+            // never with backup intent: where the backup right is on, Windows then lets this past a program that shares the file with nobody
             NtOpen(NativeCall.OpenName, Live(folder), name, Meta | ReadData, FileOpen,
-                OptionReparsePoint | OptionBackupIntent | OptionSynchronous | OptionNonDirectory, null, "open", ShareAll, name, tries: 0)
+                OptionReparsePoint | OptionSynchronous | OptionNonDirectory, null, "open", ShareAll, name, tries: 0)
                 .Dispose();
             return true;
         }
@@ -412,11 +437,11 @@ public static partial class SafeFs
         name.Length is > 0 and <= MaxNameLength && name is not ("." or "..") && name.AsSpan().IndexOfAny('\\', '/', ':') < 0;
 
     private static SafeNode Child(SafeNode parent, string name, bool wantDirectory, uint access, uint disposition,
-        byte[]? descriptor, uint share = ShareAll)
+        byte[]? descriptor, uint share = ShareAll, bool holdOnly = false)
     {
         uint options = OptionReparsePoint | OptionBackupIntent | OptionSynchronous | (wantDirectory ? OptionDirectory : OptionNonDirectory);
         SafeFileHandle handle = NtOpenRelative(parent, name, access, disposition, options, descriptor,
-            disposition == FileCreate ? "create" : "open", share);
+            disposition == FileCreate ? "create" : "open", share, holdOnly: holdOnly);
         return Accept(handle, name, wantDirectory);
     }
 
