@@ -21,52 +21,33 @@ using Sgc.Core;
 namespace Sgc.Shell.Design;
 
 /// <summary>
-/// The one large statement a window makes: the state's shape, a headline and at most one short line. A screen reader is told all of it when
-/// the window opens, and again when it changes. Style: <c>Brand.Style.StateLine.Statement</c>.
+/// A window's one large statement: the state's shape, a headline and at most one short line. A screen reader hears it when the window opens
+/// and when it changes. Style: <c>Brand.Style.StateLine.Statement</c>.
 /// </summary>
 public sealed class StatusHero : Control
 {
-    /// <summary>How much attention the state asks for.</summary>
     public static readonly DependencyProperty LevelProperty =
         DependencyProperty.Register(nameof(Level), typeof(SummaryLevel), typeof(StatusHero),
             new PropertyMetadata(SummaryLevel.Paused, OnChanged));
 
-    /// <summary>The state in a few words.</summary>
     public static readonly DependencyProperty HeadlineProperty =
         DependencyProperty.Register(nameof(Headline), typeof(string), typeof(StatusHero), new PropertyMetadata(string.Empty, OnChanged));
 
-    /// <summary>One short line under the headline; empty for none.</summary>
     public static readonly DependencyProperty LineProperty =
         DependencyProperty.Register(nameof(Line), typeof(string), typeof(StatusHero), new PropertyMetadata(string.Empty, OnChanged));
 
-    /// <summary>
-    /// What a screen reader hears in place of <see cref="Line"/> when that is a short form of a longer sentence; empty for the line itself.
-    /// </summary>
     public static readonly DependencyProperty SpokenLineProperty =
         DependencyProperty.Register(nameof(SpokenLine), typeof(string), typeof(StatusHero), new PropertyMetadata(string.Empty, OnChanged));
 
-    /// <summary>
-    /// The state in the window's own words, heard as the control's status. Empty means the words for the level (<see cref="LevelName"/>),
-    /// which say whether something is working and are wrong for a window that reports how a run ended.
-    /// </summary>
     public static readonly DependencyProperty StatusProperty =
         DependencyProperty.Register(nameof(Status), typeof(string), typeof(StatusHero), new PropertyMetadata(string.Empty, OnChanged));
 
-    /// <summary>
-    /// Set while the state is still being found out (DESIGN_SYSTEM section 12): no state's shape is shown, whatever the level, and a screen
-    /// reader hears "Checking" unless <see cref="Status"/> says otherwise. The level is kept, and shown again when checking ends.
-    /// </summary>
     public static readonly DependencyProperty CheckingProperty =
         DependencyProperty.Register(nameof(Checking), typeof(bool), typeof(StatusHero), new PropertyMetadata(false, OnChanged));
 
-    /// <summary>
-    /// Lines the window shows beneath the statement as part of it (an install's consent facts), heard after the line in the statement's
-    /// name. Put the lines on show inside a <see cref="SaidByStatement"/>, so they are heard once.
-    /// </summary>
     public static readonly DependencyProperty MoreProperty =
         DependencyProperty.Register(nameof(More), typeof(IReadOnlyList<string>), typeof(StatusHero), new PropertyMetadata(null, OnChanged));
 
-    /// <summary>Makes a statement, which says itself once when its window opens.</summary>
     public StatusHero()
     {
         Loaded += (_, _) => FollowWindow();
@@ -98,39 +79,43 @@ public sealed class StatusHero : Control
         set => SetValue(LineProperty, value);
     }
 
-    /// <summary>What a screen reader hears in place of the line; empty for the line itself.</summary>
+    /// <summary>Heard in place of a <see cref="Line"/> that is short for a longer sentence; empty for the line itself.</summary>
     public string SpokenLine
     {
         get => (string)GetValue(SpokenLineProperty);
         set => SetValue(SpokenLineProperty, value);
     }
 
-    /// <summary>The lines shown beneath the statement, said after the line.</summary>
+    /// <summary>
+    /// Lines shown beneath and heard as part of the statement. Put them in a <see cref="SaidByStatement"/>, so they are heard once.
+    /// </summary>
     public IReadOnlyList<string>? More
     {
         get => (IReadOnlyList<string>?)GetValue(MoreProperty);
         set => SetValue(MoreProperty, value);
     }
 
-    /// <summary>The status a screen reader hears, in the window's own words; empty for the level's words.</summary>
+    /// <summary>
+    /// Heard as the status. Empty gives <see cref="LevelName"/>, whose words are wrong for a window that reports how a run ended.
+    /// </summary>
     public string Status
     {
         get => (string)GetValue(StatusProperty);
         set => SetValue(StatusProperty, value);
     }
 
-    /// <summary>Whether the state is still being found out.</summary>
+    /// <summary>
+    /// The state is still being found out: no shape shows, whatever the level, and "Checking" is the status if none is set.
+    /// </summary>
     public bool Checking
     {
         get => (bool)GetValue(CheckingProperty);
         set => SetValue(CheckingProperty, value);
     }
 
-    /// <summary>What a screen reader hears as the status while <see cref="Checking"/>, when the window gives no words of its own.</summary>
     public const string CheckingName = "Checking";
 
-    /// <summary>The level in words, heard as the control's status: a screen reader cannot see the shape.</summary>
-    /// <param name="level">The level.</param>
+    /// <summary>The level in words, as a screen reader cannot see the shape.</summary>
     public static string LevelName(SummaryLevel level) => level switch
     {
         SummaryLevel.Good => "Working",
@@ -150,10 +135,7 @@ public sealed class StatusHero : Control
         hero.ScheduleAnnouncement();
     }
 
-    /// <summary>
-    /// Batches the level, line and headline changes of one new state into one announcement. LiveRegion raises the event for a listening
-    /// screen reader, creating the control's peer if none exists yet.
-    /// </summary>
+    /// <summary>Makes one announcement of all the changes of one new state.</summary>
     private void ScheduleAnnouncement()
     {
         if (_announcing || (_opening && !HoldsFocus)) { return; }   // the opening is about to say whatever the state is by then
@@ -162,8 +144,7 @@ public sealed class StatusHero : Control
         {
             _announcing = false;
             if (!IsVisible || (_opening && !HoldsFocus)) { return; }   // the keyboard may have left it since: then the opening says it
-            // Only a change of what it says, not of a number in it: "Helping 3 people" becoming "Helping 4 people" would be spoken every
-            // few seconds. The name still holds the current figure.
+            // A change of number alone is not said: "Helping 3 people" becoming "Helping 4 people" would be spoken every few seconds.
             string key = AnnouncementKey();
             // back to what was last said: no news waits any more
             if (key == _announced)
@@ -171,7 +152,7 @@ public sealed class StatusHero : Control
                 _heldBack = false;
                 return;
             }
-            // under another window (a run's progress, a question) it waits until that has closed: the two would speak at once
+            // under another window it waits until that has closed: the two would speak at once
             if (ModalOwner.IsHeld(_window))
             {
                 _heldBack = true;
@@ -182,10 +163,7 @@ public sealed class StatusHero : Control
         });
     }
 
-    /// <summary>
-    /// Says the state when the window comes up, first or again: a person who opens it hears only its title and the control in focus. A
-    /// statement that comes on show in an open window is announced by whoever shows it.
-    /// </summary>
+    /// <summary>Says the state when the window comes up: a screen reader reads only its title and the control in focus.</summary>
     private void FollowWindow()
     {
         Window? window = Window.GetWindow(this);
@@ -202,7 +180,7 @@ public sealed class StatusHero : Control
         if ((bool)e.NewValue) { Open(); }
     }
 
-    /// <param name="onlyNews">The window was only under another: it says its state only if that has changed since it was last said.</param>
+    /// <param name="onlyNews">The window was only under another: its state is said only if it has changed since.</param>
     private void Open(bool onlyNews = false)
     {
         if (_opening || Visibility != Visibility.Visible) { return; }
@@ -228,10 +206,7 @@ public sealed class StatusHero : Control
     /// <summary>Whether the keyboard is, or will be when the window comes to the front, on this statement.</summary>
     private bool HoldsFocus => ReferenceEquals(FocusManager.GetFocusedElement(FocusManager.GetFocusScope(this)), this);
 
-    /// <summary>
-    /// Announces the statement again though nothing changed, because the news is that it happened again (a retry failing for the same
-    /// reason). Silent while off screen.
-    /// </summary>
+    /// <summary>For news that it happened again, such as a retry failing for the same reason. Silent while off screen.</summary>
     public void AnnounceAgain()
     {
         if (!IsVisible) { return; }
@@ -239,10 +214,7 @@ public sealed class StatusHero : Control
         ScheduleAnnouncement();
     }
 
-    /// <summary>
-    /// Changes the line without telling a screen reader: for going back to the state's own line after a note about a button press expires.
-    /// The state they heard before it has not changed.
-    /// </summary>
+    /// <summary>For going back to the state's own line after a passing note: the state a person heard has not changed.</summary>
     public void SetLineQuietly(string line) => Quietly(() => Line = line);
 
     /// <summary>The same for a change made another way, such as through a template's binding.</summary>
@@ -251,7 +223,7 @@ public sealed class StatusHero : Control
         _quiet = true;
         try { change(); }
         finally { _quiet = false; }
-        // what is on show is what was last said, as far as the next change is concerned; news that waits is not
+        // what shows now counts as said, except news that still waits
         if (!_announcing && !_heldBack) { _announced = AnnouncementKey(); }
     }
 
@@ -262,7 +234,7 @@ public sealed class StatusHero : Control
     private bool _quiet;
     private string? _announced;
 
-    /// <summary>The level, the headline and the line with every number made the same, so a change of count alone is not a change.</summary>
+    /// <summary>Every number is made the same, so a change of count alone is not a change.</summary>
     private string AnnouncementKey() => (Checking ? CheckingName : Level.ToString()) + "|" + Digits.Replace(Headline, "#")
         + "|" + Digits.Replace(Line, "#")
         + "|" + Digits.Replace(string.Join("|", More ?? []), "#");
@@ -276,10 +248,8 @@ public sealed class StatusHero : Control
 
         protected override string GetClassNameCore() => nameof(StatusHero);
 
-        // a headline that already ends in a stop ("Checking…") is not given a second one
         protected override string GetNameCore()
         {
-            // the whole of a short line, where there is one
             string line = owner.Line.Length == 0 ? string.Empty : owner.SpokenLine.Length > 0 ? owner.SpokenLine : owner.Line;
             string said = line.Length == 0 ? owner.Headline : Then(owner.Headline, line);
             foreach (string more in owner.More ?? []) { said = Then(said, more); }

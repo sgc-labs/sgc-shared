@@ -19,10 +19,8 @@ using System.Windows.Threading;
 namespace Sgc.Shell;
 
 /// <summary>
-/// The keyboard on a tray icon (DESIGN_SYSTEM.md section 8). Windows 10 tells of Enter, Space and Shift+F10 on an icon with messages of
-/// their own (Microsoft Learn, Shell_NotifyIcon), and the apps' tray package acts only on the mouse's. Windows 11 sends the mouse's for
-/// Enter and Space, and opens the menu as a right click does (seen on build 26300, not documented). This takes both kinds and acts once for
-/// each press: Windows 10 sends Enter twice, and the menu's message can follow a right click.
+/// The keyboard on a tray icon (DESIGN_SYSTEM.md, section 8). Windows 10 has messages of its own for it (Shell_NotifyIcon) and sends Enter
+/// twice; Windows 11 sends the mouse's (seen on build 26300, not documented). This takes both kinds and acts once for each press.
 /// </summary>
 /// <remarks>
 /// The app hands on five events of its <c>TaskbarIcon</c>: <c>TrayLeftMouseUp</c> to <see cref="Click"/>, <c>TrayKeyboardKeySelect</c> to
@@ -35,9 +33,8 @@ public sealed class TrayKeys
     internal static readonly TimeSpan OnePress = TimeSpan.FromMilliseconds(300);
 
     /// <summary>
-    /// How long after a key's message another one can still be the same key, held down: the person's own delay before Windows repeats a
-    /// key, or the time between two repeats where that is longer, and a fifth more, as both vary with the keyboard (Microsoft Learn,
-    /// SPI_GETKEYBOARDDELAY and SPI_GETKEYBOARDSPEED).
+    /// How long one key held down can take to repeat: the person's own delay, or the time between two repeats where that is longer, and a
+    /// fifth more, as both vary with the keyboard (SPI_GETKEYBOARDDELAY, SPI_GETKEYBOARDSPEED).
     /// </summary>
     /// <param name="delay">0 for about 250 ms, to 3 for about a second.</param>
     /// <param name="speed">0 for about 2.5 repeats a second, to 31 for about 30.</param>
@@ -55,10 +52,8 @@ public sealed class TrayKeys
     private readonly Press _open;
     private bool _byKey;
 
-    /// <param name="act">What a click on the icon does.</param>
     /// <param name="icon">The icon's id in Windows (<c>TaskbarIcon.TrayIcon.Id</c>).</param>
     /// <param name="showMenu">Opens the menu at a point (<c>TaskbarIcon.ShowContextMenu</c>).</param>
-    /// <param name="menu">The menu, once it is open.</param>
     public TrayKeys(Action act, Func<Guid> icon, Action<System.Drawing.Point> showMenu, Func<ContextMenu?> menu)
         : this(act, icon, showMenu, menu, TimeProvider.System, PointerAway,
             () => Held(SystemParameters.KeyboardDelay, SystemParameters.KeyboardSpeed)) { }
@@ -92,18 +87,16 @@ public sealed class TrayKeys
     private void Act() => _select.Run(_act);
 
     /// <summary>
-    /// Windows says that the app's notification was clicked. Windows 10 says it for a click on the icon too while one shows, and the
-    /// icon's own message follows. The notification can lie over the icon, so the window under the pointer tells the two apart.
+    /// The app's notification was clicked. Windows 10 says so for a click on the icon too while one shows, and the icon's own message
+    /// follows. The notification can lie over the icon, so the window under the pointer tells the two apart.
     /// </summary>
-    /// <param name="act">What a click on the notification does; as a click on the icon when left out.</param>
+    /// <param name="act">As a click on the icon when left out.</param>
     public void Notice(Action? act = null)
     {
         if (!_pointerOn(_icon()) || !HoldsIcons(_underPointer())) { (act ?? _act)(); }
     }
 
-    /// <summary>
-    /// Windows asks for the icon's menu: Shift+F10 or the menu key, or the end of a right click, whose menu is open by then.
-    /// </summary>
+    /// <summary>Shift+F10 or the menu key, or the end of a right click, whose menu is open by then.</summary>
     public void Menu()
     {
         // in this order: the end of a right click leaves the press the mouse's
@@ -114,8 +107,7 @@ public sealed class TrayKeys
         TakeTheKeyboard(onTheFirstEntry: true);
     }
 
-    /// <summary>The menu is about to open.</summary>
-    /// <returns>False when it has just opened for this same press.</returns>
+    /// <summary>The menu is about to open. False when it has just opened for this same press.</summary>
     public bool MenuOpens()
     {
         if (!_byKey)
@@ -152,7 +144,7 @@ public sealed class TrayKeys
         PlaceOf(icon) is { } at && NativeMethods.GetCursorPos(out NativeMethods.Spot pointer)
         && (pointer.X < at.Left || pointer.X >= at.Right || pointer.Y < at.Top || pointer.Y >= at.Bottom);
 
-    /// <summary>Whether a window of this class is the taskbar, or the box of hidden icons of Windows 10 or of Windows 11.</summary>
+    /// <summary>The taskbar, or the box of hidden icons of Windows 10 or of Windows 11.</summary>
     private static bool HoldsIcons(string window) =>
         window is "Shell_TrayWnd" or "NotifyIconOverflowWindow" or "TopLevelWindowForOverflowXamlIsland";
 
@@ -213,10 +205,7 @@ public sealed class TrayKeys
             return !same;
         }
 
-        /// <summary>
-        /// Does what the press asks for. It may take longer than <see cref="OnePress"/>: the press's second message can come while it runs,
-        /// or wait until it is done.
-        /// </summary>
+        /// <summary>The press's second message can come while this runs, or wait until it is done.</summary>
         internal void Run(Action act)
         {
             _running = true;
