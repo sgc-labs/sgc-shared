@@ -163,7 +163,7 @@ public sealed class SetupWindowTests
             w.AOptions.IsOpen = true;
             Looks.Settle(w);
             Assert.Equal(isLine, w.ALineSaid.IsVisible);
-            Assert.False(w.ASaid.IsVisible);
+            Assert.Equal(!isLine, w.ASaid.IsVisible);
             string heard = UIElementAutomationPeer.CreatePeerForElement(w.AHero).GetName();
             Assert.All(facts, fact => Assert.Equal(2, heard.Split([fact], StringSplitOptions.None).Length));
         }

@@ -382,6 +382,7 @@ public sealed class SetupChoiceTests : IDisposable
         SetupOptions[] bad =
         [
             good with { Button = " " },
+            good with { HideButton = "" },
             good with { Saving = "" },
             good with { Choices = [], Additions = [] },
             good with { Choices = [SampleSetup.Choice with { Label = "" }] },
@@ -452,7 +453,7 @@ public sealed class SetupChoiceTests : IDisposable
     });
 
     [Fact]
-    public void OptionsIsAClosedLinkAndOpeningItPutsTheTickBoxesInThePlaceOfTheFacts() => Sta.Run(() =>
+    public void OptionsIsAClosedLinkAndOpeningItPutsTheTickBoxesUnderTheFacts() => Sta.Run(() =>
     {
         using IDisposable motion = MotionPreference.Force(still: true);
         SetupWindow w = Shown(SampleSetup.OptionsFacts, SetupStep.Ready, SetupJob.Install, SetupRefusal.None, [true, true]);
@@ -467,7 +468,7 @@ public sealed class SetupChoiceTests : IDisposable
             w.AOptions.IsOpen = true;
             Looks.Settle(w);
             Assert.All(Boxes(w), box => Assert.True(box.IsVisible && box.Focusable && box.IsTabStop));
-            Assert.False(w.AFacts.IsVisible);
+            Assert.True(w.AFacts.IsVisible);   // what is agreed to stays on show
             // the same statement: nothing to say again
             Assert.Equal(heard, UIElementAutomationPeer.CreatePeerForElement(w.AHero).GetName());
             // lined up on their left, one under another, under Options and above the buttons
@@ -475,9 +476,8 @@ public sealed class SetupChoiceTests : IDisposable
             Assert.All(at, r => Assert.Equal(at[0].Left, r.Left, 1.0));
             Assert.All(at.Zip(at.Skip(1)),
                 pair => Assert.True(pair.First.Bottom <= pair.Second.Top + 0.5, $"{pair.First} is not above {pair.Second}"));
-            Assert.True(at[^1].Bottom <= On(w, w.APrimary).Top);
             Assert.True(at[0].Top >= On(w, w.AOptions).Bottom);
-            Assert.True(w.AScroll.ScrollableHeight < 0.5, "at normal text the open page scrolls");
+            Assert.True(at[0].Bottom <= On(w, w.AFooter).Top, "at normal text no tick box is in view");
 
             w.AOptions.IsOpen = false;
             Looks.Settle(w);

@@ -292,6 +292,22 @@ public sealed class WalkFromTheDriveTests
         Assert.True(waited);
     }
 
+    /// <summary>The helper's own rights would let it past a holder that only reads, where the loader would be refused.</summary>
+    [ElevatedFact]
+    public void AFileThatIsHeldIsInUseWithTheBackupRightsOnToo()
+    {
+        using TestFolder folder = new();
+        string program = folder.MakeFile("X.exe"), beside = folder.MakeFile("lib.dll");
+        SafeFs.EnablePrivileges();
+        Assert.False(AdminOnly.AnyInUse(program));
+        foreach (FileAccess access in new[] { FileAccess.Read, FileAccess.ReadWrite })
+        {
+            using FileStream held = new(beside, FileMode.Open, access, FileShare.None);
+            Assert.True(AdminOnly.AnyInUse(program), $"{access}");
+        }
+        Assert.False(AdminOnly.AnyInUse(program));
+    }
+
     /// <summary>The one error for "a program that holds it has not let go", whichever call met it.</summary>
     private static void AssertStillHeld(IOException e) =>
         Assert.Equal(742,
