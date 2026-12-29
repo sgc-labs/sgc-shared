@@ -198,6 +198,9 @@ public sealed record SetupWords
 
     public required string LearnMoreButton { get; init; }
 
+    /// <summary>The link at the end of what <see cref="LearnMoreButton"/> opened.</summary>
+    public string ShowLessButton { get; init; } = "Show less";
+
     /// <summary>
     /// What a screen reader hears after the name of the button that starts a job, such as that Windows asks for permission.
     /// </summary>

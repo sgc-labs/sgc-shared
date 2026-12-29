@@ -282,7 +282,7 @@ public sealed class SetupWindowLinkTests
             Assert.Equal(buttons, Box(w, w.APrimary));
             options.Expand();
             Looks.Settle(w);
-            Assert.True(w.ATicks.IsVisible && !w.AParagraphs.IsVisible && !w.AFacts.IsVisible);
+            Assert.True(w.ATicks.IsVisible && !w.AParagraphs.IsVisible && w.AFacts.IsVisible);
             Assert.Equal((ExpandCollapseState.Collapsed, ExpandCollapseState.Expanded),
                 (more.ExpandCollapseState, options.ExpandCollapseState));
             options.Collapse();
@@ -335,6 +335,38 @@ public sealed class SetupWindowLinkTests
         }
 
         static System.Windows.Shapes.Path Sign(Button link) => (System.Windows.Shapes.Path)link.Template.FindName("ASign", link);
+    });
+
+    /// <summary>What a link opened ends with a link that puts it away, and gives the keyboard back to the first.</summary>
+    [Theory]
+    [InlineData(false, "Show less")]
+    [InlineData(true, "Hide options")]
+    public void WhatALinkOpensEndsWithTheWayBack(bool options, string says) => Sta.Run(() =>
+    {
+        SetupWindow w = new(SampleSetup.OptionsFacts);
+        try
+        {
+            w.Offer([true, true]);
+            w.Present(SetupScreens.For(SetupStep.Ready, SetupJob.Install, SetupRefusal.None, Words));
+            Looks.ShowOutOfSight(w);
+            FoldLink link = options ? w.AOptions : w.AMore;
+            FrameworkElement opened = options ? w.ATicks : w.AParagraphs;
+            Assert.False(w.APutAway.IsVisible);
+            link.IsOpen = true;
+            Looks.Settle(w);
+            Assert.True(w.APutAway.IsVisible);
+            Assert.Equal(says, w.APutAway.Content);
+            Assert.True(Box(w, w.APutAway).Top >= Box(w, opened).Bottom);
+            w.APutAway.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Looks.Settle(w);
+            Assert.False(link.IsOpen || opened.IsVisible || w.APutAway.IsVisible);
+            Assert.Same(link, System.Windows.Input.FocusManager.GetFocusedElement(w));
+        }
+        finally
+        {
+            w.MayClose = true;
+            w.Close();
+        }
     });
 
     /// <summary>New words from the app reach the links too, on the page on show as on the next.</summary>

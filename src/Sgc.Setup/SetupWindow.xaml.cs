@@ -58,6 +58,7 @@ public sealed partial class SetupWindow : Window
         APrivacy.Click += (_, _) => PressLink(SetupLink.Privacy);
         AMore.Turned += (_, _) => Fold(AMore, AOptions, AParagraphs);
         AOptions.Turned += (_, _) => Fold(AOptions, AMore, ATicks);
+        APutAway.Click += (_, _) => PutAway(AOptions.IsOpen ? AOptions : AMore);
         if (facts.Options is { } options)
         {
             AOptions.Content = options.Button;
@@ -138,6 +139,7 @@ public sealed partial class SetupWindow : Window
     private void ShowLinkWords()
     {
         AMore.Content = _words.LearnMoreButton;
+        ShowPutAway();
         ALicence.Content = _words.LicenceLink;
         APrivacy.Content = _words.PrivacyLink;
         AutomationProperties.SetHelpText(ALicence, _words.BrowserHelp);
@@ -250,16 +252,27 @@ public sealed partial class SetupWindow : Window
         if (!_pageOpening) { LinkPressed?.Invoke(link); }
     }
 
-    // One at a time; Options stands in the place of the facts
+    // one at a time
     private void Fold(FoldLink link, FoldLink other, FrameworkElement opens)
     {
         if (link.IsOpen) { other.IsOpen = false; }
         BrandMotion.SetUnfolded(opens, link.IsOpen);
-        opens.Visibility = Shown(link.IsOpen);         // folded away at once: what it stood in the place of is back
-        ShowFacts();
+        opens.Visibility = Shown(link.IsOpen);
+        ShowPutAway();
     }
 
-    private void ShowFacts() => ASaid.Visibility = Shown(AFacts.HasItems && !AOptions.IsOpen);
+    private void ShowPutAway()
+    {
+        APutAway.Content = AOptions.IsOpen ? _facts.Options?.HideButton : _words.ShowLessButton;
+        APutAway.Visibility = Shown(AMore.IsOpen || AOptions.IsOpen);
+    }
+
+    // the link that was pressed is gone: the keyboard goes to the one that opens it again
+    private static void PutAway(FoldLink link)
+    {
+        _ = link.Focus();
+        link.IsOpen = false;
+    }
 
     // to the end of an address just shown, but never so far that the row it was asked for in is out of view: the keyboard is there.
     // A fold does not scroll: the page stays at its top and the scroll bar says there is more.
@@ -385,7 +398,7 @@ public sealed partial class SetupWindow : Window
             AScroll.ScrollToTop();
         }
         ShowOptions();
-        ShowFacts();
+        ASaid.Visibility = Shown(AFacts.HasItems);
         Dress(APrimary, screen.Primary, screen, words);
         Dress(ASecondary, screen.Secondary, screen, words);
         // The button that starts the job wears the UAC shield, as Windows' guideline asks: setup asks for permission as soon as it is
