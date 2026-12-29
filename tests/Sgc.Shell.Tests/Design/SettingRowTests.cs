@@ -79,7 +79,7 @@ public sealed class SettingRowTests
         {
             Row people = new("Limit people at once", "10", "A note."), speed = new("Limit speed", "20", "Another.");
             Row logs = new("Keep logs", null, "A third.");
-            using PartSheet sheet = new(Card(people, speed, logs), mode, 456 * percent / 100);
+            using PartSheet sheet = new(Card(people, speed, logs), mode, 456.0 * percent / 100);
             Looks.Settle(sheet.Window);
             foreach (Row row in new[] { speed, logs })
             {

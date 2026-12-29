@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+﻿# SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 SGC Labs contributors
 <#
 The one reader of release-audit verdicts and of the Product Owner's sign-off of an audit (AGENTS.md sections 5 and 7), used by

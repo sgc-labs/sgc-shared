@@ -1,5 +1,5 @@
 ---
-description: The one design system of the SGC Labs family (Puddle Jumper, Chappa'ai, MALP): palette, type, spacing, window chrome, icons, tray, installer, tone, accessibility. Every window, dialog, tray menu, installer screen, picture and document follows it.
+description: The one design system of the SGC Labs family (Puddle Jumper, Chappa'ai, MALP, Window of Opportunity): palette, type, spacing, window chrome, icons, tray, installer, tone, accessibility. Every window, dialog, tray menu, installer screen, picture and document follows it.
 ---
 
 <!-- SPDX-License-Identifier: GPL-3.0-or-later
@@ -7,7 +7,7 @@ description: The one design system of the SGC Labs family (Puddle Jumper, Chappa
 
 # SGC Labs design system
 
-**Puddle Jumper**, **Chappa'ai** and **MALP** are one product family. They share one look, one set of controls and one voice, and differ only by their mark and their words. A rule here is not a suggestion: a window that breaks one is not finished.
+**Puddle Jumper**, **Chappa'ai**, **MALP** and **Window of Opportunity** are one product family. They share one look, one set of controls and one voice, and differ only by their mark and their words. A rule here is not a suggestion: a window that breaks one is not finished.
 
 | What | Source of truth |
 |---|---|
@@ -35,16 +35,30 @@ Calm, capable, kind. Well-made infrastructure: not a toy, not a security product
 
 The apps and their installers look custom-made, with a restrained sci-fi feel: a precise instrument, not a spectacle. Nothing cheesy, and nothing that recalls any film or series in shape or sound. The names are a nod to science fiction, the look is our own.
 
-- **The ring is the family's motif.** Every mark but MALP's is built on one (§7). It is in the main window's picture (§2.5), in About's moving mark (§9.4) and in the tray, and the signature moment is the ring lighting up (§9.3).
+- **The ring is the family's motif.** Every mark but MALP's and Window of Opportunity's (§1.2) is built on one (§7). It is in the main window's picture (§2.5), in About's moving mark (§9.4) and in the tray, and the signature moment is the ring lighting up (§9.3).
 - **Instrument-grade detail.** Hairlines sit on whole device pixels at every scale; one stroke weight per size; figures are tabular; shapes are centred by eye, not just by their boxes.
 - **Our own glyphs** (§7), drawn in the ring's stroke weight, not taken from an icon font.
 - **The installer is the showpiece** (§10): one of the family's small windows, with the app's own picture in it. The largest mark stays About's moving one (96, `Brand.Size.Mark.About`).
 
 The full set is for 1.0.0. Type stays Segoe UI: a display typeface was tried and not adopted (`docs/decisions.md`, 9 Dec 2026).
 
+### 1.2 Window of Opportunity's exceptions
+
+Window of Opportunity has seven exceptions of its own. No other app takes them up, and nothing in the shared library changes for them:
+
+- a main window with a band, a list on a card and a footer bar, which opens wider than the family's and can be resized, in place of the picture, the statement and the 420 width (§5). It has no signature moment (§9.3);
+- its mark: a tall, tapered cell in greys and amber, not a ring (§7);
+- a small still bar beside a figure, in two of the theme's greys and outlined in high contrast, that shows what is left. The shared progress bar means work in progress;
+- art in the main window's band: stars, and the top of its mark. In a wide window also stars beside or below the list, in the dark theme only, and with enough room at both sides one ring and one small ship;
+- the colours of that art: three star tints, the ring's blue, the greys of the ship, and the greys and amber of its mark. They are used in its art and nowhere else;
+- larger text and controls when the window has room for the whole list at that size;
+- tick boxes in Settings where the person picks which of a service's limits the list shows. They are in the service's details: one line for each group, with its limits beside or under it, or only the limits where there are no groups. They are the shared tick box, and take effect at once. The service itself, and any other on/off setting, is a switch.
+
+The art in the band and around the list never moves, never stands behind words or buttons, is not drawn in high contrast, is not announced by a screen reader, and gives way before any figure or word does.
+
 ## 2. Colour
 
-All colour comes from tokens (`Brand.<Name>`), referenced as `DynamicResource`. **No colour literal appears in any app's XAML or C#**, except the mark's own pixel maps in `assets/logo-<app>/` and the code that draws the mark from them, held to them by a test, and an app's own part of the picture (§2.5). Three sets with the same keys: light, dark, high contrast. `BrandTheme.Follow` swaps them live.
+All colour comes from tokens (`Brand.<Name>`), referenced as `DynamicResource`. **No colour literal appears in any app's XAML or C#**, except the mark's own pixel maps in `assets/logo-<app>/` and the code that draws the mark from them, held to them by a test, an app's own part of the picture (§2.5), and Window of Opportunity's art (§1.2). Three sets with the same keys: light, dark, high contrast. `BrandTheme.Follow` swaps them live.
 
 ### 2.1 Core tokens
 
@@ -269,7 +283,7 @@ Only the family's controls, from `Sgc.Shell`. An app that needs one the family l
 
 - **Glyphs** are drawn for the family in one 1.6 px stroke with round ends, growing with text size: the info glyph (an "i" in a ring, and the same "i" cut out of a solid disc while its note is open, never a cross, which reads as "clear the box"), a menu's tick, a tick box's tick, the chevron on what opens words and the arrow leaving a box on what opens the browser. No icon font, no icon packs, no emoji, no stock clip art. One exception to the stroke: the signs in the title bar and the screens in Move window's menu have a 1 px line, as Windows' own have (whole pixels at every scale: 1 at 100% and 150%, 2 at 200%), and stop growing at 150% text.
 - **State shapes** are vectors (circle, ring, triangle, diamond), never font glyphs.
-- **Each app's mark** follows one construction: a ring with the app's own object, the family blue `#338CED` for the ring, one accent of `#E76624` at most, light details `#F2F4F6`; a dark tile `#1E2227` for the app icon; hand-drawn pixel maps at 16, 20, 24 and 32 px (no scaled-down vector at tray sizes); light-taskbar variants; a mono version. The three marks must never read alike at 16 px. MALP's mark is the probe and is the exception: it has no ring.
+- **Each app's mark** follows one construction: a ring with the app's own object, the family blue `#338CED` for the ring, one accent of `#E76624` at most, light details `#F2F4F6`; a dark tile `#1E2227` for the app icon; hand-drawn pixel maps at 16, 20, 24 and 32 px (no scaled-down vector at tray sizes); light-taskbar variants; a mono version. No two marks may read alike at 16 px. MALP's mark is the probe and is an exception: it has no ring. So is Window of Opportunity's (§1.2).
 - **App icon (.ico):** 16, 20, 24, 32, 40, 48, 64, 128, 256 px, from the pixel maps and vectors in the mark's folder.
 - Use no other product's imagery, wording or names in any picture or text, and never the Tor or Snowflake logos.
 
@@ -404,10 +418,10 @@ The installer is the first screen a person sees, so it is held to the same bar a
 
 - **Who reads it:** a beginner. Every fix is a button; never tell a person to start a service, open a file, edit a setting by hand or run a command.
 - **Say what, not why.** One statement per window, then at most one short line (aim for eight words) that says what to do or what happens next. Reasons, history and detail go behind a closed "Learn more" or an info glyph. One exception: a question that asks a person to agree to something (remove, delete, replace, take a risk) states on its line every fact they must know before agreeing, whole, even past eight words (`ConfirmCopy`); its window's word budget still holds.
-- **Word budgets:** each window has a hard budget of words on show, tested (`WordBudgetTests` in Puddle Jumper, `WordBudget` in MALP; Chappa'ai gets its own). Consent facts are never cut to meet a budget.
+- **Word budgets:** each window has a hard budget of words on show, tested (`WordBudgetTests` in Puddle Jumper, `WordBudget` in MALP; Chappa'ai and Window of Opportunity get their own). Consent facts are never cut to meet a budget.
 - **No jargon:** broker, bridge (except in Chappa'ai, or where a fact is only about bridges), NAT, proxy, service, host, daemon, registry, port forwarding. In Chappa'ai say "bridge" for the bridge it sets up, "relay" for any other, and "Port forwarding" only as the router's own name for it.
 - **Honest:** every sentence is true to the code; nothing claims what has not been checked.
-- **Names:** Puddle Jumper, Chappa'ai, MALP, SGC Labs. No other product's name or imagery. Every app that runs Tor software says it is not made by the Tor Project.
+- **Names:** Puddle Jumper, Chappa'ai, MALP, Window of Opportunity, SGC Labs. No other product's name or imagery. Every app that runs Tor software says it is not made by the Tor Project.
 - **Mechanics:** sentence case. Buttons are verbs naming what they do ("Start sharing", "Stop sharing", "Remove Puddle Jumper…"), with an ellipsis on one that asks a question first. A line about what is happening now ends in an ellipsis ("Checking this PC…", "Installing files…"; the shared progress and setup windows add it), and an outcome in a full stop. Numbers as figures; dates as "1 Dec"; no exclamation marks; no "please"; no "oops".
 - **Documentation** (README, release notes, help pages) uses the same voice, the same names and pictures from the gallery or the real app, never mock-ups passed off as real.
 
@@ -444,5 +458,5 @@ Checked against the code on 25 Dec 2026. None is accepted as the standard, but w
 
 1. Build with the family's controls and tokens only.
 2. Render the gallery and the real windows (`PJ_DESIGN_OUT` in Puddle Jumper; the same for each app) in light, dark, high contrast, 100% and 150%.
-3. Run the independent audit: `tools/Invoke-AgyAudit.ps1` (prompt: `docs/audit/agy-audit-prompt.md`).
+3. For a public release, run the independent audit: `tools/Invoke-AgyAudit.ps1` (prompt: `docs/audit/agy-audit-prompt.md`).
 4. Fix every BLOCKER and MAJOR before the work is called done; a finding that is disputed is written up with both sides for the maintainer.

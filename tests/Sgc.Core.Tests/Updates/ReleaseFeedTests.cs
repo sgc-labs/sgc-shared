@@ -90,10 +90,11 @@ public sealed class ReleaseFeedTests
         Assert.True(V("1.0.0") > V("0.9.10"));
         Assert.True(V("0.9.1") > V("0.9.1-beta"));
         Assert.True(V("0.9.1-beta") > V("0.9.0"));
-        Assert.True(V("0.9.0") == V("0.9.0"));
-        Assert.True(V("0.9.0") <= V("0.9.0"));
-        Assert.True(V("0.9.0") >= V("0.9.0"));
-        Assert.Equal(V("0.9.0").GetHashCode(), V("0.9.0").GetHashCode());
+        ReleaseVersion one = V("0.9.0"), same = V("0.9.0");
+        Assert.True(one == same);
+        Assert.True(one <= same);
+        Assert.True(one >= same);
+        Assert.Equal(one.GetHashCode(), same.GetHashCode());
     }
 
     // --- the feed ---

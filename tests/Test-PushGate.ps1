@@ -323,6 +323,7 @@ try {
     Assert (@($r.Out | Where-Object { $_ -match '^PASS  PowerShell files parse in Windows PowerShell 5\.1: [1-9]\d* files, 0 errors' }).Count -eq 1) '-Ps parses the PowerShell files git tracks'
     Assert (@($r.Out | Where-Object { $_ -match 'Test-Chappaai' }).Count -eq 0 -and @($r.Out | Where-Object { $_ -match '^SKIP  publish and pack: Puddle Jumper is not in this repository' }).Count -eq 1) 'the PowerShell app''s tests are not looked for where they are not, and Puddle Jumper''s step says SKIP'
     Assert (@($r.Out | Where-Object { $_ -match '^SKIP  the shared files: no tools\\Sync-Shared\.ps1' }).Count -eq 1 -and @($r.Out | Where-Object { $_ -match '^SKIP  the personal-data check: no tools\\Test-PersonalData\.ps1' }).Count -eq 1) 'and so do the shared-files and personal-data steps when their scripts are not there'
+    Assert (@($r.Out | Where-Object { $_ -match '^SKIP  the code checkers: no tools\\checkers' }).Count -eq 1) 'and the code checkers'
     Assert (@($r.Out | Where-Object { $_ -match '^PASS  Release build with warnings as errors' }).Count -eq 1) 'the Release build with warnings as errors runs and passes'
     Assert (@($r.Out | Where-Object { $_ -match '^FAIL' }).Count -eq 0 -and @($r.Out | Where-Object { $_ -match '^PASS' }).Count -ge 1) 'and nothing says FAIL'
     foreach ($f in 'Lifecycle', 'AuditSignOff') { Assert (@($r.Out | Where-Object { $_ -match "^PASS  $f\.Tests\.ps1: 1 passed, 0 failed" }).Count -eq 1) "$f.Tests.ps1 runs from a checkout with an apostrophe in its path" }
@@ -366,7 +367,7 @@ try {
     $r = & $runCheck
     $failLines = @($r.Out | Where-Object { $_ -match '^FAIL' }).Count
     Assert ($r.Code -ne 0 -and $failLines -ge 1 -and $r.Code -eq $failLines) "a real failure (a failing test) still exits with the number of FAIL lines, and SKIPs are not counted (it exited $($r.Code), $failLines FAIL lines)"
-    Assert (@($r.Out | Where-Object { $_ -match '^SKIP' }).Count -eq 4 -and -not (Test-Path -LiteralPath (Join-Path $stand ('.git\sgc-check\passed\' + $standHead2)))) 'and it still says SKIP for the four steps, and writes no stamp for that commit'
+    Assert (@($r.Out | Where-Object { $_ -match '^SKIP' }).Count -eq 5 -and -not (Test-Path -LiteralPath (Join-Path $stand ('.git\sgc-check\passed\' + $standHead2)))) 'and it still says SKIP for the five steps, and writes no stamp for that commit'
     Assert (@($r.Out | Where-Object { $_ -match '^FAIL  PowerShell files parse in Windows PowerShell 5\.1: \d+ files, [1-9]\d* errors' }).Count -eq 1 -and @($r.Out | Where-Object { $_ -match '^\s+tests\\Broken\.ps1:1: ' }).Count -ge 1) 'a PowerShell file that does not parse is one FAIL line, naming the file and line'
 
     $marks = @(Get-ChildItem -LiteralPath (Join-Path $stand '.git\sgc-check\unproven') -File | ForEach-Object { $_.Name })

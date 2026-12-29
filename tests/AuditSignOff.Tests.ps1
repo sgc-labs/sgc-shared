@@ -410,10 +410,12 @@ Describe 'Read-AuditReport and Earlier findings' {
         @($r.Problems).Count | Should Be 0
         @($r.Earlier | ForEach-Object { "$($_.Id)=$($_.Status)" }) -join ', ' | Should Be 'MAJOR 1=FIXED, MAJOR 3=NOT FIXED'
     }
-    It 'agrees with AGENTS.md: an audit of a change names every finding still open, signed off or not' {
-        $rules = (Get-Content -LiteralPath (Join-Path $root 'AGENTS.md') -Raw) -replace '\s+', ' '
+    It 'agrees with the release audit page: an audit of a change names every finding still open, signed off or not' {
+        $rules = (Get-Content -LiteralPath (Join-Path $root 'docs/audit/agy-release-audit.md') -Raw) -replace '\s+', ' '
         $rules | Should Match 'every `BLOCKER` and `MAJOR` still open named as fixed or not, signed off or not'
-        $rules | Should Match 'every `BLOCKER` and `MAJOR` on the way fixed or signed off\. An audit of the whole repository counts only when every other release audit of the same commit passed or is signed off\. A sign-off covers a finding only until the next audit'
+        $rules | Should Match 'every `BLOCKER` and `MAJOR` on the way fixed or signed off\.'
+        $rules | Should Match 'An audit of the whole repository counts only when every other release audit of the same commit passed or is signed off\.'
+        $rules | Should Match 'A sign-off covers only the findings it names, and a finding only until the next audit\.'
         $rules | Should Not Match 'that is not signed off'
     }
     It 'takes a FAIL whose only failure is an earlier finding not fixed' {
@@ -3476,9 +3478,9 @@ Describe 'Invoke-AgyAudit.ps1 and layouts.json' {
         $r.Sent | Should Match 'screenshots.rendered.confirm-a-dark\.png'
         $r.Record.screenshotsChoice | Should Be 'the chosen set (docs/audit/layouts.json changed since the full audit)'
     }
-    It 'does what AGENTS.md and the audit prompt say of a run with layouts.json and of one without' {
+    It 'does what the release audit page and the audit prompt say of a run with layouts.json and of one without' {
         # the rules' words, pinned to what the runner does
-        [IO.File]::ReadAllText((Join-Path $root 'AGENTS.md')).Contains('When the app commits `docs/audit/layouts.json`, the auditor gets a chosen set: the runner builds it and its index from that file, and the full set stays on this PC.') | Should Be $true
+        [IO.File]::ReadAllText((Join-Path $root 'docs/audit/agy-release-audit.md')).Contains('When the app commits `docs/audit/layouts.json`, the auditor gets a chosen set: the runner builds it and its index from that file, and the full set stays on this PC.') | Should Be $true
         [IO.File]::ReadAllText((Join-Path $root 'docs/audit/agy-audit-prompt.md')).Contains('The screenshots may be a chosen set, as their INDEX.md says; the full set stays on this PC.') | Should Be $true
         New-RunRepo
         Add-LayoutPictures
