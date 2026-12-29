@@ -128,7 +128,10 @@ public class WindowRulesTests
         TextBlock note = new() { Text = "Unused data does not carry over.", TextWrapping = TextWrapping.Wrap };
         InfoGlyphButton glyph = new() { Name = "AInfo", HorizontalAlignment = HorizontalAlignment.Right };
         glyph.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.InfoGlyph");
-        StackPanel column = new() { Children = { new Grid { Children = { new TextBlock { Text = "Spread it" }, glyph } }, between, note } };
+        // the box is too wide to stand beside the words, so the row takes two lines
+        Grid words = new() { Children = { new TextBlock { Text = "Spread it" }, glyph } };
+        EdgeRow row = new() { Children = { words, new TextBox { Width = 360 } } };
+        StackPanel column = new() { Children = { row, between, note } };
         using PartSheet sheet = new(column, BrandMode.Light, 420);
         Assert.Equal(["AInfo: no note"], Faults());
         glyph.Note = note;
@@ -144,7 +147,7 @@ public class WindowRulesTests
         IReadOnlyList<string> Faults()
         {
             Looks.Settle(sheet.Window);
-            return WindowRules.NotesAwayFromTheirRow(sheet.Window, [(glyph, glyph.Note)]);
+            return WindowRules.NotesAwayFromTheirRow(sheet.Window, [(glyph, row, glyph.Note)]);
         }
     });
 

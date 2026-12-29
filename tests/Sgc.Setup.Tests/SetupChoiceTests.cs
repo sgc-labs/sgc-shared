@@ -511,6 +511,8 @@ public sealed class SetupChoiceTests : IDisposable
                 _ = Assert.Single(walked, n => n == label);
                 if (line.Length > 0) { Assert.DoesNotContain(line, walked); }
                 SaidByStatement heard = Assert.IsType<SaidByStatement>(box.Content);
+                box.BringIntoView();   // the boxes stand under the facts, and the page may scroll
+                Looks.Settle(w);
                 Point middle = heard.PointToScreen(new Point(heard.ActualWidth / 2, heard.ActualHeight / 2));
                 Assert.Same(peer, UIElementAutomationPeer.CreatePeerForElement(heard).GetPeerFromPoint(middle));
             }

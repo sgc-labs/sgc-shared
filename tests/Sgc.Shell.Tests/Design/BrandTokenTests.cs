@@ -128,9 +128,7 @@ public sealed partial class BrandTokenTests
     /// </summary>
     private static readonly Dictionary<string, string[]> EdgesDrawnOn = new(StringComparer.Ordinal)
     {
-        ["Accent"] = ["Window", "Card"],                 // the primary button's edge, the switch's track when on
-        ["AccentHover"] = ["Window", "Card"],
-        ["AccentPressed"] = ["Window", "Card"],
+        ["Accent"] = ["Window", "Card"],                 // the progress bar's fill; the switch and the tick box when on
         ["AccentText"] = ["Window", "Card", "Well"],     // the disclosure's chevron, in its text colour; Well when hovered
         // a secondary button, the switch's track, a number box, the progress bar's track, the menu
         ["BorderControl"] = ["Window", "Card", "Well"],
