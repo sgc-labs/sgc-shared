@@ -60,7 +60,7 @@ public sealed class GeneratedInputTests : IDisposable
     public void HistorySavesWhateverTheReadings() => ForSeeds(Many, r =>
     {
         HistoryStore h = History(r, Any);
-        Assert.All(h.Days.Values.Concat(h.Minutes.Values).Concat(h.Hours.Values).SelectMany(row => row),
+        Assert.All(h.Days.Values.Concat(h.Minutes.Values).SelectMany(row => row),
             x => Assert.InRange(x, 0, double.MaxValue));
         HistoryStore back = ReadHistory(h.ToJson());
         Assert.Equal(h.Days.Keys.Order(StringComparer.Ordinal), back.Days.Keys.Order(StringComparer.Ordinal));
