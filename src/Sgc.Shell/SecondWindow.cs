@@ -176,8 +176,8 @@ public static class SecondWindow
             _held = ModalOwner.Hold(asker);
             foreach (Window window in ModalOwner.Family(asker))
             {
-                if (new WindowInteropHelper(window).Handle is not { } handle || handle == IntPtr.Zero) { continue; }
-                if (HwndSource.FromHwnd(handle) is not { } source) { continue; }
+                IntPtr handle = new WindowInteropHelper(window).Handle;
+                if (handle == IntPtr.Zero || HwndSource.FromHwnd(handle) is not { } source) { continue; }
                 source.AddHook(OnMessage);
                 _hooked.Add(source);
             }
