@@ -175,8 +175,8 @@ public sealed class SupportLogStore : ISupportStore
     /// <summary>
     /// Takes <c>support\support.lock</c>, held unshared while one line is added, so a second helper (one refused as busy, or an installer's
     /// removal) appends to what the running helper wrote instead of writing back an older copy. It uses <see cref="HelperLock.FileSddl"/>:
-    /// other accounts cannot read it, change it or open it for data. One that holds it on purpose can keep a line out, and do what holding
-    /// <c>helper.lock</c> can. After about a second it returns null and that line is not written. A kill frees it.
+    /// other accounts cannot read it, change it or open it for data, so none can keep a line out by holding it. After about a second it
+    /// returns null and that line is not written. A kill frees it.
     /// </summary>
     /// <exception cref="IOException">It could not be created or opened for another reason; the log then stops for the run.</exception>
     public IDisposable? Guard() => TakeGuard(_folder);
@@ -185,17 +185,12 @@ public sealed class SupportLogStore : ISupportStore
     {
         for (int attempt = 0; attempt < GuardTries; attempt++)
         {
-            try { return OpenOrCreate(folder, GuardName, directory: false, HelperLock.FileSddl, SafeAccess.ReadWrite, exclusive: true); }
+            try { return OpenOrCreateLock(folder, GuardName, HelperLock.FileSddl); }
             catch (IOException e) when (e is not UnsafePathException
                 && e.InnerException is System.ComponentModel.Win32Exception { NativeErrorCode: SharingViolation
                     or FileExists or AlreadyExists })
             {
                 Thread.Sleep(GuardWait);   // another writer is adding its line (or made the guard at this moment): a few milliseconds
-            }
-            catch (IOException e) when (e is not UnsafePathException
-                && e.InnerException is System.ComponentModel.Win32Exception { NativeErrorCode: HelperLock.StillHeld })
-            {
-                return null;   // the open has waited its second already
             }
         }
         return null;
@@ -210,13 +205,17 @@ public sealed class SupportLogStore : ISupportStore
 
     /// <summary>
     /// The child if it is there (never a link); otherwise made, with its permissions set at creation. One made by another process between
-    /// the look and the make (two helpers starting at once) is opened, and the caller checks it as one found. An unshared
-    /// (<paramref name="exclusive"/>) open is left to the caller, which tries again: the other process holds it.
+    /// the look and the make (two helpers starting at once) is opened, and the caller checks it as one found.
     /// </summary>
-    internal static SafeNode OpenOrCreate(SafeNode parent, string name, bool directory, string? sddl,
-        SafeAccess access, bool exclusive = false) =>
-        OpenOrCreate(parent, name, directory, sddl, access, exclusive, beforeMake: null);
+    internal static SafeNode OpenOrCreate(SafeNode parent, string name, bool directory, string? sddl, SafeAccess access) =>
+        OpenOrCreate(parent, name, directory, sddl, access, exclusive: false, beforeMake: null);
 
+    /// <summary>A lock file, held alone until it is closed (<see cref="SafeFs.OpenLock"/>).</summary>
+    internal static SafeNode OpenOrCreateLock(SafeNode parent, string name, string? sddl) =>
+        OpenOrCreate(parent, name, directory: false, sddl, SafeAccess.ReadWrite, exclusive: true, beforeMake: null);
+
+    /// <param name="exclusive">A lock. One made at the same moment is left to the caller, which tries again: the other process holds
+    /// it.</param>
     /// <param name="beforeMake">A test's seam: runs after the child was not found and before it is made, where another process can make
     /// it.</param>
     internal static SafeNode OpenOrCreate(SafeNode parent, string name, bool directory, string? sddl, SafeAccess access,
@@ -224,7 +223,7 @@ public sealed class SupportLogStore : ISupportStore
     {
         try
         {
-            return SafeFs.OpenChild(parent, name, directory, access, exclusive);
+            return exclusive ? SafeFs.OpenLock(parent, name) : SafeFs.OpenChild(parent, name, directory, access);
         }
         catch (Exception e) when (e is not UnsafePathException
             && e is IOException { InnerException: System.ComponentModel.Win32Exception { NativeErrorCode: ErrorFileNotFound

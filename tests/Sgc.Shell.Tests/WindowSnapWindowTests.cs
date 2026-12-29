@@ -156,6 +156,49 @@ public sealed partial class WindowSnapWindowTests
         AssertAt(at.Left, at.Bottom, meter);
     });
 
+    /// <summary>In hand and near, a line stands on both edges that will meet; it moves with the window and goes when the window is let go
+    /// of. It is never there for a window far away, or while Alt is held.</summary>
+    [Fact]
+    public void ALineStandsOnTheEdgesThatWillMeetOnlyWhileTheWindowIsInHandAndNear() => Sta.Run(() =>
+    {
+        using Desk desk = new();
+        Window still = desk.Open(Area.Left + 600, Area.Top + 300);
+        Window dragged = desk.Open(Area.Left + 1800, Area.Top + 900, 425, 429);
+        PixelRect at = Frame(still);
+        double scale = VisualTreeHelper.GetDpi(dragged).DpiScaleX;
+        int thick = (int)Math.Round(EdgeLines.Thick * scale), corner = (int)Math.Round(EdgeLines.Corner * scale);
+        int near = at.Right + (int)(18 * scale);
+        Drag(dragged, near, at.Top + 5, inHand: () =>
+        {
+            Tell(dragged, Moving);
+            PixelRect mine = Frame(dragged);
+            PixelRect[] both =
+            [
+                new(mine.Left, mine.Top + corner, mine.Left + thick, mine.Bottom - corner),
+                new(at.Right - thick, at.Top + corner, at.Right, at.Bottom - corner),
+            ];
+            Assert.Equal(both, WindowSnap.LinesOf(dragged));
+            PutFrame(dragged, near - 3, at.Top + 5);
+            Tell(dragged, Moving);
+            Assert.Equal([near - 3, at.Right - thick], WindowSnap.LinesOf(dragged).Select(l => l.Left));
+            desk.Alt = true;
+            Tell(dragged, Moving);
+            Assert.Empty(WindowSnap.LinesOf(dragged));
+            desk.Alt = false;
+            PutFrame(dragged, at.Right + (int)(40 * scale), at.Top + 5);
+            Tell(dragged, Moving);
+            Assert.Empty(WindowSnap.LinesOf(dragged));
+            PutFrame(dragged, Area.Left + 700, Area.Top + 5);
+            Tell(dragged, Moving);   // the edge of the screen, from end to end
+            Assert.Contains(new PixelRect(Area.Left, Area.Top, Area.Right, Area.Top + thick), WindowSnap.LinesOf(dragged));
+            PutFrame(dragged, near, at.Top + 5);
+            Tell(dragged, Moving);
+            Assert.Equal(2, WindowSnap.LinesOf(dragged).Count());
+        });
+        Assert.Empty(WindowSnap.LinesOf(dragged));
+        AssertAt(at.Right, at.Top, dragged);
+    });
+
     /// <summary>The gallery's demo: a window as large as an app's main window and a narrow one, both of the family.</summary>
     private static Window Demo(string name, string state, BrandMode mode)
     {
@@ -206,6 +249,11 @@ public sealed partial class WindowSnapWindowTests
                 dc.DrawRectangle(null, new Pen((Brush)window.FindResource("Brand.HeaderRim"), edge),
                     Rect.Inflate(seen, -edge / 2, -edge / 2));
             }
+            foreach ((Window window, PixelRect line) in windows.SelectMany(w => WindowSnap.LinesOf(w).Select(l => (w, l))))
+            {
+                dc.DrawRectangle((Brush)window.FindResource("Brand.Accent"), null,
+                    new Rect(new Point(Across(line.Left), Down(line.Top)), new Point(Across(line.Right), Down(line.Bottom))));
+            }
         }
         RenderTargetBitmap together = new(width, height, 96, 96, PixelFormats.Pbgra32);
         together.Render(page);
@@ -253,11 +301,22 @@ public sealed partial class WindowSnapWindowTests
                 });
                 Assert.Equal(0, between);
 
-                if (dir is null) { continue; }
+                Keep("snapped", mode, scale);
+            }
+            // last, as drawing a window in hand ends its move
+            Drag(dragged, stacked ? at.Left + 6 : at.Right + 6, stacked ? at.Bottom + 6 : at.Top + 6, inHand: () =>
+            {
+                Tell(dragged, Moving);
+                Keep("meeting", mode, 1);
+            });
+
+            void Keep(string name, BrandMode mode, double scale)
+            {
+                if (dir is null) { return; }
                 PngBitmapEncoder png = new();
                 png.Frames.Add(BitmapFrame.Create(Together([still, dragged], scale, Color.FromRgb(0x7A, 0x86, 0x92))));
                 using FileStream file = File.Create(Path.Join(dir,
-                    $"snapped-{(stacked ? "stacked" : "side-by-side")}-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}.png"));
+                    $"{name}-{(stacked ? "stacked" : "side-by-side")}-{mode.ToString().ToLowerInvariant()}-{scale * 100:0}.png"));
                 png.Save(file);
             }
         }
@@ -604,7 +663,7 @@ public sealed partial class WindowSnapWindowTests
         Window window = desk.Open(300, 300, sizes: ResizeMode.CanResize);
         double scale = PresentationSource.FromVisual(window)!.CompositionTarget!.TransformToDevice.M11;
         // out of reach, until one press of the arrow key
-        int edge = (int)Math.Round(work.Left * scale), near = edge + (int)Math.Round(14 * scale);
+        int edge = (int)Math.Round(work.Left * scale), near = edge + (int)Math.Round((WindowSnap.Reach + 4) * scale);
         PutFrame(window, near, 300);
         MoveLoop(window, LeftArrow, Escape);
         AssertAt(near, 300, window);

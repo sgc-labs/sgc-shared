@@ -45,6 +45,9 @@ public static partial class BrandMotion
     /// <summary>The longest the app's one signature moment may take (section 9.3).</summary>
     public static readonly TimeSpan Signature = TimeSpan.FromMilliseconds(1000);
 
+    /// <summary>The longest the ring fills by itself while nobody knows how long the work takes (section 9.3).</summary>
+    public static readonly TimeSpan Waiting = TimeSpan.FromSeconds(90);
+
     /// <summary>A light's walk through an app's picture, when somebody comes (section 9.3).</summary>
     public static readonly TimeSpan Walk = TimeSpan.FromMilliseconds(3640);
 
@@ -109,10 +112,10 @@ public static partial class BrandMotion
     /// <summary>
     /// Moves <paramref name="property"/> of <paramref name="target"/> to <paramref name="to"/>, or puts it there at once when
     /// <paramref name="owner"/> should not move (<see cref="Moves"/>). <paramref name="done"/> runs when it is there, unless a newer change
-    /// of the same property came first.
+    /// of the same property came first. A slow one needs no more than so many <paramref name="frames"/> a second.
     /// </summary>
     internal static void Go(FrameworkElement owner, DependencyObject target, DependencyProperty property, double to, TimeSpan duration,
-        KeySpline ease, double? from = null, Action? done = null)
+        KeySpline ease, double? from = null, Action? done = null, int? frames = null)
     {
         int turn = NextTurn(target, property);
         if (!Moves(owner))
@@ -135,6 +138,7 @@ public static partial class BrandMotion
             return;
         }
         DoubleAnimationUsingKeyFrames tween = Tween(to, duration, ease, from);
+        if (frames is not null) { Timeline.SetDesiredFrameRate(tween, frames); }
         if (done is not null) { tween.Completed += (_, _) => { if (Turn(target, property) == turn) { done(); } }; }
         Started?.Invoke(target, property, tween);
         ((IAnimatable)target).BeginAnimation(property, tween, HandoffBehavior.SnapshotAndReplace);

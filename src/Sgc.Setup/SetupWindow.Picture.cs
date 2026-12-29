@@ -40,6 +40,22 @@ public sealed partial class SetupWindow
 #pragma warning restore CA1031
     }
 
+    /// <summary>The ring fills as the bar does, and is lit once the app is installed; a removal fills nothing.</summary>
+    private static RingState RingOf(SetupScreen screen) => screen.IsInstalled ? RingState.Whole
+        : screen.ShowsProgress && screen.Job != SetupJob.Remove ? RingState.Filling
+        : RingState.Off;
+
+    private void FillPicture(double part)
+    {
+        if (_screen is not { } screen || RingOf(screen) != RingState.Filling) { return; }
+        APicture.Fill = part;
+        if (_picture is null) { return; }
+#pragma warning disable CA1031   // as above
+        try { _facts.PictureProgress?.Invoke(_picture, part); }
+        catch (Exception e) when (e is not OutOfMemoryException) { /* it stays as it was */ }
+#pragma warning restore CA1031
+    }
+
     private void TellPicture(bool installed)
     {
         if (_picture is null || _pictureInstalled == installed) { return; }

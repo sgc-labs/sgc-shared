@@ -254,6 +254,12 @@ public sealed record SetupFacts(string AppName, Func<ImageSource> Mark, SetupWor
     /// </summary>
     public Action<FrameworkElement, bool>? PictureInstalled { get; init; }
 
+    /// <summary>
+    /// Tells the app's own picture how far the job on show has come, 0 to 1, each time that changes: it fills as the bar does, and is whole
+    /// once the app is installed. Never told of a removal.
+    /// </summary>
+    public Action<FrameworkElement, double>? PictureProgress { get; init; }
+
     /// <summary>An https page opened as the person signed in; empty for no link.</summary>
     public string LicencePage { get; init; } = string.Empty;
 

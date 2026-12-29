@@ -17,9 +17,15 @@ public sealed class RingPictureTests
     /// <summary>What the stand-in craft is filled with: a colour nothing else in the picture has, so its pixels can be counted.</summary>
     private static readonly Color s_flying = Color.FromRgb(0xC0, 0x20, 0xC0), s_parked = Color.FromRgb(0x20, 0xA0, 0x60);
 
-    private static readonly RingState[] s_states = [RingState.Off, RingState.Lit, RingState.On];
-    private static readonly double[] s_up = [0.1, 0.25, 0.4, 0.5, 0.6, 0.8], s_early = [0.05, 0.2, 0.4];
+    private static readonly RingState[] s_states =
+        [RingState.Off, RingState.Filling, RingState.Whole, RingState.Lit, RingState.On];
+    private static readonly double[] s_early = [0.05, 0.2, 0.4];
     private static readonly bool[] s_both = [true, false];
+
+    /// <summary>The whole journey, from the ground through the ring, in seconds.</summary>
+    private const double Journey = 4.2;
+
+    private static bool Flies(RingState state) => state is RingState.Lit or RingState.On;
 
     /// <summary>A made-up shape, no app's: a dart about 100 long.</summary>
     private static GeometryDrawing Dart(CraftLook look) => new GeometryDrawing(
@@ -28,7 +34,7 @@ public sealed class RingPictureTests
 
     private static RingPicture Picture(RingState state, double height = 160)
     {
-        RingPicture picture = new() { Craft = Dart, Height = height };
+        RingPicture picture = new() { Craft = Dart, Height = height, Fill = 0.5 };
         picture.Put(state);
         return picture;
     }
@@ -65,8 +71,8 @@ public sealed class RingPictureTests
                     Assert.True(Looks.Ratio(rim, sky) >= 3,
                         $"{where}: the ring does not stand out from the sky ({Looks.Ratio(rim, sky):0.0} to 1)");
                     if (mode == BrandMode.HighContrast) { continue; }
-                    Assert.True(pixels.Count(state == RingState.On ? s_flying : s_parked) > 60 * scale, $"{where}: the craft is not there");
-                    Assert.True(pixels.Count(state == RingState.On ? s_parked : s_flying) == 0, $"{where}: the other craft is there too");
+                    Assert.True(pixels.Count(Flies(state) ? s_flying : s_parked) > 60 * scale, $"{where}: the craft is not there");
+                    Assert.True(pixels.Count(Flies(state) ? s_parked : s_flying) == 0, $"{where}: the other craft is there too");
                 }
             }
         }
@@ -112,7 +118,7 @@ public sealed class RingPictureTests
         }
     });
 
-    /// <summary>The first person helped is the signature moment, a second long;
+    /// <summary>For the first person helped the craft flies through the ring;
     /// whoever comes later only fades in, as every other change does.</summary>
     [Fact]
     public void OnlyTheFirstChangeToOnIsTheSignatureMoment() => Sta.Run(() =>
@@ -134,8 +140,7 @@ public sealed class RingPictureTests
         }
     });
 
-    /// <summary>In high contrast the path starts past the ring:
-    /// nothing but the ring's own line is drawn from its middle to its rim.</summary>
+    /// <summary>In high contrast nothing but the ring's own line is drawn from its middle to its rim.</summary>
     [Fact]
     public void NoLineCutsTheRingInHighContrast() => Sta.Run(() =>
     {
@@ -174,7 +179,7 @@ public sealed class RingPictureTests
         Assert.Null(sheet.Window.InputHitTest(new Point(104, 60)) as RingPicture);
     });
 
-    /// <summary>One change is one even run of the clock, a second when the craft sets out and a quarter otherwise, never repeated;
+    /// <summary>One change is one even run of the clock, as long as its part of the journey or a quarter of a second, never repeated;
     /// before a change and after it nothing runs.</summary>
     [Fact]
     public void AChangeMovesOnceAndThenNothingRuns() => Sta.Run(() =>
@@ -200,12 +205,12 @@ public sealed class RingPictureTests
             Assert.False(picture.HasAnimatedProperties);
             picture.State = RingState.Off;
             WaitTill(sheet.Window, () => !picture.Moving);
-            picture.State = RingState.Lit;   // the one long movement is kept for the craft setting out
+            picture.State = RingState.Lit;
             WaitTill(sheet.Window, () => !picture.Moving);
             Assert.False(picture.HasAnimatedProperties);
         }
         finally { BrandMotion.Started = null; }
-        Assert.Equal([BrandMotion.Signature, BrandMotion.Normal, BrandMotion.Normal], started);
+        Assert.Equal([TimeSpan.FromSeconds(Journey), BrandMotion.Normal, TimeSpan.FromSeconds(2)], started);
     });
 
     [Fact]
@@ -246,7 +251,7 @@ public sealed class RingPictureTests
             Assert.True(picture.Moving);
             picture.Put(put);
             Assert.False(picture.Moving);
-            DateTime end = DateTime.UtcNow + BrandMotion.Signature + TimeSpan.FromMilliseconds(200);
+            DateTime end = DateTime.UtcNow + TimeSpan.FromSeconds(Journey + 0.2);
             while (DateTime.UtcNow < end)
             {
                 Looks.Settle(sheet.Window);
@@ -260,8 +265,8 @@ public sealed class RingPictureTests
         }
     });
 
-    /// <summary>The moments of the way up and the way down. The ring lights after the light has gone round,
-    /// and the craft comes out of it, never from behind it.</summary>
+    /// <summary>The moments of the way up and the way down: the ring closes and lights, the craft lifts off, and only then goes through,
+    /// from left to right.</summary>
     [Fact]
     public void TheMomentsOfAChangeFollowOneAnother() => Sta.Run(() =>
     {
@@ -272,23 +277,167 @@ public sealed class RingPictureTests
             using PartSheet sheet = new(picture, mode, 420);
             Looks.Settle(sheet.Window);
             picture.State = RingState.On;
-            Dictionary<double, Looks.Pixels> at = [];
-            foreach (double moment in s_up)
-            {
-                Hold(picture, moment);
-                at[moment] = sheet.Draw($"ring-up-{moment * 100:00}", 1);
-            }
+            Looks.Pixels closes = At(0.1), waits = At(2.0), through = At(Journey - 0.1);
             picture.Put(RingState.On);
             picture.State = RingState.Off;
             Hold(picture, 0.5);
             Looks.Pixels down = sheet.Draw("ring-down-50", 1);
             if (mode == BrandMode.HighContrast) { continue; }
-            Assert.True(at[0.25].Count(s_parked) == 0, $"{mode}: the parked craft is still there when it should have gone");
-            Assert.True(at[0.4].Count(s_flying) == 0, $"{mode}: the craft is out before the ring is lit");
-            Assert.True(at[0.8].Count(s_flying) > 60, $"{mode}: the craft has not come out");
-            Assert.NotEqual(at[0.1].At(84, 53), at[0.6].At(84, 53));   // the rim, dark and then lit
-            Assert.True(down.Count(s_parked) == 0 && down.NotBackground(at[0.1].At(140, 140), 140, 120, 220, 150) > 0,
+            Assert.True(closes.Count(s_parked) > 60 && closes.Count(s_flying) == 0, $"{mode}: the craft leaves before the ring is lit");
+            Assert.NotEqual(closes.At(124, 123), waits.At(124, 123));   // the ring's lower end, dark and then lit
+            Assert.True(waits.Count(s_parked) == 0 && Middle(waits) is > 20 and < 70, $"{mode}: the craft does not wait left of the ring");
+            Assert.True(Middle(through) > 140, $"{mode}: the craft has not gone through");
+            Assert.True(down.Count(s_parked) == 0 && down.NotBackground(down.At(8, 137), 30, 137, 58, 150) > 0,
                 $"{mode}: half way back shows neither craft");
+
+            Looks.Pixels At(double seconds)
+            {
+                Hold(picture, seconds / Journey);
+                return sheet.Draw(FormattableString.Invariant($"ring-up-{seconds * 100:000}"), 1);
+            }
+        }
+
+        static double Middle(Looks.Pixels p) => (from x in Enumerable.Range(0, p.Width)
+                                                 from y in Enumerable.Range(0, p.Height)
+                                                 where p.At(x, y) == s_flying
+                                                 select (double)x).DefaultIfEmpty(-1).Average();
+    });
+
+    /// <summary>The craft leaves a trail behind it only while it moves: none while it waits, none once it has come to rest, whatever the
+    /// text size.</summary>
+    [Theory]
+    [InlineData(100)]
+    [InlineData(225)]
+    public void TheCraftHasATrailBehindItOnlyWhileItMoves(int text) => Sta.Run(() =>
+    {
+        using IDisposable size = TextScale.Force(text);
+        using IDisposable moving = MotionPreference.Force(false);
+        foreach (BrandMode mode in new[] { BrandMode.Light, BrandMode.Dark })
+        {
+            RingPicture picture = Picture(RingState.Lit);
+            using PartSheet sheet = new(picture, mode, 420);
+            sheet.Window.Resources["Brand.PictureTrail"] = Brushes.Lime;   // a colour nothing else in the picture has
+            Looks.Settle(sheet.Window);
+            Assert.Equal((0, 0), Trail(picture, sheet));
+            picture.State = RingState.On;
+            Hold(picture, 0.01);
+            Assert.Equal((0, 0), Trail(picture, sheet));
+            Hold(picture, 0.45);
+            (int behind, int ahead) = Trail(picture, sheet);
+            Assert.True(behind > 20 && ahead == 0, $"{mode}: {behind} behind it and {ahead} ahead");
+            sheet.Window.Resources.Remove("Brand.PictureTrail");
+            _ = sheet.Draw($"ring-trail-text{text}", 1);   // as a person sees it
+            picture.Put(RingState.On);
+            Assert.Equal((0, 0), Trail(picture, sheet));
+        }
+
+        static (int Behind, int Ahead) Trail(RingPicture picture, PartSheet sheet)
+        {
+            picture.UpdateLayout();
+            Looks.Pixels pixels = sheet.Draw("ring-trail-lime", 1);
+            List<int> craft = [], green = [];
+            for (int y = 0; y < pixels.Height; y++)
+            {
+                for (int x = 0; x < pixels.Width; x++)
+                {
+                    Color c = pixels.At(x, y);
+                    if (c == s_flying) { craft.Add(x); }
+                    else if (c.G > c.R + 40 && c.G > c.B + 40) { green.Add(x); }
+                }
+            }
+            double middle = craft.Average();
+            return (green.Count(x => x < middle), green.Count(x => x > middle));
+        }
+    });
+
+    /// <summary>Somebody comes while the craft is still on its way up: it goes on from there, with no jump and no second start.</summary>
+    [Fact]
+    public void AStepFurtherWhileItIsOnItsWayCarriesOnFromThere() => Sta.Run(() =>
+    {
+        using IDisposable moving = MotionPreference.Force(false);
+        RingPicture picture = Picture(RingState.Filling);
+        using PartSheet sheet = new(picture, BrandMode.Dark, 420);
+        Looks.Settle(sheet.Window);
+        picture.State = RingState.Lit;
+        Hold(picture, 0.7);
+        Color[] before = All(sheet.Draw("ring-further", 1));
+        picture.State = RingState.On;
+        Hold(picture, 0);
+        Assert.Equal(before, All(sheet.Draw("ring-further", 1)));
+        static Color[] All(Looks.Pixels p) =>
+            [.. from y in Enumerable.Range(0, p.Height) from x in Enumerable.Range(0, p.Width) select p.At(x, y)];
+    });
+
+    /// <summary>The ring fills clockwise from its top as far as it is told, and eases there as a progress bar does.</summary>
+    [Fact]
+    public void TheRingFillsAsFarAsItIsTold() => Sta.Run(() =>
+    {
+        foreach (bool still in s_both)
+        {
+            using IDisposable motion = MotionPreference.Force(still);
+            RingPicture picture = Picture(RingState.Filling);
+            using PartSheet sheet = new(picture, BrandMode.Light, 420);
+            Color lit = sheet.Colour("Brand.PictureRingLit");
+            int last = -1;
+            foreach (double part in new[] { 0, 0.25, 0.5, 0.75, 1 })
+            {
+                picture.Fill = part;
+                if (still) { Assert.False(picture.HasAnimatedProperties); }
+                WaitTill(sheet.Window, () => (double)picture.GetValue(RingPicture.FilledProperty) == part);
+                Looks.Pixels pixels = sheet.Draw($"ring-filled-{part * 100:000}", 1);
+                int now = pixels.Count(lit);
+                Assert.True(now > last, $"{part}: {now} pixels are lit, and {last} were before");
+                last = now;
+                if (part == 0.5) { Assert.True(Right(pixels, lit) > 3 * Left(pixels, lit), "it does not fill clockwise"); }
+            }
+        }
+
+        // of the line through the ring's two ends: 60 degrees from flat, through its middle
+        static int Right(Looks.Pixels p, Color c) => Side(p, c, 1);
+        static int Left(Looks.Pixels p, Color c) => Side(p, c, -1);
+        static int Side(Looks.Pixels p, Color c, int side) => (from x in Enumerable.Range(40, 130)
+                                                               from y in Enumerable.Range(20, 130)
+                                                               where p.At(x, y) == c && side * (((x - 104) * 0.866) - ((y - 88) * 0.5)) > 1
+                                                               select x).Count();
+    });
+
+    /// <summary>While nobody knows how long it takes, one slow run fills the ring and never closes it;
+    /// where nothing may move it stands part filled.</summary>
+    [Fact]
+    public void WhereNobodyKnowsHowLongItTakesTheRingNeverCloses() => Sta.Run(() =>
+    {
+        foreach (bool still in s_both)
+        {
+            using IDisposable motion = MotionPreference.Force(still);
+            RingPicture picture = new() { Craft = Dart, Height = 160 };
+            using PartSheet sheet = new(picture, BrandMode.Dark, 420);
+            Looks.Settle(sheet.Window);
+            List<(TimeSpan Lasts, int? Frames, double To)> fills = [];
+            BrandMotion.Started = (target, property, tween) =>
+            {
+                if (!ReferenceEquals(target, picture) || property != RingPicture.FilledProperty) { return; }
+                int? frames = System.Windows.Media.Animation.Timeline.GetDesiredFrameRate(tween);
+                fills.Add((tween.Duration.TimeSpan, frames, tween.KeyFrames[^1].Value));
+            };
+            try
+            {
+                picture.State = RingState.Filling;
+                Assert.InRange(RingPicture.NeverFuller, 0.5, 0.95);
+                if (still)
+                {
+                    Assert.Empty(fills);
+                    Assert.Equal(RingPicture.StandsAt, (double)picture.GetValue(RingPicture.FilledProperty));
+                }
+                else
+                {
+                    Assert.Equal([(BrandMotion.Waiting, 20, RingPicture.NeverFuller)], fills);
+                    WaitTill(sheet.Window, () => (double)picture.GetValue(RingPicture.FilledProperty) > 0);
+                    picture.State = RingState.Lit;
+                    WaitTill(sheet.Window, () => !picture.Moving);
+                }
+            }
+            finally { BrandMotion.Started = null; }
+            Assert.False(picture.HasAnimatedProperties);
         }
     });
 

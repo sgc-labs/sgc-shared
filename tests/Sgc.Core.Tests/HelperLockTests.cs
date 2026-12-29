@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 
@@ -32,25 +31,37 @@ public sealed class HelperLockTests
         Assert.NotNull(taken);
     }
 
+    [Theory]
+    [InlineData(0x108, (uint)SafeAccess.ReadWrite, true, true)]    // a lock: held, never read or written
+    [InlineData(0x108, (uint)SafeAccess.ReadWrite, false, false)]  // a file to be read or written
+    [InlineData(0x108, (uint)SafeAccess.None, false, true)]        // a look at the properties
+    [InlineData(0, (uint)SafeAccess.ReadWrite, true, false)]       // an ordinary open
+    [InlineData(unchecked((int)0xC0000043), (uint)SafeAccess.ReadWrite, true, false)]   // another helper has the lock
+    public void OnlyALookOrALockGoesOnWithoutWaitingForWhoeverHasTheFile(int status, uint access, bool holdOnly, bool goesOn) =>
+        Assert.Equal(goesOn, SafeFs.IsOpenAnyway(status, access, holdOnly));
+
     [Fact]
-    public async Task ALockAnotherAccountHoldsOnPurposeIsBusyAfterOneWaitAndFreeOnceLetGo()
+    public async Task ALockSomeoneOnlyLooksAtIsTakenAtOnceAndStillKeepsASecondHelperOut()
     {
         using TestFolder folder = new();
         Take(folder)!.Dispose();
         using (Host.HoldOplock(LockFile(folder), lookOnly: true))
         {
             SafeFs.OpenRoot(LockFile(folder), directory: false).Dispose();   // the folder check's look
-            Stopwatch took = Stopwatch.StartNew();
-            Assert.Null(await Task.Run(() => Take(folder)).WaitAsync(TimeSpan.FromSeconds(30)));
-            // one second and room for a busy PC, never one second for each of its tries
-            Assert.True(took.Elapsed < TimeSpan.FromSeconds(10), $"it took {took.Elapsed}");
+            using (HelperLock? first = await Task.Run(() => Take(folder)).WaitAsync(TimeSpan.FromSeconds(30)))
+            {
+                Assert.NotNull(first);
+                Assert.Null(await Task.Run(() => Take(folder)).WaitAsync(TimeSpan.FromSeconds(30)));
+            }
+            using HelperLock? next = await Task.Run(() => Take(folder)).WaitAsync(TimeSpan.FromSeconds(30));
+            Assert.NotNull(next);
         }
         using HelperLock? taken = Take(folder);
         Assert.NotNull(taken);
     }
 
     [ElevatedFact]
-    public async Task WhileAnOrdinaryAccountHoldsTheRealLockTheFolderCheckGoesOnAndNoHelperGetsTheLock()
+    public async Task WhileAnOrdinaryAccountLooksAtTheRealLockTheFolderCheckGoesOnAndOneHelperGetsTheLock()
     {
         using TestFolder temp = new();
         string helper = temp.Combine("helper");
@@ -69,6 +80,8 @@ public sealed class HelperLockTests
         using (holder)
         {
             Assert.Null(await Task.Run(() => AdminOnly.CheckTree(helper)).WaitAsync(TimeSpan.FromSeconds(30)));
+            using HelperLock? first = await Task.Run(TakeReal).WaitAsync(TimeSpan.FromSeconds(30));
+            Assert.NotNull(first);
             Assert.Null(await Task.Run(TakeReal).WaitAsync(TimeSpan.FromSeconds(30)));
         }
         Assert.Null(AdminOnly.CheckTree(helper));

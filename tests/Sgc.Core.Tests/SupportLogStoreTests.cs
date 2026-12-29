@@ -156,18 +156,17 @@ public sealed class SupportLogStoreTests
     }
 
     [Fact]
-    public async Task AGuardAnotherAccountHoldsOnPurposeCostsOneLineAndNotTheLog()
+    public async Task AGuardSomeoneOnlyLooksAtIsTakenAndCostsNoLine()
     {
         using TestFolder temp = new();
         string guard = temp.MakeFile(SupportLogStore.GuardName);
         using SafeNode folder = SafeFs.OpenRoot(temp.Path, directory: true);
         using (Host.HoldOplock(guard, lookOnly: true))
         {
-            System.Diagnostics.Stopwatch took = System.Diagnostics.Stopwatch.StartNew();
+            using IDisposable? first = await Task.Run(() => SupportLogStore.TakeGuard(folder)).WaitAsync(TimeSpan.FromSeconds(30));
+            Assert.NotNull(first);
             // null, not an error, which would stop the log for the run
             Assert.Null(await Task.Run(() => SupportLogStore.TakeGuard(folder)).WaitAsync(TimeSpan.FromSeconds(30)));
-            // one second and room for a busy PC, never one second for each of its tries
-            Assert.True(took.Elapsed < TimeSpan.FromSeconds(10), $"it took {took.Elapsed}");
         }
         using IDisposable? taken = SupportLogStore.TakeGuard(folder);
         Assert.NotNull(taken);

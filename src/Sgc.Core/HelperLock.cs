@@ -26,17 +26,12 @@ public sealed class HelperLock : IDisposable
     public const string FileName = "helper.lock";
 
     // Every account but Administrators and SYSTEM may look at the file's permissions and attributes only (0x120080), which the app's check
-    // of the install folder needs: a handle open for data would keep this one from being opened with no sharing. No helper goes on without
-    // the lock: it answers "busy", and a removal waits before it has changed anything.
+    // of the install folder needs: a handle open for data would keep this one from being opened with no sharing. Taking the entry away
+    // would not hide the attributes: whoever may list the folder may read them (Microsoft Learn, MS-FSA, access to an existing file). No
+    // helper goes on without the lock: it answers "busy", and a removal waits before it has changed anything.
     internal const string FileSddl = "O:BAG:SYD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;0x120080;;;BU)";
 
     private const int SharingViolation = 32, FileExists = 80, AlreadyExists = 183;
-
-    /// <summary>
-    /// ERROR_OPLOCK_BREAK_IN_PROGRESS: a program that holds an oplock on the file has not let go, though <see cref="SafeFs"/> gave it about
-    /// a second.
-    /// </summary>
-    internal const int StillHeld = SafeFs.StillHeld;
 
     private readonly SafeNode _folder;
     private readonly SafeNode _file;
@@ -79,8 +74,7 @@ public sealed class HelperLock : IDisposable
             {
                 try
                 {
-                    file = SupportLogStore.OpenOrCreate(folder, FileName, directory: false, elevated ? FileSddl : null,
-                        SafeAccess.ReadWrite, exclusive: true);
+                    file = SupportLogStore.OpenOrCreateLock(folder, FileName, elevated ? FileSddl : null);
                 }
                 catch (IOException e) when (e is not UnsafePathException
                     && e.InnerException is Win32Exception { NativeErrorCode: SharingViolation })
@@ -92,12 +86,6 @@ public sealed class HelperLock : IDisposable
                         return null;
                     }
                     Thread.Sleep(SafeFs.HeldWait);
-                }
-                catch (IOException e) when (e is not UnsafePathException
-                    && e.InnerException is Win32Exception { NativeErrorCode: StillHeld })
-                {
-                    folder.Dispose();
-                    return null;   // the open has waited its second already
                 }
                 catch (IOException e) when (e is not UnsafePathException
                     && e.InnerException is Win32Exception { NativeErrorCode: FileExists or AlreadyExists })

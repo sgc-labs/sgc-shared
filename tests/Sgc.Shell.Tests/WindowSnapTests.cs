@@ -68,6 +68,17 @@ public sealed class WindowSnapTests
     public void OnTopOfAnotherWindowWithNoFacingEdgeNearItStays() => Stays(Box(503, 304, 425, 129), Main);
 
     [Fact]
+    public void TheEdgesThatWillMeetAreTheNeighboursElseTheScreens()
+    {
+        PixelRect beside = Box(920, 300, 425, 129), corner = Box(0, 0, 420, 376), apart = Box(1200, 700, 300, 200);
+        Assert.Equal([new(WindowSnap.Side.Left, Main)], WindowSnap.Meetings(beside, Area, [apart, Main]));
+        Assert.Equal([new(WindowSnap.Side.Top, Main)], WindowSnap.Meetings(Box(500, 676, 425, 129), Area, [Main]));
+        Assert.Equal([new(WindowSnap.Side.Left, null), new(WindowSnap.Side.Top, null)], WindowSnap.Meetings(corner, Area, [Main]));
+        Assert.Empty(WindowSnap.Meetings(apart, Area, [Main]));
+        Assert.Empty(WindowSnap.Meetings(Box(920, 676, 425, 129), Area, [Main]));   // only their corners touch
+    }
+
+    [Fact]
     public void TheNearestWindowWins()
     {
         PixelRect nearer = Box(400, 300, 516, 376);   // ends at 916

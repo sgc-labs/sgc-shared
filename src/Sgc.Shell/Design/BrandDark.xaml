@@ -120,10 +120,7 @@
     </RadialGradientBrush>
     <SolidColorBrush x:Key="Brand.PictureBloom" Color="#0E338CED" />
     <SolidColorBrush x:Key="Brand.PictureRunner" Color="#FFFFFF" />
-    <LinearGradientBrush x:Key="Brand.PicturePath" StartPoint="0,1" EndPoint="1,0">
-        <GradientStop Offset="0.02" Color="#00338CED" />
-        <GradientStop Offset="0.22" Color="#338CED" />
-    </LinearGradientBrush>
+    <SolidColorBrush x:Key="Brand.PictureTrail" Color="#338CED" />
 
     <sys:Double x:Key="Brand.ShadowOpacity">0.35</sys:Double>
 
