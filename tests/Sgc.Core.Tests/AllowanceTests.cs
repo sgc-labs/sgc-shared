@@ -21,7 +21,43 @@ public sealed class AllowanceTests : IDisposable
         Assert.Equal((new DateTime(2026, 10, 15), new DateTime(2026, 11, 15)), Allowance.Period(new DateTime(2026, 11, 3), 15));
         // the day itself starts a new one
         Assert.Equal(new DateTime(2026, 11, 15), Allowance.Period(new DateTime(2026, 11, 15), 15).Start);
-        Assert.Equal(new DateTime(2026, 1, 28), Allowance.Period(new DateTime(2026, 2, 10), 31).Start);     // past 28 is 28
+    }
+
+    [Theory]
+    [InlineData("2026-02-10", 31, "2026-01-31", "2026-02-28")]
+    [InlineData("2026-02-28", 31, "2026-02-28", "2026-03-31")]
+    [InlineData("2026-03-30", 31, "2026-02-28", "2026-03-31")]
+    [InlineData("2026-03-31", 31, "2026-03-31", "2026-04-30")]
+    [InlineData("2028-02-29", 30, "2028-02-29", "2028-03-30")]
+    [InlineData("2026-01-05", 29, "2025-12-29", "2026-01-29")]
+    [InlineData("2026-01-05", 99, "2025-12-31", "2026-01-31")]
+    [InlineData("2026-01-05", 0, "2026-01-01", "2026-02-01")]
+    public void AMonthWithoutTheResetDayStartsAgainOnItsLastDay(string now, int day, string start, string end)
+    {
+        static DateTime At(string text) => DateTime.ParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture);
+        Assert.Equal((At(start), At(end)), Allowance.Period(At(now).AddHours(23), day));
+    }
+
+    [Fact]
+    public void ThePaceCountsFromTheFirstDayThereIsACountFor()
+    {
+        var days = new Dictionary<string, double[]>
+        {
+            ["2026-11-19"] = [10e9, 0, 0, 0],
+            ["2026-11-20"] = [10e9, 0, 0, 0],
+            ["2026-11-21"] = [10e9, 0, 0, 0],
+        };
+        var now = new DateTime(2026, 11, 22);
+        Assert.StartsWith("On pace for about 300 of 100 GB", Allowance.Status(days, 100, 1, true, now)!.Pace(now), StringComparison.Ordinal);
+        // two days are not enough to go by
+        Assert.StartsWith("About ", Allowance.Status(days, 100, 1, true, now.AddDays(-1.5))!.Pace(now.AddDays(-1.5)), StringComparison.Ordinal);
+        // the PC was only off
+        days["2026-10-30"] = [1e9, 0, 0, 0];
+        Assert.StartsWith("On pace for about 43 of 100 GB", Allowance.Status(days, 100, 1, true, now)!.Pace(now), StringComparison.Ordinal);
+        // the provider's count has the days before
+        _ = days.Remove("2026-10-30");
+        UsageCorrection made = UsageCorrection.Create(days, 70, 1, true, now);
+        Assert.StartsWith("On pace for about 100 of 200 GB", Allowance.Status(days, 200, 1, true, now, made)!.Pace(now), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -77,7 +113,7 @@ public sealed class AllowanceTests : IDisposable
     public void TheMonthlyLineAndItsPaceShowTheAmountCut()
     {
         var t0 = new DateTime(2026, 11, 20, 12, 0, 0);
-        var days = new Dictionary<string, double[]> { ["2026-11-20"] = [1e9, 0, 0, 0, 0, 0] };
+        var days = new Dictionary<string, double[]> { ["2026-11-15"] = [1e9, 0, 0, 0, 0, 0] };
         AllowanceStatus s = Allowance.Status(days, 12.5, 15, true, t0)!;
         Assert.Contains(" of 12.5 GB used ", s.Text(12.5), StringComparison.Ordinal);
         Assert.Contains(" of 12.5 GB ", s.Pace(t0), StringComparison.Ordinal);

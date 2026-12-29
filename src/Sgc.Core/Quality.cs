@@ -23,7 +23,7 @@ public sealed record LegStats(int N, double Median, double Jitter, double Loss);
 /// <summary>'good', 'fair' or 'poor' for each figure of a leg by itself.</summary>
 public readonly record struct LegGrades(string Latency, string Jitter, string Loss);
 
-/// <summary>An outage: UTC ticks it started and ended, and 'internet' or 'local network'.</summary>
+/// <summary>An outage: UTC ticks it started and ended, and 'internet', 'local network' or 'not connected'.</summary>
 public sealed record Outage(long StartTicks, long EndTicks, string Kind);
 
 /// <summary>Connection quality arithmetic. Samples are @(UTC ticks, ms): -1 unanswered, -2 not measured.</summary>

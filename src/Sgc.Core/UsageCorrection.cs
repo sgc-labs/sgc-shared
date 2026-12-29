@@ -22,7 +22,7 @@ namespace Sgc.Core;
 /// <para>It is an offset, not a scale: the provider's figure is one number at one moment, which an offset matches exactly. It remembers
 /// what the meter had counted at that moment (<see cref="CountedBytes"/>), so the bytes counted later the same day are still added. The day
 /// records themselves are never changed.</para>
-/// <para>It is dropped at the next reset day, when the reset day changes, and when the network counted (<see cref="NetworkKey"/>) or
+/// <para>It is dropped at the next reset day, when another reset day moves the period's start, and when the network counted (<see cref="NetworkKey"/>) or
 /// whether the service's own bytes were counted (<see cref="CountService"/>) changes, since <see cref="CountedBytes"/> is only right for
 /// those.</para>
 /// </summary>
@@ -109,8 +109,8 @@ public sealed record UsageCorrection(DateTime PeriodStart, DateTime SetAt, doubl
     }
 
     /// <summary>
-    /// Reads what <see cref="ToJson"/> wrote; null for text that is damaged in any way (a negative figure, a period start after the 28th, a
-    /// set time outside its period, a missing network or service setting), so a damaged file means no correction rather than a wrong one.
+    /// Reads what <see cref="ToJson"/> wrote; null for text that is damaged in any way (a negative figure, a set time outside its period, a
+    /// missing network or service setting), so a damaged file means no correction rather than a wrong one.
     /// </summary>
     public static UsageCorrection? FromJson(string? text)
     {
@@ -144,8 +144,7 @@ public sealed record UsageCorrection(DateTime PeriodStart, DateTime SetAt, doubl
                 return null;
             }
             if (!double.IsFinite(provider) || provider < 0 || !double.IsFinite(counted) || counted < 0) { return null; }
-            // a period starts on a reset day (1 to 28), and a correction is made inside its own period
-            if (start.Day > 28 || start >= LastMonth || set < start || set >= start.AddMonths(1)) { return null; }
+            if (start >= LastMonth || set < start || set >= LatestEnd(start)) { return null; }
             return new UsageCorrection(start, set, provider, counted, nk.GetString() ?? string.Empty, cs.ValueKind == JsonValueKind.True);
         }
         // the last two: a text that is not whole characters
@@ -154,4 +153,8 @@ public sealed record UsageCorrection(DateTime PeriodStart, DateTime SetAt, doubl
             return null;
         }
     }
+
+    // a period that starts on a month's last day may be one of the 29th to the 31st, and end that late in the next month
+    private static DateTime LatestEnd(DateTime start) =>
+        start.AddDays(1).Day == 1 ? start.AddDays(1).AddMonths(1).AddDays(-1) : start.AddMonths(1);
 }
