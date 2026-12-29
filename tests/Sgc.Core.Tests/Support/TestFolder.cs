@@ -225,8 +225,8 @@ internal static class Host
     /// rename does not.</param>
     /// <param name="lookOnly">The batch oplock through a handle that may only look at the file, the most every account has on the helper's
     /// lock.</param>
-    /// <param name="alone">The read and handle oplock through a handle that reads the file or lists the folder and shares it with no one,
-    /// so that an open would be refused for that too.</param>
+    /// <param name="alone">The read and handle oplock through a handle that shares the file or folder with no one, so that an open would be
+    /// refused for that too. A file is held for reading and writing, as the helper holds its locks.</param>
     public static IDisposable HoldOplock(string path, bool readHandle = false, bool lookOnly = false,
         bool alone = false) => new OplockHolder(path, readHandle, lookOnly, alone);
 
@@ -258,8 +258,9 @@ internal static class Host
             IntPtr answer = Marshal.AllocHGlobal(AnswerBytes);   // never freed, for the same reason
             // REQUEST_OPLOCK_INPUT_BUFFER: version 1, 12 bytes, cache read and handle, a request
             byte[] ask = [1, 0, 12, 0, 3, 0, 0, 0, 1, 0, 0, 0];
-            using SafeFileHandle handle = NativeMethods.CreateFileW(path, alone ? Read : readHandle || lookOnly ? LookOnly : ReadWrite,
-                alone ? 0u : 7u, IntPtr.Zero, 3, Overlapped | 0x02000000, IntPtr.Zero);
+            uint access = alone && Directory.Exists(path) ? Read : !alone && (readHandle || lookOnly) ? LookOnly : ReadWrite;
+            using SafeFileHandle handle = NativeMethods.CreateFileW(path, access, alone ? 0u : 7u, IntPtr.Zero, 3,
+                Overlapped | 0x02000000, IntPtr.Zero);
             int error = Marshal.GetLastWin32Error();
             if (!handle.IsInvalid)
             {
