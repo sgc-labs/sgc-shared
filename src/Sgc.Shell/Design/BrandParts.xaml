@@ -91,7 +91,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="d:BottomBar">
                     <Border Style="{DynamicResource Brand.Style.FooterBar}" Padding="28,8">
-                        <shell:EdgeRow Gap="8" MinHeight="36">
+                        <shell:EdgeRow Gap="8" MinHeight="32">
                             <Grid>
                                 <!-- holds the last figure's room while there is none: the button's padding and edge round the same words -->
                                 <TextBlock x:Name="AKeep" Visibility="Hidden" Margin="12,4" TextWrapping="Wrap" Typography.NumeralAlignment="Tabular"
