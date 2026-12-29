@@ -25,14 +25,15 @@ public static partial class SafeFs
     internal const int StillHeld = 742;
 
     private static SafeFileHandle NtOpenRelative(SafeNode parent, string name, uint access, uint disposition, uint options,
-        byte[]? descriptor, string verb, uint share = ShareAll, string? at = null)
+        byte[]? descriptor, string verb, uint share = ShareAll, string? at = null, bool holdOnly = false)
     {
         RequirePlainName(name);
-        return NtOpen(NativeCall.OpenName, Live(parent), name, access, disposition, options, descriptor, verb, share, at ?? name);
+        return NtOpen(NativeCall.OpenName, Live(parent), name, access, disposition, options, descriptor, verb, share, at ?? name,
+            holdOnly: holdOnly);
     }
 
     private static SafeFileHandle NtOpen(NativeCall call, SafeFileHandle? parent, string name, uint access, uint disposition, uint options,
-        byte[]? descriptor, string verb, uint share, string what, int tries = HeldTries)
+        byte[]? descriptor, string verb, uint share, string what, int tries = HeldTries, bool holdOnly = false)
     {
         bool added = false;
         IntPtr nameBuffer = Marshal.StringToHGlobalUni(name);
@@ -74,8 +75,7 @@ public static partial class SafeFs
                         options | OptionCompleteIfOplocked, IntPtr.Zero, 0);
                 }
                 _ = Faults.Seen(handle);
-                // a success code: only reads and writes through such a handle wait for the holder (Microsoft Learn, "Breaking Oplocks")
-                if (status == OplockBreakInProgress && (access & ~Meta) == 0) { status = 0; }
+                if (IsOpenAnyway(status, access, holdOnly)) { status = 0; }
                 if (status != OplockBreakInProgress || left == 0) { break; }
                 handle.Dispose();
                 Thread.Sleep(HeldWait);
@@ -96,6 +96,13 @@ public static partial class SafeFs
             if (added) { parent!.DangerousRelease(); }
         }
     }
+
+    /// <summary>
+    /// Whether an open that met an oplock can be used at once. Windows answers with a success code. Reading, writing, deleting and renaming
+    /// through the handle can wait for the holder (Microsoft Learn, "Breaking Oplocks"); looking at properties, holding and closing do not.
+    /// </summary>
+    internal static bool IsOpenAnyway(int status, uint access, bool holdOnly) =>
+        status == OplockBreakInProgress && (holdOnly || (access & ~Meta) == 0);
 
     /// <summary>
     /// Makes one call that deletes, renames or sets permissions. Such a call waits for the holder of an oplock, though the open before it

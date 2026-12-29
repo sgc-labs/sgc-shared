@@ -83,7 +83,7 @@ A button that comes with a refusal is made by the app's side (`ElevatedFix`), fr
 ## One helper at a time
 The helper holds `support\helper.lock` in its own folder until it ends. A second helper that cannot have it within about a second answers `busy` and changes nothing. A `Global\` mutex would not do: any account could make one of that name first and keep every helper out.
 
-Other accounts may look at the lock file's properties but not open it for data, so they cannot hold it closed. A folder that fails the check always ends the helper with 2, and so does a lock that cannot be made in a run from the app. In the installer's runs a lock that cannot be made changes nothing and ends with 0, or with 1 for a named step.
+Other accounts may look at the lock file's properties but not open it for data, so they cannot hold it closed. A program that looks may ask Windows to be told before the file is opened for more than its attributes (an oplock). The helper does not wait for its answer to take the lock, because it never reads or writes the file. A folder that fails the check always ends the helper with 2, and so does a lock that cannot be made in a run from the app. In the installer's runs a lock that cannot be made changes nothing and ends with 0, or with 1 for a named step.
 
 ## Rules
 - **One operation, then exit.** The helper trusts nothing from the pipe that it can check itself.
@@ -129,7 +129,7 @@ A short record of what the helper did, for a person to send to whoever helps the
 
 **Size.** At most 32 KB, about 50 runs. The oldest runs are dropped whole, and never the newest line. The file is written after each event, so a run that was killed leaves its trail. A write that fails turns the log off for that run and never stops the operation.
 
-**Two writers.** The running helper and one refused as busy may both write. Each line is added under `support\support.lock`. A helper that cannot have that within about a second drops the line. Another account that holds that file on purpose can keep lines out.
+**Two writers.** The running helper and one refused as busy may both write. Each line is added under `support\support.lock`. A helper that cannot have that within about a second drops the line. Other accounts may not open that file for data either.
 
 What an app adds to the file the person saves is on the app's own page.
 
