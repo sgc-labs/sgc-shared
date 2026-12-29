@@ -18,8 +18,7 @@ namespace Sgc.Core;
 internal static class FrameworkNumber
 {
     /// <summary>
-    /// The .NET Framework rounds a double to 15 significant digits before formatting, rounds halves away from zero, and never prints
-    /// "-0.0". Converting to decimal first gives the same 15 digits.
+    /// The .NET Framework rounds a double to 15 significant digits first, halves away from zero, and never prints "-0.0".
     /// </summary>
     public static string Format(double value, string format, IFormatProvider provider)
     {
@@ -31,15 +30,14 @@ internal static class FrameworkNumber
     }
 
     /// <summary>
-    /// A double as a decimal of 15 significant digits (a typed 2.3 is 2.3). .NET 11 converts exactly (2.2999999999999998), so the digits
-    /// are taken from the text instead. The caller keeps the value below 7.9e28.
+    /// To 15 significant digits: a typed 2.3 is 2.3. .NET 11 converts exactly (2.2999999999999998), so the digits come from the text. The
+    /// caller keeps the value below 7.9e28.
     /// </summary>
     public static decimal ToDecimal(double value)
         => decimal.Parse(value.ToString("E14", CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture);
 
     /// <summary>
-    /// double.TryParse as the .NET Framework has it: a number too large fails instead of becoming infinity, and only the exact words NaN,
-    /// Infinity and -Infinity give those values.
+    /// A number too large fails instead of becoming infinity, and only the exact words NaN, Infinity and -Infinity give those values.
     /// </summary>
     public static bool TryParseDouble(string? text, NumberStyles styles, out double value)
     {

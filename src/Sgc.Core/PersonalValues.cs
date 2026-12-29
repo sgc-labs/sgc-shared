@@ -15,14 +15,13 @@ using Microsoft.Win32;
 namespace Sgc.Core;
 
 /// <summary>
-/// Values an app keeps in the user's own part of the registry: one key and the value names in it. A full uninstall
-/// (<see cref="ElevatedUninstallJob"/>) removes exactly these.
+/// Values an app keeps in the user's own part of the registry, all in one key. A full uninstall (<see cref="ElevatedUninstallJob"/>)
+/// removes exactly these.
 /// </summary>
 public sealed class PersonalValues
 {
     private readonly string[] _names;
 
-    /// <summary>Names values in a key under the user's own part of the registry.</summary>
     /// <param name="keyPath">At least two levels below <c>Software</c>, as in <c>Software\Maker\App</c>. The key and its parent are deleted
     /// once empty.</param>
     public PersonalValues(string keyPath, params string[] names)
@@ -41,18 +40,16 @@ public sealed class PersonalValues
         (KeyPath, _names) = (keyPath, [.. names]);
     }
 
-    /// <summary>The key.</summary>
     public string KeyPath { get; }
 
-    /// <summary>The values' names.</summary>
     public IReadOnlyList<string> Names => _names;
 
     /// <summary>
-    /// Takes the values away from every account whose registry is loaded under <paramref name="users"/> (HKEY_USERS: the accounts signed in
-    /// at that moment), then the key and the one above it where nothing is left in them. An account whose keys cannot be opened is passed
-    /// over, and no registry link is followed. Never throws.
+    /// Removes the values from every account whose registry is loaded under <paramref name="users"/> (HKEY_USERS: the accounts signed in
+    /// now), then the key and the one above it where nothing is left in them. An account whose keys cannot be opened is passed over, and no
+    /// registry link is followed. Never throws.
     /// </summary>
-    /// <returns>How many accounts had any of them taken away.</returns>
+    /// <returns>How many accounts had any of them.</returns>
     public int RemoveFromLoadedAccounts(RegistryKey users)
     {
         ArgumentNullException.ThrowIfNull(users);

@@ -16,8 +16,8 @@ namespace Sgc.Core;
 
 /// <summary>
 /// The per-person file that remembers where an app's windows were, and its removal with what an update left beside it.
-/// <c>Sgc.Shell.Placement</c> writes it; the setup program deletes it on uninstall (its .NET Framework 4.8 build compiles this file in, see
-/// Sgc.Setup.csproj). In local, not roaming, app data, because a screen layout belongs to one PC.
+/// <c>Sgc.Shell.Placement</c> writes it; the setup program, whose .NET Framework 4.8 build compiles this file in, deletes it on uninstall.
+/// In local, not roaming, app data, because a screen layout belongs to one PC.
 /// </summary>
 public static class WindowPlacesFile
 {
@@ -26,9 +26,7 @@ public static class WindowPlacesFile
     // the names UpdateFolder gives, which this file's .NET Framework build does not have
     private const string Updates = "Updates", UpdateGoingOn = "busy";
 
-    /// <summary>
-    /// The file, for the person running this process, or null when Windows gives no full path for their local data folder.
-    /// </summary>
+    /// <summary>For the person running this process; null when Windows gives no full path for their local data folder.</summary>
     /// <param name="app">The app's name, which is its folder's name.</param>
     public static string? PathFor(string app)
     {
@@ -37,8 +35,7 @@ public static class WindowPlacesFile
         return IsProfileFolder(localAppData) ? PathIn(localAppData, app) : null;
     }
 
-    /// <summary>The file, under a profile's local data folder.</summary>
-    /// <param name="localAppData">That folder: a full path, never one taken from the current folder.</param>
+    /// <param name="localAppData">A profile's local data folder: a full path, never one taken from the current folder.</param>
     /// <param name="app">The app's name.</param>
     public static string PathIn(string localAppData, string app)
     {
@@ -47,13 +44,12 @@ public static class WindowPlacesFile
         return Path.Combine(localAppData, Family, app, Name);
     }
 
-    /// <summary>The name a save is written under before it takes the file's place.</summary>
-    /// <param name="path">The file.</param>
+    /// <summary>A save is written under this name before it takes the file's place.</summary>
     public static string Unfinished(string path) => path + ".tmp";
 
     /// <summary>
-    /// Deletes the current person's file, and its folders once empty. Never throws. Like <see cref="VelopackLeftovers"/>, it acts only with
-    /// that person's own rights: run as SYSTEM or administrator, it leaves everything.
+    /// Deletes the current person's file, and its folders once empty. Never throws. It acts only with that person's own rights, like
+    /// <see cref="VelopackLeftovers"/>: run as SYSTEM or administrator, it leaves everything.
     /// </summary>
     public static void RemoveForThisPerson(string app, Action<string> log)
     {
@@ -71,8 +67,8 @@ public static class WindowPlacesFile
     }
 
     /// <summary>
-    /// Deletes the file under <paramref name="localAppData"/> (the person's local app data folder), and its folders once empty. A link on
-    /// the way is left as it is. Never throws.
+    /// Deletes the file under the person's local app data folder, and its folders once empty. A link on the way is left as it is. Never
+    /// throws.
     /// </summary>
     public static void RemoveFrom(string localAppData, string app, Action<string> log)
     {
@@ -115,8 +111,7 @@ public static class WindowPlacesFile
     }
 
     /// <summary>
-    /// What a one-step update left: setup files in folders named as it names them, never through a link. A setup still running from there
-    /// stays.
+    /// Setup files in folders named as a one-step update names them, never through a link. A setup still running from there stays.
     /// </summary>
     private static void RemoveUpdates(string updates, Action<string> log)
     {

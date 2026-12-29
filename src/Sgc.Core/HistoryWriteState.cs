@@ -13,7 +13,7 @@
 
 namespace Sgc.Core;
 
-/// <summary>The number of the newest history save swapped into place, shared and locked on by every save to one file.</summary>
+/// <summary>Shared and locked on by every save to one file.</summary>
 public sealed class HistoryWriteState
 {
     /// <summary>The number of the newest save that has been swapped in; 0 before any.</summary>

@@ -17,23 +17,20 @@ using Microsoft.Win32;
 
 namespace Sgc.Core;
 
-/// <summary>What came of changing when the PC goes to sleep.</summary>
 public enum KeepAwakeResult
 {
-    /// <summary>It is as it was asked to be.</summary>
     Done,
 
     /// <summary>An organisation sets the time, so nothing was changed.</summary>
     SetByOrganisation,
 
-    /// <summary>Windows did not change it.</summary>
     Failed,
 }
 
 /// <summary>
-/// Keeps the PC from going to sleep by itself while it is plugged in, and puts back the time it had. This is the setting of the power plan
-/// itself, so it holds with the app closed. On battery, and for the screen, nothing changes. Every signed-in account may change a power
-/// plan (Microsoft Learn, "Administrator Overrides"), so an app and its setup do this as the person, never as an administrator.
+/// Keeps the PC from going to sleep by itself while it is plugged in, and puts back the time it had. This is the power plan's own setting,
+/// so it holds with the app closed; on battery, and for the screen, nothing changes. Every signed-in account may change a power plan
+/// (Microsoft Learn, "Administrator Overrides"), so an app and its setup do this as the person, never as an administrator.
 /// </summary>
 /// <remarks>The time before is noted in the person's own registry, one value for each plan it was changed in.</remarks>
 public sealed class KeepAwake
@@ -44,7 +41,6 @@ public sealed class KeepAwake
     private readonly IPowerPlans _plans;
     private readonly RegistryKey _person;
 
-    /// <summary>For the account this runs as.</summary>
     /// <param name="keyPath">A key of the app's own for the notes and nothing else, as in <c>Software\Maker\App\SleepBefore</c>. It is
     /// deleted once empty, and so are the app's and the maker's keys above it.</param>
     public KeepAwake(string keyPath) : this(keyPath, new WindowsPowerPlans(), Registry.CurrentUser) { }
@@ -60,9 +56,7 @@ public sealed class KeepAwake
         (_notes, _plans, _person) = (keyPath, plans, person);
     }
 
-    /// <summary>
-    /// How long the PC waits before it goes to sleep while plugged in: zero when it never does, null when Windows does not say.
-    /// </summary>
+    /// <summary>While plugged in: zero when the PC never goes to sleep, null when Windows does not say.</summary>
     public TimeSpan? SleepsAfter
     {
         get
@@ -72,7 +66,7 @@ public sealed class KeepAwake
         }
     }
 
-    /// <summary>Whether it never does because of <see cref="Take"/>, so that <see cref="PutBack"/> has something to put back.</summary>
+    /// <summary>The PC never sleeps because of <see cref="Take"/>, so <see cref="PutBack"/> has something to put back.</summary>
     public bool IsTaken
     {
         get
@@ -87,7 +81,7 @@ public sealed class KeepAwake
         }
     }
 
-    /// <summary>Whether an organisation sets the time, so that nothing here can change it.</summary>
+    /// <summary>An organisation sets the time, so nothing here can change it.</summary>
     public bool IsSetByOrganisation => _plans.IsSetByOrganisation();
 
     /// <summary>Has the plan in use never put the PC to sleep while it is plugged in. The time it had is noted first.</summary>
@@ -114,7 +108,7 @@ public sealed class KeepAwake
         return KeepAwakeResult.Failed;
     }
 
-    // Through the key itself: a link above it would lead to where PutBack does not look.
+    // through the key itself: a link above it would lead to where PutBack does not look
     private bool Note(Guid plan, uint seconds)
     {
         RegistryKey? notes = UnlinkedKeys.Open(_person, _notes);
@@ -133,12 +127,12 @@ public sealed class KeepAwake
     }
 
     /// <summary>
-    /// Puts each noted time back where the PC still never sleeps, and drops the note. Any other time was chosen since, so it stays. Which
-    /// plan is in use never changes. A note whose time could not be put back is kept.
+    /// Puts each noted time back where the PC still never sleeps, and drops the note. Any other time was chosen since, so it stays. The
+    /// plan in use never changes. A note whose time could not be put back is kept.
     /// </summary>
     public KeepAwakeResult PutBack() => PutBack(null);
 
-    // Of one plan alone, or of all.
+    // null for all plans
     private KeepAwakeResult PutBack(string? only)
     {
         try
@@ -183,30 +177,29 @@ public sealed class KeepAwake
         e is Win32Exception or IOException or UnauthorizedAccessException or System.Security.SecurityException;
 }
 
-/// <summary>Windows' power plans, as far as <see cref="KeepAwake"/> needs them.</summary>
+/// <summary>As much of Windows' power plans as <see cref="KeepAwake"/> needs.</summary>
 internal interface IPowerPlans
 {
-    /// <summary>The plan in use.</summary>
     /// <exception cref="Win32Exception">Windows does not say.</exception>
     Guid Active();
 
-    /// <summary>Whether a policy sets when the PC goes to sleep while plugged in.</summary>
+    /// <summary>By a policy, while plugged in.</summary>
     bool IsSetByOrganisation();
 
-    /// <summary>After how many seconds the PC goes to sleep while plugged in, 0 for never; null when there is no such plan.</summary>
+    /// <summary>The seconds until the PC goes to sleep while plugged in, 0 for never; null when there is no such plan.</summary>
     /// <exception cref="Win32Exception">Windows does not say.</exception>
     uint? Read(Guid plan);
 
-    /// <summary>Changes that time in the plan. <see cref="Apply"/> has Windows go by it.</summary>
+    /// <summary>Changes that time. <see cref="Apply"/> has Windows go by it.</summary>
     /// <exception cref="Win32Exception">Windows did not change it.</exception>
     void Write(Guid plan, uint seconds);
 
-    /// <summary>Has Windows go by the plan as it is now, when it is the one in use. Another is left alone.</summary>
+    /// <summary>Has Windows go by the plan as it is now, when it is the one in use.</summary>
     /// <exception cref="Win32Exception">Windows did not.</exception>
     void Apply(Guid plan);
 }
 
-/// <summary>The real ones (Microsoft Learn, "Power Management Functions").</summary>
+/// <summary>Microsoft Learn, "Power Management Functions".</summary>
 internal sealed class WindowsPowerPlans : IPowerPlans
 {
     private const int FileNotFound = 2, DisabledByPolicy = 1260;

@@ -16,31 +16,26 @@ namespace Sgc.Core;
 
 /// <summary>
 /// Whether the app's account can approve its own elevation. A standard account must enter another administrator's credentials, and the
-/// helper refuses to run as that account: it acts only for the account that started it. Saying so before the prompt beats a prompt that
-/// ends in "did not answer". Administrator protection ends the same way (<see cref="AdministratorProtectionOn()"/>).
+/// helper acts only for the account that started it. Saying so before the prompt beats a prompt that ends in "did not answer".
+/// Administrator protection ends the same way.
 /// </summary>
 public static class WindowsElevation
 {
-    /// <summary>
-    /// False for a standard account, whose token is neither elevated nor the limited half of an administrator's pair. True when Windows
-    /// will not say: the prompt then decides.
-    /// </summary>
+    /// <summary>False for a standard account. True when Windows will not say: the prompt then decides.</summary>
     public static bool CanApproveItself() => CanApproveItself(ProcessToken.OfThisProcess());
 
-    /// <summary>
-    /// The rule alone; null when Windows would not say. No tuple here: the setup's .NET Framework build takes this file, and .NET Framework
-    /// 4.6.2 has no <c>ValueTuple</c>.
-    /// </summary>
+    /// <param name="token">Null when Windows would not say. No tuple: the setup's .NET Framework build takes this file, and .NET Framework
+    /// 4.6.2 has no <c>ValueTuple</c>.</param>
     internal static bool CanApproveItself(ProcessToken? token) => token is not { } t || t.CanApproveItself;
 
     /// <summary>
-    /// True when Windows' administrator protection is on: approval runs the elevated program as a separate system-managed account
-    /// (<c>ADMIN_</c> plus the person's name), which the helper refuses. Reads <c>TypeOfAdminApprovalMode</c> = 2; a change shows here at
-    /// once but reaches Windows only after a restart. False when the value is missing or unreadable: the prompt then decides.
+    /// With Windows' administrator protection on, approval runs the elevated program as a separate system-managed account (<c>ADMIN_</c>
+    /// plus the person's name), which the helper refuses. A change shows here at once but reaches Windows only after a restart. False when
+    /// the value is missing or unreadable: the prompt then decides.
     /// </summary>
     public static bool AdministratorProtectionOn() => AdministratorProtectionOn(ReadTypeOfAdminApprovalMode());
 
-    /// <summary>The rule alone: the policy's value, or null when it is missing or could not be read.</summary>
+    /// <param name="typeOfAdminApprovalMode">The policy's value; null when it is missing or could not be read.</param>
     internal static bool AdministratorProtectionOn(int? typeOfAdminApprovalMode) =>
         typeOfAdminApprovalMode == AdminApprovalModeWithAdministratorProtection;
 

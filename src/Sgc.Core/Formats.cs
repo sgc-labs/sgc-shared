@@ -14,13 +14,12 @@ using System.Globalization;
 
 namespace Sgc.Core;
 
-/// <summary>The text helpers both apps share. Numbers are written in the current culture.</summary>
+/// <summary>Numbers as text, in the current culture.</summary>
 public static class Formats
 {
     /// <summary>
-    /// Bytes a second in the chosen unit, 'MB/s' and 'KB/s' in any case; anything else is megabits a second. In Automatic it is the
-    /// family's middle unit, for a figure with no stepping of its own, such as an alert level (<see cref="RateFigure"/> writes the stepped
-    /// ones).
+    /// Bytes a second in the chosen unit: 'MB/s' and 'KB/s' in any case, anything else is megabits a second. Automatic takes the middle
+    /// unit, for a figure with no stepping of its own, such as an alert level (<see cref="RateFigure"/> writes the stepped ones).
     /// </summary>
     public static double ConvertRate(double bytesPerSec, string? unit)
     {
@@ -30,7 +29,7 @@ public static class Formats
         return bytesPerSec * 8 / 1e6;
     }
 
-    /// <summary>A day of the month as a sentence says it: "1st", "12th", "23rd".</summary>
+    /// <summary>"1st", "12th", "23rd".</summary>
     public static string DayOfMonth(int day) => day.ToString(CultureInfo.InvariantCulture) + (day switch
     {
         1 or 21 or 31 => "st",
@@ -39,17 +38,14 @@ public static class Formats
         _ => "th",
     });
 
-    /// <summary>A rate: no decimals from 100 up, one below.</summary>
+    /// <summary>No decimals from 100 up, one below.</summary>
     public static string FormatRate(double bytesPerSec, string? unit)
     {
         double v = ConvertRate(bytesPerSec, unit);
         return v >= 100 ? N(v, "N0") : N(v, "N1");
     }
 
-    /// <summary>
-    /// A small rate that would show as 0.0 gets three decimals,
-    /// and '&lt;0.001' below that.
-    /// </summary>
+    /// <summary>A small rate that would show as 0.0 gets three decimals, and '&lt;0.001' below that.</summary>
     public static string FormatRateFine(double bytesPerSec, string? unit)
     {
         double v = ConvertRate(bytesPerSec, unit);
@@ -59,8 +55,8 @@ public static class Formats
     }
 
     /// <summary>
-    /// Bytes as GB, MB or KB (decimal units), to three significant figures with no trailing zero: "12.9 GB", "940 MB", "4.62 MB". Digits
-    /// that do not show are dropped, not rounded, as StrFormatByteSizeEx can: "999 MB" never becomes "1,000 MB".
+    /// GB, MB or KB (decimal units), to three significant figures with no trailing zero: "12.9 GB", "940 MB". Digits that do not show are
+    /// dropped, not rounded: "999 MB" never becomes "1,000 MB".
     /// </summary>
     public static string FormatTotal(double bytes)
     {
@@ -78,7 +74,7 @@ public static class Formats
     {
         CultureInfo culture = CultureInfo.CurrentCulture;
         if (seconds >= 3600 && seconds % 3600 == 0) { return string.Format(culture, "{0} h", seconds / 3600); }
-        // a whole number, so the long prints as PowerShell prints the double (and -0 prints as 0)
+        // a whole number: -0 prints as 0
         return string.Format(culture, "{0} min", (long)Math.Ceiling(seconds / 60.0));
     }
 
@@ -90,7 +86,7 @@ public static class Formats
         return string.Format(CultureInfo.CurrentCulture, "{0:N0} {1}", n, many);
     }
 
-    /// <summary>A graph's ceiling, with fewer decimals the larger it is; tiny ones keep up to five.</summary>
+    /// <summary>A graph's ceiling: fewer decimals the larger it is, up to five for tiny ones.</summary>
     public static string FormatScale(double v)
     {
         if (v >= 10) { return N(v, "N0"); }
@@ -101,8 +97,8 @@ public static class Formats
     }
 
     /// <summary>
-    /// A user-set amount in GB, truncated rather than rounded so a notice never names a figure above the usage it is compared with. Two
-    /// decimals from 1 GB, four below, and up to ten when it would truncate to 0.
+    /// A user-set amount in GB, truncated so a notice never names a figure above the usage it is compared with. Two decimals from 1 GB,
+    /// four below, and up to ten when it would truncate to 0.
     /// </summary>
     public static string FormatAmount(double v)
     {
