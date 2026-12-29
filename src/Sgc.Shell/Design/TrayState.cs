@@ -11,6 +11,7 @@
 // such a combination shall include the source code for the parts of those libraries used
 // as well as that of the covered work.
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using Sgc.Core;
@@ -36,6 +37,11 @@ public sealed class TrayState : Separator
         DependencyProperty.Register(nameof(Words), typeof(string), typeof(TrayState),
             new PropertyMetadata(string.Empty, null, BrandParts.Words));
 
+    /// <summary>What to do about the state, under it; nothing when it is empty.</summary>
+    public static readonly DependencyProperty AdviceProperty =
+        DependencyProperty.Register(nameof(Advice), typeof(string), typeof(TrayState),
+            new PropertyMetadata(string.Empty, null, BrandParts.Words));
+
     /// <summary>Which shape stands before the words.</summary>
     public SummaryLevel Level
     {
@@ -57,6 +63,27 @@ public sealed class TrayState : Separator
         set => SetValue(WordsProperty, value);
     }
 
+    /// <summary>What to do about the state, under it; nothing when it is empty.</summary>
+    public string Advice
+    {
+        get => (string)GetValue(AdviceProperty);
+        set => SetValue(AdviceProperty, value);
+    }
+
+    /// <summary>
+    /// Puts the row on top of a menu and the state in the menu's name: a screen reader says the name as the menu opens, and the arrow keys
+    /// pass the row by.
+    /// </summary>
+    /// <param name="menu">The menu, already named.</param>
+    public void Head(ContextMenu menu)
+    {
+        ArgumentNullException.ThrowIfNull(menu);
+        menu.Items.Insert(0, this);
+        AutomationProperties.SetName(menu, AutomationProperties.GetName(menu) + ", " + Spoken);
+    }
+
+    private string Spoken => Advice.Length > 0 ? Words + ". " + Advice : Words;
+
     /// <summary>Creates the row with its own look.</summary>
     public TrayState() => Style = BrandParts.Style("TrayState");
 
@@ -69,7 +96,7 @@ public sealed class TrayState : Separator
 
         protected override string GetClassNameCore() => nameof(TrayState);
 
-        protected override string GetNameCore() => ((TrayState)Owner).Words;
+        protected override string GetNameCore() => ((TrayState)Owner).Spoken;
 
         protected override bool IsEnabledCore() => true;   // the menu switches a separator off; words are not dimmed
 
