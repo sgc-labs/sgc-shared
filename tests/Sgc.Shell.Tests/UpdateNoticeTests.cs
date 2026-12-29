@@ -149,6 +149,16 @@ public sealed class UpdateNoticeTests
         Assert.True(Sta.Until(() => told.Stand.Update.Step == UpdateStep.Found));
     });
 
+    [Theory]
+    [InlineData(200, 500)]
+    [InlineData(500, 500)]
+    [InlineData(900, 900)]
+    public void ASlowerDoubleClickSetInWindowsIsWaitedFor(uint set, int waits)
+    {
+        Assert.Equal(TimeSpan.FromMilliseconds(waits), UpdateNotice.SettleFor(set));
+        Assert.True(UpdateNotice.SettleTime >= TimeSpan.FromMilliseconds(500));
+    }
+
     [Fact]
     public void ALinkThatIsNoLongerOfferedDoesNothing() => Sta.Run(() =>
     {
