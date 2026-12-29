@@ -75,9 +75,10 @@ public sealed class BrandPolishTests
     /// the keyboard on it), as the input system does.</summary>
     private static void SetReadOnly(UIElement element, string keyField, bool value)
     {
-        System.Reflection.FieldInfo field = typeof(UIElement).GetField(keyField,
+        Type holder = keyField == "IsPressedPropertyKey" ? typeof(System.Windows.Controls.Primitives.ButtonBase) : typeof(UIElement);
+        System.Reflection.FieldInfo field = holder.GetField(keyField,
             System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
-            ?? throw new InvalidOperationException(keyField + " is not on UIElement in this version of WPF");
+            ?? throw new InvalidOperationException($"{keyField} is not on {holder.Name} in this version of WPF");
         element.SetValue((DependencyPropertyKey)field.GetValue(null)!, value);
     }
 

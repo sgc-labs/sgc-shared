@@ -856,7 +856,7 @@
     <!-- a number in a card's row, before its unit and the row's switch -->
     <Style x:Key="Brand.Style.NumberBox.InRow" TargetType="TextBox" BasedOn="{StaticResource Brand.Style.TextBox}">
         <Setter Property="shell:TextScale.MinHeight" Value="32" />
-        <Setter Property="shell:TextScale.Width" Value="96" />
+        <Setter Property="shell:TextScale.Width" Value="80" />
         <Setter Property="TextAlignment" Value="Right" />
     </Style>
 
