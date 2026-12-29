@@ -21,7 +21,7 @@ namespace Sgc.Shell;
 /// <summary>
 /// Makes a window dropped near another window of the family, or near an edge of its screen, move itself flush against it (DESIGN_SYSTEM.md
 /// section 5). Set <c>shell:WindowSnap.Snaps="True"</c> in XAML beside <c>Placement.Remembers</c>. Nothing is resized, and dragging one
-/// window never moves another.
+/// window never moves another. While it is in hand and near, a line stands on the two edges that will meet (<see cref="EdgeLines"/>).
 /// </summary>
 /// <remarks>
 /// The snap runs once, when the person lets go of a move by mouse or keyboard, after <see cref="ScreenFollower"/> has fitted the window to
@@ -37,7 +37,7 @@ public static class WindowSnap
         "Snaps", typeof(bool), typeof(WindowSnap), new PropertyMetadata(false, OnSnapsChanged));
 
     /// <summary>How near an edge must be, in device-independent pixels.</summary>
-    internal const double Reach = 10;
+    internal const double Reach = 20;
 
     /// <summary>The mark. Every version of every app must use this same name to be seen by the others.</summary>
     internal const string Mark = "SgcLabs.Window";
@@ -119,6 +119,45 @@ public static class WindowSnap
         int lower = stacked ?? (next is { } b ? LineUp(down, b.Top, high, reach) : null) ?? ToEdge(down, high, reach) ?? 0;
         return dropped.At(dropped.Left + right, dropped.Top + lower);
     }
+
+    /// <summary>A side of the window in hand.</summary>
+    internal enum Side { Left, Top, Right, Bottom }
+
+    /// <summary>Two edges that will meet.</summary>
+    /// <param name="Side">The side of the window in hand.</param>
+    /// <param name="With">The frame of the window it meets there, or null for the edge of the screen.</param>
+    internal readonly record struct Meeting(Side Side, PixelRect? With);
+
+    /// <summary>The side of a neighbour that this side comes against.</summary>
+    internal static Side Facing(Side side) => (Side)(((int)side + 2) % 4);
+
+    /// <summary>Which edges meet once a window is at <paramref name="place"/>, where <see cref="Settle"/> put it.</summary>
+    internal static IReadOnlyList<Meeting> Meetings(PixelRect place, PixelRect area, IReadOnlyList<PixelRect> neighbours)
+    {
+        List<Meeting> found = [];
+        foreach (Side side in (Side[])[Side.Left, Side.Top, Side.Right, Side.Bottom])
+        {
+            bool sideways = side is Side.Left or Side.Right;
+            List<PixelRect> met = [.. neighbours.Where(n => EdgeOf(n, Facing(side)) == EdgeOf(place, side)
+                && Shared(Beside(place), Beside(n)) > 0)];
+            if (met.Count > 0) { found.Add(new Meeting(side, met[0])); }
+            else if (EdgeOf(area, side) == EdgeOf(place, side)) { found.Add(new Meeting(side, null)); }
+
+            Line Beside(PixelRect of) => sideways ? new Line(of.Top, of.Bottom) : new Line(of.Left, of.Right);
+        }
+        return found;
+    }
+
+    private static int EdgeOf(PixelRect of, Side side) => side switch
+    {
+        Side.Left => of.Left,
+        Side.Top => of.Top,
+        Side.Right => of.Right,
+        _ => of.Bottom,
+    };
+
+    /// <summary>For the tests: where the lines on show for this window are.</summary>
+    internal static IEnumerable<PixelRect> LinesOf(Window window) => (window.GetValue(WatcherProperty) as Watcher)?.Lines ?? [];
 
     /// <summary>
     /// Whether Windows Snap or FancyZones placed the window. Windows says so of its own (IsWindowArranged, Windows 10 version 1903 and
@@ -267,6 +306,7 @@ public static class WindowSnap
         private const int Moving = 0x0216;
 
         private readonly Window _window;
+        private readonly EdgeLines _lines;
         private HwndSource? _source;
         private IntPtr _handle;
         private bool _on;
@@ -274,19 +314,24 @@ public static class WindowSnap
         // the person has moved the window since they took hold of it: sizing it sends another message, and a click on the title bar none
         private bool _carried;
         private PixelRect _taken;   // where it was when they took hold of it
+        private (IntPtr Screen, IReadOnlyList<PixelRect> Frames)? _near;   // looked for once for each screen it is carried over
 
         internal Watcher(Window window)
         {
             _window = window;
+            _lines = new EdgeLines(window);
             window.SourceInitialized += (_, _) => Attach();
             window.Closed += (_, _) => Detach();
             ScreenFollower.Of(window).Dropped += OnDropped;
             Attach();
         }
 
+        internal IEnumerable<PixelRect> Lines => _lines.Places;
+
         internal void Turn(bool on)
         {
             _on = on;
+            if (!on) { _lines.End(); }
             if (_handle == IntPtr.Zero) { return; }
             if (on) { _ = NativeMethods.SetProp(_handle, Mark, 1); }
             else { _ = NativeMethods.RemoveProp(_handle, Mark); }
@@ -308,19 +353,49 @@ public static class WindowSnap
             // before the window is gone (Microsoft Learn, SetProp)
             if (_handle != IntPtr.Zero) { _ = NativeMethods.RemoveProp(_handle, Mark); }
             _source?.RemoveHook(Hook);
+            _lines.End();
             ComponentDispatcher.ThreadFilterMessage -= KeepAltQuiet;
             (_source, _handle, _on) = (null, IntPtr.Zero, false);
         }
 
         private IntPtr Hook(IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
         {
-            if (message == EnterSizeMove) { (_carried, _taken) = (false, Outer(window) ?? default); }
-            else if (message == Moving) { _carried = true; }
+            if (message == EnterSizeMove) { (_carried, _taken, _near) = (false, Outer(window) ?? default, null); }
+            else if (message == Moving)
+            {
+                _carried = true;
+                ShowLines(Marshal.PtrToStructure<PixelRect>(lParam));   // where it is about to be (Microsoft Learn, WM_MOVING)
+            }
             else if (_endingAlt && message == SystemCommand && (wParam.ToInt64() & 0xFFF0) == KeyMenu) { handled = true; }
             return IntPtr.Zero;
         }
 
+        private double Scale => VisualTreeHelper.GetDpi(_window).DpiScaleX;
+
+        /// <summary>A line where the window meets something if let go of at <paramref name="outer"/>, and none elsewhere.</summary>
+        private void ShowLines(PixelRect outer)
+        {
+            PixelRect seen = Seen(outer, HiddenBorder.Of(_handle));
+            if (!_on || OffKeyHeld() || _window.WindowState != WindowState.Normal || PlacedByOthers(_handle)
+                || (s_testArea ?? AreaOf)(_handle) is not { } area)
+            {
+                _lines.LetGo(seen);
+                return;
+            }
+            IntPtr screen = NativeMethods.MonitorFromWindow(_handle, NearestScreen);
+            if (_near?.Screen != screen) { _near = (screen, Neighbours(_handle)); }
+            IReadOnlyList<PixelRect> near = _near.Value.Frames;
+            PixelRect place = Settle(seen, area, near, (int)Math.Round(Reach * Scale));
+            _lines.Show(seen, area, Meetings(place, area, near), Scale);
+        }
+
         private void OnDropped()
+        {
+            Drop();
+            _lines.LetGo(SeenFrame(_handle));
+        }
+
+        private void Drop()
         {
             bool carried = _carried;
             _carried = false;
@@ -368,7 +443,7 @@ public static class WindowSnap
             if (Outer(_handle) is not { } outer || (s_testArea ?? AreaOf)(_handle) is not { } area) { return; }
             HiddenBorder border = HiddenBorder.Of(_handle);
             PixelRect seen = Seen(outer, border);
-            PixelRect place = Settle(seen, area, Neighbours(_handle), (int)Math.Round(Reach * VisualTreeHelper.GetDpi(_window).DpiScaleX));
+            PixelRect place = Settle(seen, area, Neighbours(_handle), (int)Math.Round(Reach * Scale));
             if (place != seen) { Placement.MoveTo(_handle, outer.At(place.Left - border.Left, place.Top - border.Top)); }
         }
     }

@@ -20,7 +20,7 @@
   </ItemGroup>
 
   <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
-    <Compile Remove="ElevatedFlow.cs;ProgressWindow.xaml.cs;ProgressHeadlines.cs;TrayIconPainter.cs;TrayLook.cs;TrayMarkSet.cs;TrayKeys.cs;TrayCardPlace.cs;TrayIconKeeper.cs;SingleInstance.cs;AppShell.cs;Placement.cs;WindowSnap.cs;WindowCorner.cs;NoticeLine.cs;Design\MoveWindowButton.cs;Design\DayBars.cs;Design\DayChart.cs;Design\TrafficChart.cs;Design\TrafficBars.cs;Design\LatencyLine.cs;Design\TimeStrip.cs;Design\SeriesKey.cs;Design\LimitBar.cs;Design\StatusCard.cs;Design\NoticeStrip.cs" />
+    <Compile Remove="ElevatedFlow.cs;ProgressWindow.xaml.cs;ProgressHeadlines.cs;TrayIconPainter.cs;TrayLook.cs;TrayMarkSet.cs;TrayKeys.cs;TrayCardPlace.cs;TrayIconKeeper.cs;SingleInstance.cs;AppShell.cs;Placement.cs;WindowSnap.cs;EdgeLines.cs;WindowCorner.cs;NoticeLine.cs;Design\MoveWindowButton.cs;Design\DayBars.cs;Design\DayChart.cs;Design\TrafficChart.cs;Design\TrafficBars.cs;Design\LatencyLine.cs;Design\TimeStrip.cs;Design\SeriesKey.cs;Design\LimitBar.cs;Design\StatusCard.cs;Design\NoticeStrip.cs" />
     <Page Remove="ProgressWindow.xaml;Design\DayChart.xaml;Design\TrafficParts.xaml" />
     <Compile Include="..\Sgc.Core\SummaryLevel.cs" Link="Core\SummaryLevel.cs" />
     <Compile Include="..\Sgc.Core\ProgressLine.cs" Link="Core\ProgressLine.cs" />
