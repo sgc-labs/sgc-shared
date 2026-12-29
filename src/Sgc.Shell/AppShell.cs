@@ -165,7 +165,10 @@ public sealed class AppShell<TWindow> : IDisposable
     /// </summary>
     public bool WindowOpen => _window is { } window && AppShell.IsOpen(window);
 
-    /// <summary>Windows is logging off or shutting down: never hold it up, so closing the window closes it.</summary>
+    /// <summary>
+    /// The session ends (<see cref="SessionEnd"/>): never hold it up, so closing the window closes it. Not at Windows' question, which may
+    /// come to nothing.
+    /// </summary>
     public void OnSessionEnding() => _exiting = true;
 
     /// <summary>Shows the window, restored and in front.</summary>

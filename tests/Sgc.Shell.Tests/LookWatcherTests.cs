@@ -34,6 +34,19 @@ public sealed class LookWatcherTests
         Assert.False(Sta.Until(() => calls > 2, TimeSpan.FromSeconds(2)));
     });
 
+    /// <summary>A screen that went away: a window left there is brought back by the app.</summary>
+    [Fact]
+    public void AChangedScreenIsToldToo() => Sta.Run(() =>
+    {
+        int calls = 0;
+        using LookWatcher watcher = new(System.Windows.Threading.Dispatcher.CurrentDispatcher, () => calls++);
+        const BindingFlags Hidden = BindingFlags.NonPublic | BindingFlags.Static;
+        object key = typeof(Microsoft.Win32.SystemEvents).GetField("s_onDisplaySettingsChangedEvent", Hidden)!.GetValue(null)!;
+        MethodInfo raise = typeof(Microsoft.Win32.SystemEvents).GetMethod("RaiseEvent", Hidden, [typeof(object), typeof(object[])])!;
+        _ = raise.Invoke(null, [key, new object?[] { null, EventArgs.Empty }]);   // as SystemEvents does at WM_DISPLAYCHANGE
+        Assert.True(Sta.Until(() => calls > 0));
+    });
+
     [Fact]
     public void TheLookWatcherStopsListeningAndNeverCallsBackAfterDispose() => Sta.Run(() =>
     {
