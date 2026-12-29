@@ -28,9 +28,9 @@ public static partial class SafeFs
     private static readonly PrivilegeSwitch Privileges = new(SetPrivileges);
 
     /// <summary>
-    /// Turns those privileges off until the returned scope is disposed. A program started inside the scope (sc.exe, netsh.exe) gets a token
-    /// without them, so it cannot skip permission checks. Scopes may overlap, on any threads: the last one to close turns them back on.
-    /// Does nothing if they were never on.
+    /// Turns the privileges of <see cref="EnablePrivileges"/> off until the returned scope is disposed. A program started inside the scope
+    /// (sc.exe, netsh.exe) gets a token without them, so it cannot skip permission checks. Scopes may overlap, on any threads: the last
+    /// one to close turns them back on. Does nothing if they were never on.
     /// </summary>
     public static IDisposable WithoutPrivileges() => Privileges.Off();
 

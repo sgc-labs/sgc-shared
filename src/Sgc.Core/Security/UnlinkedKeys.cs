@@ -28,7 +28,7 @@ internal static class UnlinkedKeys
     private const int FileNotFound = 2, PathNotFound = 3;
     private const int KeyNameInformation = 3, BufferOverflow = unchecked((int)0x80000005), BufferTooSmall = unchecked((int)0xC0000023);
 
-    /// <summary>The key itself, for reading and for changing its values, or null when it is not there.</summary>
+    /// <summary>The key itself, for reading and for changing its values; null when it is not there or a link led elsewhere.</summary>
     /// <exception cref="IOException">Windows would not open it.</exception>
     internal static RegistryKey? Open(RegistryKey under, string path) =>
         OpenHandle(under, path, Read | SetValue) is { } handle ? RegistryKey.FromHandle(handle) : null;

@@ -55,7 +55,8 @@ public static class AsThePerson
     /// <summary>
     /// Why this start is refused, or null; for a log and an app's tests, never shown to a person. Only a full path or an address with its
     /// scheme is opened, only a program by its full path ending in ".exe" is given arguments or started without the shell, and no other
-    /// setting may differ from a new <see cref="ProcessStartInfo"/>, but for the environment, which is not looked at.
+    /// setting may differ from a new <see cref="ProcessStartInfo"/>, but for the environment, which is not looked at. Also refused: both
+    /// Arguments and ArgumentList, a null character or argument, and an address with a space, a quotation mark or a control character.
     /// </summary>
     public static string? NotAsAsked(ProcessStartInfo info)
     {

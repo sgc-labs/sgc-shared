@@ -33,7 +33,7 @@ public interface IPipePeers
     /// <summary>The program that connected to the pipe, seen from the app's end; null when it cannot be told.</summary>
     ElevatedPeer? ClientOf(NamedPipeServerStream server);
 
-    /// <summary>That program's process id; null when Windows will not say.</summary>
+    /// <summary>The process id of the program that connected to the pipe; null when Windows will not say.</summary>
     int? ClientProcessId(NamedPipeServerStream server) => null;
 
     /// <summary>
@@ -141,8 +141,8 @@ public sealed partial class AppPeerRule(string appFolder, string appExeName, str
     /// <summary>
     /// True when the account has a session at this PC now (at the screen, by remote desktop, or switched away from). An account whose
     /// password was only typed into Windows' approval prompt has none, nor has the hidden account that approves under administrator
-    /// protection. Not known within five seconds is false (Microsoft Learn, "WTSEnumerateSessionsW function" and
-    /// "WTSQuerySessionInformationW function").
+    /// protection. Windows is asked (Microsoft Learn, "WTSEnumerateSessionsW function" and "WTSQuerySessionInformationW function"); not
+    /// known within five seconds is false.
     /// </summary>
     public static bool IsSignedIn(string? sid) => IsSignedIn(sid, SessionAccounts, LookupWithin);
 
@@ -163,7 +163,7 @@ public sealed partial class AppPeerRule(string appFolder, string appExeName, str
     private const int SessionUserName = 5, SessionDomainName = 7;
 
     /// <summary>
-    /// The account of every session a person is signed in to. The services' own session and a sign-in screen have no user name.
+    /// The SID of every account a person is signed in with. The services' own session and a sign-in screen have no user name.
     /// </summary>
     internal static List<string> SessionAccounts()
     {

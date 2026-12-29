@@ -49,15 +49,16 @@ public static class AdminOnly
     // - DeleteRight: deletes or renames the folder itself (for a drive's root see DriveRootMask);
     // - WriteDac and WriteOwner: an account with either can give itself the others;
     // - GenericAll, which holds all four, and MaximumAllowed, which is never expected in a permission.
-    // The other rights in TargetMask are let by: every account may add files in ProgramData and folders at the root of a drive, and
-    // nobody can put a new thing at a name that is taken. Whoever makes something at a free name must refuse one that exists
-    // (CreateFolder) or check it. WriteData or WriteAttributes allows an empty folder to be made a link, also after CheckParentChain has
-    // passed it, so make things in it only through a handle that refuses links (SafeFs, CreateFolder), never by path.
+    // The other rights in TargetMask are let by. The two for attributes move nothing, and GenericWrite holds only those and the two for
+    // adding: every account may add files in ProgramData and folders at the root of a drive, and nobody can put a new thing at a name
+    // that is taken. Whoever makes something at a free name must refuse one that exists (CreateFolder) or check it. WriteData or
+    // WriteAttributes allows an empty folder to be made a link, also after CheckParentChain has passed it, so make things in it only
+    // through a handle that refuses links (SafeFs, CreateFolder), never by path.
     private const int ParentMask = DeleteChild | DeleteRight | WriteDac | WriteOwner | GenericAll | MaximumAllowed;
 
-    // Windows never renames a volume's root (Microsoft Learn, FILE_RENAME_INFORMATION) and never deletes a folder that has something in it,
-    // and a drive formatted in Windows gives every signed-in user the right to delete the root. Above a program that is run elevated
-    // (CheckInstall) the root is judged as any folder, as the elevated launcher does.
+    // The right to delete the root itself is let by: a drive formatted in Windows gives it to every signed-in user, and Windows never
+    // renames a volume's root (Microsoft Learn, FILE_RENAME_INFORMATION) and never deletes a folder that has something in it. Above a
+    // program that is run elevated (CheckInstall) the root is judged as any folder, as the elevated launcher does.
     private const int DriveRootMask = ParentMask & ~DeleteRight;
 
     /// <summary>

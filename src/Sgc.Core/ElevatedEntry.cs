@@ -142,6 +142,7 @@ public sealed class WindowsElevatedEnvironment : IElevatedEnvironment
 /// </summary>
 public static partial class ElevatedEntry
 {
+    /// <summary>Runs the helper for its command line.</summary>
     /// <param name="args"><c>--pipe &lt;name&gt; --op &lt;operation&gt;</c>.</param>
     /// <param name="allowlist">The operations for the helper's folder. If it throws <see cref="InvalidOperationException"/> (odd Windows
     /// records), nothing is done.</param>
@@ -193,8 +194,8 @@ public static partial class ElevatedEntry
         ISupportLog log = NoSupportLog.Instance;
         try
         {
-            // Until these pass nothing is written anywhere: a helper started by anything but its app, from a folder others can change, or
-            // without administrator rights could not be trusted with a log.
+            // Until these pass nothing is written anywhere: a helper with a wrong command line, in a folder others can change, or without
+            // administrator rights could not be trusted with a log.
             if (!ElevatedHost.TryParseArgs(args, out string pipe, out string operation, out bool keepSupportLog))
             {
                 return ElevatedHost.Refused;

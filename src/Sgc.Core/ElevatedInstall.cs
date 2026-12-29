@@ -117,8 +117,9 @@ public static partial class ElevatedEntry
 {
     /// <summary>
     /// Runs the helper for a Windows Installer install or update. It does nothing (exit code 2) unless it is the installed helper, checked
-    /// as for any run, has administrator rights, and runs as LocalSystem, the account Windows Installer's service runs its actions as.
-    /// After that it always exits 0: it must never fail the app's install, and what it could not do the app's own button does.
+    /// as for any run, has administrator rights, and runs as LocalSystem, the account Windows Installer's service runs its actions as. An
+    /// administrator is refused, unlike at the removal: they have the app's own button. After those checks it always exits 0: it must
+    /// never fail the app's install, and what it could not do that button does.
     /// <para>The account on the command line is passed on only when <see cref="ElevatedInstallJob.NamesAPersonHere"/>; any other is the
     /// same as none.</para>
     /// <para>It waits for another helper to finish, then runs the operation to its end. Only a run still going after

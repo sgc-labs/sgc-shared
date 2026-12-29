@@ -125,7 +125,7 @@ internal static class PersonChoice
     /// <summary>A save by the installed program that takes longer counts as not done.</summary>
     internal static readonly TimeSpan SaveWait = TimeSpan.FromSeconds(10);
 
-    /// <summary>The same, on the person's part of the registry.</summary>
+    /// <summary>The rule of <see cref="Read(SetupChoice)"/>, on the person's part of the registry.</summary>
     internal static bool Read(RegistryKey user, SetupChoice choice)
     {
         if (SwitchedOff(user, choice)) { return false; }
@@ -227,8 +227,8 @@ internal static class PersonChoice
             if (key is null) { return; }
             key.DeleteValue(choice.Value, throwOnMissingValue: false);
         }
-        // Tidying only: the choice is saved whatever becomes of the empty keys. The key above holds a key for each app and never a value:
-        // Windows would delete it along with a value written into it at that moment.
+        // Tidying only: the choice is saved whatever becomes of the empty keys. Windows refuses to delete a key with keys under it, but not
+        // one that got a value at that moment: the key above holds a key for each app of the family, never a value.
         try
         {
             DeleteIfEmpty(user, choice.Key);

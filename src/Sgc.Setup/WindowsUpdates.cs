@@ -16,7 +16,8 @@ namespace Sgc.Setup;
 
 /// <summary>
 /// Refuses a Windows 10 that lacks the CET fix. .NET 9 and later mark apps as shadow-stack (CET) compatible, and on a CET-capable processor
-/// an older ntdll.dll ends the app before any of its code runs. The app cannot report this, so setup checks first, on every processor.
+/// the runtime ends the app before any of its code runs if ntdll.dll is too old. The app cannot report this, so setup checks first, on
+/// every processor.
 /// Builds 19041 to 19045 share one ntdll.dll and one update number (UBR), and updates are cumulative, so one number divides them
 /// (<see cref="LeastUpdate"/>). It is done in code because neither an MSI launch condition (it reads a DWORD as text, such as "#6456") nor
 /// a bundle condition can compare the UBR as a number. Any other build, or a missing or non-numeric value, passes.
