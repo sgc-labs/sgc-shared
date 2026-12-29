@@ -260,8 +260,9 @@ public static partial class SafeFs
         RequirePlainName(name);
         try
         {
+            // never with backup intent: where the backup right is on, Windows then lets this past a program that shares the file with nobody
             NtOpen(NativeCall.OpenName, Live(folder), name, Meta | ReadData, FileOpen,
-                OptionReparsePoint | OptionBackupIntent | OptionSynchronous | OptionNonDirectory, null, "open", ShareAll, name, tries: 0)
+                OptionReparsePoint | OptionSynchronous | OptionNonDirectory, null, "open", ShareAll, name, tries: 0)
                 .Dispose();
             return true;
         }
