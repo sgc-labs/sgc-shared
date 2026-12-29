@@ -310,7 +310,6 @@ public sealed class BrandControlTests
             header.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Banner");
             _ = Host(header);
             header.ApplyTemplate();
-            Assert.True(header.ShowName);
             TextBlock name = Assert.IsType<TextBlock>(header.Template.FindName("AName", header));
             Assert.Equal(Visibility.Visible, name.Visibility);
             Assert.Equal("Sample App", name.Text);
@@ -380,7 +379,7 @@ public sealed class BrandControlTests
     });
 
     [Fact]
-    public void InHighContrastTheBandStillSaysTheNameHoweverItArrivesAndAnAppMayStillLeaveItOut() => Sta.Run(() =>
+    public void InHighContrastTheBandStillSaysTheName() => Sta.Run(() =>
     {
         // The band says the name in every set; in high contrast the title bar above it leaves its own out, as in the others
         using IDisposable colourable = BrandTitleBar.Watch([]);
@@ -407,26 +406,9 @@ public sealed class BrandControlTests
             {
                 BrandTitleBar.Apply(window, mode, hideTitle: true);
                 window.UpdateLayout();
-                Assert.True(header.ShowName);
                 Assert.Equal(Visibility.Visible, name.Visibility);
                 Assert.Equal("Sample App", window.Title);   // the window keeps its title for the taskbar and screen readers
             }
-
-            // a band added while high contrast is on, one a template makes, and an app's own choice to leave the name out
-            BrandHeader later = new() { Title = "Sample App" };
-            ContentControl templated = new()
-            {
-                Content = new object(),
-                ContentTemplate = new DataTemplate { VisualTree = new FrameworkElementFactory(typeof(BrandHeader)) }
-            };
-            BrandHeader chosen = new() { Title = "Sample App", ShowName = false };
-            ((StackPanel)window.Content).Children.Add(later);
-            ((StackPanel)window.Content).Children.Add(templated);
-            ((StackPanel)window.Content).Children.Add(chosen);
-            window.UpdateLayout();
-            Assert.True(later.ShowName);
-            Assert.True(Assert.Single(Below<BrandHeader>(templated)).ShowName);
-            Assert.False(chosen.ShowName);
         }
         finally
         {
@@ -532,16 +514,6 @@ public sealed class BrandControlTests
             window.Close();
         }
     });
-
-    private static IEnumerable<T> Below<T>(DependencyObject root) where T : DependencyObject
-    {
-        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
-        {
-            DependencyObject child = VisualTreeHelper.GetChild(root, i);
-            if (child is T found) { yield return found; }
-            foreach (T deeper in Below<T>(child)) { yield return deeper; }
-        }
-    }
 
     [Fact]
     public void TheHeaderHoldsTheAppsMarkNameAndLinks() => Sta.Run(() =>

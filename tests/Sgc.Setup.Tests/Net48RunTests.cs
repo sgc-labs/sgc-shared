@@ -494,6 +494,9 @@ public sealed class Net48RunTests
             + "none button on off stayed none")]
     [InlineData("Install Full older --by-app --program-there --job-ends failed --open refused",
         "quit 1603 plan Install apply handle notices 0 opened C:\\Program Files\\{0} last Failed Open \"Sample App "
+            + "was not updated\" stayed Failed Open Close \"Sample App did not open again.\"")]
+    [InlineData("Install Full older --by-app --program-there --job-ends failed --open timed-out",
+        "quit 1603 plan Install apply handle notices 0 opened C:\\Program Files\\{0} last Failed Open \"Sample App "
             + "was not updated\" stayed none")]
     [InlineData("Install Full older --by-app --job-ends failed",
         "quit 1603 plan Install apply handle notices 0 last Failed TryAgain \"Sample App was not updated\"")]

@@ -101,7 +101,7 @@ public static class VelopackLeftovers
     /// </summary>
     /// <param name="appId">The app id.</param>
     internal static bool IsPlainName(string? appId) =>
-        appId is { Length: > 0 and <= 100 } && Regex.IsMatch(appId, "^[A-Za-z0-9_-][A-Za-z0-9._-]*$") && appId[appId.Length - 1] != '.';
+        appId is { Length: > 0 and <= 100 } && Regex.IsMatch(appId, @"^[A-Za-z0-9_-][A-Za-z0-9._-]*\z") && appId[appId.Length - 1] != '.';
 
     private static void RemoveFolder(string folder, List<string> removed, Action<string> log, Func<string, bool> isVelopack)
     {

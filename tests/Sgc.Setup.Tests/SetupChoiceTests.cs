@@ -577,6 +577,8 @@ public sealed class SetupChoiceTests : IDisposable
             Assert.Equal(SampleSetup.Choice.NotSaved + Environment.NewLine + SampleSetup.StartChoice.NotSaved, w.ANotSavedLine.Text);
             // the page says first that something was not saved, so it cannot be read as a complete success
             Assert.Equal("Some choices were not saved.", w.ANotSavedHeading.Text);
+            // several lines are read from the left, as the facts are
+            Assert.Equal((TextAlignment.Left, TextAlignment.Left), (w.ANotSavedHeading.TextAlignment, w.ANotSavedLine.TextAlignment));
             string heard = UIElementAutomationPeer.CreatePeerForElement(w.AHero).GetName();
             Assert.Contains(w.ANotSavedHeading.Text, heard, StringComparison.Ordinal);
             Assert.True(heard.IndexOf(w.ANotSavedHeading.Text,

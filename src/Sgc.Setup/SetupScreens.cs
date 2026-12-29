@@ -175,6 +175,7 @@ public static class SetupScreens
         }
         CheckNameLine(nameof(SetupWords.NotOpened), words.NotOpened);
         CheckNameLine(nameof(SetupWords.NotOpenedYet), words.NotOpenedYet);
+        CheckNameLine(nameof(SetupWords.NotOpenedAgain), words.NotOpenedAgain);
         if (string.IsNullOrWhiteSpace(words.SettingsName))
         {
             throw new InvalidOperationException($"SetupWords.{nameof(SetupWords.SettingsName)} is missing.");
@@ -364,6 +365,17 @@ public static class SetupScreens
             Secondary = SetupButton.None,
             Danger = SetupButton.None,
         };
+    }
+
+    /// <summary>The same page with <see cref="SetupWords.NotOpenedAgain"/> as its line; its facts say why the job ended.</summary>
+    /// <param name="name">The app's name.</param>
+    public static SetupScreen NotOpenedAgain(SetupScreen screen, string name, SetupWords words)
+    {
+        ArgumentNullException.ThrowIfNull(screen);
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(words);
+        string said = words.NotOpenedAgain.Replace("{name}", name, StringComparison.Ordinal);
+        return screen with { Page = screen.Page with { Line = said } };
     }
 
     private static SetupPage WindowsUpdatesPage(SetupWords words) =>

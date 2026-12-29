@@ -362,6 +362,16 @@
         <Setter Property="BorderBrush" Value="{DynamicResource Brand.HeaderMuted}" />
         <Setter Property="Padding" Value="12,8" />   <!-- its edge needs more room inside it than the bare link's words do -->
         <Style.Triggers>
+            <!-- a button, not a link: its words are never underlined -->
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="d:LinkCue.IsUnderlined" Value="False" />
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter Property="d:LinkCue.IsUnderlined" Value="False" />
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+                <Setter Property="d:LinkCue.IsUnderlined" Value="False" />
+            </Trigger>
             <Trigger Property="IsEnabled" Value="False">
                 <Setter Property="BorderBrush" Value="{DynamicResource Brand.TextDisabled}" />   <!-- off: the edge is the colour of the words it goes round -->
             </Trigger>
@@ -631,11 +641,6 @@
                                               shell:TextScale.FontSize="{StaticResource Brand.Size.Secondary}" />
                         </StackPanel>
                     </Grid>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="ShowName" Value="False">
-                            <Setter TargetName="AName" Property="Visibility" Value="Collapsed" />
-                        </Trigger>
-                    </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>

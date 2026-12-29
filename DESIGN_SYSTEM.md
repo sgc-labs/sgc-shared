@@ -84,7 +84,6 @@ All colour comes from tokens (`Brand.<Name>`), referenced as `DynamicResource`. 
 | `Pressed` | #D9DFE6 | #2D333B | Window | a secondary, quiet or subtle button, a link or Learn more while it is pressed (high contrast shows the press by its ring) |
 | `SubtleHover` | #ECEFF2 | #252A31 | Window | a subtle button while the pointer is on it |
 | `ChartUse` | #1F5FBF | #3D8BFF | Highlight | the history charts' bars |
-| `ChartLimit` | #9A7000 | #F2C230 | WindowText | an allowance line in a chart, which none draws today (dashed in high contrast); blue and yellow stay apart for red-green colour blindness |
 | `ChartSecond` | #C2500F | #E76624 | WindowText | upload, beside `ChartUse` for download: the line in MALP's live graph (dashed in high contrast) and the bars in its history |
 | `ChartMark` | #2B14181D | #2BF2F4F6 | HotTrack | behind the bars of the time pointed at (17%, and in high contrast an outline) |
 
@@ -105,7 +104,7 @@ On the band (`Header`) a state mark uses `GoodOnHeader`, `PausedOnHeader`, `Warn
 
 ### 2.3 The brand pair
 
-`Blue` #338CED and `Orange` #E76624 are the family's colours, taken from the marks. They are seen in three places only: the **ring** with its light and the craft's path along it (blue alone, never blue-to-orange), in the picture and in About's moving mark; the **craft's engine** in the picture (orange); and the **people** in Chappa'ai's picture (orange lights). The picture and the mark have them in colours of their own (§2.5); nothing draws with these two tokens. Not on buttons, text, icons, lines, progress bars or backgrounds. The progress bar's fill is `Accent`, plain. `ChartSecond` has the same value as `Orange` in dark and is a token of its own, for charts only.
+Blue #338CED and orange #E76624 are the family's colours, taken from the marks. They are seen in three places only: the **ring** with its light and the craft's path along it (blue alone, never blue-to-orange), in the picture and in About's moving mark; the **craft's engine** in the picture (orange); and the **people** in Chappa'ai's picture (orange lights). The picture and the mark have them in colours of their own (§2.5), and no token holds them. Not on buttons, text, icons, lines, progress bars or backgrounds. The progress bar's fill is `Accent`, plain. `ChartSecond` has the same value as the orange in dark and is a token of its own, for charts only.
 
 ### 2.4 Contrast
 
@@ -144,7 +143,7 @@ Segoe UI Variable (Text and Display) on Windows 11, Segoe UI on Windows 10. No o
 |---|---|---|---|
 | `Hero` | 28 / 34, Display | Semibold | the one statement of a window |
 | `Numeric` | 32 / 36, Display | Semibold, tabular figures | a figure in a tile |
-| `Title` | 20 / 26 | Semibold | a dialog's question, a window's title |
+| `Title` | 20 / 26, Display | Semibold | a dialog's question, a window's title |
 | `Subtitle` | 16 / 22 | Semibold | a step in progress |
 | `Body` | 14 / 20 | Regular | what a person reads first |
 | `Secondary` | 13 / 18 | Regular | notes, units, what Learn more opens |
@@ -155,8 +154,8 @@ Rules: sentence case everywhere; no all capitals; no italics; no underline excep
 
 ## 4. Space, size, radius, elevation
 
-- **Grid:** 4 px. Spacing tokens `Brand.Space.1`–`7` = 4, 8, 12, 16, 24, 32, 48. No other spacing value. A control's own inner geometry (where a switch's knob sits, a 2 px optical nudge) is not spacing; each case is named, with its reason, in `GridAndScaleTests`, which fails on any other value off the grid.
-- **Gutter:** 28 px each side of a window (`Brand.Gutter`), and the scroll bar lies in the right one (`ScrollAccess.BarOver`), so nothing moves sideways as a page starts to scroll; 20 px inside a card's rows, 16 px in a card of `CardRows` (rows at least 48 high, a line between each two, the switch or button at the end; a switch that acts at once is a `Switch`); 16 px around the footer's buttons.
+- **Grid:** 4 px. Spacing is 4, 8, 12, 16, 24, 32 or 48. No other value. A control's own inner geometry (where a switch's knob sits, a 2 px optical nudge) is not spacing; each case is named, with its reason, in `GridAndScaleTests`, which fails on any other value off the grid.
+- **Gutter:** 28 px each side of a window, and the scroll bar lies in the right one (`ScrollAccess.BarOver`), so nothing moves sideways as a page starts to scroll; 20 px inside a card's rows, 16 px in a card of `CardRows` (rows at least 48 high, a line between each two, the switch or button at the end; a switch that acts at once is a `Switch`); 16 px around the footer's buttons.
 - **Control height:** 36 px minimum (`Brand.Size.Control`), the links in a main window's bottom bar included. At least 32 px: "Learn more", "Options", a link button, links in secondary type inside the text, and a tick box's row. A button inside a card's row may be 32. Touch targets 44 px for glyph buttons.
 - **Alignment:** within a card, labels share one left edge, number boxes one left edge, units one left edge, and glyphs one right edge. A nested option's words start where its parent switch's words start, at every text size, and its own box sits on the parent's column.
 - **Radius:** 6 small (tooltip, a tick box, a row in a menu, the outline of a link, the line inside a removal button, the keyboard ring inside a title bar button or a row, and the thin progress and scroll bars, whose ends it rounds fully), 8 control, 12 card/tile/menu, pill for switches. Nothing else.
@@ -200,7 +199,7 @@ Every top-level window of every app is one of six kinds. Nothing else.
 - **When room is short the picture gives way first,** down to 52 (46 in setup), then the page scrolls (setup), with the buttons outside the part that scrolls and the scroll bar in view.
 - **Learn more in a main window** opens its text where the picture was. The button and the bar stay where they are, and a text longer than that room scrolls.
 - **Notices:** one strip under the title bar (`NoticeStrip`), one notice at a time, one sentence and at most two links. It takes its room from the picture: the statement and the button never move. What stops or hinders the app's work is a state, said by the statement, never a notice.
-- **Links side by side** have at least 8 px (`Brand.Space.2`) between their outlines, so in high contrast, where each is boxed, two never touch. A link button's outline stands 4 px outside its words, so the words of two are 16 px apart. Links that wrap keep 8 px down as well.
+- **Links side by side** have at least 8 px between their outlines, so in high contrast, where each is boxed, two never touch. A link button's outline stands 4 px outside its words, so the words of two are 16 px apart. Links that wrap keep 8 px down as well.
 - **About's banner** goes on in its colour behind the scroll bar, to the window's edge (`ScrolledBand`); beside it the bar has its thumb and no track.
 - **Desk widget:** small, moved by dragging it, and not in the taskbar. Its menu opens on a right-click, the menu key and Shift+F10, so everything in it can be reached from the keyboard. It reopens where it was left. MALP's live graph is drawn in MALP, from the shared tokens: no other app draws one.
 - **A picture of a window** shows what the window draws itself, its title bar included, and no edge added to it: in high contrast it has its own 2 px edge on all four sides (`Brand.WindowEdge`).
@@ -282,7 +281,7 @@ Only the family's controls, from `Sgc.Shell`. An app that needs one the family l
 - **Card on pointing** (`TrayCard`): 280 wide, the app's picture if it has one, the name, the state, under a warning its reason (the main window's sentence, two lines at most at 100% text), and today's figures, with the hour they go up to where they are older ("Today, up to 14:00"). It never takes the keyboard and holds nothing to press; whatever it shows is also in the main window. It opens 8 clear of the taskbar, or of the box of hidden icons, so it covers no icon.
   - The icon is added under the app's name, and Windows 11 calls it by that alone; the menu's first line says the state.
   - `StatusCard` is the same for something that measures: what it is about, the state, one figure to a row, one thing to do, then a second figure under a line. A small picture (`Foot`) may stand under the figures; a screen reader is not told of it, so the words above say the same. What is empty takes no room, and it widens with the text, up to 560.
-- **Notifications:** only for a change a person must act on or would otherwise miss (the app staying in the tray when its window closes); one sentence; never for routine success.
+- **Notifications:** only for a change a person must act on or would otherwise miss (the app staying in the tray when its window closes); one sentence; never for routine success. On Windows 11 a notification can lie over the icon, so it asks for nothing at the icon. A click on it opens the window.
 
 ## 9. Motion
 

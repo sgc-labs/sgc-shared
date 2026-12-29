@@ -12,7 +12,7 @@ namespace Sgc.Shell.Tests;
 /// </summary>
 public sealed class AppShellTests
 {
-    private const string Note = "Still here: right-click the icon to close.";
+    private const string Note = "Still here: its icon is by the clock.";
 
     private sealed class FakeWindow : IShellWindow
     {
