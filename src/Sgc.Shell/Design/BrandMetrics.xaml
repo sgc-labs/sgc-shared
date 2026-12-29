@@ -44,5 +44,5 @@
     <sys:Double x:Key="Brand.Size.Control">36</sys:Double>
 
     <!-- the app's mark in About's banner -->
-    <sys:Double x:Key="Brand.Size.Mark.About">96</sys:Double>
+    <sys:Double x:Key="Brand.Size.Mark.About">76</sys:Double>
 </ResourceDictionary>
