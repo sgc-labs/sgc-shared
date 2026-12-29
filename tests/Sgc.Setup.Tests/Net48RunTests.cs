@@ -494,6 +494,9 @@ public sealed class Net48RunTests
             + "none button on off stayed none")]
     [InlineData("Install Full older --by-app --program-there --job-ends failed --open refused",
         "quit 1603 plan Install apply handle notices 0 opened C:\\Program Files\\{0} last Failed Open \"Sample App "
+            + "was not updated\" stayed Failed Open Close \"Sample App did not open again.\"")]
+    [InlineData("Install Full older --by-app --program-there --job-ends failed --open timed-out",
+        "quit 1603 plan Install apply handle notices 0 opened C:\\Program Files\\{0} last Failed Open \"Sample App "
             + "was not updated\" stayed none")]
     [InlineData("Install Full older --by-app --job-ends failed",
         "quit 1603 plan Install apply handle notices 0 last Failed TryAgain \"Sample App was not updated\"")]
@@ -709,6 +712,56 @@ public sealed class Net48RunTests
             output.Trim(), StringComparison.Ordinal);
         Assert.EndsWith(" removal " + removal, output.Trim(), StringComparison.Ordinal);
         Assert.Equal(ends != 0, errors.Contains("left by the removal: the sample thing still runs", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// The app's own work after a removal (<see cref="SetupFacts.AfterRemoval"/>) is done once, after a removal that went well, and hears
+    /// of a tick only when the person made or left one. When it fails, the removal is still done.
+    /// </summary>
+    [Theory]
+    [InlineData("Uninstall Full installed --removal there --press", "goes")]
+    [InlineData("Uninstall Full installed --removal there --keep --press", "stays")]
+    [InlineData("Uninstall Full installed --removal there --unticked --press", "stays")]
+    [InlineData("Uninstall Full installed --removal gone --press", "stays")]
+    [InlineData("Uninstall Full installed --press", "stays")]
+    [InlineData("Uninstall Full installed --removal there --press --restart", "goes")]
+    [InlineData("Uninstall Full installed --removal there --press --job-ends failed --try-again", "goes")]
+    [InlineData("Uninstall Full installed --removal there --keep --press --job-ends failed --try-again", "stays")]
+    [InlineData("Uninstall Full older --removal there --press", "none")]
+    [InlineData("Uninstall Full newer --removal there --press", "none")]
+    [InlineData("Uninstall Full installed --removal there --press", "goes", "fails")]
+    [InlineData("Uninstall Full installed --removal there --press --job-ends failed", "none")]
+    [InlineData("Uninstall Full installed --removal there --press --job-ends cancelled", "none")]
+    [InlineData("Uninstall Full installed --removal there --press --refuse-elevation", "none")]
+    [InlineData("Uninstall None installed --removal there", "stays")]
+    [InlineData("Uninstall Passive installed --removal there", "stays")]
+    [InlineData("Uninstall None installed --removal there --upgrade", "none")]
+    [InlineData("Install None older --removal there", "none")]
+    [InlineData("Repair None installed --removal there", "none")]
+    [InlineData("Install Full older --removal there --press", "none")]
+    [InlineData("Repair Full installed --removal there --press", "none")]
+    public async Task TheAppsOwnWorkFollowsOnlyARemovalThatWentWell(string how, string told, string work = "works")
+    {
+        (int code, string output, string errors) = await Run(TimeSpan.FromMinutes(2), ["--setup", .. how.Split(' '), "--after", work]);
+        Assert.True(code == 0, $"the setup did not quit ({code}): {output}{errors}");
+        Assert.EndsWith(" after " + told, output.Trim(), StringComparison.Ordinal);
+        if (work == "fails") { Assert.StartsWith("quit 0 ", output.Trim(), StringComparison.Ordinal); }
+        Assert.Equal(work == "fails",
+            errors.Contains("could not finish what follows the removal: System.InvalidOperationException", StringComparison.Ordinal));
+        if (how.Contains("--unticked", StringComparison.Ordinal))
+        {
+            Assert.Contains(" removal stays unset ", output, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>The person's own sign-in entry is reached through HKEY_USERS on .NET Framework 4.8, the build setup ships.</summary>
+    [Fact]
+    public async Task ASignInEntryIsTakenAwayOnDotNetFramework48()
+    {
+        (int code, string output, string errors) = await Run(TimeSpan.FromMinutes(1), ["--sign-in"]);
+        Assert.True(code == 0, output + errors);
+        Assert.Equal(["start at sign-in: removed Sample", "left Other"],
+            output.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
     }
 
     /// <summary>

@@ -29,12 +29,17 @@ namespace Sgc.Shell;
 /// is then the main button, with the keyboard, and Esc presses the way out. Never with <paramref name="Removes"/>. </param>
 /// <param name="AsksForPermission"> True when going ahead always ends in Windows' permission prompt: its button then wears the UAC shield
 /// (<see cref="UacShield"/>). Not for a question whose permission prompt comes only sometimes. </param>
+/// <param name="EscapeGoesBack">True when both buttons do something: Esc and the title bar's Close then press neither and leave things as they
+/// were (<see cref="ConfirmWindow.Declined"/> tells "no" from them).</param>
 public sealed record ConfirmCopy(string Question, string Line, string More, string Yes, string No, string? NoHelp = null,
-    bool Removes = false, bool GoesAheadIsMain = false, bool AsksForPermission = false)
+    bool Removes = false, bool GoesAheadIsMain = false, bool AsksForPermission = false, bool EscapeGoesBack = false)
 {
+    /// <summary>An address under the line, which a person can select and copy; empty for none.</summary>
+    public string Address { get; init; } = string.Empty;
+
     /// <summary>
-    /// The window's description and the question's name for a screen reader: the question and its line, so that both are heard before a
-    /// button is pressed.
+    /// The window's description and the question's name for a screen reader: the question, its line and its address, so that all are heard
+    /// before a button is pressed.
     /// </summary>
-    public string Spoken => string.Join(" ", new[] { Question, Line }.Where(part => !string.IsNullOrWhiteSpace(part)));
+    public string Spoken => string.Join(" ", new[] { Question, Line, Address }.Where(part => !string.IsNullOrWhiteSpace(part)));
 }

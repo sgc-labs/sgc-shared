@@ -10,6 +10,7 @@
 // permission to convey the resulting work. Corresponding Source for a non-source form of
 // such a combination shall include the source code for the parts of those libraries used
 // as well as that of the covered work.
+using System.Windows;
 using System.Windows.Media;
 using Sgc.Shell.Design;
 
@@ -189,6 +190,9 @@ public sealed record SetupWords
 
     public string PrivacyLink { get; init; } = "Privacy";
 
+    /// <summary>What a screen reader hears after the name of a link that opens a page in the browser.</summary>
+    public string BrowserHelp { get; init; } = "Opens in your browser.";
+
     /// <summary>When Windows would not open the page of a link. The page's address goes under it.</summary>
     public string PageNotOpened { get; init; } = "The page did not open. Try again, or go to";
 
@@ -213,6 +217,11 @@ public sealed record SetupWords
     /// </summary>
     public required string NotOpenedYet { get; init; }
 
+    /// <summary>
+    /// On the page that says why an update did not finish, when the app that started it was closed and could not be opened again.
+    /// </summary>
+    public string NotOpenedAgain { get; init; } = "{name} did not open again.";
+
     /// <summary>Above the lines of <see cref="SetupChoice.NotSaved"/>, so the last page does not read as a complete success.</summary>
     public string NotSavedHeading { get; init; } = "Some choices were not saved.";
 
@@ -229,6 +238,18 @@ public sealed record SetupFacts(string AppName, Func<ImageSource> Mark, SetupWor
 {
     /// <summary>Stands beside the ring in the picture (<see cref="RingPicture.Craft"/>); null draws the ring alone.</summary>
     public Func<CraftLook, Drawing>? Craft { get; init; }
+
+    /// <summary>
+    /// Makes the app's own picture, which then stands in the ring's place, no higher than its <c>MaxHeight</c> and no lower than its
+    /// <c>MinHeight</c>; null keeps the ring, and so does one that cannot be made.
+    /// </summary>
+    public Func<FrameworkElement>? Picture { get; init; }
+
+    /// <summary>
+    /// Tells the app's own picture whether the page on show says that the app is installed (<see cref="SetupScreen.IsInstalled"/>), each
+    /// time that changes; it starts as not installed.
+    /// </summary>
+    public Action<FrameworkElement, bool>? PictureInstalled { get; init; }
 
     /// <summary>An https page opened as the person signed in; empty for no link.</summary>
     public string LicencePage { get; init; } = string.Empty;
@@ -255,6 +276,17 @@ public sealed record SetupFacts(string AppName, Func<ImageSource> Mark, SetupWor
             {
                 throw new InvalidOperationException("SetupFacts.LicencePage and PrivacyPage must be https addresses, or empty.");
             }
+        }
+    }
+
+    // the app's folder is made from it, and what runs in that folder is ended
+    internal void CheckProgram()
+    {
+        string[] parts = (ProgramPath ?? string.Empty).Split('\\');
+        bool plain = parts.Length > 1 && parts.All(part => part.Trim(' ', '.').Length > 0 && part.IndexOfAny(['/', ':']) < 0);
+        if (!plain || !ProgramPath!.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("SetupFacts.ProgramPath must be a folder and an .exe, such as App\\current\\App.exe.");
         }
     }
 
@@ -287,6 +319,13 @@ public sealed record SetupFacts(string AppName, Func<ImageSource> Mark, SetupWor
 
     /// <summary>What the Remove page asks about beside the app itself.</summary>
     public SetupRemoval? Removal { get; init; }
+
+    /// <summary>
+    /// What setup does itself once a removal has ended well: given whether <see cref="Removal"/>'s box was ticked (false when nobody was
+    /// asked) and setup's log. Not called when an update takes this version off. It runs on Burn's thread with setup's rights, which may be
+    /// an administrator's; what it throws is logged.
+    /// </summary>
+    public Action<bool, Action<string>>? AfterRemoval { get; init; }
 
     /// <summary>For a removal nobody was asked about that has ended well: what it should have stopped and left running, or null.</summary>
     public Func<SetupLeft?>? LeftByRemoval { get; init; }

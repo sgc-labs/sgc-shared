@@ -212,13 +212,41 @@ public sealed class ChoiceButtonLookTests
             {
                 // the buttons themselves fill their column
                 Assert.Equal(((DockPanel)small.Content).ActualWidth, ((DockPanel)large.Content).ActualWidth);
-                Assert.Equal((148 * percent / 100.0) + 40,
+                Assert.Equal((148.0 * percent / 100) + 40,
                     ((DockPanel)small.Content).ActualWidth + small.Padding.Left + small.Padding.Right, 1.0);
                 Shape chevron = ((DockPanel)large.Content).Children.OfType<Shape>().Single();
                 TextBlock words = ((DockPanel)large.Content).Children.OfType<TextBlock>().Single();
                 double Right(FrameworkElement part, double to) => part.TransformToAncestor(large).Transform(new Point(to, 0)).X;
                 Assert.True(Right(words, words.ActualWidth) < Right(chevron, 0), $"{percent}%: the words run into the arrow");
                 Assert.True(Right(chevron, chevron.ActualWidth) <= large.ActualWidth, $"{percent}%: the arrow is cut off");
+            }
+            finally { window.Close(); }
+        }
+    });
+
+    [Fact]
+    public void InACardsRowItIsAsWideAsItsWordsUpToTheUsualWidth() => Sta.Run(() =>
+    {
+        foreach (int percent in (int[])[100, 225])
+        {
+            using IDisposable text = TextScale.Force(percent);
+            StackPanel column = new() { HorizontalAlignment = HorizontalAlignment.Left };
+            ChoiceButton small = Unit("Mbps"), large = Unit(Long);
+            foreach (ChoiceButton button in (ChoiceButton[])[small, large])
+            {
+                button.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.ChoiceButton.InRow");
+                button.HorizontalAlignment = HorizontalAlignment.Right;
+                _ = column.Children.Add(button);
+            }
+            Window window = Open(column);
+            try
+            {
+                Assert.InRange(small.ActualWidth, 55 * percent / 100.0, 90 * percent / 100.0);
+                Assert.InRange(((DockPanel)large.Content).ActualWidth, 138 * percent / 100.0, 148 * percent / 100.0);   // cut at a letter
+                Assert.Equal((null, Long), (small.ToolTip, large.ToolTip));
+                small.Words = Long;
+                window.UpdateLayout();
+                Assert.Equal((large.ActualWidth, Long), (small.ActualWidth, small.ToolTip));
             }
             finally { window.Close(); }
         }

@@ -104,6 +104,9 @@ public sealed partial class SetupApplication
                 if (_window is not { } w) { return; }   // closed while it waited
                 if (stays)
                 {
+                    // with no answer in time it may still open
+                    bool refused = result.Outcome is not (Sgc.Core.ShellStartOutcome.Started or Sgc.Core.ShellStartOutcome.TimedOut);
+                    if (refused) { w.Present(SetupScreens.NotOpenedAgain(w.Screen, name, _facts.Words)); }
                     w.Waiting(false);
                     Fault?.Invoke("opened-again");
                     return;

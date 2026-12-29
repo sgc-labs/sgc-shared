@@ -54,6 +54,21 @@ public partial class ProgressWindow : Window
     }
 
     /// <summary>
+    /// The app's own picture across the top of the window, as high as it asks for; none for a window without one. Set it before the window
+    /// is shown.
+    /// </summary>
+    public FrameworkElement? Picture
+    {
+        get => APicture.Content as FrameworkElement;
+        set
+        {
+            APicture.Content = value;
+            APage.Margin = new Thickness(28, value is null ? 32 : 24, 28, 24);
+            WindowBar.GetBar(this)?.StandOver(value is null ? BarOver.Page : BarOver.Picture);
+        }
+    }
+
+    /// <summary>
     /// Creates the window, waiting for approval. Its bar has the app's name, so the person knows whose window it is, and its title says how
     /// the run ended too (the plain "Working" is for an app that gives no name).
     /// </summary>
@@ -214,14 +229,14 @@ public partial class ProgressWindow : Window
     private void ShowEnd(ElevatedProgressModel model, bool announce)
     {
         if (!model.Finished) { return; }
-        AHero.Level = !model.Succeeded ? SummaryLevel.Problem : model.Note is null ? SummaryLevel.Good : SummaryLevel.Warning;
+        AHero.Level = !model.Succeeded ? SummaryLevel.Problem : model.Note is null ? _headlines.DoneLevel : SummaryLevel.Warning;
         // what ended, not whether something is working: "Working" would be said of a window that has stopped
         AHero.Status = model.Succeeded ? FinishedStatus : NotFinishedStatus;
         AHero.Headline = model.Succeeded ? _headlines.Done : _headlines.Failed;
         // Set before the statement is on show, so the end is one announcement.
-        AHero.Line = model.Succeeded ? model.Note ?? string.Empty : model.OnShow;
+        AHero.Line = model.Succeeded ? model.Note ?? _headlines.DoneLine : model.OnShow;
         AHero.SpokenLine = model.Succeeded ? string.Empty : model.Detail ?? string.Empty;
-        ALine.Text = AHero.Line;
+        ALine.Text = StateLine.Together(AHero.Line);
         ALineSaid.Visibility = AHero.Line.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         AHero.Visibility = Visibility.Visible;
         ABar.Visibility = Visibility.Collapsed;

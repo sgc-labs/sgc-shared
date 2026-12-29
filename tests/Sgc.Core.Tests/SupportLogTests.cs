@@ -129,6 +129,20 @@ public sealed class SupportLogTests
     }
 
     [Fact]
+    public void ARefusalIsKeptAsWhatItCameFrom()
+    {
+        Assert.Equal(SupportError.ConnectionNotShown, SupportVocabulary.ErrorOf(new ElevatedRefusal(ElevatedWhy.RelayNeedsRestart, SupportError.ConnectionNotShown)));
+        Assert.Equal(SupportError.WrongState, SupportVocabulary.ErrorOf(new ElevatedRefusal(ElevatedWhy.RelayNeedsRestart)));
+    }
+
+    [Fact]
+    public void EveryKindOfFailureHasItsOwnWords()
+    {
+        SupportError[] kinds = [.. Enum.GetValues<SupportError>().Where(e => e is not (SupportError.None or SupportError.Other))];
+        Assert.Equal(kinds.Length, kinds.Select(SupportReport.Say).Where(s => s != SupportReport.Say(SupportError.Other)).Distinct().Count());
+    }
+
+    [Fact]
     public void ANumberCastToAnEnumThatIsNotAMemberIsNeverWrittenAsThatNumber()
     {
         MemoryStore store = new();

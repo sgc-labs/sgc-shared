@@ -537,6 +537,31 @@ public sealed class SetupChoiceTests : IDisposable
         finally { Close(w); }
     });
 
+    [Fact]
+    public void OneChoiceStandsOnThePageAndNeedsNoLink() => Sta.Run(() =>
+    {
+        foreach ((SetupStep step, SetupJob job, SetupRefusal refusal) in SampleSetup.Screens)
+        {
+            SetupWindow w = Shown(SampleSetup.OneChoiceFacts, step, job, refusal, []);
+            try
+            {
+                bool expected = step == SetupStep.Ready && job == SetupJob.Install;
+                CheckBox box = Assert.IsType<CheckBox>(Assert.Single(w.AOne.Children));
+                Assert.True(box.IsVisible == expected, $"{step} {job} {refusal}: the box is {(expected ? "missing" : "shown")}");
+                Assert.False(w.AOptions.IsVisible);
+                if (!expected) { continue; }
+                Assert.False(box.IsChecked);
+                Assert.True(w.AFacts.IsVisible);
+                Rect at = On(w, box);
+                Assert.Equal(Looks.ClientSize(w).Width / 2, at.Left + (at.Width / 2), 1.0);
+                Assert.True(at.Bottom <= On(w, w.ALinks).Top);
+                box.IsChecked = true;
+                Assert.Equal([true], w.Picks!.Additions);
+            }
+            finally { Close(w); }
+        }
+    });
+
     // the lines for choices that could not be saved: on the last page only, and heard with its statement
     [Fact]
     public void WhereToSetItIsSaidOnTheLastPageOnlyWhenItCouldNotBeSaved() => Sta.Run(() =>
@@ -552,6 +577,8 @@ public sealed class SetupChoiceTests : IDisposable
             Assert.Equal(SampleSetup.Choice.NotSaved + Environment.NewLine + SampleSetup.StartChoice.NotSaved, w.ANotSavedLine.Text);
             // the page says first that something was not saved, so it cannot be read as a complete success
             Assert.Equal("Some choices were not saved.", w.ANotSavedHeading.Text);
+            // several lines are read from the left, as the facts are
+            Assert.Equal((TextAlignment.Left, TextAlignment.Left), (w.ANotSavedHeading.TextAlignment, w.ANotSavedLine.TextAlignment));
             string heard = UIElementAutomationPeer.CreatePeerForElement(w.AHero).GetName();
             Assert.Contains(w.ANotSavedHeading.Text, heard, StringComparison.Ordinal);
             Assert.True(heard.IndexOf(w.ANotSavedHeading.Text,

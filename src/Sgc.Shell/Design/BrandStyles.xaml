@@ -144,6 +144,17 @@
         </Setter>
     </Style>
 
+    <!-- inside the edge of what fills its place: a scroll area, a card's header -->
+    <Style x:Key="Brand.Style.FocusVisual.Inside">
+        <Setter Property="Control.Template">
+            <Setter.Value>
+                <ControlTemplate>
+                    <Rectangle Margin="0" RadiusX="6" RadiusY="6" Stroke="{DynamicResource Brand.Focus}" StrokeThickness="2" SnapsToDevicePixels="True" IsHitTestVisible="False" />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- ===== buttons ===== -->
     <ControlTemplate x:Key="Brand.Style.ButtonTemplate" TargetType="Button">
         <Grid>
@@ -210,15 +221,15 @@
     <Style x:Key="Brand.Style.Button.Primary" TargetType="Button" BasedOn="{StaticResource Brand.Style.Button.Base}">
         <Setter Property="Background" Value="{DynamicResource Brand.Accent}" />
         <Setter Property="Foreground" Value="{DynamicResource Brand.OnAccent}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource Brand.Accent}" />
+        <!-- no edge of its own: one in the fill's colour leaves a pale line inside the rounded corners at 125 and 150% -->
+        <Setter Property="BorderThickness" Value="0" />
         <Setter Property="d:BrandMotion.HoverFill" Value="{DynamicResource Brand.AccentHover}" />
-        <Setter Property="d:BrandMotion.HoverEdge" Value="{DynamicResource Brand.AccentHover}" />
         <Setter Property="d:BrandMotion.PressFill" Value="{DynamicResource Brand.AccentPressed}" />
-        <Setter Property="d:BrandMotion.PressEdge" Value="{DynamicResource Brand.AccentPressed}" />
         <!-- the shield's blue half on the accent fill: a keyline in the label's colour keeps its shape -->
         <Setter Property="shell:UacShield.Edged" Value="True" />
         <Style.Triggers>
             <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="BorderThickness" Value="1" />
                 <Setter Property="Background" Value="{DynamicResource Brand.Well}" />
                 <Setter Property="BorderBrush" Value="{DynamicResource Brand.BorderDisabled}" />
                 <Setter Property="Foreground" Value="{DynamicResource Brand.TextDisabled}" />
@@ -239,6 +250,27 @@
                 <Setter Property="Foreground" Value="{DynamicResource Brand.TextDisabled}" />
             </Trigger>
         </Style.Triggers>
+    </Style>
+
+    <!-- in a card's row, as high as the row's text box or switch -->
+    <Style x:Key="Brand.Style.Button.InRow" TargetType="Button" BasedOn="{StaticResource Brand.Style.Button.Secondary}">
+        <Setter Property="MinHeight" Value="32" />
+        <Setter Property="MinWidth" Value="56" />
+        <Setter Property="Padding" Value="16,4" />
+    </Style>
+
+    <!-- beside words: in the bottom bar, in a notice and after a state's line. Quiet, so the window's one filled button leads -->
+    <Style x:Key="Brand.Style.Button.Small" TargetType="Button" BasedOn="{StaticResource Brand.Style.Button.InRow}">
+        <Setter Property="shell:TextScale.FontSize" Value="{StaticResource Brand.Size.Secondary}" />
+        <Setter Property="FontWeight" Value="Normal" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="Padding" Value="12,4" />
+    </Style>
+
+    <!-- a choice of several at the end of a card's row -->
+    <Style x:Key="Brand.Style.ChoiceButton.InRow" TargetType="d:ChoiceButton" BasedOn="{StaticResource Brand.Style.Button.InRow}">
+        <Setter Property="Padding" Value="12,4" />
+        <Setter Property="IsSnug" Value="True" />
     </Style>
 
     <Style x:Key="Brand.Style.Button.Quiet" TargetType="Button" BasedOn="{StaticResource Brand.Style.Button.Base}">
@@ -308,6 +340,16 @@
         <Setter Property="BorderBrush" Value="{DynamicResource Brand.HeaderMuted}" />
         <Setter Property="Padding" Value="12,8" />   <!-- its edge needs more room inside it than the bare link's words do -->
         <Style.Triggers>
+            <!-- a button, not a link: its words are never underlined -->
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="d:LinkCue.IsUnderlined" Value="False" />
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter Property="d:LinkCue.IsUnderlined" Value="False" />
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+                <Setter Property="d:LinkCue.IsUnderlined" Value="False" />
+            </Trigger>
             <Trigger Property="IsEnabled" Value="False">
                 <Setter Property="BorderBrush" Value="{DynamicResource Brand.TextDisabled}" />   <!-- off: the edge is the colour of the words it goes round -->
             </Trigger>
@@ -316,6 +358,7 @@
 
     <!-- the primary button on the band, with the band's edge and focus ring -->
     <Style x:Key="Brand.Style.Button.Header.Primary" TargetType="Button" BasedOn="{StaticResource Brand.Style.Button.Primary}">
+        <Setter Property="BorderThickness" Value="1" />
         <Setter Property="BorderBrush" Value="{DynamicResource Brand.HeaderMuted}" />
         <Setter Property="d:BrandMotion.HoverEdge" Value="{DynamicResource Brand.HeaderMuted}" />
         <Setter Property="d:BrandMotion.PressEdge" Value="{DynamicResource Brand.HeaderMuted}" />
@@ -577,11 +620,6 @@
                                               shell:TextScale.FontSize="{StaticResource Brand.Size.Secondary}" />
                         </StackPanel>
                     </Grid>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="ShowName" Value="False">
-                            <Setter TargetName="AName" Property="Visibility" Value="Collapsed" />
-                        </Trigger>
-                    </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
@@ -643,28 +681,32 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="CheckBox">
-                    <Grid Background="Transparent" SnapsToDevicePixels="True" VerticalAlignment="Center">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <Grid Width="44" Height="24" VerticalAlignment="Top" Margin="0,0,12,0" shell:TextScale.Zoom="True">
+                    <DockPanel Background="Transparent" SnapsToDevicePixels="True" VerticalAlignment="Center">
+                        <Grid x:Name="ASwitch" Width="44" Height="24" VerticalAlignment="Top" Margin="0,0,12,0" shell:TextScale.Zoom="True">
                             <Border x:Name="ATrack" CornerRadius="12" Background="Transparent" BorderBrush="{DynamicResource Brand.BorderControl}" BorderThickness="1.5" />
                             <!-- on: the accent track, faded in and out as the knob slides (DESIGN_SYSTEM section 9.2) -->
-                            <Border x:Name="ATrackOn" CornerRadius="12" Background="{DynamicResource Brand.Accent}" BorderBrush="{DynamicResource Brand.Accent}" BorderThickness="1.5" Opacity="0" />
+                            <Border x:Name="ATrackOn" CornerRadius="12" Background="{DynamicResource Brand.Accent}" Opacity="0" />
                             <Border x:Name="ARing" CornerRadius="12" BorderBrush="{DynamicResource Brand.Ring}" BorderThickness="0" />
                             <!-- 19 px puts the 14 px knob in the right end, 5 px from the edge (44 - 5 - 14 - 6) -->
                             <Ellipse x:Name="AKnob" Width="12" Height="12" Fill="{DynamicResource Brand.KnobOff}" HorizontalAlignment="Left" Margin="6,0,0,0" />
                         </Grid>
-                        <ContentPresenter Grid.Column="1" VerticalAlignment="Top" Margin="0,2,0,0" RecognizesAccessKey="True">
+                        <ContentPresenter x:Name="AWords" VerticalAlignment="Top" Margin="0,2,0,0" RecognizesAccessKey="True">
                             <ContentPresenter.Resources>
                                 <Style TargetType="TextBlock">
                                     <Setter Property="TextWrapping" Value="Wrap" />
                                 </Style>
                             </ContentPresenter.Resources>
                         </ContentPresenter>
-                    </Grid>
+                    </DockPanel>
                     <ControlTemplate.Triggers>
+                        <!-- Brand.Style.Switch.AtEnd -->
+                        <Trigger Property="HorizontalContentAlignment" Value="Right">
+                            <Setter TargetName="ASwitch" Property="DockPanel.Dock" Value="Right" />
+                            <Setter TargetName="ASwitch" Property="VerticalAlignment" Value="Center" />
+                            <Setter TargetName="ASwitch" Property="Margin" Value="12,0,0,0" />
+                            <Setter TargetName="AWords" Property="VerticalAlignment" Value="Center" />
+                            <Setter TargetName="AWords" Property="Margin" Value="0" />
+                        </Trigger>
                         <Trigger Property="IsChecked" Value="True">
                             <Setter TargetName="ATrackOn" Property="d:BrandMotion.Switched" Value="True" />
                             <Setter TargetName="AKnob" Property="Fill" Value="{DynamicResource Brand.KnobOn}" />
@@ -679,7 +721,6 @@
                             <Setter Property="Foreground" Value="{DynamicResource Brand.TextDisabled}" />
                             <Setter TargetName="ATrack" Property="BorderBrush" Value="{DynamicResource Brand.TextDisabled}" />
                             <Setter TargetName="ATrackOn" Property="Background" Value="{DynamicResource Brand.TextDisabled}" />
-                            <Setter TargetName="ATrackOn" Property="BorderBrush" Value="{DynamicResource Brand.TextDisabled}" />
                             <Setter TargetName="AKnob" Property="Fill" Value="{DynamicResource Brand.TextDisabled}" />
                         </Trigger>
                         <!-- on and greyed out: the track is grey, so it does not read as something to press, and the knob keeps the on
@@ -695,6 +736,12 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+    </Style>
+
+    <!-- the same at the end of a card's row: its words, on one or two lines, start where the other rows' do -->
+    <Style x:Key="Brand.Style.Switch.AtEnd" TargetType="CheckBox" BasedOn="{StaticResource Brand.Style.Switch}">
+        <Setter Property="HorizontalContentAlignment" Value="Right" />
+        <Setter Property="shell:TextScale.MinHeight" Value="32" />
     </Style>
 
     <!-- ===== tick box: a choice that takes effect when a button is pressed. A setting that takes effect at once is a switch ===== -->
@@ -714,7 +761,7 @@
                         <!-- the box is as tall as a line of the words and stands beside the first one -->
                         <Grid Width="20" Height="20" VerticalAlignment="Top" Margin="0,0,12,0" shell:TextScale.Zoom="True">
                             <Border x:Name="ABox" CornerRadius="{StaticResource Brand.Radius.Small}" Background="Transparent" BorderBrush="{DynamicResource Brand.BorderControl}" BorderThickness="1.5" />
-                            <Border x:Name="ABoxOn" CornerRadius="{StaticResource Brand.Radius.Small}" Background="{DynamicResource Brand.Accent}" BorderBrush="{DynamicResource Brand.Accent}" BorderThickness="1.5" Opacity="0" />
+                            <Border x:Name="ABoxOn" CornerRadius="{StaticResource Brand.Radius.Small}" Background="{DynamicResource Brand.Accent}" Opacity="0" />
                             <Border x:Name="ARing" CornerRadius="{StaticResource Brand.Radius.Small}" BorderBrush="{DynamicResource Brand.Ring}" BorderThickness="0" />
                             <Path x:Name="ATick" Data="M5,10.5 L8.5,14 L15,6.5" Stroke="{DynamicResource Brand.OnAccent}" StrokeThickness="1.6" StrokeStartLineCap="Round"
                                   StrokeEndLineCap="Round" StrokeLineJoin="Round" Visibility="Collapsed" />
@@ -739,7 +786,6 @@
                             <Setter Property="Foreground" Value="{DynamicResource Brand.TextDisabled}" />
                             <Setter TargetName="ABox" Property="BorderBrush" Value="{DynamicResource Brand.TextDisabled}" />
                             <Setter TargetName="ABoxOn" Property="Background" Value="{DynamicResource Brand.TextDisabled}" />
-                            <Setter TargetName="ABoxOn" Property="BorderBrush" Value="{DynamicResource Brand.TextDisabled}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -846,16 +892,35 @@
                         <!-- 1 px at rest, 2 pointed at, 3 pressed: clear in light and dark, Windows' text colour in high contrast -->
                         <Border x:Name="ARing" CornerRadius="{StaticResource Brand.Radius.Small}" BorderBrush="{DynamicResource Brand.Ring}" BorderThickness="1" Margin="-4,2" />
                         <!-- the height follows the words from here on, once they are higher than the 32 above -->
-                        <ContentPresenter VerticalAlignment="Center" Margin="0,2" RecognizesAccessKey="True">
-                            <ContentPresenter.Resources>
-                                <!-- underlined, a shape, so it is told from the words round it in high contrast too -->
-                                <Style TargetType="TextBlock">
-                                    <Setter Property="TextDecorations" Value="Underline" />
-                                </Style>
-                            </ContentPresenter.Resources>
-                        </ContentPresenter>
+                        <DockPanel>
+                            <!-- what a press does (LinkSign). It follows the text size by the grid's zoom, so the turn stays the path's own -->
+                            <Grid x:Name="ASignRoom" DockPanel.Dock="Right" VerticalAlignment="Center" shell:TextScale.Zoom="True" Visibility="Collapsed">
+                                <Path x:Name="ASign" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.6" StrokeStartLineCap="Round"
+                                      StrokeEndLineCap="Round" StrokeLineJoin="Round" Margin="4,0,0,0" VerticalAlignment="Center"
+                                      RenderTransformOrigin="0.5,0.5" />
+                            </Grid>
+                            <ContentPresenter VerticalAlignment="Center" Margin="0,2" RecognizesAccessKey="True">
+                                <ContentPresenter.Resources>
+                                    <!-- underlined, a shape, so it is told from the words round it in high contrast too -->
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="TextDecorations" Value="Underline" />
+                                    </Style>
+                                </ContentPresenter.Resources>
+                            </ContentPresenter>
+                        </DockPanel>
                     </Grid>
                     <ControlTemplate.Triggers>
+                        <Trigger Property="d:LinkSign.Kind" Value="Unfolds">
+                            <Setter TargetName="ASignRoom" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="ASign" Property="Data" Value="M0,0 L4.5,4.5 L9,0" />
+                        </Trigger>
+                        <Trigger Property="d:LinkSign.Open" Value="True">
+                            <Setter TargetName="ASign" Property="d:BrandMotion.Turned" Value="True" />
+                        </Trigger>
+                        <Trigger Property="d:LinkSign.Kind" Value="OpensOutside">
+                            <Setter TargetName="ASignRoom" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="ASign" Property="Data" Value="M3,1 H0 V9 H8 V6 M5,0 H9 V4 M9,0 L4,5" />
+                        </Trigger>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="AHover" Property="d:BrandMotion.Lit" Value="True" />
                             <Setter TargetName="ARing" Property="BorderThickness" Value="2" />
@@ -892,12 +957,18 @@
                         <!-- 1 px at rest: clear in light and dark, Windows' text colour in high contrast -->
                         <Border x:Name="ARing" CornerRadius="{StaticResource Brand.Radius.Small}" BorderBrush="{DynamicResource Brand.Ring}" BorderThickness="1" Margin="-8,0" />
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="True" />
+                            <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="True">
+                                <ContentPresenter.Resources>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="TextDecorations" Value="Underline" />
+                                    </Style>
+                                </ContentPresenter.Resources>
+                            </ContentPresenter>
                             <!-- the chevron follows the text size by the layout zoom on the grid around it; the turn is the path's own
                                  render transform, so the two compose -->
                             <Grid x:Name="AChevronZoom" VerticalAlignment="Center" shell:TextScale.Zoom="True">
                                 <Path x:Name="AChevron" Data="M0,0 L4.5,4.5 L9,0" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.6" StrokeStartLineCap="Round"
-                                      StrokeEndLineCap="Round" StrokeLineJoin="Round" Margin="8,2,0,0" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5" />
+                                      StrokeEndLineCap="Round" StrokeLineJoin="Round" Margin="4,0,0,0" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5" />
                             </Grid>
                         </StackPanel>
                     </Grid>
@@ -948,6 +1019,80 @@
                     <ControlTemplate.Triggers>
                         <!-- shown at once and unfolded as it opens, folded away and then collapsed as it closes (DESIGN_SYSTEM section
                              9.2) -->
+                        <Trigger Property="IsExpanded" Value="True">
+                            <Setter TargetName="AContent" Property="d:BrandMotion.Unfolded" Value="True" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- the same as a card of its own (Brand.Style.Card without its padding): its first row is the header, all of it, and the rest opens
+         under that -->
+    <Style x:Key="Brand.Style.DisclosureHeader.Card" TargetType="ToggleButton">
+        <Setter Property="FocusVisualStyle" Value="{StaticResource Brand.Style.FocusVisual.Inside}" />
+        <Setter Property="Foreground" Value="{DynamicResource Brand.Text}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="shell:TextScale.FontSize" Value="{StaticResource Brand.Size.Body}" />
+        <Setter Property="shell:TextScale.MinHeight" Value="48" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToggleButton">
+                    <Grid Background="Transparent">
+                        <Border x:Name="AHover" CornerRadius="{StaticResource Brand.Radius.Control}"
+                                Background="{DynamicResource Brand.Well}" Opacity="0" Margin="4" />
+                        <Border x:Name="APress" CornerRadius="{StaticResource Brand.Radius.Control}"
+                                Background="{DynamicResource Brand.Pressed}" Opacity="0" Margin="4" />
+                        <Border x:Name="ARing" CornerRadius="{StaticResource Brand.Radius.Control}"
+                                BorderBrush="{DynamicResource Brand.Ring}" BorderThickness="0" Margin="4" />
+                        <DockPanel Margin="16,8">
+                            <Grid DockPanel.Dock="Right" VerticalAlignment="Center" shell:TextScale.Zoom="True">
+                                <Path x:Name="AChevron" Data="M0,0 L4.5,4.5 L9,0" Stroke="{DynamicResource Brand.TextSecondary}"
+                                      StrokeThickness="1.6" StrokeStartLineCap="Round"
+                                      StrokeEndLineCap="Round" StrokeLineJoin="Round" Margin="8,0,4,0" VerticalAlignment="Center"
+                                      RenderTransformOrigin="0.5,0.5" />
+                            </Grid>
+                            <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="True" />
+                        </DockPanel>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="AChevron" Property="d:BrandMotion.Turned" Value="True" />
+                        </Trigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="AHover" Property="d:BrandMotion.Lit" Value="True" />
+                            <Setter TargetName="ARing" Property="BorderThickness" Value="2" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="APress" Property="d:BrandMotion.Lit" Value="True" />
+                            <Setter TargetName="ARing" Property="BorderThickness" Value="3" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Foreground" Value="{DynamicResource Brand.TextDisabled}" />
+                            <Setter TargetName="AChevron" Property="Stroke" Value="{DynamicResource Brand.TextDisabled}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="Brand.Style.Disclosure.Card" TargetType="Expander" BasedOn="{StaticResource Brand.Style.Disclosure}">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Expander">
+                    <StackPanel>
+                        <d:DisclosureHeader x:Name="AHeader" Style="{StaticResource Brand.Style.DisclosureHeader.Card}"
+                                            Content="{TemplateBinding Header}"
+                                            IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
+                                            />
+                        <StackPanel x:Name="AContent" Visibility="Collapsed">
+                            <Separator Style="{StaticResource Brand.Style.Divider}" Margin="0" />
+                            <ContentPresenter />
+                        </StackPanel>
+                    </StackPanel>
+                    <ControlTemplate.Triggers>
                         <Trigger Property="IsExpanded" Value="True">
                             <Setter TargetName="AContent" Property="d:BrandMotion.Unfolded" Value="True" />
                         </Trigger>
@@ -1027,15 +1172,6 @@
     </Style>
 
     <!-- ===== scroll area. The keyboard's ring is inside its edge, as a scroll area usually runs to the edge of its window ===== -->
-    <Style x:Key="Brand.Style.FocusVisual.Inside">
-        <Setter Property="Control.Template">
-            <Setter.Value>
-                <ControlTemplate>
-                    <Rectangle Margin="0" RadiusX="6" RadiusY="6" Stroke="{DynamicResource Brand.Focus}" StrokeThickness="2" SnapsToDevicePixels="True" IsHitTestVisible="False" />
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
 
     <Style x:Key="Brand.Style.ScrollBar.Page" TargetType="RepeatButton">
         <Setter Property="Focusable" Value="False" />

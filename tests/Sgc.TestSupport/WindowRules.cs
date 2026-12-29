@@ -44,7 +44,7 @@ public static class WindowRules
 
     /// <summary>
     /// The files under <paramref name="source"/> that name the link button's style outside the places a link is allowed in
-    /// (DESIGN_SYSTEM.md section 6), by file name. The notice strip, the state line and the bottom bar bring their own links,
+    /// (DESIGN_SYSTEM.md section 6), by file name. The notice strip and the state line bring their own links,
     /// so an app names the style in About only.
     /// </summary>
     /// <param name="source">A source folder; its bin and obj folders are left out.</param>

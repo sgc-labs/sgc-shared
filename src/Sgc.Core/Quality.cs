@@ -20,6 +20,9 @@ namespace Sgc.Core;
 /// <summary>One leg's last minute: probes counted, median and jitter in ms (-1 when nothing answered), loss in %.</summary>
 public sealed record LegStats(int N, double Median, double Jitter, double Loss);
 
+/// <summary>'good', 'fair' or 'poor' for each figure of a leg by itself.</summary>
+public readonly record struct LegGrades(string Latency, string Jitter, string Loss);
+
 /// <summary>An outage: UTC ticks it started and ended, and 'internet' or 'local network'.</summary>
 public sealed record Outage(long StartTicks, long EndTicks, string Kind);
 
@@ -54,9 +57,18 @@ public static class Quality
         LegStats? l = net is { Median: >= 0 } ? net : router is { Median: >= 0 } ? router : null;
         if (net is { Loss: >= 100 }) { return "poor"; }
         if (l is null) { return string.Empty; }
-        if (l.Median < 50 && l.Jitter < 20 && l.Loss < 1) { return "good"; }
-        if (l.Median < 150 && l.Jitter < 50 && l.Loss < 5) { return "fair"; }
-        return "poor";
+        LegGrades grades = Grades(l);
+        string[] all = [grades.Latency, grades.Jitter, grades.Loss];
+        return all.Contains("poor") ? "poor" : all.Contains("fair") ? "fair" : "good";
+    }
+
+    /// <summary>'good', 'fair' or 'poor' for each figure of a leg by itself. The worst of them is the <see cref="Summary"/>.</summary>
+    public static LegGrades Grades(LegStats leg)
+    {
+        ArgumentNullException.ThrowIfNull(leg);
+        return new(leg.Median < 0 ? "poor" : Grade(leg.Median, 50, 150), Grade(leg.Jitter, 20, 50), Grade(leg.Loss, 1, 5));
+
+        static string Grade(double figure, double fair, double poor) => figure < fair ? "good" : figure < poor ? "fair" : "poor";
     }
 
     /// <summary>A reply's time: '?' for none, '&lt;1 ms', else whole milliseconds.</summary>
@@ -82,27 +94,6 @@ public static class Quality
         List<double> busy = pairs.Where(p => p[1] > 0.6 * peak).Select(p => p[0]).Order().ToList();
         if (idle.Count < 5 || busy.Count < 5) { return null; }
         return busy[busy.Count / 2] - idle[idle.Count / 2];
-    }
-
-    /// <summary>The outages of the last 24 hours and 30 days in a line, or '' with none.</summary>
-    public static string OutageSummary(IReadOnlyList<Outage> outages, DateTime nowUtc)
-    {
-        ArgumentNullException.ThrowIfNull(outages);
-        if (outages.Count == 0) { return string.Empty; }
-        var parts = new List<string>();
-        foreach ((string name, DateTime from) in new[] { ("24 h", nowUtc.AddHours(-24)), ("30 days", nowUtc.AddDays(-30)) })
-        {
-            List<Outage> inside = outages.Where(o => o.EndTicks >= from.Ticks).ToList();
-            if (inside.Count == 0) { continue; }
-            double secs = inside.Sum(o => (o.EndTicks - Math.Max(o.StartTicks, from.Ticks)) / 1e7);
-            parts.Add(string.Format(CultureInfo.CurrentCulture, "{0} in {1} ({2} min in all)", inside.Count, name,
-                FrameworkNumber.Format(secs / 60, "N0", CultureInfo.CurrentCulture)));
-        }
-        if (parts.Count == 0) { return string.Empty; }
-        Outage last = outages[^1];
-        string ended = new DateTime(last.EndTicks, DateTimeKind.Utc).ToLocalTime()
-            .ToString("d MMM HH:mm", CultureInfo.GetCultureInfo("en-AU"));
-        return "Outages: " + string.Join(", ", parts) + "; the last ended " + ended + " (" + last.Kind + ")";
     }
 }
 

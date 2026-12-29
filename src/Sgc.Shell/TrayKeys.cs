@@ -95,9 +95,10 @@ public sealed class TrayKeys
     /// Windows says that the app's notification was clicked. Windows 10 says it for a click on the icon too while one shows, and the
     /// icon's own message follows. The notification can lie over the icon, so the window under the pointer tells the two apart.
     /// </summary>
-    public void Notice()
+    /// <param name="act">What a click on the notification does; as a click on the icon when left out.</param>
+    public void Notice(Action? act = null)
     {
-        if (!_pointerOn(_icon()) || !HoldsIcons(_underPointer())) { _act(); }
+        if (!_pointerOn(_icon()) || !HoldsIcons(_underPointer())) { (act ?? _act)(); }
     }
 
     /// <summary>

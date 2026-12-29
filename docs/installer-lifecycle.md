@@ -41,12 +41,25 @@ Committed in each app that ships an installer.
 | `app.program`, `app.startSeconds` | the program, and how long it must stay up (default 10) |
 | `app.windowsFile` | the file the app keeps its window places in, under the profile and inside one of `owns.userPaths`. Needs `app.program` |
 | `app.openBefore` | `true`: also test each job with the app open. `owns.processPathPattern` must then match the process name as well as the path |
-| `app.updatesItselfSince` | the first release whose app downloads and starts its own update, such as `1.2.3`. Needs `app.openBefore`. From the release after it, `previous.updateCommand` must be there: without it the test does not start. It never changes once released: a test in the app's repository holds it, for this test only knows what the file says. An ending such as `-beta` does not count |
+| `app.updatesItselfSince` | the first release whose app downloads and starts its own update, such as `1.2.3` (an ending such as `-beta` does not count). Needs `app.openBefore`. From the release after it the test does not start without `previous.updateCommand`. It never changes once released: a test in the app's repository holds it |
 | `app.otherSession` | `true`: open a second copy as SYSTEM, in session 0 |
 | `owns` | everything the app may put on a PC, all of which must be gone after a removal: `paths`, `userPaths` (in every account's profile, wherever Windows keeps it), `registry`, `userRegistry`, `runValuePattern`, `namePattern` (services, tasks, firewall rules, event sources, QoS policies, Apps entries), `processPathPattern`, `packageCachePattern`, `upgradeCodes` |
 | `previous` | the last public release: `version`, `kind` (`msi` or `exe`), `url`, `sha256`, `upgradeCode`, `session` (`sys` or `user`). When it leaves things in a person's profile: `open`, `openSeconds` (default 20) and `userPaths`. `userPathsKeptByQuiet`: a quiet update may leave them. `updateCommand`: the switch that release's app gives the setup it starts |
-| `sharing` | for an app with a sharing program: `block` (its path), `processPattern`, `rules` (the buttons that start sharing; `on:` before a switch turns it on, and only one that was off and then reads as on counts), `endTitle`, `doneTitle`, `close`, or `started` in place of those three when no window of its own opens (`status`: where the app's window says what sharing is doing; `before` and `said`: its words before the press and once sharing has started), `withInstall` (when the setup itself puts sharing on the PC: what every install, repair and update must leave there), `expect` (what must then be there, as `<kind>=<regex>`), `services`, `prove` (`status`, `ready`, `seconds`: where the window says it is sharing, the words, and how long it may take), `supportLog` |
+| `sharing` | for an app with a sharing program: the next table |
 | `windowSeconds`, `quietSeconds` | how long a job may take (180 and 300) |
+
+| Key in `sharing` | What it is |
+|---|---|
+| `block` | the sharing program's path |
+| `processPattern` | a regular expression for the process |
+| `rules` | the buttons that start sharing. `on:` before a switch turns it on, and only one that was off and then reads as on counts |
+| `endTitle`, `doneTitle`, `close` | for a start that opens a window of its own |
+| `started` | in place of those three when none opens. `status`: where the app's window says what sharing is doing. `before` and `said`: its words before the press and once sharing has started |
+| `withInstall` | when the setup itself puts sharing on the PC: what every install, repair and update must leave there |
+| `expect` | what must be there once sharing has started, as `<kind>=<regex>` |
+| `services` | the services that must run |
+| `prove` | `status`, `ready`, `seconds`: where the window says that it is sharing, the words, and how long it may take |
+| `supportLog` | the helper's log |
 
 ## What it does
 
@@ -87,7 +100,7 @@ A phase runs only when the settings name what it needs. Before a repair in A or 
 - **Started by the app:** the setup was given that command, no button was pressed, and it opened the new release by itself.
 - **Cancelled:** exit code 1602, the previous release still installed, and no entry of the new one.
 
-With `app.updatesItselfSince`, the record has a result of its own, `updateCommand`: `pass`, `fail`, or `nothing to run yet` while no earlier release updates itself. The last is not a pass, and the run says so; the release gate does not repeat it.
+With `app.updatesItselfSince`, the record also has `updateCommand`: `pass`, `fail`, or `nothing to run yet` while no earlier release updates itself. The last is not a pass. The run says so; the release gate does not.
 
 Two Restart Manager lines are passed over. "The user chose to go on with the installation" is the designed path. "Did detect that a critical application holds file[s] in use" is a prediction made before the MSI closes the app. It is passed over only when the exit code, the setup's log and the machine's state all show that no restart was needed.
 
@@ -125,7 +138,7 @@ The machines are thrown-away ones, listed in `$HOME\.sgc-labs\test-vms.json` on 
 
 ## The record, and how the gate checks it
 
-Everything the machines wrote is copied into `docs/audit/reports/<time>-lifecycle/`: each state, exit code and log, and a picture of every page. `run.json` names the commit, the settings and the installer. `manifest.json` has the SHA-256 of every file. The record, `<time>-lifecycle.json`, is worked out from that folder alone. It is written for a failed run too, and stays on the test PC.
+Everything the machines wrote is copied into `docs/audit/reports/<time>-lifecycle/`: each state, exit code and log, and a picture of every page. `run.json` names the commit, the settings and the installer. `manifest.json` has the SHA-256 of every file. The record, `<time>-lifecycle.json`, is worked out from that folder alone, for a failed run too. All of it stays on the test PC.
 
 `tools/Test-ReleaseGate.ps1 -Stage Release` takes the newest record of that exact commit. It refuses unless:
 

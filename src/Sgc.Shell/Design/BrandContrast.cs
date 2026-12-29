@@ -75,6 +75,7 @@ public static class BrandContrast
         new("Text", "Pressed", Text, "secondary button label, pressed"),
         new("AccentText", "Pressed", Text, "quiet button label, pressed"),
         new("DangerText", "Pressed", Text, "removal button label, pressed"),
+        new("TextSecondary", "Card", Text, "subtle button label"),
         new("Accent", "Window", Shape, "primary button, switch and the progress bar's fill on the window"),
         new("Accent", "Card", Shape, "primary button, switch and the progress bar's fill on a card"),
         new("AccentHover", "Window", Shape, "primary button on the window, hovered"),
@@ -110,8 +111,6 @@ public static class BrandContrast
         new("PictureRingDark", "Window", Shape, "the picture's dark ring on the near ground"),
         new("ChartUse", "Card", Shape, "the history charts' bars on a card"),
         new("ChartUse", "Window", Shape, "the history charts' bars on the window"),
-        new("ChartLimit", "Card", Shape, "the history chart's allowance line on a card"),
-        new("ChartLimit", "Window", Shape, "the history chart's allowance line on the window"),
         new("ChartSecond", "Card", Shape, "the live graph's upload line on a card"),
         new("ChartSecond", "Window", Shape, "the live graph's upload line on the window"),
     ];
@@ -144,7 +143,7 @@ public static class BrandContrast
     /// <param name="under">The opaque colour under it.</param>
     public static Color Over(Color top, Color under)
     {
-        byte Mix(byte a, byte b) => (byte)Math.Round(((a * top.A) + (b * (255 - top.A))) / 255.0);
+        byte Mix(double a, double b) => (byte)Math.Round(((a * top.A) + (b * (255 - top.A))) / 255.0);
         return Color.FromRgb(Mix(top.R, under.R), Mix(top.G, under.G), Mix(top.B, under.B));
     }
 

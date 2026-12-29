@@ -169,7 +169,7 @@ public sealed class StateLineTests
         more.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         Looks.Settle(sheet.Window);
         UIElement text = Assert.Single(said);
-        Assert.Equal("What sharing does.", Assert.IsType<ReadText>(text).Text);
+        Assert.Equal("What sharing does.", Assert.IsType<SaidText>(text).Text);
         Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(text));
         more.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         Looks.Settle(sheet.Window);

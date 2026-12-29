@@ -76,6 +76,9 @@ public sealed record SetupScreen(SetupStep Step, SetupJob Job, SummaryLevel Leve
     /// <summary>A question, or a page on which work goes on, has no state: the ring would say something untrue, as it means off.</summary>
     public bool WithoutShape => Step is SetupStep.Checking or SetupStep.Ready or SetupStep.Working;
 
+    /// <summary>Not after a removal or a failure, nor while Windows still has to restart.</summary>
+    public bool IsInstalled => Step == SetupStep.Done && Job != SetupJob.Remove && Level == SummaryLevel.Good;
+
     /// <summary>Whether the page has the links to the licence and the privacy policy.</summary>
     public bool HasLinks => Step == SetupStep.Ready && Job != SetupJob.Remove;
 
@@ -172,6 +175,7 @@ public static class SetupScreens
         }
         CheckNameLine(nameof(SetupWords.NotOpened), words.NotOpened);
         CheckNameLine(nameof(SetupWords.NotOpenedYet), words.NotOpenedYet);
+        CheckNameLine(nameof(SetupWords.NotOpenedAgain), words.NotOpenedAgain);
         if (string.IsNullOrWhiteSpace(words.SettingsName))
         {
             throw new InvalidOperationException($"SetupWords.{nameof(SetupWords.SettingsName)} is missing.");
@@ -361,6 +365,17 @@ public static class SetupScreens
             Secondary = SetupButton.None,
             Danger = SetupButton.None,
         };
+    }
+
+    /// <summary>The same page with <see cref="SetupWords.NotOpenedAgain"/> as its line; its facts say why the job ended.</summary>
+    /// <param name="name">The app's name.</param>
+    public static SetupScreen NotOpenedAgain(SetupScreen screen, string name, SetupWords words)
+    {
+        ArgumentNullException.ThrowIfNull(screen);
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(words);
+        string said = words.NotOpenedAgain.Replace("{name}", name, StringComparison.Ordinal);
+        return screen with { Page = screen.Page with { Line = said } };
     }
 
     private static SetupPage WindowsUpdatesPage(SetupWords words) =>

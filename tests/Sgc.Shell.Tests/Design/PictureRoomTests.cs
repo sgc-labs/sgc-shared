@@ -45,6 +45,20 @@ public sealed class PictureRoomTests
         Assert.Equal((picture, room), (Math.Round(text.Top, 2), Math.Round(text.Bottom, 2)));
     }
 
+    [Theory]
+    [InlineData(200, 100, 100, false)]
+    [InlineData(145, 100, 46, true)]
+    [InlineData(80, 100, 46, true)]
+    public void OneThatStaysIsNeverLowerAndTheWordsScrollUnderIt(double room, double words, double picture, bool scrolls) => Sta.Run(() =>
+    {
+        ScrollViewer area = new() { Content = new Border { Height = words }, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        PictureRoom panel = new() { Stays = true, Children = { new Border(), area } };
+        panel.Measure(new Size(420, room));
+        panel.Arrange(new Rect(0, 0, 420, room));
+        Assert.Equal((picture, room - picture), (panel.Picture, area.ActualHeight));
+        Assert.Equal(scrolls, area.ComputedVerticalScrollBarVisibility == Visibility.Visible);
+    });
+
     [Fact]
     public void ItGivesWayWhileTheWordsWantTheRoom()
     {

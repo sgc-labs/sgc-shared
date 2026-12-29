@@ -85,7 +85,8 @@ public sealed class UpdateNotice : INotice, IDisposable
     {
         if (!update.Wanted) { return null; }
         string version = $"version {update.Version?.Text}", capital = $"Version {update.Version?.Text}";
-        NoticeLink later = new("Later", version), again = new("Try again", version), page = new("Download page", version, OpensPage);
+        NoticeLink later = new("Later", version), again = new("Try again", version),
+            page = new("Download page", version, OpensPage) { Outside = true };
         return update.Step switch
         {
             UpdateStep.Found => new($"{capital} is out ({Megabytes(update.Size)}\u00A0MB).",

@@ -24,7 +24,7 @@ The family's design and architecture decisions, newest first: what was decided, 
 
 **Setup no longer says where the app was installed.** The folder cannot be chosen, and nobody needs it to open or to remove the app.
 
-**What a link opens in setup stands under the row of links, Options in the place of the facts.** One is open at a time, so the page rarely scrolls. The links that open a page in the browser look the same, and a screen reader says which is which.
+**What a link opens in setup stands under the row of links, Options in the place of the facts.** One is open at a time, so the page rarely scrolls. A link that opens text wears a chevron and one that opens the browser an arrow leaving a box, so the way back is seen (26 Dec 2026).
 
 **The keyboard starts on the blue button in setup, with two exceptions:** the statement while the PC is checked, and Close on a page that follows a job and offers Try again. Pages change by themselves there, and an Enter meant for Cancel must never start a job.
 
@@ -42,7 +42,7 @@ The family's design and architecture decisions, newest first: what was decided, 
 
 **An app's update is downloaded and started by our own code, after a press** (#165). `Sgc.Core/Updates` finds, downloads and starts it and holds its words (`UpdateNotice`), tested without a window; `NoticeLine` in `Sgc.Shell` only draws them.
 - Nothing is downloaded before the person presses the button. A download in the background was not taken: it uses a person's data unasked, and leaves a setup on the disk that nobody chose.
-- Our own code, not an updater package. Each one looked at brings its own installer, feed or windows, and the family has a setup and a design of its own. What is left is small enough to read and test here.
+- Our own code, not an updater package. Each one looked at brings its own installer, feed or windows.
 - A file is started only when its size and SHA-256 are those that GitHub gives for the release's file and its hash is the one in the release's `SHA256SUMS.txt`. Both must be there and agree. **This proves that the file is the one we published on GitHub, the same one a person would get by hand. It does not protect against someone who has taken over the GitHub account.**
 - A list signed with a key of our own was not taken: it needs a key kept apart from the account and a step by hand at each release. `IReleaseProofs` is the one place it could be added.
 - When that proof is missing, the app offers the download page and downloads nothing. A person who asks when no answer came is told that it could not be checked, never that they have the newest version.
@@ -55,15 +55,11 @@ The family's design and architecture decisions, newest first: what was decided, 
 
 ## 22 Dec 2026
 
-**A commit that takes tests away says so, or the check stops** (#185, #187). A test row lost in a comment (#184) went unnoticed for a week, because the check asked only whether a test failed.
-- A loss that is meant is one line in the same commit's message, with the issue, the file, the number, and the file that tests it now or why nothing has to (#266). There is no switch.
-- The file named must be there and hold a test. Whether it tests the same thing is for a reader. No commit on a `main` branch had the shorter line, so there is no exception for one.
-- Each commit is compared with the one before it. A committed file of minimum counts was not taken: it changes with every new test, two branches always clash in it, and an old floor hides a loss.
-- The sources are compared here and in GitHub's Build. A data list cut short or a class the build leaves out shows only on the PC, where the number of tests that ran is compared with the last pass.
-- A loss it lets go is listed, such as one that another commit of the push puts back.
-- xUnit's `failSkips` was not taken: it fails tests that rightly skip themselves. A rise in skips stops the check only when those tests cannot account for it.
+**A commit that takes tests away says so, or the check stops** (#185, #187, #266). A test row lost in a comment (#184) went unnoticed for a week, because the check asked only whether a test failed.
+- A loss that is meant is one line in that commit's message ([CONTRIBUTING.md](../CONTRIBUTING.md)). There is no switch.
+- Each commit is compared with the one before it, here and in GitHub's Build. A data list cut short, or a class the build leaves out, shows only on the PC, where the number of tests that ran is compared with the last pass.
 - **What it cannot see:** an assert made weaker, a test that returns early, or an empty test in place of a real one in the same file. It lists the names that went and the falls in asserts for a reader, and names a commit that changes the guard itself.
-- A test moved and renamed in one commit, an assert moved to another script and changed there, or tests shared through a base class look like a loss and need the line.
+- Not taken: a file of minimum counts, since two branches always clash in it and an old floor hides a loss; and xUnit's `failSkips`, which fails tests that rightly skip themselves.
 
 **The OpenPGP check counts every revocation it cannot disprove** (#134). `tools/SgcPgp.cs` checks Tor's releases for the apps' download tools.
 - A revocation of the key or of a subkey counts whatever its date or reason, and also when its own signature cannot be checked or read. RFC 9580 (5.2.5) says to ignore one that cannot be read. This is stricter on purpose: whoever can add packets to the key file can already stop it loading, while passing one over could let a revoked key through.
@@ -102,23 +98,14 @@ The family's design and architecture decisions, newest first: what was decided, 
 
 ## 21 Dec 2026
 
-**An audit reads what changed, in an unbroken line back to one of the whole repository** (#250, #208, #209). The audit of the whole repository opened 167 of 1,136 text files, and nearly all of them had changed since the last release.
-- `-Release -SinceRelease` audits the change since the last audited release. Changed files on the security boundary are sent in full, and changed tests outside it are only listed. The limit is 1,200,000 bytes, so that the auditor's memory is not cut down part way.
-- At most three such audits follow one another, and a new first number (1.0.0) needs the whole repository.
-- No audit made since is passed over when it lists a `BLOCKER` or `MAJOR`, finds one not fixed or cannot be read. An amended commit does not lose a finding.
-- An audit of the whole repository answers for every other release audit of its commit: each passed or is signed off, and the follow-up is asked about what they found. The auditor does not find the same things twice, so a second run does not prove a finding wrong.
-- An open finding is cleared by a sign-off or by a later follow-up, whatever the verdict word says.
-- Only the version changed when each changed line is a version and nothing else. A loose `versionLine` in an app cannot let more through.
-- A sign-off is of the code as it was. A finding that the next audit calls `NOT FIXED` is signed off again, in a later release too.
+**An audit reads what changed, in an unbroken line back to one of the whole repository** (#250, #208, #209). The audit of the whole repository opened 167 of 1,136 text files, and nearly all of them had changed since the last release. The rules are in [`AGENTS.md`](../AGENTS.md), section 7. A changed test that is itself on the security boundary is sent in full, and the others are only listed. The reasons behind the rules:
+- The limit is 1,200,000 bytes, so that the auditor's memory is not cut down part way.
+- The auditor does not find the same things twice, so a second run does not prove a finding wrong. An open finding is cleared only by a sign-off or by a later follow-up, whatever the verdict word says, and an amended commit does not lose it.
+- A sign-off is of the code as it was, so a finding that the next audit calls `NOT FIXED` is signed off again.
 - Its record has a kind of its own, `audit-since`, so an older copy of the gate does not take it for an audit of the whole repository.
-- The module stops at any error. Before, a check that failed to run was skipped, and passed.
 - **What this gives up:** a fault in a file nobody changed, a change that breaks a file far from it, a test weakened to hide a fault, and a mistake in a fix that its first follow-up overlooks. The audit of the whole repository is for those.
 
-**A fix is confirmed by a verify audit** (#207, changed by #250), since a second full audit reads again what has not changed.
-- A verify covers the change since the audit before it, within 150 files and 6,000 changed lines, and names every `BLOCKER` and `MAJOR` still open as fixed or not. One that does not chain to that audit is refused.
-- A change that touches the security boundary runs on the full audit's model.
-- Only pictures that changed are sent, or all of them when the design changed.
-- It counts towards the three release audits a release may have.
+**A fix is confirmed by a verify audit** (#207, changed by #250), since a second full audit reads again what has not changed. It covers the change since the audit before it, within 150 files and 6,000 changed lines, and one that does not chain to that audit is refused. A change that touches the security boundary runs on the full audit's model.
 
 **Where a person's windows were stays, unless they remove the app themselves** (#206). A process with administrator rights that deletes inside a person's folder can be steered by a link into deleting something else, and the file holds only window places. An app that setup asks to close does not write the file again.
 
@@ -128,13 +115,11 @@ The family's design and architecture decisions, newest first: what was decided, 
 
 **The setup asks an open app to close before it ends it** (#181), because ending it leaves its icon in the notification area. The app listens on a named event of its own session (`AppCloseSignal`) and answers as to Close in its tray menu. It has 3 seconds. A copy in another session, and any that does not answer, is ended as before.
 
-**The setup's `/?` shows its switches, and `/layout` never shows the window** (#181).
-
 ## 15 Dec 2026
 
 **A complete removal takes the choices an app kept for a person** (#122), for the accounts signed in at the time. Opening another account's registry file as the system, for a switch, is not worth the risk.
 
-**What a person may choose at install is under one closed "Options" link, as tick boxes** (sgc-labs/PuddleJumper#111).
+**What a person may choose at install is under one closed "Options" link, as tick boxes** (sgc-labs/PuddleJumper#111). A single box stands on the page instead, with no link (26 Dec 2026).
 - The check for new versions and opening at sign-in are ticked, a desktop shortcut is not, and the privacy policy is linked there. There is no choice of folder.
 - They are tick boxes and not switches, because nothing happens until Install is pressed (Microsoft Learn, "Toggle switches").
 - An update or a repair keeps what the person chose.
@@ -144,8 +129,6 @@ The family's design and architecture decisions, newest first: what was decided, 
 ## 14 Dec 2026
 
 **There is one way to start something as the person signed in: `UnelevatedShell`** (sgc-labs/PuddleJumper#183). From an elevated copy it asks Explorer, as Raymond Chen describes ("How can I launch an unelevated process from my elevated process and vice versa?"), and waits up to 10 seconds. It never falls back to a start with its own rights. Neither way names a verb: Windows does what the file type does by default, as a double-click would, so a button does the same with administrator rights and without them (sgc-labs/sgc-shared#244). The setup window closes after Open only once the app has started.
-
-**Every setup page says its state in the setup's own words.** A running job has the ring with no shape in it, since its result is not known yet.
 
 **The page for a job that needs a restart has Close only** (#94), an exception to "every fix is a button". A restart ends every program on the PC with its unsaved work, so a person does it where they always do. The page is rare: a job that needs a restart fails the installer test. It never says that the job is done.
 
@@ -222,8 +205,6 @@ The family's design and architecture decisions, newest first: what was decided, 
 
 ## 8 Dec 2026
 
-**The mark in About keeps moving,** and stops where every motion stops (#49).
-
 **`Subtitle` is Semibold.** At Regular, a step in progress barely stands out from the line under it.
 
-**The title bar above a band shows no title and no icon** (#48). It repeated the band's. Checked on Windows 10 and Windows 11, in high contrast too.
+**The title bar above a band shows no title and no icon** (#48). It repeated the band's.

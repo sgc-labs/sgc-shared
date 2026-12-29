@@ -69,6 +69,12 @@ public sealed partial class SetupApplication
             {
                 RemovePlaces(places, TryLog);
             }
+            bool another = !_thisInstalled && (_older || _newer);   // another version is installed, which Uninstall of this one leaves
+            if (_started && !_noScreens && !cancelled && status >= 0 && _job == SetupJob.Remove && !another
+                && _command?.Relation is not RelationType.Upgrade && _facts.AfterRemoval is { } after)
+            {
+                AfterRemoval(after, _removeToo == true);
+            }
             if (_started && !_noScreens && !cancelled && status >= 0 && _job == SetupJob.Remove && _removeToo is null
                 && _command?.Relation is not RelationType.Upgrade && Left() is { } left)
             {
@@ -141,6 +147,14 @@ public sealed partial class SetupApplication
             Fault?.Invoke("done");
             if (bringBack) { OpenThenClose(ProgramFile, _facts.AppName, stays: step != SetupStep.Done); }
         });
+    }
+
+    private void AfterRemoval(Action<bool, Action<string>> after, bool goes)
+    {
+#pragma warning disable CA1031   // whatever the app's own work does wrong: the removal itself went well
+        try { after(goes, TryLog); }
+        catch (Exception e) when (e is not OutOfMemoryException) { TryLog("could not finish what follows the removal: " + e); }
+#pragma warning restore CA1031
     }
 
     private SetupLeft? Left()

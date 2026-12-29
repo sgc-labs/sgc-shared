@@ -26,9 +26,48 @@ namespace Sgc.Shell.Design;
 /// <para>Enter never reaches the window's default button, or pressing it to read more could agree to something. A stock toggle button takes
 /// Enter only while <see cref="KeyboardNavigation.AcceptsReturnProperty"/> is true for it, so the header handles Enter and Space
 /// itself.</para>
+/// <para>Outside a <see cref="Disclosure"/> it opens the part <see cref="Opens"/> names. Those that stand in one row open one at a time,
+/// and what they open is under the row, so no heading moves.</para>
 /// </summary>
 public sealed class DisclosureHeader : ToggleButton
 {
+    /// <summary>The part it shows and hides, where it is not in a <see cref="Disclosure"/>.</summary>
+    public static readonly DependencyProperty OpensProperty = DependencyProperty.Register(nameof(Opens), typeof(FrameworkElement),
+        typeof(DisclosureHeader), new PropertyMetadata(null, OnOpensChanged));
+
+    /// <summary>The part it shows and hides, where it is not in a <see cref="Disclosure"/>.</summary>
+    public FrameworkElement? Opens
+    {
+        get => (FrameworkElement?)GetValue(OpensProperty);
+        set => SetValue(OpensProperty, value);
+    }
+
+    private static void OnOpensChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.NewValue is not FrameworkElement part) { return; }
+        bool open = ((DisclosureHeader)d).IsChecked == true;
+        part.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        BrandMotion.SetUnfolded(part, open);
+    }
+
+    /// <summary>How much of what it opened is brought into view with it: two lines.</summary>
+    private const double FirstLines = 48;
+
+    private void OpenPart(FrameworkElement part)
+    {
+        foreach (DisclosureHeader other in (Parent as Panel)?.Children.OfType<DisclosureHeader>().ToArray() ?? [])
+        {
+            if (other == this || other.IsChecked != true) { continue; }
+            other.SetCurrentValue(IsCheckedProperty, false);
+            if (other.Opens is { } closed) { closed.Visibility = Visibility.Collapsed; }   // at once: the new part takes its place
+        }
+        BrandMotion.SetUnfolded(part, true);
+        _ = Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () =>
+        {
+            if (IsChecked == true && IsVisible) { BringIntoView(new Rect(0, 0, ActualWidth, ActualHeight + FirstLines)); }
+        });
+    }
+
     /// <inheritdoc />
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
@@ -48,6 +87,7 @@ public sealed class DisclosureHeader : ToggleButton
     /// <inheritdoc />
     protected override void OnChecked(RoutedEventArgs e)
     {
+        if (Opens is { } part) { OpenPart(part); }
         base.OnChecked(e);
         Say(ExpandCollapseState.Collapsed, ExpandCollapseState.Expanded);
     }
@@ -55,6 +95,7 @@ public sealed class DisclosureHeader : ToggleButton
     /// <inheritdoc />
     protected override void OnUnchecked(RoutedEventArgs e)
     {
+        if (Opens is { } part) { BrandMotion.SetUnfolded(part, false); }
         base.OnUnchecked(e);
         Say(ExpandCollapseState.Expanded, ExpandCollapseState.Collapsed);
     }
@@ -98,6 +139,11 @@ public sealed class DisclosureHeader : ToggleButton
             owner.TemplatedParent is Expander expander && AutomationProperties.GetName(expander) is { Length: > 0 } given
                 ? given
                 : base.GetNameCore();
+
+        protected override string GetHelpTextCore() =>
+            owner.TemplatedParent is Expander expander && AutomationProperties.GetHelpText(expander) is { Length: > 0 } given
+                ? given
+                : base.GetHelpTextCore();
 
         // Expanded or collapsed, not on or off: the toggle pattern is left out, so a screen reader has one way to say it.
         public override object? GetPattern(PatternInterface patternInterface) =>

@@ -80,6 +80,27 @@ public sealed class SetupWindowSizeTests
         }
     });
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void OpeningAFoldLeavesThePageAtItsTop(bool options) => Sta.Run(() =>
+    {
+        using IDisposable screen = ScrollAccess.UseWorkArea(_ => new Rect(-10000, -10000, 1200, 330));
+        SetupWindow w = Shown(SetupStep.Ready, SetupJob.Install, SetupRefusal.None);
+        try
+        {
+            if (options) { w.AOptions.IsOpen = true; }
+            else { w.AMore.IsOpen = true; }
+            Looks.Settle(w);
+            Assert.Equal(0, w.AScroll.VerticalOffset);
+        }
+        finally
+        {
+            w.MayClose = true;
+            w.Close();
+        }
+    });
+
     [Fact]
     public void TheWheelOverAnyPartOfThePageScrollsIt() => Sta.Run(() =>
     {
@@ -98,7 +119,7 @@ public sealed class SetupWindowSizeTests
             {
                 w.AScroll.ScrollToTop();
                 Looks.Settle(w);
-                if (w.InputHitTest(at) is not UIElement under)
+                if (w.InputHitTest(at) is not { } under)   // over words it is their run, not an element
                 {
                     Assert.Fail($"nothing at {at} takes the mouse");
                     return;

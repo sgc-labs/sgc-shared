@@ -33,12 +33,18 @@ public sealed record Choice(string Words, bool? Chosen, Action Choose);
 
 /// <summary>
 /// The family's control for a choice of several (DESIGN_SYSTEM.md section 6): a button that says what is chosen and opens a menu of the
-/// choices. With choices that are commands it keeps its word and ticks nothing. All are the same width, so that a column of them lines up.
+/// choices. With choices that are commands it keeps its word and ticks nothing. All are the same width, so that a column of them lines up;
+/// in a card's row each is as wide as its words (<c>Brand.Style.ChoiceButton.InRow</c>).
 /// </summary>
 public sealed class ChoiceButton : Button
 {
     // The room round the menu's card that its shadow is drawn in (Brand.Style.ContextMenu): the popup is that much larger than the card.
     private const double ShadowSide = 12, ShadowTop = 8, ShadowBottom = 16;
+
+    /// <summary>Whether it is only as wide as its words, and never wider than <see cref="Room"/>.</summary>
+    public static readonly DependencyProperty IsSnugProperty = DependencyProperty.Register(
+        nameof(IsSnug), typeof(bool), typeof(ChoiceButton),
+        new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsMeasure));
 
     private readonly TextBlock _words = new()
     {
@@ -46,6 +52,7 @@ public sealed class ChoiceButton : Button
         VerticalAlignment = VerticalAlignment.Center
     };
     private readonly ContextMenu _menu = new();
+    private readonly DockPanel _content;
     private string _label = "";
     private bool _byMouse, _closes;
     private string? _whole;   // the words in the tooltip that the button gave itself
@@ -72,7 +79,7 @@ public sealed class ChoiceButton : Button
         _ = content.Children.Add(chevron);
         _ = content.Children.Add(_words);
         TextScale.SetWidth(content, 148);
-        Content = content;
+        Content = _content = content;
 
         _menu.SetResourceReference(StyleProperty, "Brand.Style.ContextMenu");
         _menu.PlacementTarget = this;
@@ -119,8 +126,29 @@ public sealed class ChoiceButton : Button
         }
     }
 
+    /// <summary>How wide the words and the chevron are at 100% text: 148, or more where a choice alone in its column says more.</summary>
+    public double Room
+    {
+        get => TextScale.GetWidth(_content);
+        set => TextScale.SetWidth(_content, value);
+    }
+
+    /// <summary>Whether it is only as wide as its words, and never wider than <see cref="Room"/>.</summary>
+    public bool IsSnug
+    {
+        get => (bool)GetValue(IsSnugProperty);
+        set => SetValue(IsSnugProperty, value);
+    }
+
     /// <summary>Lists the choices, anew each time the menu opens.</summary>
     public Func<IReadOnlyList<Choice>> Choices { get; set; } = static () => [];
+
+    /// <inheritdoc />
+    protected override Size MeasureOverride(Size constraint)
+    {
+        if (IsSnug) { (_content.Width, _content.MaxWidth) = (double.NaN, Room * TextScale.Factor); }
+        return base.MeasureOverride(constraint);
+    }
 
     /// <inheritdoc />
     protected override AutomationPeer OnCreateAutomationPeer() => new Peer(this);
@@ -274,7 +302,7 @@ public sealed class ChoiceButton : Button
 
     /// <summary>
     /// While the words are cut with an ellipsis, they are whole in a tooltip. A tooltip that the app set itself is left alone, and so is a
-    /// binding that has none to give yet.
+    /// binding that has none to give yet. Less than one unit is the layout's rounding.
     /// </summary>
     private void ShowWholeWords()
     {
@@ -291,7 +319,7 @@ public sealed class ChoiceButton : Button
             FontWeight = _words.FontWeight,
         };
         whole.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        if (whole.DesiredSize.Width > _words.ActualWidth) { ToolTip = _whole = _words.Text; }
+        if (whole.DesiredSize.Width >= _words.ActualWidth + 1) { ToolTip = _whole = _words.Text; }
         else if (own) { ClearValue(ToolTipProperty); }
     }
 

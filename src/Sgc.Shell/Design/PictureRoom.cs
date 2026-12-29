@@ -19,6 +19,7 @@ namespace Sgc.Shell.Design;
 /// A window's picture over its words (<c>DESIGN_SYSTEM.md</c> section 5). The words have the height they need, and the picture the rest, up
 /// to <see cref="Most"/>; it goes when less than <see cref="Least"/> is left for it, or while the words want the room
 /// (<see cref="GivesWay"/>). Words higher than all the room need a scroll area. The first child is the picture and the second the words.
+/// A picture that stays (<see cref="Stays"/>) is never lower than its least, and the words scroll under it.
 /// </summary>
 public sealed class PictureRoom : Panel
 {
@@ -30,6 +31,9 @@ public sealed class PictureRoom : Panel
 
     /// <summary>Whether the picture leaves its room to the words, as while Learn more is open.</summary>
     public static readonly DependencyProperty GivesWayProperty = Register(nameof(GivesWay), false);
+
+    /// <summary>Whether the picture stays at its least when the words want more, instead of going.</summary>
+    public static readonly DependencyProperty StaysProperty = Register(nameof(Stays), false);
 
     private static DependencyProperty Register(string name,
         object value) => DependencyProperty.Register(name, value.GetType(), typeof(PictureRoom),
@@ -57,6 +61,13 @@ public sealed class PictureRoom : Panel
         set => SetValue(GivesWayProperty, value);
     }
 
+    /// <summary>Whether the picture stays at its least when the words want more, instead of going.</summary>
+    public bool Stays
+    {
+        get => (bool)GetValue(StaysProperty);
+        set => SetValue(StaysProperty, value);
+    }
+
     /// <summary>How high the picture is now; 0 while it is gone.</summary>
     internal double Picture { get; private set; }
 
@@ -68,7 +79,9 @@ public sealed class PictureRoom : Panel
         words.Measure(availableSize);
         // without an end to the room there is no picture to fit: it has the most it may
         double left = availableSize.Height - words.DesiredSize.Height;
-        Picture = GivesWay || left < Least ? 0 : Math.Min(left, Most);
+        Picture = GivesWay || (left < Least && !Stays) ? 0 : Math.Min(Math.Max(left, Least), Most);
+        // a scroll area decides here whether it scrolls, so it is told of the room it will have
+        if (left < Picture) { words.Measure(new Size(availableSize.Width, Math.Max(0, availableSize.Height - Picture))); }
         picture.Measure(new Size(availableSize.Width, Picture));
         double wide = double.IsInfinity(availableSize.Width) ? words.DesiredSize.Width : availableSize.Width;
         return new Size(wide, Picture + words.DesiredSize.Height);

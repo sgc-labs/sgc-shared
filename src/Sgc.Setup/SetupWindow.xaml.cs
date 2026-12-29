@@ -48,6 +48,10 @@ public sealed partial class SetupWindow : Window
         // the function, not the picture: the bar makes the mark again when Windows' theme or high contrast changes
         WindowBar.Give(this, facts.Mark, moves: false, BarOver.Picture, facts.AppName + " setup");
         APicture.Craft = Safe(facts.Craft);
+        // whole units: the exact height can round past the view, and a bar with nothing to scroll would stay
+        _picture = Made(facts.Picture);
+        if (_picture is not null) { PutPicture(_picture); }
+        else { AScroll.SizeChanged += (_, e) => AFill.MinHeight = Math.Floor(e.NewSize.Height); }
         ALineSaid.SaidBy = ASaid.SaidBy = ANotSaved.SaidBy = AHero;
         ShowLinkWords();
         ALicence.Click += (_, _) => PressLink(SetupLink.Licence);
@@ -57,8 +61,9 @@ public sealed partial class SetupWindow : Window
         if (facts.Options is { } options)
         {
             AOptions.Content = options.Button;
-            foreach (SetupChoice choice in options.Choices) { _choices.Add(Tick(ATicks, choice.Label, choice.Line, out _)); }
-            foreach (SetupAddition addition in options.Additions) { _additions.Add(Tick(ATicks, addition.Label, addition.Line, out _)); }
+            Panel into = options.Choices.Count + options.Additions.Count == 1 ? AOne : ATicks;
+            foreach (SetupChoice choice in options.Choices) { _choices.Add(Tick(into, choice.Label, choice.Line, out _)); }
+            foreach (SetupAddition addition in options.Additions) { _additions.Add(Tick(into, addition.Label, addition.Line, out _)); }
         }
         if (facts.Removal is { } removal)
         {
@@ -77,23 +82,23 @@ public sealed partial class SetupWindow : Window
             if (_focusOnLoad is { } target) { _ = target.Focus(); }
             _focusOnLoad = null;
         };
-        PreviewKeyDown += (_, e) => e.Handled |= e.Key is Key.Enter or Key.Space && _changed is { } at && Clock() - at < Settle;
-        APrimary.Click += (_, _) => Press(_screen?.Primary ?? SetupButton.None);
-        ASecondary.Click += (_, _) => Press(_screen?.Secondary ?? SetupButton.None);
-        ADanger.Click += (_, _) => Press(_screen?.Danger ?? SetupButton.None);
+        PreviewKeyDown += (_, e) => e.Handled |= e.Key is Key.Enter or Key.Space && Settling;
+        APrimary.Click += (_, _) => Click(_screen?.Primary ?? SetupButton.None);
+        ASecondary.Click += (_, _) => Click(_screen?.Secondary ?? SetupButton.None);
+        ADanger.Click += (_, _) => Click(_screen?.Danger ?? SetupButton.None);
         Closing += OnClosing;
-        // whole units: the exact height can round past the view, and a bar with nothing to scroll would stay
-        AScroll.SizeChanged += (_, e) => AFill.MinHeight = Math.Floor(e.NewSize.Height);
         ScrollAccess.FitToScreen(this);   // at large text the page scrolls and the footer stays in view (DESIGN_SYSTEM.md section 5)
         ScrollAccess.KeyboardReachable(AScroll, facts.AppName + " setup, scrolling text");
         Present(SetupScreens.For(SetupStep.Checking, SetupJob.Install, SetupRefusal.None, facts.Words));
     }
 
     /// <summary>
-    /// Enter and Space press nothing for this long after the buttons change: a second press meant for the button before must not press the
-    /// one that took its place.
+    /// No button counts for this long after the buttons change, by key, mouse or touch: a second press meant for the button before must not
+    /// press the one that took its place.
     /// </summary>
     internal static readonly TimeSpan Settle = TimeSpan.FromMilliseconds(500);
+
+    private bool Settling => _changed is { } at && Clock() - at < Settle;
 
     /// <summary>About as long as Windows itself would keep the window disabled after its question.</summary>
     internal static readonly TimeSpan AfterQuestion = TimeSpan.FromSeconds(1);
@@ -135,6 +140,8 @@ public sealed partial class SetupWindow : Window
         AMore.Content = _words.LearnMoreButton;
         ALicence.Content = _words.LicenceLink;
         APrivacy.Content = _words.PrivacyLink;
+        AutomationProperties.SetHelpText(ALicence, _words.BrowserHelp);
+        AutomationProperties.SetHelpText(APrivacy, _words.BrowserHelp);
     }
 
     public SetupScreen Screen => _screen ?? throw new InvalidOperationException("No screen yet.");
@@ -142,12 +149,12 @@ public sealed partial class SetupWindow : Window
     /// <summary>Set once the run is over, so the close box closes instead of cancelling.</summary>
     public bool MayClose { get; set; } = true;
 
-    /// <summary>Where the tick boxes under Options stand; null when the window does not offer them.</summary>
+    /// <summary>Where the choices' tick boxes stand; null when the window does not offer them.</summary>
     public SetupPicks? Picks =>
         _offered ? new([.. _choices.Select(box => box.IsChecked == true)], [.. _additions.Select(box => box.IsChecked == true)]) : null;
 
     /// <summary>
-    /// Offers Options on the page before a first install, with nothing added. Null offers nothing, as does an app with no
+    /// Offers the tick boxes on the page before a first install, with nothing added. Null offers nothing, as does an app with no
     /// <see cref="SetupFacts.Options"/>.
     /// </summary>
     /// <param name="choices">How the person last chose, one for each of <see cref="SetupOptions.Choices"/>, in its order.</param>
@@ -168,13 +175,13 @@ public sealed partial class SetupWindow : Window
     /// Asks on the Remove page about what the app made (<see cref="SetupFacts.Removal"/>), or does not. Call it before the page is shown.
     /// </summary>
     /// <param name="kept">What the page says while the box is not ticked; null when the thing is not on this PC.</param>
-    /// <param name="ticked">How the box stands: ticked, unless the person decided otherwise in an earlier try.</param>
-    public void OfferRemoval(string? kept, bool ticked = true)
+    /// <param name="ticked">What the person decided in an earlier try; null for how the app has the box stand.</param>
+    public void OfferRemoval(string? kept, bool? ticked = null)
     {
         _removalOffered = !string.IsNullOrWhiteSpace(kept) && _removal is not null;
         if (_removal is not { } box) { return; }
         _removalKept!.Text = kept ?? string.Empty;
-        box.IsChecked = ticked;
+        box.IsChecked = ticked ?? _facts.Removal!.Ticked;
         _ = box.ApplyTemplate();   // not seen ticking itself, as above
         SayRemoval();
         ShowOptions();
@@ -250,12 +257,12 @@ public sealed partial class SetupWindow : Window
         BrandMotion.SetUnfolded(opens, link.IsOpen);
         opens.Visibility = Shown(link.IsOpen);         // folded away at once: what it stood in the place of is back
         ShowFacts();
-        if (link.IsOpen) { Reveal(opens); }
     }
 
-    private void ShowFacts() => ASaid.Visibility = Shown(_screen is { Page.Facts.Count: > 0 } && !AOptions.IsOpen);
+    private void ShowFacts() => ASaid.Visibility = Shown(AFacts.HasItems && !AOptions.IsOpen);
 
-    // to the end of what was just opened, but never so far that the row it was opened from is out of view: the keyboard is there
+    // to the end of an address just shown, but never so far that the row it was asked for in is out of view: the keyboard is there.
+    // A fold does not scroll: the page stays at its top and the scroll bar says there is more.
     private void Reveal(FrameworkElement opened) => _ = Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () =>
     {
         if (!opened.IsVisible) { return; }
@@ -297,7 +304,9 @@ public sealed partial class SetupWindow : Window
     {
         bool pages = _screen is { HasLinks: true };
         AMore.Visibility = Shown(_screen is { Page.LearnMore.Count: > 0 });
-        AOptions.Visibility = Shown(_offered && _screen is { Step: SetupStep.Ready, Job: SetupJob.Install });
+        bool choose = _offered && _screen is { Step: SetupStep.Ready, Job: SetupJob.Install };
+        AOne.Visibility = Shown(choose && AOne.Children.Count > 0);
+        AOptions.Visibility = Shown(choose && ATicks.Children.Count > 0);
         ALicence.Visibility = Shown(pages && _facts.LicencePage.Length > 0);
         APrivacy.Visibility = Shown(pages && _facts.PrivacyPage.Length > 0);
         if (AOptions.Visibility != Visibility.Visible) { AOptions.IsOpen = false; }
@@ -321,11 +330,19 @@ public sealed partial class SetupWindow : Window
         // the app's own window may be beside it. How the job ended comes first, for a person who comes back to the window
         string name = _facts.AppName + " setup";
         Title = screen.WithoutShape ? name : $"{screen.Page.Headline} - {name}";
+        TellPicture(screen.IsInstalled);
         SetupWords words = _words;
         AHero.Checking = screen.WithoutShape;
         AHero.Level = screen.Level;
         AHero.Headline = screen.Page.Headline;
-        AHero.Line = ALine.Text = screen.ShowsProgress ? string.Empty : screen.Page.Line;   // while a job runs its line is its step
+        IReadOnlyList<string> facts = screen.Page.Facts;
+        string line = screen.ShowsProgress ? string.Empty : screen.Page.Line;   // while a job runs its line is its step
+        // under an app's own picture one sentence alone is the page's line, not a list of one
+        if (_picture is not null && screen is { WithoutShape: true, ShowsProgress: false } && line.Length == 0 && facts.Count == 1)
+        {
+            (line, facts) = (facts[0], []);
+        }
+        AHero.Line = ALine.Text = line;
         AHero.Status = screen.Status;
         ALineSaid.Visibility = Shown(ALine.Text.Length > 0);
         // after a job its facts (the error number) are quieter than the line, as a note is; before one they are read. An install's are
@@ -333,8 +350,8 @@ public sealed partial class SetupWindow : Window
         AFacts.ItemTemplate = (DataTemplate)FindResource(!screen.WithoutShape ? "ADoneFact"
             : screen.Job == SetupJob.Install ? "AConsentFact"
             : "AFact");
-        AFacts.ItemsSource = screen.Page.Facts;
-        AHero.More = screen.Page.Facts;
+        AFacts.ItemsSource = facts;
+        AHero.More = facts;
         AStep.Visibility = Shown(screen.ShowsProgress);
         ABar.Visibility = Shown(screen.ShowsProgress || screen.Step == SetupStep.Checking);
         if (before?.Step != screen.Step) { ABar.Value = 0; }   // empty while the PC is looked at: how long that takes is not known
@@ -441,15 +458,6 @@ public sealed partial class SetupWindow : Window
     private bool _cancelling;
     private string _step = string.Empty;   // kept while the line says that it is cancelling
 
-    // an app's drawing that fails leaves the ring alone, and never costs a person the window
-    private static Func<CraftLook, Drawing>? Safe(Func<CraftLook, Drawing>? craft) => craft is null ? null : look =>
-    {
-#pragma warning disable CA1031   // whatever the drawing does wrong
-        try { return craft(look) ?? new DrawingGroup(); }
-        catch (Exception e) when (e is not OutOfMemoryException) { return new DrawingGroup(); }
-#pragma warning restore CA1031
-    };
-
     private static void Dress(Button button, SetupButton what, SetupScreen screen, SetupWords words)
     {
         button.Visibility = Shown(what != SetupButton.None);
@@ -474,6 +482,11 @@ public sealed partial class SetupWindow : Window
             _ => APrimary,
         };
         if (IsLoaded) { _ = target.Focus(); } else { _focusOnLoad = target; }   // the last screen's start, once, when the window has loaded
+    }
+
+    private void Click(SetupButton button)
+    {
+        if (!Settling) { Press(button); }
     }
 
     private void Press(SetupButton button)

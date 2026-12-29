@@ -234,16 +234,16 @@ public sealed class NoticeStripTests
     });
 
     [Fact]
-    public void AFocusedLinksRingStaysInsideTheStrip() => Sta.Run(() =>
+    public void AFocusedButtonsRingStaysInsideTheStrip() => Sta.Run(() =>
     {
         using Shown shown = new();
         shown.Say(Offer);
         Rect strip = shown.Sheet.Place(shown.Strip);
         foreach (Button link in new[] { shown.Strip.Line.First, shown.Strip.Line.Second })
         {
-            Assert.Same(shown.Sheet.Window.FindResource("Brand.Style.FocusVisual.Link"), link.FocusVisualStyle);
+            Assert.Same(shown.Sheet.Window.FindResource("Brand.Style.FocusVisual"), link.FocusVisualStyle);
             Rect at = shown.Sheet.Place(link);
-            at.Inflate(8, 2);   // where that ring is drawn
+            at.Inflate(4, 4);   // where that ring is drawn
             Assert.True(strip.Contains(at), $"the ring at {at} is cut by the strip at {strip}");
         }
     });

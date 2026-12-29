@@ -12,7 +12,7 @@ using Sgc.TestSupport;
 
 namespace Sgc.Shell.Tests.Design;
 
-/// <summary>The bar at the foot of a small window: one base line, one height, and three links that say what they are.</summary>
+/// <summary>The bar at the foot of a small window: one base line, one height, and three small buttons that say what they are.</summary>
 [Trait("Tier", "Window")]
 [Collection("TextScale")]
 public sealed class BottomBarTests
@@ -45,7 +45,7 @@ public sealed class BottomBarTests
                 Assert.Equal(figure, BaseLine(Link(bar, "AAbout"), sheet.Window), 0.7);
                 Assert.InRange(sheet.Place(Link(bar, "AFigure")).Left, 0, 28.5);
                 Assert.InRange(sheet.Place(Link(bar, "AAbout")).Right, 391, 420);
-                Assert.All(s_links, name => Assert.InRange(sheet.Place(Link(bar, name)).Height, 35.9, 37));   // the family's control height
+                Assert.All(s_links, name => Assert.InRange(sheet.Place(Link(bar, name)).Height, 31.9, 32.7));   // a small button's
             }
         }
     });
@@ -101,6 +101,30 @@ public sealed class BottomBarTests
         Looks.Settle(sheet.Window);
         Assert.False(Link(bar, "ASettings").IsVisible);
         Assert.Equal([Link(bar, "AAbout")], Looks.TabStops(sheet.Window));
+    });
+
+    [Theory]
+    [InlineData(100, false)]
+    [InlineData(150, false)]
+    [InlineData(225, false)]
+    [InlineData(225, true)]
+    public void TheBarIsOneHeightWithAnActionAndWithout(int text, bool grows) => Sta.Run(() =>
+    {
+        using IDisposable size = TextScale.Force(text);
+        UacShield.GrowsWithText = grows;
+        try
+        {
+            BottomBar bar = new() { Action = "Stop the bridge", ActionAsks = true };
+            using PartSheet sheet = new(bar, BrandMode.Light, text >= TextScale.WideFrom ? 630 : 420);
+            double high = bar.ActualHeight;
+            Rect about = sheet.Place(Link(bar, "AAbout"));
+            _ = sheet.Draw($"bar-action-text{text}{(grows ? "-shield" : string.Empty)}", 1);
+            bar.Action = string.Empty;
+            Looks.Settle(sheet.Window);
+            Assert.Equal(high, bar.ActualHeight, 0.01);
+            Assert.Equal(about.Top, sheet.Place(Link(bar, "AAbout")).Top, 0.01);
+        }
+        finally { UacShield.GrowsWithText = false; }
     });
 
     [Fact]

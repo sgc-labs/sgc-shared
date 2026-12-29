@@ -164,6 +164,7 @@ public static partial class SupportReport
         SupportOp.UpdateTor => "Updating Tor",
         SupportOp.SetUpBridge => "Setting up the bridge",
         SupportOp.RemoveBridge => "Removing the bridge",
+        SupportOp.SwitchOffBridge => "Stopping the bridge",
         _ => "Something else",
     };
 
@@ -178,6 +179,11 @@ public static partial class SupportReport
         SupportError.Unsafe => "a folder or file was not safe to use",
         SupportError.BadValue => "a value was not acceptable",
         SupportError.WrongState => "the PC was not in the state it needed",
+        SupportError.NotItsPort => "another program was on the port",
+        SupportError.ConnectionNotShown => "Windows did not show which program took the connection",
+        SupportError.NoSignInFile => "the file to sign in with could not be used",
+        SupportError.NotSignedIn => "it was not let in",
+        SupportError.SaidNo => "the program it asked said no",
         _ => "for another reason",
     };
 
@@ -232,6 +238,7 @@ public static partial class SupportReport
         ElevatedWhy.RelayBridgeAlready => "a bridge was there already.",
         ElevatedWhy.RelayOldBridgeLeft => "part of an older bridge was left.",
         ElevatedWhy.RelayFolderTaken => "something else was in the bridge's folder.",
+        ElevatedWhy.RelayNotAnswering => "Tor did not answer in time.",
         ElevatedWhy.NoProxy => "sharing was not on this PC.",
         ElevatedWhy.ListsMissing => "the list of countries that comes with the app was missing or not usable.",
         ElevatedWhy.Busy => $"another change to {AppIdentity.Name} was being made.",

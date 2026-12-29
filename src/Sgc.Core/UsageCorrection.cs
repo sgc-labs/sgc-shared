@@ -97,17 +97,6 @@ public sealed record UsageCorrection(DateTime PeriodStart, DateTime SetAt, doubl
     /// <summary>The meter's count for the period with the correction added; never below zero.</summary>
     public double Apply(double counted) => Math.Max(0.0, counted + Offset);
 
-    /// <summary>
-    /// The one line that explains a corrected figure, from the corrected total now:
-    /// 'Corrected to your provider's 123.45 GB on 5 Nov 14:20, plus 3.5 GB counted since'.
-    /// </summary>
-    public string Text(double usedNow)
-    {
-        CultureInfo au = CultureInfo.GetCultureInfo("en-AU");
-        return "Corrected to your provider's " + Formats.FormatAmount(ProviderBytes / 1e9) + " GB on " + SetAt.ToString("d MMM HH:mm", au) +
-               ", plus " + Formats.FormatTotal(Math.Max(0.0, usedNow - ProviderBytes)) + " counted since";
-    }
-
     /// <summary>The correction as it is kept beside the history: one JSON object, invariant numbers and dates.</summary>
     public string ToJson()
     {
@@ -115,7 +104,7 @@ public sealed record UsageCorrection(DateTime PeriodStart, DateTime SetAt, doubl
         return string.Format(inv,
             "{{\"periodStart\":\"{0:yyyy-MM-dd}\",\"setAt\":\"{1:yyyy-MM-ddTHH:mm:ss}\",\"providerBytes\":{2:0},\"countedBytes\":{3:0},"
                 + "\"networkKey\":\"{4}\",\"countService\":{5}}}",
-            PeriodStart, SetAt, ProviderBytes, CountedBytes, JsonEncodedText.Encode(NetworkKey).ToString(),
+            PeriodStart, SetAt, ProviderBytes, CountedBytes, JsonEncodedText.Encode(NetworkKey),
             CountService ? "true" : "false");
     }
 

@@ -237,12 +237,20 @@ public sealed class SetupWindowLinkTests
             w.MayClose = true;
             w.Close();
         }
+        // what a person made and would miss
+        SetupWindow made = new(SampleSetup.Facts with { Removal = asked with { Ticked = false, Variable = "" } });
+        made.OfferRemoval(SampleSetup.Kept);
+        Assert.Equal((false, SampleSetup.Kept),
+            (made.RemovalPicked, AutomationProperties.GetHelpText((CheckBox)made.ARemoval.Children[0])));
+        made.OfferRemoval(SampleSetup.Kept, ticked: true);
+        Assert.True(made.RemovalPicked);
+        made.Close();
         SetupWindow none = new(SampleSetup.Facts);
         none.OfferRemoval(SampleSetup.Kept);   // an app with nothing of the kind
         Assert.Null(none.RemovalPicked);
         none.Close();
         foreach (SetupRemoval bad in new[] { asked with { Label = " " }, asked with { Line = "" }, asked with { KeptLine = null! },
-            asked with { Variable = "" } })
+            asked with { Variable = " " } })
         {
             Assert.Throws<InvalidOperationException>(bad.Check);
         }
@@ -298,6 +306,35 @@ public sealed class SetupWindowLinkTests
         static System.Windows.Automation.Provider.IExpandCollapseProvider Folds(UIElement link) =>
             Assert.IsAssignableFrom<System.Windows.Automation.Provider.IExpandCollapseProvider>(
                 UIElementAutomationPeer.CreatePeerForElement(link).GetPattern(PatternInterface.ExpandCollapse));
+    });
+
+    [Fact]
+    public void EachLinkSaysWhatAPressDoes() => Sta.Run(() =>
+    {
+        using IDisposable motion = MotionPreference.Force(still: true);
+        SetupWindow w = Shown(SetupStep.Ready, SetupJob.Install, SetupRefusal.None);
+        try
+        {
+            Assert.Equal((LinkSignKind.Unfolds, LinkSignKind.OpensOutside, LinkSignKind.OpensOutside),
+                (LinkSign.GetKind(w.AMore), LinkSign.GetKind(w.ALicence), LinkSign.GetKind(w.APrivacy)));
+            Assert.All(new[] { w.AMore, w.ALicence, w.APrivacy }, link => Assert.True(Sign(link).IsVisible));
+            Assert.All(new[] { w.ALicence, w.APrivacy },
+                link => Assert.Equal(Words.BrowserHelp, AutomationProperties.GetHelpText(link)));
+            Assert.False(BrandMotion.GetTurned(Sign(w.AMore)));
+            w.AMore.IsOpen = true;
+            Looks.Settle(w);
+            Assert.True(BrandMotion.GetTurned(Sign(w.AMore)));
+            w.AMore.IsOpen = false;
+            Looks.Settle(w);
+            Assert.False(BrandMotion.GetTurned(Sign(w.AMore)));
+        }
+        finally
+        {
+            w.MayClose = true;
+            w.Close();
+        }
+
+        static System.Windows.Shapes.Path Sign(Button link) => (System.Windows.Shapes.Path)link.Template.FindName("ASign", link);
     });
 
     /// <summary>New words from the app reach the links too, on the page on show as on the next.</summary>

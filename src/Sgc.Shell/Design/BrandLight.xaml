@@ -86,15 +86,14 @@
     <SolidColorBrush x:Key="Brand.WarningOnHeader" Color="#9A5B00" />
     <SolidColorBrush x:Key="Brand.ProblemOnHeader" Color="#C23030" />
 
-    <!-- the history charts: blue for use, yellow for the allowance, a pair that stays apart for red-green colour blindness -->
+    <!-- the history charts' bars -->
     <SolidColorBrush x:Key="Brand.ChartUse" Color="#1F5FBF" />
-    <SolidColorBrush x:Key="Brand.ChartLimit" Color="#9A7000" />
     <!-- a live graph's second line (upload, beside ChartUse for download) -->
     <SolidColorBrush x:Key="Brand.ChartSecond" Color="#C2500F" />
+    <!-- what stands behind the bars of the time pointed at -->
+    <SolidColorBrush x:Key="Brand.ChartMark" Color="#2B14181D" />
 
-    <!-- the logo's own two colours -->
-    <SolidColorBrush x:Key="Brand.Blue" Color="#338CED" />
-    <SolidColorBrush x:Key="Brand.Orange" Color="#E76624" />
+    <!-- the faint stars of About's banner -->
     <SolidColorBrush x:Key="Brand.Star" Color="#8FA2B9" />
 
     <!-- the picture in a main window (RingPicture): its sky and ground, and the ring lit and dark. The near ground is Window. Clear: not

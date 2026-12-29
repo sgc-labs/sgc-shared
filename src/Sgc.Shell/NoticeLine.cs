@@ -19,17 +19,17 @@ using Sgc.Core;
 namespace Sgc.Shell;
 
 /// <summary>
-/// Draws an <see cref="INotice"/> (<c>DESIGN_SYSTEM.md</c> section 6): one sentence with its links after it, centred, and below it where
-/// they do not fit. News is said to a screen reader once as it comes, or, where it came before the window did, once the window is up and
-/// has said its state. Collapsed while there is nothing to say; the place it stands in, its background and its edges, belongs to the
+/// Draws an <see cref="INotice"/> (<c>DESIGN_SYSTEM.md</c> section 6): one sentence with its small buttons after it, centred, and below it
+/// where they do not fit. News is said to a screen reader once as it comes, or, where it came before the window did, once the window is up
+/// and has said its state. Collapsed while there is nothing to say; the place it stands in, its background and its edges, belongs to the
 /// window.
 /// </summary>
 public sealed class NoticeLine : ContentControl
 {
-    private const double LinkHeight = 32;   // Brand.Style.Button.Link
+    private const double LinkHeight = 32;   // Brand.Style.Button.Small and .Link
     private readonly TextBlock _text = new() { TextAlignment = TextAlignment.Center };
     private readonly Button _first = new(), _second = new();
-    private readonly ButtonRow _links = new() { Gap = 16, Centred = true, ClosedUp = true };
+    private readonly ButtonRow _links = new() { Gap = 8, Centred = true };
     private INotice? _notice;
     private NoticeWords? _said;
 
@@ -41,12 +41,11 @@ public sealed class NoticeLine : ContentControl
         _text.SetResourceReference(StyleProperty, "Brand.Style.Text.Secondary");
         AutomationProperties.SetLiveSetting(_text, AutomationLiveSetting.Polite);
         Design.BrandParts.PressOnce(this);
-        ButtonRow all = new() { Gap = 16, Centred = true, ClosedUp = true, VerticalAlignment = VerticalAlignment.Center };
+        ButtonRow all = new() { Gap = 12, Centred = true, VerticalAlignment = VerticalAlignment.Center };
         // so a sentence without links is as high as one with them beside it, and the window does not move under the pointer
         MinHeight = LinkHeight;
         foreach (Button link in new[] { _first, _second })
         {
-            link.SetResourceReference(StyleProperty, "Brand.Style.Button.Link");
             // the sentence's own, so its letters and the links' stand on one line
             link.SetResourceReference(TextScale.LineHeightProperty, "Brand.Line.Secondary");
             TextBlock.SetLineStackingStrategy(link, LineStackingStrategy.BlockLineHeight);
@@ -201,6 +200,8 @@ public sealed class NoticeLine : ContentControl
         button.Tag = link;
         button.Visibility = link is null ? Visibility.Collapsed : Visibility.Visible;
         if (link is null) { return; }
+        button.SetResourceReference(StyleProperty, link.Outside ? "Brand.Style.Button.Link" : "Brand.Style.Button.Small");
+        Design.LinkSign.SetKind(button, link.Outside ? Design.LinkSignKind.OpensOutside : Design.LinkSignKind.None);
         button.Content = link.Label;
         AutomationProperties.SetName(button, link.Name);
         AutomationProperties.SetHelpText(button, link.Help);

@@ -52,6 +52,25 @@ public sealed class AppLookTests
     });
 
     [Fact]
+    public void AThemeOnTrialShowsAtOnceAndGoesBackUnlessItIsKept() => Sta.Run(() =>
+    {
+        using Windows pc = new(BrandMode.Light);
+        using (ThemeTrial trial = new())
+        {
+            trial.Show(ThemeChoice.Dark);
+            Assert.Equal(BrandMode.Dark, BrandTheme.Current);
+        }
+        Assert.Equal(BrandMode.Light, BrandTheme.Current);
+        using (ThemeTrial trial = new())
+        {
+            trial.Show(ThemeChoice.Dark);
+            trial.Keep();
+            trial.Show(ThemeChoice.Light);   // chosen after the save, and not saved
+        }
+        Assert.Equal(ThemeChoice.Dark, AppLook.Theme);
+    });
+
+    [Fact]
     public void AWindowThatKeepsOnTopFollowsTheChoiceAndItsOwnWindowsComeWithIt() => Sta.Run(() =>
     {
         using Windows pc = new(BrandMode.Light);

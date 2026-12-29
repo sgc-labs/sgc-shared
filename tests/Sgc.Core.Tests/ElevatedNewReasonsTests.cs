@@ -58,6 +58,7 @@ public sealed class ElevatedNewReasonsTests
         { ElevatedWhy.RelayBridgeAlready, 44, "relay-bridge-already" },
         { ElevatedWhy.RelayOldBridgeLeft, 45, "relay-old-bridge-left" },
         { ElevatedWhy.RelayFolderTaken, 46, "relay-folder-taken" },
+        { ElevatedWhy.RelayNotAnswering, 47, "relay-not-answering" },
     };
 
     [Theory]
@@ -75,7 +76,7 @@ public sealed class ElevatedNewReasonsTests
     {
         Assert.Equal(0, (int)ElevatedWhy.None);
         // nothing after it yet: the next one goes after it
-        Assert.Equal(ElevatedWhy.RelayFolderTaken, Enum.GetValues<ElevatedWhy>().Max());
+        Assert.Equal(ElevatedWhy.RelayNotAnswering, Enum.GetValues<ElevatedWhy>().Max());
         Assert.Equal(Enum.GetValues<ElevatedWhy>().Length - 1, ElevatedReasons.All.Count);   // every value but None has its sentence
         Assert.Equal([.. Enum.GetValues<ElevatedWhy>().Skip(1)], ElevatedReasons.All.Order());
     }
@@ -112,9 +113,9 @@ public sealed class ElevatedNewReasonsTests
             "Nothing was changed. Sample App did not recognise the relay on this PC.",
             "the Tor relay on this PC was set up in a way Sample App does not recognise (relay-not-recognised)." },
         { ElevatedWhy.RelayNotProtected,
-            "The relay's files can be changed without administrator approval, so nothing was changed. Press Restore folder "
+            "The relay's files can be changed without administrator approval, so nothing was changed. Press Restore "
                 + "protection, then try\u00A0again.",
-            "Nothing was changed. Press Restore folder protection, then try\u00A0again.",
+            "Nothing was changed. Press Restore protection, then try\u00A0again.",
             "the relay's files could be changed without administrator approval (relay-not-protected)." },
         { ElevatedWhy.RelaySettingsNotRead,
             "Sample App could not read the relay's settings file, so nothing was changed. Ask whoever set up the relay to check\u00A0it.",
@@ -125,8 +126,8 @@ public sealed class ElevatedNewReasonsTests
         { ElevatedWhy.RelayNotRunning, "The relay is not running, so nothing was changed. Press Start the relay, then try\u00A0again.",
             "Nothing was changed. Press Start the relay, then try\u00A0again.", "the relay was not running (relay-not-running)." },
         { ElevatedWhy.RelaySwitchedOff,
-            "The relay is switched off in Windows, so nothing was changed. Press Switch the relay on, then try\u00A0again.",
-            "Nothing was changed. Press Switch the relay on, then try\u00A0again.",
+            "The relay is switched off in Windows, so nothing was changed. Press Start it with Windows, then try\u00A0again.",
+            "Nothing was changed. Press Start it with Windows, then try\u00A0again.",
             "the relay was switched off in Windows (relay-switched-off)." },
         { ElevatedWhy.RelayPaused,
             "The relay is taking no connections. This can happen when it has used up its data limit. Nothing was "
@@ -185,6 +186,8 @@ public sealed class ElevatedNewReasonsTests
             "Something else is in the bridge's folder, so nothing was changed. Ask whoever looks after this PC to check\u00A0it.",
             "Nothing was changed. Something else is in the bridge's folder.",
             "something else was in the bridge's folder (relay-folder-taken)." },
+        { ElevatedWhy.RelayNotAnswering, "Tor is busy, so nothing was changed. Try\u00A0again in a minute.",
+            "Tor is busy. Nothing was changed. Try\u00A0again in a minute.", "Tor did not answer in time (relay-not-answering)." },
     };
 
     [Theory]
@@ -194,7 +197,7 @@ public sealed class ElevatedNewReasonsTests
         ElevatedProgressModel m = new();
         m.End(new ElevatedResult(false, ElevatedReasons.Say(why), Undone: true, why));
         bool lineSaysItAll = why is ElevatedWhy.RelayNotFound or ElevatedWhy.RelayNeedsRestart or ElevatedWhy.RelaySettingsNotAccepted
-            or ElevatedWhy.RelayPortTaken or ElevatedWhy.RelayFoldersNotProtected or ElevatedWhy.RelayBridgeAlready;
+            or ElevatedWhy.RelayPortTaken or ElevatedWhy.RelayFoldersNotProtected or ElevatedWhy.RelayBridgeAlready or ElevatedWhy.RelayNotAnswering;
         // the line, with the whole sentence behind Learn more when it says more
         Assert.Equal((onShow, lineSaysItAll ? null : sentence), (m.OnShow, m.Detail));
         Assert.Equal(sentence, ElevatedReasons.Say(why));
@@ -224,9 +227,10 @@ public sealed class ElevatedNewReasonsTests
             ("update-tor", SupportOp.UpdateTor, "Updating Tor"),
             ("set-up-bridge", SupportOp.SetUpBridge, "Setting up the bridge"),
             ("remove-bridge", SupportOp.RemoveBridge, "Removing the bridge"),
+            ("switch-off-bridge", SupportOp.SwitchOffBridge, "Stopping the bridge"),
         ];
         Assert.Equal(operations.Select((_, i) => (SupportOp)(7 + i)), operations.Select(o => o.Op));
-        Assert.Equal(SupportOp.RemoveBridge, Enum.GetValues<SupportOp>().Max());
+        Assert.Equal(SupportOp.SwitchOffBridge, Enum.GetValues<SupportOp>().Max());
         foreach ((string name, SupportOp op, string words) in operations)
         {
             Assert.Equal(op, SupportVocabulary.OpOf(name));
@@ -350,6 +354,7 @@ public sealed class ElevatedNewReasonsTests
     [InlineData(ElevatedWhy.RelayBridgeAlready)]
     [InlineData(ElevatedWhy.RelayOldBridgeLeft)]
     [InlineData(ElevatedWhy.RelayFolderTaken)]
+    [InlineData(ElevatedWhy.RelayNotAnswering)]
     public void ANewReasonTravelsAsItsNameAndComesBackAsTheAppsOwnSentence(ElevatedWhy why)
     {
         string line = ElevatedMessage.ToLine(new ElevatedResult(false, "Call 555-0100 to fix this.", Undone: true, why));
@@ -456,7 +461,7 @@ public sealed class ElevatedNewReasonsTests
     [Fact]
     public void AButtonOfAKindOffTheListIsNeverMadeSoNoneSaysOneThingAndOpensAnother()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => new ElevatedFix((ElevatedFixKind)3, "https://example.test/"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ElevatedFix((ElevatedFixKind)4, "https://example.test/"));
         Assert.Throws<ArgumentOutOfRangeException>(() => new ElevatedFix((ElevatedFixKind)(-1), "https://example.test/"));
         Assert.Throws<ArgumentNullException>(() => new ElevatedFix(ElevatedFixKind.GetInstaller, null!));
         // a copy keeps what was checked: neither field can be set in a copy
@@ -464,6 +469,15 @@ public sealed class ElevatedNewReasonsTests
         Assert.Equal((ElevatedFixKind.OpenFirewallSettings, ElevatedFix.FirewallSettingsAddress), (copy.Kind, copy.Target));
         Assert.Null(typeof(ElevatedFix).GetProperty(nameof(ElevatedFix.Target))!.SetMethod);
         Assert.Null(typeof(ElevatedFix).GetProperty(nameof(ElevatedFix.Kind))!.SetMethod);
+    }
+
+    [Fact]
+    public void TryingAgainOpensNothing()
+    {
+        ElevatedFix again = ElevatedFix.TryAgain;
+        Assert.Equal(("Try again", string.Empty, string.Empty, 3), (again.ButtonText, again.HelpText, again.Target, (int)again.Kind));
+        Assert.Throws<ArgumentException>(() => new ElevatedFix(ElevatedFixKind.TryAgain, "https://example.test/"));
+        Assert.Throws<InvalidOperationException>(() => again.OpenAsThePerson());
     }
 
     [Fact]

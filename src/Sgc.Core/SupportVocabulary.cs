@@ -75,6 +75,9 @@ public enum SupportOp
 
     /// <summary>Taking the Tor bridge the app set up off this PC.</summary>
     RemoveBridge,
+
+    /// <summary>Stopping the Tor bridge the app set up, until the person starts it again.</summary>
+    SwitchOffBridge,
 }
 
 /// <summary>Which step of an operation (the steps' own fixed sentences, by name).</summary>
@@ -340,6 +343,21 @@ public enum SupportError
 
     /// <summary>Anything else.</summary>
     Other,
+
+    /// <summary>What listens on a port of this PC is not the program it should be.</summary>
+    NotItsPort,
+
+    /// <summary>Windows did not show which program took a connection on this PC.</summary>
+    ConnectionNotShown,
+
+    /// <summary>The file to sign in with could not be used.</summary>
+    NoSignInFile,
+
+    /// <summary>The program that was asked did not let the helper sign in.</summary>
+    NotSignedIn,
+
+    /// <summary>The program that was asked said no.</summary>
+    SaidNo,
 }
 
 /// <summary>How a run ended (the sentence the helper gave the app, by name).</summary>
@@ -486,6 +504,9 @@ public static class SupportVocabulary
     /// <summary>The name the helper knows removing the Tor bridge by.</summary>
     public const string RemoveBridgeOperationName = "remove-bridge";
 
+    /// <summary>The name the helper knows stopping the Tor bridge by.</summary>
+    public const string SwitchOffBridgeOperationName = "switch-off-bridge";
+
     /// <summary>
     /// The sentence of the step that deletes the logs kept so far (<c>SnowflakeSettingsChange.DeleteLogsStep</c> is this).
     /// </summary>
@@ -511,6 +532,7 @@ public static class SupportVocabulary
         [UpdateTorOperationName] = SupportOp.UpdateTor,
         [SetUpBridgeOperationName] = SupportOp.SetUpBridge,
         [RemoveBridgeOperationName] = SupportOp.RemoveBridge,
+        [SwitchOffBridgeOperationName] = SupportOp.SwitchOffBridge,
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     private static readonly FrozenDictionary<string, SupportStep> Steps = new Dictionary<string, SupportStep>(StringComparer.Ordinal)
@@ -658,10 +680,11 @@ public static class SupportVocabulary
         return !result.Done && result.Why != ElevatedWhy.None && Enum.IsDefined(result.Why) ? result.Why : ElevatedWhy.None;
     }
 
-    /// <summary>The kind of failure an exception is, by its type alone: its message and data are never looked at.</summary>
+    /// <summary>The kind of failure an exception is, by its type or the kind a refusal names: its message and data are never looked at.</summary>
     public static SupportError ErrorOf(Exception? exception) => exception switch
     {
         null => SupportError.None,
+        ElevatedRefusal { Kind: not SupportError.None } refusal => refusal.Kind,
         OperationCanceledException => SupportError.Cancelled,
         TimeoutException => SupportError.TimedOut,
         UnauthorizedAccessException => SupportError.AccessDenied,

@@ -168,6 +168,35 @@ public sealed class ShieldButtonTests
         finally { w.Close(); }
     });
 
+    /// <summary>
+    /// In an app that asks for it the shield grows with the text, to one and a half times, and is the picture of that size.
+    /// </summary>
+    [Fact]
+    public void TheShieldGrowsWithTheTextOnlyWhereTheAppAsksForIt() => Sta.Run(() =>
+    {
+        if (!ShieldAvailable) { return; }
+        foreach ((int text, bool grows, int side) in new[] { (225, false, 16), (100, true, 16), (125, true, 20), (225, true, 24) })
+        {
+            using IDisposable size = TextScale.Force(text);
+            UacShield.GrowsWithText = grows;
+            ConfirmWindow w = new("Sample App", Asks(true));
+            try
+            {
+                Looks.ShowOutOfSight(w);
+                UacShieldMark shield = ShieldOf(w.AYes) ?? throw new InvalidOperationException("no shield");
+                double scale = VisualTreeHelper.GetDpi(shield).DpiScaleX;
+                Assert.Equal(UacShield.PixelsAt(scale * side / 16), Assert.IsAssignableFrom<BitmapSource>(shield.Shown).PixelWidth);
+                Rect place = shield.TransformToAncestor(w).TransformBounds(new Rect(shield.RenderSize));
+                Assert.Equal(side, place.Width, 0.01);
+            }
+            finally
+            {
+                UacShield.GrowsWithText = false;
+                w.Close();
+            }
+        }
+    });
+
     /// <summary>The keyline's shape is the shield's grown by one device pixel at 100% and two at 150%,
     /// on a square that much wider each way; read once and kept.</summary>
     [Fact]
@@ -295,7 +324,7 @@ public sealed class ShieldButtonTests
         }
     });
 
-    /// <summary>The link in a main window's bottom bar and a row of the tray's menu have styles of their own.</summary>
+    /// <summary>A link and a row of the tray's menu have styles of their own.</summary>
     [Theory]
     [InlineData("Brand.Style.Button.Link")]
     [InlineData("Brand.Style.MenuItem")]

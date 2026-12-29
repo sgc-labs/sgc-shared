@@ -115,7 +115,7 @@ public enum ElevatedWhy
     RelayNotRecognised,
 
     /// <summary>
-    /// The relay's files can be changed without administrator approval, so nothing in them is trusted. The app's "Restore folder
+    /// The relay's files can be changed without administrator approval, so nothing in them is trusted. The app's "Restore
     /// protection" puts that right.
     /// </summary>
     RelayNotProtected,
@@ -197,6 +197,9 @@ public enum ElevatedWhy
 
     /// <summary>The folder the bridge would have holds something the app did not put there.</summary>
     RelayFolderTaken,
+
+    /// <summary>Tor runs and did not answer in time, as while it loads its list of relays. It was not given the change.</summary>
+    RelayNotAnswering,
 }
 
 /// <summary>
@@ -281,7 +284,7 @@ public static class ElevatedReasons
             "Windows Firewall is not running, so nothing was changed. Restart the PC, then try\u00A0again. If it happens again, "
                 + "ask whoever looks after this PC.",
             "Nothing was changed. Restart the PC, then try\u00A0again."),
-        // For a Tor relay. "Restore folder protection", "Start the relay", "Restart the relay" and "Switch the relay on" are the app's own
+        // For a Tor relay. "Restore protection", "Start the relay", "Restart the relay" and "Start it with Windows" are the app's own
         // buttons
         (ElevatedWhy.RelayNotFound, "relay-not-found", "No Tor relay was found on this PC, so nothing was changed.",
             "No Tor relay was found on this PC. Nothing was changed."),
@@ -292,9 +295,9 @@ public static class ElevatedReasons
                 + "whoever set it up to check\u00A0it.",
             "Nothing was changed. {app} did not recognise the relay on this PC."),
         (ElevatedWhy.RelayNotProtected, "relay-not-protected",
-            "The relay's files can be changed without administrator approval, so nothing was changed. Press Restore folder "
+            "The relay's files can be changed without administrator approval, so nothing was changed. Press Restore "
                 + "protection, then try\u00A0again.",
-            "Nothing was changed. Press Restore folder protection, then try\u00A0again."),
+            "Nothing was changed. Press Restore protection, then try\u00A0again."),
         (ElevatedWhy.RelaySettingsNotRead, "relay-settings-not-read",
             "{app} could not read the relay's settings file, so nothing was changed. Ask whoever set up the relay to check\u00A0it.",
             "Nothing was changed. The relay's settings file could not be read."),
@@ -305,8 +308,8 @@ public static class ElevatedReasons
             "The relay is not running, so nothing was changed. Press Start the relay, then try\u00A0again.",
             "Nothing was changed. Press Start the relay, then try\u00A0again."),
         (ElevatedWhy.RelaySwitchedOff, "relay-switched-off",
-            "The relay is switched off in Windows, so nothing was changed. Press Switch the relay on, then try\u00A0again.",
-            "Nothing was changed. Press Switch the relay on, then try\u00A0again."),
+            "The relay is switched off in Windows, so nothing was changed. Press Start it with Windows, then try\u00A0again.",
+            "Nothing was changed. Press Start it with Windows, then try\u00A0again."),
         (ElevatedWhy.RelayPaused, "relay-paused",
             "The relay is taking no connections. This can happen when it has used up its data limit. Nothing was "
                 + "changed. Try\u00A0again later.",
@@ -368,6 +371,9 @@ public static class ElevatedReasons
         (ElevatedWhy.RelayFolderTaken, "relay-folder-taken",
             "Something else is in the bridge's folder, so nothing was changed. Ask whoever looks after this PC to check\u00A0it.",
             "Nothing was changed. Something else is in the bridge's folder."),
+        // The line is the whole sentence. No restart is offered: Tor answers again by itself
+        (ElevatedWhy.RelayNotAnswering, "relay-not-answering", "Tor is busy, so nothing was changed. Try\u00A0again in a minute.",
+            "Tor is busy. Nothing was changed. Try\u00A0again in a minute."),
     ];
 
     /// <summary>Every reason that has a sentence (all but <see cref="ElevatedWhy.None"/>).</summary>
@@ -458,8 +464,13 @@ public static class ElevatedReasons
 }
 
 /// <summary>Thrown by the look-only steps (<see cref="ElevatedStep.Checks"/>); the runner passes on only the reason.</summary>
-public sealed class ElevatedRefusal(ElevatedWhy why) : InvalidOperationException("A check refused to go ahead.")
+/// <param name="why">The reason.</param>
+/// <param name="kind">What it came from, for the support log; None for the refusal alone.</param>
+public sealed class ElevatedRefusal(ElevatedWhy why, SupportError kind = SupportError.None) : InvalidOperationException("A check refused to go ahead.")
 {
     /// <summary>The reason.</summary>
     public ElevatedWhy Why { get; } = why;
+
+    /// <summary>What it came from, for the support log.</summary>
+    public SupportError Kind { get; } = kind;
 }

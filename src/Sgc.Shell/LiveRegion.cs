@@ -114,6 +114,18 @@ public static class LiveRegion
     }
 
     /// <summary>
+    /// Announces a window's own words once a screen reader listens: said at once, they would be cut short by the window's title and its
+    /// button.
+    /// </summary>
+    /// <param name="element">What is announced: a live region in it.</param>
+    public static void AnnounceOnOpening(System.Windows.Window window, UIElement element)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+        ArgumentNullException.ThrowIfNull(element);
+        window.Loaded += (_, _) => WhenOpened(element, heard => { if (heard) { Announce(element); } });
+    }
+
+    /// <summary>
     /// Waits for a screen reader to be listening to a window that has just opened, then runs <paramref name="then"/> once. A new program
     /// has no listener for its first moments, and a screen reader drops what it is saying when a new window comes to the front, so the
     /// first look is after <see cref="OpeningStep"/>. After <see cref="OpeningTrust"/> it is enough that Windows has a listener, whether

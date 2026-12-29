@@ -116,6 +116,15 @@ public sealed class QualityExportTests : IDisposable
     }
 
     [Fact]
+    public void AnOutageThatGoesOnHasNoEnd()
+    {
+        string[] rows = QualityExport.OutagesCsv(Outages(), Zone, newestGoesOn: true).Split("\r\n");
+        Assert.Equal("2026-11-19T13:50:00Z,2026-11-19 23:50:00,2026-11-19T14:10:00Z,2026-11-20 00:10:00,20,router", rows[2]);
+        Assert.Equal("2026-11-20T04:05:00Z,2026-11-20 14:05:00,,,22,internet", rows[3]);
+        Assert.EndsWith(",kind\r\n", QualityExport.OutagesCsv([], Zone, newestGoesOn: true), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void NothingInAnOutageCellCanBeReadAsAFormula()
     {
         string row = QualityExport.OutagesCsv([new(Utc(11, 20, 4, 5), Utc(11, 20, 4, 6), "=cmd|' /C calc'!A0,x")], Zone).Split("\r\n")[1];
@@ -204,6 +213,8 @@ public sealed class QualityExportTests : IDisposable
         Assert.Equal("", QualityExport.DayText(Outages(), new DateTime(2026, 11, 18), Zone));
         Assert.Equal("1 outage, under 1 min",
             QualityExport.DayText([new(Utc(11, 20, 4, 5), Utc(11, 20, 4, 5, 59), "internet")], new DateTime(2026, 11, 20), Zone));
+        Assert.Equal("1 outage, 2 min",
+            QualityExport.DayText([new(Utc(11, 20, 4, 5), Utc(11, 20, 4, 7, 40), "internet")], new DateTime(2026, 11, 20), Zone));
     }
 
     [Fact]

@@ -11,6 +11,7 @@
 // such a combination shall include the source code for the parts of those libraries used
 // as well as that of the covered work.
 using System.ComponentModel;
+using System.IO;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
 using Microsoft.Win32.SafeHandles;
@@ -50,9 +51,9 @@ internal static class UnlinkedKeys
     private static SafeRegistryHandle? OpenHandle(RegistryKey under, string path, uint access)
     {
         ArgumentNullException.ThrowIfNull(under);
-        ArgumentException.ThrowIfNullOrEmpty(path);
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
         // Windows cannot be asked the name of HKEY_USERS itself, so the account below it is the start.
-        string[] parts = path.Split('\\', 2);
+        string[] parts = path.Split(['\\'], 2);
         SafeRegistryHandle? first = OpenOne(under.Handle, parts[0], parts.Length == 1 ? access : Read);
         if (first is null || parts.Length == 1) { return first; }
         using (first)

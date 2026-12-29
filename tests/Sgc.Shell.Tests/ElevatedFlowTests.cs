@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
+using System.Windows;
+using System.Windows.Controls;
 using Sgc.Core;
 using Sgc.Shell;
 
@@ -183,6 +185,27 @@ public sealed class ElevatedFlowTests
             Assert.DoesNotContain(owner.OwnedWindows.OfType<ProgressWindow>(), w => w.IsVisible);
         }
         finally { owner.Close(); }
+    });
+
+    [Fact]
+    public void TheAppsPictureStandsOverItsRunAndItsEnd() => Sta.Run(() =>
+    {
+        Sta.UseDispatcherContext();
+        Border picture = new() { Height = 72 };
+        ProgressWindow? shown = null;
+        ElevatedOutcome failed = new(new ElevatedResult(false, "It did not work.", Undone: true), Declined: false, ElevatedFix.TryAgain);
+        int again = 0;
+        Task<ElevatedOutcome> flow = ElevatedFlow.RunAsync(null, (_, _) =>
+        {
+            shown = Window.GetWindow(picture) as ProgressWindow;
+            return Task.FromResult(failed);
+        }, CancellationToken.None, onFix: _ => again++, picture: () => picture);
+        Assert.True(Sta.Until(() => flow.IsCompleted));
+        Assert.NotNull(shown);
+        Assert.Same(picture, shown.Picture);
+        Button press = Tree.Descendants<Button>(shown).Single(static b => b.Content is "Try again");
+        press.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        Assert.Equal((1, false), (again, shown.IsVisible));
     });
 
     [Fact]

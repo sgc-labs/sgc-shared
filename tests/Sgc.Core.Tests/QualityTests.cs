@@ -18,7 +18,7 @@ public sealed class QualityTests : IDisposable
     public void Dispose() => CultureInfo.CurrentCulture = _before;
 
     private List<double[]> Samples(double[] ms, int agoSeconds = 0) =>
-        ms.Select((m, i) => new[] { (double)_t1.AddSeconds(-agoSeconds - 3 * (ms.Length - i)).Ticks, m }).ToList();
+        ms.Select((m, i) => new[] { (double)_t1.AddSeconds(-agoSeconds - 3.0 * (ms.Length - i)).Ticks, m }).ToList();
 
     [Fact]
     public void MedianJitterAndLossOverTheLastMinute()
@@ -61,17 +61,6 @@ public sealed class QualityTests : IDisposable
             .. Enumerable.Range(0, 10).Select(_ => new[] { 110.0, 900000 })];
         Assert.Equal(100, Quality.Bufferbloat(load));
         Assert.Null(Quality.Bufferbloat(load.Take(7)));
-    }
-
-    [Fact]
-    public void OutagesAreSummedForADayAndAMonth()
-    {
-        DateTime now = _t1;
-        var list = new List<Outage> { new(now.AddMinutes(-20).Ticks, now.AddMinutes(-20).AddSeconds(12).Ticks, "internet") };
-        Assert.Matches(@"^Outages: 1 in 24 h \(0 min in all\), 1 in 30 days \(0 min in all\); the last ended .+ \(internet\)$",
-            Quality.OutageSummary(list, now));
-        Assert.Equal("", Quality.OutageSummary([], now));
-        Assert.Equal("", Quality.OutageSummary([new(now.AddDays(-40).Ticks, now.AddDays(-40).AddMinutes(5).Ticks, "internet")], now));
     }
 
     [Theory]

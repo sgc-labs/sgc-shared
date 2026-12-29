@@ -54,14 +54,14 @@ public sealed class EdgeRow : Panel
             new FrameworkPropertyMetadata(false,
                 FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsArrange));
 
-    /// <summary>The extra space under a stacked row that another follows (Brand.Space.2).</summary>
+    /// <summary>The extra space under a stacked row that another follows.</summary>
     internal const double ListStep = 8;
 
     private bool _stacked;
     private List<List<UIElement>> _lines = [];
 
     /// <summary>
-    /// The space between lines: in a list, the smallest step (Brand.Space.1), so a value on two lines stays with its name.
+    /// The space between lines: in a list, the smallest step, so a value on two lines stays with its name.
     /// </summary>
     private double Down => (bool)GetValue(StackedProperty) ? 4 : Gap;
 

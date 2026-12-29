@@ -63,6 +63,24 @@ public sealed class ConfirmWindowTests
     });
 
     [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public void WhereBothButtonsActOnlyAPressOfTheSecondIsNo(bool pressNo, bool declined) => Sta.Run(() =>
+    {
+        ConfirmWindow w = new(App, Asks("Keep the sample?", "Keep it", "Drop it") with { EscapeGoesBack = true });
+        Looks.ShowOutOfSight(w);
+        bool closed = false;
+        w.Closed += (_, _) => closed = true;
+        Assert.False(w.ANo.IsCancel);
+        if (pressNo) { Click(w.ANo); }
+        else
+        {
+            w.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(w)!, 0, Key.Escape) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+        }
+        Assert.Equal((true, false, declined), (closed, w.Chosen, w.Declined));
+    });
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void AltAndTheActionsFirstLetterGoesAheadAndTheLetterAloneDoesNothing(bool asksForPermission) => Sta.Run(() =>
@@ -267,6 +285,32 @@ public sealed class ConfirmWindowTests
         Rect line = Looks.Placed(w.ALine, w.AScroll);
         Assert.Equal((28, 28), (line.Left, w.AScroll.ActualWidth - line.Right));   // the bar lies in the margin: nothing moves sideways
         w.Close();
+    });
+
+    [Fact]
+    public void AnAddressInANoticeIsHeardWithItAndCanBeSelected() => Sta.Run(() =>
+    {
+        ConfirmWindow w = ConfirmWindow.Notice(App, "The page did not open", "In your browser, go to", null, "example.com/downloads");
+        Looks.ShowOutOfSight(w);
+        Assert.Equal("The page did not open In your browser, go to example.com/downloads", AutomationProperties.GetName(w.AQuestion));
+        Assert.True(w.AAddress.IsVisible && w.AAddress.IsReadOnly && w.AAddress.IsTabStop);
+        w.AAddress.SelectAll();
+        Assert.Equal("example.com/downloads", w.AAddress.SelectedText);
+        Assert.Same(w.ANo, FocusManager.GetFocusedElement(w));   // the keyboard still starts on Close
+        w.Close();
+        ConfirmWindow plain = ConfirmWindow.Notice(App, "The page did not open", "Try again.", null);
+        Assert.Equal(Visibility.Collapsed, plain.AAddress.Visibility);
+        plain.Close();
+    });
+
+    [Fact]
+    public void ItsPageHasTheMarginsOfTheProgressWindowThatTakesItsPlace() => Sta.Run(() =>
+    {
+        ConfirmWindow question = new(App, Full);
+        ProgressWindow progress = new();
+        Assert.Equal(((FrameworkElement)progress.AScroll.Content).Margin, ((FrameworkElement)question.AScroll.Content).Margin);
+        progress.Close();
+        question.Close();
     });
 
     [Fact]

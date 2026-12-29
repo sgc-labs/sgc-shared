@@ -72,19 +72,18 @@
                                 <TextBlock x:Name="ALine" Style="{DynamicResource Brand.Style.Text.Secondary}" shell:TextScale.FontSize="{DynamicResource Brand.Size.Body}"
                                            shell:TextScale.LineHeight="{DynamicResource Brand.Line.Body}" Padding="0,6" TextAlignment="Center" TextWrapping="Wrap" />
                             </d:SaidByStatement>
-                            <Button x:Name="AFix" Style="{DynamicResource Brand.Style.Button.Link}" Content="{TemplateBinding Fix}" />
+                            <Button x:Name="AFix" Style="{DynamicResource Brand.Style.Button.Small}" Content="{TemplateBinding Fix}" />
                             <d:LearnMoreLink x:Name="AMore" Style="{DynamicResource Brand.Style.Button.Link}" Content="Learn more" />
                         </d:CentredRow>
                         <!-- what Learn more opens, in place: read from the left, as every text of several lines -->
-                        <d:ReadText x:Name="ADetails" AutomationProperties.LiveSetting="Polite" Style="{DynamicResource Brand.Style.Text.Secondary}" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed" />
+                        <d:SaidText x:Name="ADetails" AutomationProperties.LiveSetting="Polite" Style="{DynamicResource Brand.Style.Text.Secondary}" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed" />
                     </StackPanel>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
     </Style>
 
-    <!-- The figure and the links are of two sizes. Each link starts with an empty run at the figure's size, so all of them stand on one
-         base line. -->
+    <!-- what the bar holds opens a window of the app or does something, so each is a small quiet button -->
     <Style x:Key="Brand.Style.BottomBar" TargetType="d:BottomBar">
         <Setter Property="IsTabStop" Value="False" />
         <Setter Property="Focusable" Value="False" />
@@ -92,30 +91,29 @@
             <Setter.Value>
                 <ControlTemplate TargetType="d:BottomBar">
                     <Border Style="{DynamicResource Brand.Style.FooterBar}" Padding="28,8">
-                        <shell:EdgeRow Gap="24" MinHeight="36">
+                        <shell:EdgeRow Gap="8" MinHeight="36">
                             <Grid>
-                                <!-- holds the last figure's room while there is none: as high as the link, with its 2 px above and below
-                                     the words -->
-                                <TextBlock x:Name="AKeep" Visibility="Hidden" Margin="0,2" TextWrapping="Wrap" Style="{DynamicResource Brand.Style.Text.Numeric}" shell:TextScale.FontSize="{DynamicResource Brand.Size.Title}"
-                                           shell:TextScale.LineHeight="{DynamicResource Brand.Line.Title}"><Run x:Name="AKeepNumber" Text="0 " /><Run x:Name="AKeepWords" FontFamily="{DynamicResource Brand.Font.Text}" shell:TextScale.FontSize="{DynamicResource Brand.Size.Secondary}" /></TextBlock>
-                                <Button x:Name="AFigure" Style="{DynamicResource Brand.Style.Button.Link}" MinHeight="{DynamicResource Brand.Size.Control}">
-                                    <TextBlock TextWrapping="Wrap" Style="{DynamicResource Brand.Style.Text.Numeric}" shell:TextScale.FontSize="{DynamicResource Brand.Size.Title}"
-                                               shell:TextScale.LineHeight="{DynamicResource Brand.Line.Title}"><Run x:Name="ANumber" /><Run x:Name="AWords" FontFamily="{DynamicResource Brand.Font.Text}" shell:TextScale.FontSize="{DynamicResource Brand.Size.Secondary}" Foreground="{DynamicResource Brand.AccentText}" TextDecorations="Underline" /></TextBlock>
+                                <!-- holds the last figure's room while there is none: the button's padding and edge round the same words -->
+                                <TextBlock x:Name="AKeep" Visibility="Hidden" Margin="12,4" TextWrapping="Wrap" Typography.NumeralAlignment="Tabular"
+                                           shell:TextScale.FontSize="{DynamicResource Brand.Size.Secondary}"><Run x:Name="AKeepNumber" FontWeight="SemiBold" Text="0 " /><Run x:Name="AKeepWords" /></TextBlock>
+                                <Button x:Name="AFigure" Style="{DynamicResource Brand.Style.Button.Small}" HorizontalAlignment="Left">
+                                    <TextBlock TextWrapping="Wrap" Typography.NumeralAlignment="Tabular"><Run x:Name="ANumber" FontWeight="SemiBold" /><Run x:Name="AWords" /></TextBlock>
+                                </Button>
+                                <Button x:Name="AAction" Style="{DynamicResource Brand.Style.Button.Small}" HorizontalAlignment="Left" Visibility="Collapsed">
+                                    <StackPanel Orientation="Horizontal">
+                                        <shell:UacShieldMark x:Name="AActionShield" Margin="0,0,8,0" VerticalAlignment="Center" Visibility="Collapsed" />
+                                        <TextBlock x:Name="AActionWords" VerticalAlignment="Center" />
+                                    </StackPanel>
                                 </Button>
                             </Grid>
-                            <Button x:Name="ASettings" Style="{DynamicResource Brand.Style.Button.Link}" MinHeight="{DynamicResource Brand.Size.Control}" AutomationProperties.Name="Settings">
+                            <Button x:Name="ASettings" Style="{DynamicResource Brand.Style.Button.Small}" AutomationProperties.Name="Settings">
                                 <StackPanel Orientation="Horizontal">
-                                    <!-- level with the word, which stands low in its line as the figure is bigger -->
-                                    <Grid VerticalAlignment="Bottom" shell:TextScale.MinHeight="22">
-                                        <shell:UacShieldMark x:Name="AShield" Margin="0,0,8,0" VerticalAlignment="Center" Visibility="Collapsed" />
-                                    </Grid>
-                                    <TextBlock Style="{DynamicResource Brand.Style.Text.Numeric}" shell:TextScale.FontSize="{DynamicResource Brand.Size.Title}"
-                                               shell:TextScale.LineHeight="{DynamicResource Brand.Line.Title}"><Run Text="&#x200B;" /><Run Text="Settings" FontFamily="{DynamicResource Brand.Font.Text}" shell:TextScale.FontSize="{DynamicResource Brand.Size.Secondary}" Foreground="{DynamicResource Brand.AccentText}" TextDecorations="Underline" /></TextBlock>
+                                    <shell:UacShieldMark x:Name="AShield" Margin="0,0,8,0" VerticalAlignment="Center" Visibility="Collapsed" />
+                                    <TextBlock Text="Settings" VerticalAlignment="Center" />
                                 </StackPanel>
                             </Button>
-                            <Button x:Name="AAbout" Style="{DynamicResource Brand.Style.Button.Link}" MinHeight="{DynamicResource Brand.Size.Control}" AutomationProperties.Name="About">
-                                <TextBlock Style="{DynamicResource Brand.Style.Text.Numeric}" shell:TextScale.FontSize="{DynamicResource Brand.Size.Title}"
-                                           shell:TextScale.LineHeight="{DynamicResource Brand.Line.Title}"><Run Text="&#x200B;" /><Run Text="About" FontFamily="{DynamicResource Brand.Font.Text}" shell:TextScale.FontSize="{DynamicResource Brand.Size.Secondary}" Foreground="{DynamicResource Brand.AccentText}" TextDecorations="Underline" /></TextBlock>
+                            <Button x:Name="AAbout" Style="{DynamicResource Brand.Style.Button.Small}" AutomationProperties.Name="About">
+                                <TextBlock Text="About" VerticalAlignment="Center" />
                             </Button>
                         </shell:EdgeRow>
                     </Border>
@@ -151,35 +149,47 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="d:TrayCard">
-                    <Border Background="{DynamicResource Brand.Card}" BorderBrush="{DynamicResource Brand.BorderControl}" BorderThickness="1" CornerRadius="{DynamicResource Brand.Radius.Card}" Padding="16,12">
+                    <Border Background="{DynamicResource Brand.Card}" BorderBrush="{DynamicResource Brand.BorderControl}" BorderThickness="1" CornerRadius="{DynamicResource Brand.Radius.Card}">
                         <StackPanel>
-                            <TextBlock Text="{TemplateBinding AppName}" Style="{DynamicResource Brand.Style.Text.Secondary}" TextWrapping="Wrap" />
-                            <DockPanel Margin="0,4,0,0">
-                                <Grid x:Name="AFirstLine" VerticalAlignment="Top">
-                                    <!-- as high as one line of the words, so the shape stands in the middle of the first one -->
-                                    <TextBlock Text=" " Style="{DynamicResource Brand.Style.Text.Subtitle}" />
-                                    <d:StateMark x:Name="AShape" Style="{DynamicResource Brand.Style.StateMark}" Level="{TemplateBinding Level}" Margin="0,0,8,0" VerticalAlignment="Center" />
-                                </Grid>
-                                <TextBlock Text="{TemplateBinding State}" Style="{DynamicResource Brand.Style.Text.Subtitle}" TextWrapping="Wrap" />
-                            </DockPanel>
-                            <StackPanel x:Name="AToday">
-                                <TextBlock Text="{TemplateBinding FiguresTitle}" Style="{DynamicResource Brand.Style.Text.Secondary}" TextWrapping="Wrap" Margin="0,12,0,0" />
-                                <ItemsControl ItemsSource="{TemplateBinding Figures}" Focusable="False">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <shell:EdgeRow Gap="8" Margin="0,4,0,0">
-                                                <TextBlock Text="{Binding Label}" Style="{DynamicResource Brand.Style.Text.Body}" />
-                                                <TextBlock Text="{Binding Value}" Style="{DynamicResource Brand.Style.Text.Body}" FontWeight="SemiBold" />
-                                            </shell:EdgeRow>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
+                            <ContentPresenter x:Name="APicture" Content="{TemplateBinding Picture}" />
+                            <StackPanel Margin="16,12">
+                                <TextBlock Text="{TemplateBinding AppName}" Style="{DynamicResource Brand.Style.Text.Secondary}" TextWrapping="Wrap" />
+                                <DockPanel Margin="0,4,0,0">
+                                    <Grid x:Name="AFirstLine" VerticalAlignment="Top">
+                                        <!-- as high as one line of the words, so the shape stands in the middle of the first one -->
+                                        <TextBlock Text=" " Style="{DynamicResource Brand.Style.Text.Subtitle}" />
+                                        <d:StateMark x:Name="AShape" Style="{DynamicResource Brand.Style.StateMark}" Level="{TemplateBinding Level}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                    </Grid>
+                                    <TextBlock Text="{TemplateBinding State}" Style="{DynamicResource Brand.Style.Text.Subtitle}" TextWrapping="Wrap" />
+                                </DockPanel>
+                                <TextBlock x:Name="AReason" Text="{TemplateBinding Reason}" Style="{DynamicResource Brand.Style.Text.Secondary}"
+                                           TextWrapping="Wrap" Margin="0,4,0,0" />
+                                <StackPanel x:Name="AToday">
+                                    <TextBlock x:Name="ATitle" Text="{TemplateBinding FiguresTitle}" Style="{DynamicResource Brand.Style.Text.Secondary}" TextWrapping="Wrap" Margin="0,12,0,0" />
+                                    <ItemsControl x:Name="AFigures" ItemsSource="{TemplateBinding Figures}" Focusable="False">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <shell:EdgeRow Gap="8" Margin="0,4,0,0">
+                                                    <TextBlock Text="{Binding Label}" Style="{DynamicResource Brand.Style.Text.Body}" />
+                                                    <TextBlock Text="{Binding Value}" Style="{DynamicResource Brand.Style.Text.Body}" FontWeight="SemiBold" />
+                                                </shell:EdgeRow>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
                             </StackPanel>
                         </StackPanel>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="Checking" Value="True">
                             <Setter TargetName="AFirstLine" Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                        <Trigger Property="Reason" Value="">
+                            <Setter TargetName="AReason" Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                        <Trigger Property="FiguresTitle" Value="">
+                            <Setter TargetName="ATitle" Property="Visibility" Value="Collapsed" />
+                            <Setter TargetName="AFigures" Property="Margin" Value="0,4,0,0" />
                         </Trigger>
                         <Trigger Property="Figures" Value="{x:Null}">
                             <Setter TargetName="AToday" Property="Visibility" Value="Collapsed" />

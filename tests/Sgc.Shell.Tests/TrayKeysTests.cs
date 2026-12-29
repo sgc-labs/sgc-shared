@@ -120,6 +120,18 @@ public sealed class TrayKeysTests
     }
 
     [Theory]
+    [InlineData(true, 0)]
+    [InlineData(false, 1)]
+    public void TheNotificationCanHaveAnActionOfItsOwn(bool pointerOn, int own)
+    {
+        int opened = 0;
+        TrayKeys keys = new(() => _acts++, () => Guid.NewGuid(), _shown.Add, () => null, _clock, _ => !pointerOn, () => Usual,
+            _ => pointerOn, () => "NotifyIconOverflowWindow");
+        keys.Notice(() => opened++);
+        Assert.Equal((0, own), (_acts, opened));
+    }
+
+    [Theory]
     [InlineData("Shell_TrayWnd", 0)]
     [InlineData("NotifyIconOverflowWindow", 0)]
     [InlineData("TopLevelWindowForOverflowXamlIsland", 0)]

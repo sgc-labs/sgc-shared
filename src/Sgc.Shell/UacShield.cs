@@ -36,9 +36,19 @@ public static class UacShield
     private const int MaxPath = 260;
 
     /// <summary>
-    /// The side of the shield in device-independent pixels: 16 at 100%, the size of a small icon, which does not grow with text size.
+    /// The side of the shield in device-independent pixels: 16 at 100%, the size of a small icon, which does not grow with text size unless
+    /// the app asks for it (<see cref="GrowsWithText"/>).
     /// </summary>
     public const double Side = 16;
+
+    /// <summary>
+    /// Whether the shields of this app grow with Windows' Text size, to <see cref="MostGrowth"/>. Off unless the app sets it, before its
+    /// first window.
+    /// </summary>
+    public static bool GrowsWithText { get; set; }
+
+    /// <summary>The most a shield grows then: as much as the mark in the title bar.</summary>
+    internal const double MostGrowth = Design.WindowBar.MostGrowth;
 
     private static readonly Dictionary<int, ImageSource?> s_read = [];
     private static readonly Dictionary<(int Side, int Grow), BitmapSource> s_edges = [];
@@ -258,7 +268,15 @@ public sealed class UacShieldMark : FrameworkElement
         SnapsToDevicePixels = true;
         UseLayoutRounding = true;
         Focusable = false;
+        if (!UacShield.GrowsWithText) { return; }
+        TextScale.SetZoomLimit(this, UacShield.MostGrowth);
+        TextScale.SetZoom(this, true);
     }
+
+    // what the mark is drawn bigger by, for the text
+    private double Growth => LayoutTransform is ScaleTransform grown ? grown.ScaleX : 1;
+
+    private double Scale => VisualTreeHelper.GetDpi(this).DpiScaleX * Growth;
 
     /// <summary>The colour of the button's label, inherited from the button: the keyline's colour.</summary>
     public static readonly DependencyProperty ForegroundProperty = TextElement.ForegroundProperty.AddOwner(
@@ -274,7 +292,7 @@ public sealed class UacShieldMark : FrameworkElement
     }
 
     /// <summary>The picture this mark draws at its present scale, or null when Windows gives no shield.</summary>
-    public ImageSource? Shown => UacShield.PictureAt(VisualTreeHelper.GetDpi(this).DpiScaleX);
+    public ImageSource? Shown => UacShield.PictureAt(Scale);
 
     /// <summary>The keyline's colour when this mark wears one (its button asks for it and Windows gives a shield), or null.</summary>
     public Brush? Edge => UacShield.GetEdged(this) && Shown is not null ? Foreground : null;
@@ -287,20 +305,28 @@ public sealed class UacShieldMark : FrameworkElement
     }
 
     /// <inheritdoc />
+    protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.Property == LayoutTransformProperty) { InvalidateVisual(); }   // another text size asks for another picture
+    }
+
+    /// <inheritdoc />
     protected override void OnRender(DrawingContext drawingContext)
     {
         ArgumentNullException.ThrowIfNull(drawingContext);
-        double scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        double scale = Scale;
         if (UacShield.PictureAt(scale) is not { } picture) { return; }
+        double side = UacShield.PixelsAt(scale) / scale;   // whole device pixels at a text size between two as well
         if (Edge is { } edge && UacShield.EdgeAt(scale) is { } shape)
         {
             // the grown shape as a mask over the label's colour, on the same device pixels as the shield
             double grow = UacShield.EdgePixelsAt(scale) / scale;
-            Rect around = new(-grow, -grow, UacShield.Side + (2 * grow), UacShield.Side + (2 * grow));
+            Rect around = new(-grow, -grow, side + (2 * grow), side + (2 * grow));
             drawingContext.PushOpacityMask(new ImageBrush(shape));
             drawingContext.DrawRectangle(edge, null, around);
             drawingContext.Pop();
         }
-        drawingContext.DrawImage(picture, new Rect(0, 0, UacShield.Side, UacShield.Side));
+        drawingContext.DrawImage(picture, new Rect(0, 0, side, side));
     }
 }

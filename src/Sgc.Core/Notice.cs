@@ -13,8 +13,8 @@
 namespace Sgc.Core;
 
 /// <summary>
-/// One thing a window has to tell the person, in one line with at most two links (<c>DESIGN_SYSTEM.md</c> section 6). It holds the words
-/// and what a press does; the window only draws it.
+/// One thing a window has to tell the person, in one line with at most two presses (<see cref="NoticeLink"/>;
+/// <c>DESIGN_SYSTEM.md</c> section 6). It holds the words and what a press does; the window only draws it.
 /// </summary>
 public interface INotice
 {
@@ -53,13 +53,16 @@ public sealed record NoticeWords(string Text, NoticeLink? First = null, NoticeLi
     public string Waiting { get; init; } = Text;
 }
 
-/// <summary>A link in a notice.</summary>
-/// <param name="Label">The words of the link.</param>
+/// <summary>Something to press in a notice: a small button, or a link where it opens a page in the browser.</summary>
+/// <param name="Label">Its words.</param>
 /// <param name="About">What it is about, for a screen reader, which can meet the link without its sentence; empty where the label says
 /// it.</param>
 /// <param name="Help">What the press does, where the label does not say it; empty otherwise.</param>
 public sealed record NoticeLink(string Label, string About, string Help = "")
 {
+    /// <summary>Whether it opens a page in the browser.</summary>
+    public bool Outside { get; init; }
+
     /// <summary>The link's spoken name. It starts with the label, so it can also be pressed by voice.</summary>
     public string Name => About.Length == 0 ? Label : $"{Label}, {About}";
 }

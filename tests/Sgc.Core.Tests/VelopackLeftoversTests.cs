@@ -222,6 +222,7 @@ public sealed class VelopackLeftoversTests : IDisposable
     [InlineData("C:")]
     [InlineData("app.")]
     [InlineData("app name")]
+    [InlineData("PuddleJumper\n")]
     [InlineData(null)]
     public void OnlyAPlainAppIdNamesAFolder(string? id)
     {

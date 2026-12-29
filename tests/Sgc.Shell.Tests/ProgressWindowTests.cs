@@ -174,6 +174,21 @@ public sealed class ProgressWindowTests
     });
 
     [Fact]
+    public void WhatStopsSomethingEndsWithItsOwnShapeAndLine() => Sta.Run(() =>
+    {
+        ProgressHeadlines stops = new("Sharing has stopped", "Sharing did not stop") { DoneLevel = SummaryLevel.Paused, DoneLine = "Start it again here." };
+        ProgressWindow w = new() { Headlines = stops };
+        w.End(new ElevatedResult(true, null, false));
+        Assert.Equal((SummaryLevel.Paused, "Start it again here."), (w.AHero.Level, w.AHero.Line));
+        w.Close();
+
+        ProgressWindow failed = new() { Headlines = stops };
+        failed.End(new ElevatedResult(false, ElevatedRunner.PutBack, true));
+        Assert.Equal((SummaryLevel.Problem, ElevatedRunner.PutBack), (failed.AHero.Level, failed.AHero.Line));
+        failed.Close();
+    });
+
+    [Fact]
     public void WhenFailedTheReasonShowsTheBarStaysAndCloseAppears() => Sta.Run(() =>
     {
         var w = new ProgressWindow();
@@ -295,7 +310,7 @@ public sealed class ProgressWindowTests
         w.UpdateLayout();
         System.Windows.Controls.TextBlock line = w.ALine;
         Assert.True(line.IsVisible);
-        Assert.Equal(ElevatedRunner.PutBack, line.Text);
+        Assert.Equal(StateLine.Together(ElevatedRunner.PutBack), line.Text);   // no word is left alone on its last line
         Assert.Equal(TextAlignment.Center, line.TextAlignment);
         // a long reason wraps under the statement, never runs off the window
         Assert.Equal(TextWrapping.Wrap, line.TextWrapping);

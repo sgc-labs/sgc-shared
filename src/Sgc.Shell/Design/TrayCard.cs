@@ -14,6 +14,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
+using System.Windows.Media;
 using Sgc.Core;
 
 namespace Sgc.Shell.Design;
@@ -21,7 +22,11 @@ namespace Sgc.Shell.Design;
 /// <summary>One of today's figures on a <see cref="TrayCard"/>.</summary>
 /// <param name="Label">What it counts, such as "Connections".</param>
 /// <param name="Value">The figure as it is read, such as "1.2 GB".</param>
-public sealed record TrayFigure(string Label, string Value);
+public sealed record TrayFigure(string Label, string Value)
+{
+    /// <summary>Whether the state is what it is because of this figure: a <see cref="StatusCard"/> makes it stand out.</summary>
+    public bool IsCause { get; init; }
+}
 
 /// <summary>
 /// The card that shows while the pointer rests on the tray icon: the app's name, the state in the main window's words, and today's figures.
@@ -75,12 +80,24 @@ public sealed class TrayCard : Control
         set => SetValue(StateProperty, value);
     }
 
+    /// <summary>What the state is about, where its words alone do not say it.</summary>
+    public static readonly DependencyProperty ReasonProperty =
+        DependencyProperty.Register(nameof(Reason), typeof(string), typeof(TrayCard),
+            new PropertyMetadata(string.Empty, OnWords, BrandParts.Words));
+
+    /// <summary>What the state is about, under it: a sentence of the main window's; '' for none.</summary>
+    public string Reason
+    {
+        get => (string)GetValue(ReasonProperty);
+        set => SetValue(ReasonProperty, value);
+    }
+
     /// <summary>The line over the figures.</summary>
     public static readonly DependencyProperty FiguresTitleProperty =
         DependencyProperty.Register(nameof(FiguresTitle), typeof(string), typeof(TrayCard),
             new PropertyMetadata("Today", OnWords, BrandParts.Words));
 
-    /// <summary>The line over the figures: "Today", or with the time they go up to where they are older than the card.</summary>
+    /// <summary>The line over the figures: "Today", the time they go up to where they are older than the card, or ''.</summary>
     public string FiguresTitle
     {
         get => (string)GetValue(FiguresTitleProperty);
@@ -91,6 +108,17 @@ public sealed class TrayCard : Control
     public static readonly DependencyProperty FiguresProperty =
         DependencyProperty.Register(nameof(Figures), typeof(IReadOnlyList<TrayFigure>), typeof(TrayCard),
             new PropertyMetadata(null, OnWords));
+
+    /// <summary>The app's own picture across the top of the card; none draws no picture.</summary>
+    public static readonly DependencyProperty PictureProperty =
+        DependencyProperty.Register(nameof(Picture), typeof(FrameworkElement), typeof(TrayCard), new PropertyMetadata(null, OnPicture));
+
+    /// <summary>The app's own picture across the top of the card; none draws no picture.</summary>
+    public FrameworkElement? Picture
+    {
+        get => (FrameworkElement?)GetValue(PictureProperty);
+        set => SetValue(PictureProperty, value);
+    }
 
     private const double Wide = 280, Bigger = 1.5;
 
@@ -123,11 +151,32 @@ public sealed class TrayCard : Control
     {
         TrayCard card = (TrayCard)d;
         string words = card.AppName + ", " + card.State;
+        if (card.Reason.Length > 0) { words += ". " + card.Reason.TrimEnd('.'); }
         if (card.Figures is { Count: > 0 } figures)
         {
-            words += ". " + card.FiguresTitle + ": " + string.Join(", ", figures.Select(f => f.Label + " " + f.Value));
+            string title = card.FiguresTitle.Length > 0 ? card.FiguresTitle + ": " : string.Empty;
+            words += ". " + title + string.Join(", ", figures.Select(static f => f.Label + " " + f.Value));
         }
         AutomationProperties.SetName(card, words);
+    }
+
+    private static void OnPicture(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.OldValue is FrameworkElement old) { old.SizeChanged -= RoundTop; }
+        if (e.NewValue is not FrameworkElement picture) { return; }
+        picture.SizeChanged += RoundTop;
+        Round(picture);
+    }
+
+    private static void RoundTop(object sender, SizeChangedEventArgs e) => Round((FrameworkElement)sender);
+
+    // the card's own corners, less its edge; the lower two lie below the picture, so its foot stays square
+    private static void Round(FrameworkElement picture)
+    {
+        double corner = Math.Max(0, picture.TryFindResource("Brand.Radius.Card") is CornerRadius card ? card.TopLeft - 1 : 0);
+        RectangleGeometry top = new(new Rect(0, 0, picture.ActualWidth, picture.ActualHeight + corner), corner, corner);
+        top.Freeze();
+        picture.Clip = top;
     }
 
     private sealed class Peer(TrayCard owner) : FrameworkElementAutomationPeer(owner)

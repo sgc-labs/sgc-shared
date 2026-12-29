@@ -612,19 +612,19 @@ public sealed class RateUnitsTests : IDisposable
         Assert.Equal("megabits a second", s.Words);
         Assert.Equal(Mbps, s.Divisor);
         Assert.Equal(50 * Mbps, s.Max);
-        Assert.Equal("max 50 Mbps", s.Label);
+        Assert.Equal("50 Mbps", s.Label);
 
         // the ceiling written by FormatScale, as every graph scale is
-        Assert.Equal("max 2.0 Mbps", RateUnits.Scale(900 * Kbps, RateFamily.Bits).Label);   // never "max 2,000 kbps"
-        Assert.Equal("max 500 kbps", RateUnits.Scale(400 * Kbps, RateFamily.Bits).Label);
-        Assert.Equal("max 2.0 GB/s", RateUnits.Scale(1.5e9, RateFamily.Bytes).Label);
+        Assert.Equal("2.0 Mbps", RateUnits.Scale(900 * Kbps, RateFamily.Bits).Label);   // never "2,000 kbps"
+        Assert.Equal("500 kbps", RateUnits.Scale(400 * Kbps, RateFamily.Bits).Label);
+        Assert.Equal("2.0 GB/s", RateUnits.Scale(1.5e9, RateFamily.Bytes).Label);
     }
 
     [Fact]
     public void AScaleInTheTopUnitGoesPast500()
     {
         RateScale s = RateUnits.Scale(900 * Gbps, RateFamily.Bits);
-        Assert.Equal("max 2,000 Gbps", s.Label);
+        Assert.Equal("2,000 Gbps", s.Label);
         Assert.Equal(2000, s.Value);
     }
 
@@ -634,7 +634,7 @@ public sealed class RateUnitsTests : IDisposable
         foreach (double peak in new[] { 0.0, -5.0, double.NaN, double.PositiveInfinity, 1, 50, 0.8 * Kbps })
         {
             RateScale s = RateUnits.Scale(peak, RateFamily.Bits);
-            Assert.Equal("max 1.0 kbps", s.Label);
+            Assert.Equal("1.0 kbps", s.Label);
             Assert.Equal(Kbps, s.Max);
         }
     }

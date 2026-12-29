@@ -32,11 +32,12 @@ public static class ElevatedFlow
     /// button.</param>
     /// <param name="headlines">What the window ends with, naming the job ("Sharing has started", "Sharing did not start"); the plain "Done"
     /// and "It did not finish" when omitted.</param>
+    /// <param name="picture">Makes the app's own picture for the window (<see cref="ProgressWindow.Picture"/>); none when omitted.</param>
     /// <returns>What the run came to, as soon as it has ended. The app's windows stay held until the person closes the progress
     /// window.</returns>
     public static async Task<ElevatedOutcome> RunAsync(Window? owner,
         Func<Action<ElevatedProgress>, CancellationToken, Task<ElevatedOutcome>> run, CancellationToken cancel, string? appName = null,
-        Action<ElevatedFix>? onFix = null, ProgressHeadlines? headlines = null)
+        Action<ElevatedFix>? onFix = null, ProgressHeadlines? headlines = null, Func<FrameworkElement>? picture = null)
     {
         ArgumentNullException.ThrowIfNull(run);
         ProgressWindow? window = null;
@@ -47,6 +48,7 @@ public static class ElevatedFlow
         {
             window = MakeWindow(appName);
             if (headlines is not null) { window.Headlines = headlines; }
+            if (picture is not null) { window.Picture = picture(); }
             held = ModalOwner.Hold(owner);   // the window about to show is not visible yet, so it is not held with them
             IDisposable release = held;
             window.Closed += (_, _) => release.Dispose();   // however it closes, the app's windows come back
