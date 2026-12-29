@@ -64,6 +64,21 @@ public static partial class SafeFs
         OpenFromDrive(path, directory, access, denyDelete ? ShareRead | ShareWrite : ShareAll, null);
 
     /// <summary>
+    /// <see cref="OpenRoot"/> for a folder's attributes and permissions alone. As with <see cref="OpenDriveRoot"/>, a program that holds the
+    /// folder cannot stop it, and neither can a folder that nobody may list. The handle holds nothing.
+    /// </summary>
+    /// <param name="path">The folder's full path.</param>
+    /// <exception cref="UnsafePathException">As for <see cref="OpenRoot"/>.</exception>
+    /// <exception cref="IOException">It cannot be opened.</exception>
+    public static SafeNode OpenRootForPermissions(string path)
+    {
+        SafeNode node = OpenFromDrive(path, null, SafeAccess.None, ShareAll, null);
+        if (node.IsDirectory) { return node; }
+        node.Dispose();
+        throw new UnsafePathException($"{path} is not a folder; refused.");
+    }
+
+    /// <summary>
     /// Opens a drive's root for its attributes and permissions alone. Windows' sharing rules do not count such an open (MS-FSA, "Algorithm
     /// to Check Sharing Access"), so a program that holds the root cannot stop it. The handle cannot list the root, and holds nothing.
     /// </summary>
