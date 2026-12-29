@@ -6,7 +6,7 @@ description: Roles, quality bar, suite-wide unification, research discipline, th
 
 These rules hold in every session, for every agent, in every repository of the family: `sgc-shared` (this one), `PuddleJumper`, `Chappaai`, `MALP` and `Window-of-Opportunity`. Read `DESIGN_SYSTEM.md` (in this repository; `lib/sgc-shared/DESIGN_SYSTEM.md` from an app) before any window, wording, installer, icon, tray, motion or documentation work. It is binding.
 
-Window of Opportunity joined on 29 December 2026 and its repository is private for now. Every rule here holds for it, the full check included, with one difference: the independent audit, the release gate and the installer test start with its first public release.
+Window of Opportunity joined on 29 December 2026 and its repository is private for now. Every rule here holds for it, the full check included, with one difference: the independent audit, the release gate and the installer test start with its first public release. Its design exceptions are in `DESIGN_SYSTEM.md`, section 1.2.
 
 ## 1. Roles and decisions
 
