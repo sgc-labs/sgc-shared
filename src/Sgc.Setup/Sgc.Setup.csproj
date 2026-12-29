@@ -38,6 +38,7 @@
     <Compile Include="..\Sgc.Core\WindowPlacesFile.cs" Link="Core\WindowPlacesFile.cs" />
     <!-- ends a running copy of an installed app, by its exact path, before the app's package runs; taken as source for the same reason -->
     <Compile Include="..\Sgc.Core\InstalledAppEnder.cs" Link="Core\InstalledAppEnder.cs" />
+    <Compile Include="..\Sgc.Core\ProcessAccess.cs" Link="Core\ProcessAccess.cs" />
     <Compile Include="..\Sgc.Core\Security\PathText.cs" Link="Core\PathText.cs" />
     <!-- starts a program or opens a page as the person signed in, never with the setup's administrator rights; taken as source for the same
          reason -->

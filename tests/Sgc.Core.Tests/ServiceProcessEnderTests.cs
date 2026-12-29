@@ -235,6 +235,23 @@ public sealed class ServiceProcessEnderTests
     public void OnlyAServicesOwnIdentityIsTaken(string? sid) =>
         _ = Assert.Throws<ArgumentException>(() => new Pc().Ender().End(sid!, Folder));
 
+    /// <summary>A program that this process starts gets the process's rights: the debug right must never be among them.</summary>
+    [ElevatedFact]
+    public void TheDebugRightIsNeverSwitchedOnForTheWholeProcess()
+    {
+        Rights.SwitchDebugOff();   // Windows PowerShell and other tests start with it on
+        using (new DebugRight())
+        {
+            Assert.True(Rights.DebugIsOn(ofThread: true));
+            Assert.False(Rights.DebugIsOn(ofThread: false));
+        }
+        using (WindowsServiceProcesses real = new()) { Assert.NotEmpty(real.Ids()); }
+        WindowsProcessTable table = new();
+        _ = table.IdsNamed("explorer");
+        using (IOpenedProcess? self = table.Open(Environment.ProcessId)) { Assert.True(self!.InThisSession); }
+        Assert.False(Rights.DebugIsOn(ofThread: false));
+    }
+
     [Fact]
     public void TheThreadGivesItsRightsUpAlsoAfterAFailure()
     {
@@ -255,6 +272,24 @@ public sealed class ServiceProcessEnderTests
     {
         using Process self = Process.GetCurrentProcess();
         Assert.Equal(self.SessionId, ProcessIds.OwnSession);
+    }
+
+    /// <summary>.NET's own ways to processes switch the debug right on for the whole process: the helper and setup use none.</summary>
+    [Theory]
+    [InlineData("Sgc.Core")]
+    [InlineData("Sgc.Setup")]
+    public void NoCodeOfTheHelperAsksDotNetForProcesses(string project)
+    {
+        string[] files = Directory.GetFiles(Path.Join(RepoRoot.Library, "src", project), "*.cs", SearchOption.AllDirectories);
+        Assert.NotEmpty(files);
+        foreach (string line in files.Where(f => !f.Contains(@"\obj\", StringComparison.Ordinal)).SelectMany(File.ReadLines))
+        {
+            string code = line.Split("//")[0];
+            foreach (string way in new[] { "Process.GetProcess", "Process.GetCurrentProcess()", ".SessionId", ".MainModule" })
+            {
+                Assert.DoesNotContain(way, code, StringComparison.Ordinal);
+            }
+        }
     }
 
     [Fact]

@@ -275,9 +275,7 @@ internal static class PersonChoice
         }
         // With another administrator's password it does not. Take the number from the sign-in Windows holds for that account in this
         // session; a name lookup may miss it (a cloud account's).
-        int session;
-        using (Process self = Process.GetCurrentProcess()) { session = self.SessionId; }
-        if (FromSignIns(name!, domain, session) is { } signedIn) { return signedIn; }
+        if (ProcessIds.OwnSession is { } session && FromSignIns(name!, domain, session) is { } signedIn) { return signedIn; }
         try
         {
             NTAccount account = string.IsNullOrEmpty(domain) ? new NTAccount(name!) : new NTAccount(domain!, name!);

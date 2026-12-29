@@ -272,9 +272,12 @@ public sealed class WindowsProcessTable : IProcessTable
     public IReadOnlyList<int> IdsNamed(string imageName)
     {
         List<int> ids = [];
-        foreach (Process p in Process.GetProcessesByName(imageName))
+        using DebugRight right = new();   // a copy in another account's session
+        foreach (int id in ProcessIds.Others())
         {
-            using (p) { ids.Add(p.Id); }
+            using Opened? process = Open(id, QueryLimitedInformation);
+            string name = Path.GetFileNameWithoutExtension(process?.ImagePath ?? string.Empty);
+            if (string.Equals(name, imageName, StringComparison.OrdinalIgnoreCase)) { ids.Add(id); }
         }
         return ids;
     }
@@ -283,7 +286,13 @@ public sealed class WindowsProcessTable : IProcessTable
     public IOpenedProcess? Open(int id)
     {
         if (id <= 0) { return null; }
-        SafeProcessHandle handle = NativeMethods.OpenProcess(QueryLimitedInformation | Terminate | Synchronize, false, (uint)id);
+        using DebugRight right = new();
+        return Open(id, QueryLimitedInformation | Terminate | Synchronize);
+    }
+
+    private static Opened? Open(int id, uint access)
+    {
+        SafeProcessHandle handle = NativeMethods.OpenProcess(access, false, (uint)id);
         if (handle.IsInvalid)
         {
             handle.Dispose();
@@ -292,22 +301,13 @@ public sealed class WindowsProcessTable : IProcessTable
         return new Opened(handle, (uint)id);
     }
 
-    /// <summary>The session this process runs in.</summary>
-    private static readonly int s_session = CurrentSession();
-
-    private static int CurrentSession()
-    {
-        using Process self = Process.GetCurrentProcess();
-        return self.SessionId;
-    }
-
     /// <param name="handle">The open handle, which also keeps the id from being given to another process while it is held.</param>
     /// <param name="id">The process's id.</param>
     private sealed class Opened(SafeProcessHandle handle, uint id) : IOpenedProcess
     {
         // ProcessIdToSessionId needs PROCESS_QUERY_INFORMATION; where Windows refuses that, the copy counts as elsewhere and is ended
         // without being asked
-        public bool InThisSession => NativeMethods.ProcessIdToSessionId(id, out uint session) && session == (uint)s_session;
+        public bool InThisSession => NativeMethods.ProcessIdToSessionId(id, out uint session) && (int)session == ProcessIds.OwnSession;
 
         public string? ImagePath
         {
