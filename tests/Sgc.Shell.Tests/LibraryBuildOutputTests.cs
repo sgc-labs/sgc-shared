@@ -9,11 +9,12 @@ namespace Sgc.Shell.Tests;
 /// </summary>
 public sealed class LibraryBuildOutputTests
 {
-    private static readonly string[] Projects = ["Sgc.Core", "Sgc.Shell"];
+    private static readonly string[] Projects = ["Sgc.Core", "Sgc.Shell", "Sgc.Tray"];
 
     [Theory]
     [InlineData("Sgc.Core")]
     [InlineData("Sgc.Shell")]
+    [InlineData("Sgc.Tray")]
     // only an app that has an installer may, and the shared code is shared with apps that have none
     public void NothingInTheSharedLibraryReferencesVelopack(string project) => BuiltOutput.AssertReferencesNoVelopack(project);
 
@@ -26,7 +27,7 @@ public sealed class LibraryBuildOutputTests
     public void EachSharedLibraryNamesSgcLabsAsItsProductAndCompany()
     {
         foreach (System.Reflection.Assembly library in new[] { typeof(Sgc.Core.WindowPlacesFile).Assembly,
-            typeof(Sgc.Shell.UacShield).Assembly })
+            typeof(Sgc.Shell.UacShield).Assembly, typeof(Sgc.Tray.ITrayIcon).Assembly })
         {
             System.Diagnostics.FileVersionInfo info = System.Diagnostics.FileVersionInfo.GetVersionInfo(library.Location);
             Assert.Equal("SGC Labs", info.ProductName);

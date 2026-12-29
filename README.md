@@ -23,6 +23,7 @@ None of them is made by the Tor Project.
 |---|---|
 | `src/Sgc.Core` | Settings, logs, safe file handling, the elevated helper and connection checks |
 | `src/Sgc.Shell` | The design as WPF styles, controls and dialogs, with motion, contrast, text size and the tray |
+| `src/Sgc.Tray` | An icon by the clock that an app can take up |
 | `src/Sgc.Setup` | The setup window, on WiX |
 | `src/Sgc.Launcher` | The small program Windows' administrator prompt starts (Go) |
 | `tests/Sgc.TestSupport` | Tests the apps share |
@@ -63,5 +64,5 @@ It leaves out the tests that need administrator rights (`tests\Run-ElevatedTests
 ## Licence
 
 Free software under [GPL-3.0-or-later](LICENSE), with no warranty. An [extra permission](LICENSE-EXCEPTION.md) allows shipping it with Microsoft's .NET files.
-It carries part of the WiX Toolset and Go's runtime: see
+It carries H.NotifyIcon, part of the WiX Toolset and Go's runtime: see
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

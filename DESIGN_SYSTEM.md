@@ -44,7 +44,7 @@ The full set is for 1.0.0. Type stays Segoe UI: a display typeface was tried and
 
 ### 1.2 Window of Opportunity's exceptions
 
-Window of Opportunity has seven exceptions of its own. No other app takes them up, and nothing in the shared library changes for them:
+Window of Opportunity has eight exceptions of its own. No other app takes them up, and nothing in the shared library changes for them:
 
 - a main window with a band, a list on a card and a footer bar, which opens wider than the family's and can be resized, in place of the picture, the statement and the 420 width (§5). It has no signature moment (§9.3);
 - its mark: a tall, tapered cell in greys and amber, not a ring (§7);
@@ -52,7 +52,8 @@ Window of Opportunity has seven exceptions of its own. No other app takes them u
 - art in the main window's band: stars, and the top of its mark. In a wide window also stars beside or below the list, in the dark theme only, and with enough room at both sides one ring and one small ship;
 - the colours of that art: three star tints, the ring's blue, the greys of the ship, and the greys and amber of its mark. They are used in its art and nowhere else;
 - larger text and controls when the window has room for the whole list at that size;
-- tick boxes in Settings where the person picks which of a service's limits the list shows. They are in the service's details: one line for each group, with its limits beside or under it, or only the limits where there are no groups. They are the shared tick box, and take effect at once. The service itself, and any other on/off setting, is a switch.
+- tick boxes in Settings where the person picks which of a service's limits the list shows. They are in the service's details: one line for each group, with its limits beside or under it, or only the limits where there are no groups. They are the shared tick box, and take effect at once. The service itself, and any other on/off setting, is a switch;
+- no badge on its tray icon while all is well (§8): beside a quota a green dot would read as "plenty left". The warning triangle stands for one thing only, a service that needs signing in or connecting again.
 
 The art in the band and around the list never moves, never stands behind words or buttons, is not drawn in high contrast, is not announced by a screen reader, and gives way before any figure or word does.
 
@@ -193,7 +194,7 @@ Every top-level window of every app is one of six kinds. Nothing else.
 - **Its line:** none, but a 1 px `TitleBarLine` in light while the page that touches it is scrolled, and in high contrast a 1 px line in window text always.
 - **Its size:** the bar grows with the text; its mark and buttons stop at one and a half times. While another window is in use the name and icons are quieter and the mark is at 60%.
 - **Keyboard:** Minimise, Maximise and Close are not Tab stops and have those names for a screen reader. Move window is the window's last Tab stop. A question, a progress window and setup have no Move window. Moving the window, a right click, Alt+Space, Alt+F4 and Windows with the arrows stay Windows' own work.
-- **A window with no button in the taskbar** (Settings, About, Connections) is minimised with its owner and comes back with it.
+- **A window with no button in the taskbar** (Settings, About, Connections) is minimised with its owner and comes back with it. MALP's have one, since its meter has none.
 - **Windows' own title bar** is what a window without that call keeps, and the way back should a PC show a fault. `BrandTitleBar.Apply` colours it as what is under it on Windows 11: `Header` in dark; in light the page's colour, or the band's over a band. Above a band it draws no title and no icon, on every Windows and in high contrast, so the band says the name once. On Windows 10 it is Windows' own, light or dark with the theme (§13).
 
 ### Buttons
@@ -263,9 +264,9 @@ Only the family's controls, from `Sgc.Shell`. An app that needs one the family l
 
 **Data both ways.** `TrafficChart` shows days, or five minutes, as bars on the ground against the sky (`PictureSky`, with its stars only while there are no bars): download above the ground, upload below, on one scale. It is as wide as its window, and its `Padding` is the room at the sides of the words and bars. 30 days have 84 above the ground and 20 below, 24 hours 60 and 14, and both have as much below as above when more goes up than fits. Fewer times than there is room for stand at the right. The figure of the scale stands on a thin line at its top, without "max"; a screen reader hears what it is. What is still counting is paler with a clear edge where the bars are wide enough, and striped in high contrast, never hollow: hollow is "lost". What nobody counted is a gap, never a zero. Under the bars, when it was measured, stands how fast the internet answered, with a mark at the top where something was lost. The one pointed at or chosen is said under the chart, always in the same place and never only in a tooltip; with nothing pointed at, the busiest is. Only a chart of one day says nothing there: the sums beside it are that day. It is one Tab stop: Left and Right one, Page Up and Page Down a week or an hour, Home, End. New figures come without a word to a screen reader, and the chosen one and the keyboard stay where they are.
 
-**Button or link.** What does something, or opens a window of the app, is a button; it stays quiet, for the window has one blue one. What opens words in place is a link with the chevron. What leaves the app for the browser is a link with the arrow (`LinkSign`).
+**Button or link.** What does something, or opens a window of the app, is a button; it stays quiet, for the window has one blue one. What opens words in place is a link with the chevron. What leaves the app for the browser is a link with the arrow (`LinkSign`). A page's one main action stays its blue button, also when it opens the browser.
 
-**Links.** A link button (`Brand.Style.Button.Link`) is underlined at rest. In high contrast it has a 1 px outline, dimmed when it is off. It is filled while the pointer is on it and more strongly while it is pressed; in high contrast the outline says both, 2 px and 3 px. It is as high as its words need. It stands in four places: the notice strip, the state line (Learn more), About, and setup's row of links (`WindowRules.LinksElsewhere`).
+**Links.** A link button (`Brand.Style.Button.Link`) is underlined at rest. In high contrast it has a 1 px outline, dimmed when it is off. It is filled while the pointer is on it and more strongly while it is pressed; in high contrast the outline says both, 2 px and 3 px. It is as high as its words need. It stands in the notice strip, the state line (Learn more), About and setup's row of links (`WindowRules.LinksElsewhere`), and on any page where it opens the browser.
 
 **Buttons that ask Windows for permission.** A button whose action always ends in Windows' permission prompt wears the UAC shield before its label (Microsoft Learn, "User Account Control", Windows app design guidelines, read 20 Dec 2026). After a confirmation the prompt comes from its "yes", so that button wears it. An action that asks only sometimes, or never, has none, and the way out of a question never has.
 
@@ -289,7 +290,7 @@ Only the family's controls, from `Sgc.Shell`. An app that needs one the family l
 
 ## 8. Tray
 
-- **Icon:** the app's tray mark (pixel map for the size and taskbar colour), with the health badge in the bottom-right corner, drawn by the shared `TrayIconPainter`. The badge shows the state's shape. Rebuilt when the taskbar's light or dark setting changes.
+- **Icon:** the app's tray mark (pixel map for the size and taskbar colour), with the health badge in the bottom-right corner, drawn by the shared `TrayIconPainter`. A new app puts it by the clock with `ShellTrayIcon` (`Sgc.Tray`). The badge shows the state's shape. Rebuilt when the taskbar's light or dark setting changes.
 - **Tooltip:** `"<App name> - <state headline>"`, no full stop, no ellipsis. On Windows 11 it is the app's name alone: Windows makes the icon's name from it once and keeps it, so a state would grow old. On Windows 10 a warning's reason follows the headline.
 - **Menu:** `Brand.Style.ContextMenu`. Order: the state, as a line of text (`TrayState`); separator; Open <App> (bold); the one action the state offers (Start or Stop); the app's window of numbers (Connections); Settings; About <App>; separator; Close <App>, or, while something carries on without the app, Close <App> (<what> stays on) ("Close Puddle Jumper (sharing stays on)").
   - One verb turns the same thing on in every state, and one turns it off (Puddle Jumper: "Start sharing" and "Stop sharing"). It is the one that is true of what happens: "Stop" only where it stays off until it is turned on again.
