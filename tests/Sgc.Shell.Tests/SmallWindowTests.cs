@@ -90,6 +90,15 @@ public sealed class SmallWindowTests
         finally { BrandWindow.AppMarkForTest = null; }
     });
 
+    [Fact]
+    public void TheProgressWindowsBarKeepsTheAppsNameWhenTheRunHasEnded() => WithAMark(() =>
+    {
+        ProgressWindow w = Refused();
+        Assert.Equal("Sample App", Assert.Single(WindowBar.GetBar(w)!.Children.OfType<TextBlock>()).Text);
+        Assert.Equal("Sample App: Sample App's settings were not saved", w.Title);   // the taskbar and a screen reader hear how it ended
+        w.Close();
+    });
+
     [Theory]
     [InlineData(100, 420)]
     [InlineData(149, 420)]
