@@ -23,11 +23,10 @@ using System.Windows.Media.Imaging;
 namespace Sgc.Shell;
 
 /// <summary>
-/// The Windows UAC shield (SIID_SHIELD), which Windows' guideline puts on a button whose task asks for permission straight away (Microsoft
-/// Learn, "User Account Control", Windows UX guidelines). A button wears it when pressing it always makes Windows ask.
-/// <para>It is the system's own picture, read at each screen's own size, so none is stretched: <c>SHGetStockIconInfo</c> with
-/// <c>SHGSI_ICONLOCATION</c> says which file and icon Windows uses, and <c>SHDefExtractIconW</c> reads that icon at the size asked
-/// for.</para>
+/// The Windows UAC shield (SIID_SHIELD), for a button whose press always makes Windows ask for permission (Microsoft Learn, "User Account
+/// Control", Windows UX guidelines).
+/// <para>It is the system's own picture, read at each screen's own size, so none is stretched: <c>SHGetStockIconInfo</c> says which file
+/// and icon Windows uses, and <c>SHDefExtractIconW</c> reads that icon at the size asked for.</para>
 /// </summary>
 public static class UacShield
 {
@@ -36,18 +35,15 @@ public static class UacShield
     private const int MaxPath = 260;
 
     /// <summary>
-    /// The side of the shield in device-independent pixels: 16 at 100%, the size of a small icon, which does not grow with text size unless
-    /// the app asks for it (<see cref="GrowsWithText"/>).
+    /// Device-independent pixels, the size of a small icon. It does not grow with text size unless the app asks for it
+    /// (<see cref="GrowsWithText"/>).
     /// </summary>
     public const double Side = 16;
 
-    /// <summary>
-    /// Whether the shields of this app grow with Windows' Text size, to <see cref="MostGrowth"/>. Off unless the app sets it, before its
-    /// first window.
-    /// </summary>
+    /// <summary>Shields grow with Windows' Text size, to <see cref="MostGrowth"/>. Set before the app's first window.</summary>
     public static bool GrowsWithText { get; set; }
 
-    /// <summary>The most a shield grows then: as much as the mark in the title bar.</summary>
+    /// <summary>As much as the mark in the title bar.</summary>
     internal const double MostGrowth = Design.WindowBar.MostGrowth;
 
     private static readonly Dictionary<int, ImageSource?> s_read = [];
@@ -56,7 +52,7 @@ public static class UacShield
     private static (string File, int Index)? s_where;
     private static bool s_located;
 
-    /// <summary>The shield at 100% (16 by 16), or null when Windows will not give it; a button then has no shield.</summary>
+    /// <summary>The shield at 100%, or null when Windows will not give it; a button then has no shield.</summary>
     public static ImageSource? Picture => PictureAt(1.0);
 
     /// <summary>
@@ -81,28 +77,24 @@ public static class UacShield
         }
     }
 
-    /// <summary>
-    /// The shield's side in device pixels on a screen at <paramref name="scale"/>: 16 at 100%, 20 at 125%, 24 at 150%, 32 at 200%.
-    /// </summary>
+    /// <summary>The shield's side in device pixels: 16 at 100%, 20 at 125%, 24 at 150%, 32 at 200%.</summary>
     public static int PixelsAt(double scale) => Math.Max(1, (int)Math.Round(Side * Usable(scale), MidpointRounding.AwayFromZero));
 
     /// <summary>
-    /// Whether a button's shield wears a keyline: a thin outline round the shield's own shape, in the colour of the button's label. The
-    /// primary button's style sets it, since the shield's blue half is lost on the accent fill, and in high contrast every button's style
-    /// does. Inherited, so the shield inside the button's label template reads it.
+    /// A button's shield wears a keyline: a thin outline round the shield's own shape, in the colour of the button's label. The primary
+    /// button's style sets it, since the shield's blue half is lost on the accent fill, and in high contrast every button's style does.
+    /// Inherited, so the shield inside the button's label template reads it.
     /// </summary>
     public static readonly DependencyProperty EdgedProperty = DependencyProperty.RegisterAttached(
         "Edged", typeof(bool), typeof(UacShield),
         new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.Inherits | FrameworkPropertyMetadataOptions.AffectsRender));
 
-    /// <summary>Whether the shields inside <paramref name="element"/> wear a keyline.</summary>
     public static bool GetEdged(DependencyObject element)
     {
         ArgumentNullException.ThrowIfNull(element);
         return (bool)element.GetValue(EdgedProperty);
     }
 
-    /// <summary>Sets whether the shields inside <paramref name="element"/> wear a keyline.</summary>
     public static void SetEdged(DependencyObject element, bool value)
     {
         ArgumentNullException.ThrowIfNull(element);
@@ -110,15 +102,14 @@ public static class UacShield
     }
 
     /// <summary>
-    /// The keyline's width in device pixels on a screen at <paramref name="scale"/>: one at 100%, two at 150% and 200%, so it looks about
-    /// one pixel wide at any scale.
+    /// The keyline's width in device pixels: one at 100%, two at 150% and 200%, so it looks about one pixel wide at any scale.
     /// </summary>
     public static int EdgePixelsAt(double scale) => Math.Max(1, (int)Math.Round(Usable(scale), MidpointRounding.AwayFromZero));
 
     /// <summary>
-    /// The keyline's shape at <paramref name="scale"/>: the shield's own shape grown by <see cref="EdgePixelsAt"/> device pixels on every
-    /// side, on a square that much bigger. White, so only its alpha counts: it is a mask over the label's colour. Frozen; read once per
-    /// size; null when Windows gives no shield.
+    /// The keyline's shape: the shield's own shape grown by <see cref="EdgePixelsAt"/> device pixels on every side, on a square that much
+    /// bigger. White, so only its alpha counts: it is a mask over the label's colour. Frozen; read once per size; null when Windows gives
+    /// no shield.
     /// </summary>
     public static BitmapSource? EdgeAt(double scale)
     {
@@ -169,15 +160,14 @@ public static class UacShield
     }
 
     /// <summary>
-    /// The content template of a button that wears the shield: the shield (<see cref="UacShieldMark"/>), eight pixels before the label,
-    /// which is still the button's content and its spoken name. A template belongs to the thread that made it, so each button gets its own.
-    /// Null when Windows gives no shield.
+    /// The content template of a button that wears the shield: the shield, eight pixels before the label, which is still the button's
+    /// content and its spoken name. A template belongs to the thread that made it, so each button gets its own. Null when Windows gives no
+    /// shield.
     /// </summary>
     public static DataTemplate? CreateLabelTemplate() => CreateLabelTemplate(accessKey: false);
 
     /// <summary>
-    /// The same template, with the label's first letter as its access key where it is asked for
-    /// (<see cref="ActionButton.CreateAccessKeyLabel"/>).
+    /// The same, with the label's first letter as its access key where asked for (<see cref="ActionButton.CreateAccessKeyLabel"/>).
     /// </summary>
     internal static DataTemplate? CreateLabelTemplate(bool accessKey)
     {
@@ -254,13 +244,12 @@ public static class UacShield
 }
 
 /// <summary>
-/// The UAC shield as drawn on a button (<see cref="UacShield.CreateLabelTemplate"/>), from the picture Windows gives at the device pixels
-/// of the screen it is on, and drawn again when the window moves to a screen at another scale. Where the button asks for it
-/// (<see cref="UacShield.EdgedProperty"/>) the keyline is drawn first, just outside its square.
+/// The UAC shield as drawn on a button (<see cref="UacShield.CreateLabelTemplate()"/>), drawn again when the window moves to a screen at
+/// another scale. Where the button asks for it (<see cref="UacShield.EdgedProperty"/>) the keyline is drawn first, just outside its square.
 /// </summary>
 public sealed class UacShieldMark : FrameworkElement
 {
-    /// <summary>A shield 16 by 16, kept on whole device pixels.</summary>
+    /// <summary>Kept on whole device pixels.</summary>
     public UacShieldMark()
     {
         Width = UacShield.Side;
@@ -278,40 +267,36 @@ public sealed class UacShieldMark : FrameworkElement
 
     private double Scale => VisualTreeHelper.GetDpi(this).DpiScaleX * Growth;
 
-    /// <summary>The colour of the button's label, inherited from the button: the keyline's colour.</summary>
     public static readonly DependencyProperty ForegroundProperty = TextElement.ForegroundProperty.AddOwner(
         typeof(UacShieldMark),
         new FrameworkPropertyMetadata(SystemColors.ControlTextBrush,
             FrameworkPropertyMetadataOptions.Inherits | FrameworkPropertyMetadataOptions.AffectsRender));
 
-    /// <summary>The colour of the button's label, which the keyline is drawn in.</summary>
+    /// <summary>The colour of the button's label, inherited from the button: the keyline's colour.</summary>
     public Brush Foreground
     {
         get => (Brush)GetValue(ForegroundProperty);
         set => SetValue(ForegroundProperty, value);
     }
 
-    /// <summary>The picture this mark draws at its present scale, or null when Windows gives no shield.</summary>
+    /// <summary>The picture at the present scale, or null when Windows gives no shield.</summary>
     public ImageSource? Shown => UacShield.PictureAt(Scale);
 
-    /// <summary>The keyline's colour when this mark wears one (its button asks for it and Windows gives a shield), or null.</summary>
+    /// <summary>The keyline's colour, or null when this mark wears none.</summary>
     public Brush? Edge => UacShield.GetEdged(this) && Shown is not null ? Foreground : null;
 
-    /// <inheritdoc />
     protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
     {
         base.OnDpiChanged(oldDpi, newDpi);
         InvalidateVisual();
     }
 
-    /// <inheritdoc />
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
         if (e.Property == LayoutTransformProperty) { InvalidateVisual(); }   // another text size asks for another picture
     }
 
-    /// <inheritdoc />
     protected override void OnRender(DrawingContext drawingContext)
     {
         ArgumentNullException.ThrowIfNull(drawingContext);

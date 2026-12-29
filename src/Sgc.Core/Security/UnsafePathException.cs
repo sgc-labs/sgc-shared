@@ -13,23 +13,20 @@
 namespace Sgc.Core;
 
 /// <summary>
-/// A path was refused: a junction or symbolic link in or above it, a file with other names,
-/// a file/folder mismatch, or a non-local drive. Other failures, such as access denied, are plain <see cref="IOException"/>s.
+/// A path was refused: a junction or symbolic link in or above it, a file with other names, a file/folder mismatch, or a non-local drive.
+/// Other failures, such as access denied, are plain <see cref="IOException"/>s.
 /// </summary>
 public class UnsafePathException : IOException
 {
-    /// <summary>Creates the exception with no message.</summary>
     public UnsafePathException()
     {
     }
 
-    /// <summary>Creates the exception with a message.</summary>
     public UnsafePathException(string message)
         : base(message)
     {
     }
 
-    /// <summary>Creates the exception with a message and the failure that caused it.</summary>
     public UnsafePathException(string message, Exception innerException)
         : base(message, innerException)
     {

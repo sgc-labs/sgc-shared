@@ -19,8 +19,8 @@ using Microsoft.Win32.SafeHandles;
 namespace Sgc.Core;
 
 /// <summary>
-/// Opens keys in a person's own part of the registry, where the person can put a link anywhere. One that ends the path is opened as it is;
-/// Windows follows one higher up whatever is asked, so the opened key is asked for its own name.
+/// Opens keys in a person's own part of the registry, where the person can put a link anywhere. A link that ends the path is opened as it
+/// is; Windows follows one higher up whatever is asked, so the opened key is asked for its own name.
 /// </summary>
 internal static class UnlinkedKeys
 {
@@ -28,15 +28,12 @@ internal static class UnlinkedKeys
     private const int FileNotFound = 2, PathNotFound = 3;
     private const int KeyNameInformation = 3, BufferOverflow = unchecked((int)0x80000005), BufferTooSmall = unchecked((int)0xC0000023);
 
-    /// <summary>
-    /// The key at <paramref name="path"/> below <paramref name="under"/>, for reading and for changing its values, or null when it is not
-    /// there itself.
-    /// </summary>
+    /// <summary>The key itself, for reading and for changing its values, or null when it is not there.</summary>
     /// <exception cref="IOException">Windows would not open it.</exception>
     internal static RegistryKey? Open(RegistryKey under, string path) =>
         OpenHandle(under, path, Read | SetValue) is { } handle ? RegistryKey.FromHandle(handle) : null;
 
-    /// <summary>Deletes the key at <paramref name="path"/> when it holds no value and no key. True when it went.</summary>
+    /// <summary>Deletes the key when it holds no value and no key. True when it went.</summary>
     /// <exception cref="IOException">Windows would not open or delete it.</exception>
     internal static bool DeleteIfEmpty(RegistryKey under, string path)
     {
@@ -77,7 +74,7 @@ internal static class UnlinkedKeys
             : throw new IOException($"Cannot open a key (error {error}).", new Win32Exception(error));
     }
 
-    /// <summary>The whole name of an open key, such as \REGISTRY\USER\S-1-5-21-…\Software (KEY_NAME_INFORMATION).</summary>
+    /// <summary>The whole name of an open key (KEY_NAME_INFORMATION), such as \REGISTRY\USER\S-1-5-21-…\Software.</summary>
     private static string NameOf(SafeRegistryHandle key)
     {
         int size = 1024;

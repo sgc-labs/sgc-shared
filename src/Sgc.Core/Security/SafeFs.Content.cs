@@ -34,10 +34,7 @@ public static partial class SafeFs
         return got == bytes.Length ? bytes : bytes[..got];
     }
 
-    /// <summary>
-    /// The first <paramref name="count"/> bytes of a file, fewer when it is shorter; opened with <see cref="SafeAccess.Read"/> or
-    /// <see cref="SafeAccess.ReadWrite"/>.
-    /// </summary>
+    /// <summary>The first <paramref name="count"/> bytes, fewer when the file is shorter; opened as for <see cref="ReadAll"/>.</summary>
     public static byte[] ReadHead(SafeNode file, int count)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(count);
@@ -53,13 +50,10 @@ public static partial class SafeFs
         return got == bytes.Length ? bytes : bytes[..got];
     }
 
-    /// <summary>
-    /// Replaces a file's whole content through its handle and flushes it to disk; it must have been opened with
-    /// <see cref="SafeAccess.ReadWrite"/>.
-    /// </summary>
+    /// <summary>Replaces a file's whole content and flushes it to disk; opened with <see cref="SafeAccess.ReadWrite"/>.</summary>
     public static void ReplaceAll(SafeNode file, ReadOnlySpan<byte> data)
     {
-        // Overwrite, then cut to length: a kill, power loss or full disk in between leaves the new start, not an empty or short file.
+        // overwrite, then cut to length: a kill, power loss or full disk in between leaves the new start, not an empty or short file
         SafeFileHandle handle = LiveFile(file);
         RandomAccess.Write(handle, data, 0);
         RandomAccess.SetLength(handle, data.Length);

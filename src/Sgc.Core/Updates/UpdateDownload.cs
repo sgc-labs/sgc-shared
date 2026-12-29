@@ -14,7 +14,6 @@ using System.ComponentModel;
 
 namespace Sgc.Core;
 
-/// <summary>How a download ended.</summary>
 internal enum DownloadEnd
 {
     /// <summary>The file is there, proven and held.</summary>
@@ -26,10 +25,8 @@ internal enum DownloadEnd
     /// <summary>What arrived is not the proven file.</summary>
     FailedCheck,
 
-    /// <summary>The disk is full.</summary>
     NoSpace,
 
-    /// <summary>The folder for downloads cannot be used.</summary>
     NoFolder,
 }
 
@@ -38,7 +35,7 @@ internal enum DownloadEnd
 /// <param name="Whole">In all, so a server that sends a little now and then cannot keep it going for ever.</param>
 internal readonly record struct DownloadLimits(TimeSpan Silence, TimeSpan Whole)
 {
-    /// <summary>What the apps use. Two hours is about 70 kbit/s for a setup of 60 MB.</summary>
+    /// <summary>Two hours is about 70 kbit/s for a setup of 60 MB.</summary>
     internal static readonly DownloadLimits Usual = new(TimeSpan.FromSeconds(60), TimeSpan.FromHours(2));
 }
 
@@ -46,10 +43,10 @@ internal readonly record struct DownloadLimits(TimeSpan Silence, TimeSpan Whole)
 internal static class UpdateDownload
 {
     /// <summary>
-    /// Downloads and proves the file. The file is the caller's to dispose, and is given only with <see cref="DownloadEnd.Ready"/>.
+    /// Downloads and proves the file. It is the caller's to dispose, and is given only with <see cref="DownloadEnd.Ready"/>. A cancel is
+    /// thrown.
     /// </summary>
-    /// <param name="progress">Told how many bytes have arrived.</param>
-    /// <param name="cancel">Ends it, and is thrown.</param>
+    /// <param name="progress">Given the bytes so far.</param>
     internal static async Task<(DownloadEnd End, UpdateFile? File)> RunAsync(
         HttpMessageInvoker http, ReleaseSource source, ProvenSetup setup, UpdateFolder folder, Action<long> progress,
         DownloadLimits limits, CancellationToken cancel)

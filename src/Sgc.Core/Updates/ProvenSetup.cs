@@ -12,12 +12,10 @@
 // as well as that of the covered work.
 namespace Sgc.Core;
 
-/// <summary>
-/// What is known for certain about one version's setup file: its exact size and SHA-256. Only an <see cref="IReleaseProofs"/> makes one.
-/// </summary>
+/// <summary>The exact size and SHA-256 of one version's setup file. Only an <see cref="IReleaseProofs"/> makes one.</summary>
 internal sealed class ProvenSetup
 {
-    /// <summary>The largest setup file taken, whatever was said of it.</summary>
+    /// <summary>The largest setup file taken, whatever was claimed for it.</summary>
     internal const long MostBytes = 200L << 20;
 
     private readonly byte[] _sha256;
@@ -43,7 +41,7 @@ internal sealed class ProvenSetup
 /// <summary>What is known about a version that the list of releases names.</summary>
 /// <param name="Published">False when no release of it is out: the list names a tag before its release is published. Null when that is not
 /// certain.</param>
-/// <param name="Setup">Its setup file, when that is vouched for.</param>
+/// <param name="Setup">Its setup file, when something vouches for it.</param>
 internal sealed record ReleaseProof(bool? Published, ProvenSetup? Setup)
 {
     /// <summary>There is no such release, or not yet.</summary>
@@ -62,6 +60,5 @@ internal sealed record ReleaseProof(bool? Published, ProvenSetup? Setup)
 /// </summary>
 internal interface IReleaseProofs
 {
-    /// <summary>What is known about a version.</summary>
     Task<ReleaseProof> ForAsync(ReleaseVersion version, CancellationToken cancel);
 }

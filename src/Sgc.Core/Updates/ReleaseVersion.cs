@@ -27,7 +27,7 @@ public sealed class ReleaseVersion : IComparable<ReleaseVersion>, IEquatable<Rel
         "^(0|[1-9][0-9]{0,3})[.](0|[1-9][0-9]{0,3})[.](0|[1-9][0-9]{0,3})(?:-([0-9A-Za-z-]+(?:[.][0-9A-Za-z-]+)*))?\\z",
         RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);   // needs no time limit, which a PC that stalls would run into
 
-    /// <summary>The longest label (the part after the dash) that is accepted.</summary>
+    /// <summary>For the part after the dash.</summary>
     internal const int MaxLabel = 32;
 
     private readonly string[] _label;
@@ -42,22 +42,18 @@ public sealed class ReleaseVersion : IComparable<ReleaseVersion>, IEquatable<Rel
             + (label.Length == 0 ? string.Empty : "-" + string.Join('.', label));
     }
 
-    /// <summary>The first number.</summary>
     public int Major { get; }
 
-    /// <summary>The second number.</summary>
     public int Minor { get; }
 
-    /// <summary>The third number.</summary>
     public int Patch { get; }
 
-    /// <summary>True for a pre-release (a label such as beta).</summary>
     public bool IsPreRelease => _label.Length > 0;
 
-    /// <summary>The version as it is shown: 0.9.2, or 0.8.0-beta.</summary>
+    /// <summary>As it is shown: 0.9.2, or 0.8.0-beta.</summary>
     public string Text { get; }
 
-    /// <summary>Reads <paramref name="text"/> as a version; false, with null, for anything that is not exactly the shape above.</summary>
+    /// <summary>False, with null, for anything that is not exactly the shape above.</summary>
     public static bool TryParse(string? text, out ReleaseVersion? version)
     {
         version = null;
@@ -107,33 +103,23 @@ public sealed class ReleaseVersion : IComparable<ReleaseVersion>, IEquatable<Rel
         return Math.Sign(string.CompareOrdinal(a, b));   // words in ASCII order
     }
 
-    /// <summary>True when <paramref name="other"/> is the same version.</summary>
     public bool Equals(ReleaseVersion? other) => other is not null && CompareTo(other) == 0;
 
-    /// <inheritdoc />
     public override bool Equals(object? obj) => obj is ReleaseVersion other && Equals(other);
 
-    /// <inheritdoc />
     public override int GetHashCode() => StringComparer.Ordinal.GetHashCode(Text);
 
-    /// <inheritdoc />
     public override string ToString() => Text;
 
-    /// <summary>True when <paramref name="a"/> comes after <paramref name="b"/>.</summary>
     public static bool operator >(ReleaseVersion a, ReleaseVersion b) => a is not null && a.CompareTo(b) > 0;
 
-    /// <summary>True when <paramref name="a"/> comes before <paramref name="b"/>.</summary>
     public static bool operator <(ReleaseVersion a, ReleaseVersion b) => b is not null && b.CompareTo(a) > 0;
 
-    /// <summary>True when <paramref name="a"/> is the same version as <paramref name="b"/> or comes after it.</summary>
     public static bool operator >=(ReleaseVersion a, ReleaseVersion b) => !(a < b);
 
-    /// <summary>True when <paramref name="a"/> is the same version as <paramref name="b"/> or comes before it.</summary>
     public static bool operator <=(ReleaseVersion a, ReleaseVersion b) => !(a > b);
 
-    /// <summary>True when the two are the same version.</summary>
     public static bool operator ==(ReleaseVersion? a, ReleaseVersion? b) => a is null ? b is null : a.Equals(b);
 
-    /// <summary>True when the two are not the same version.</summary>
     public static bool operator !=(ReleaseVersion? a, ReleaseVersion? b) => !(a == b);
 }

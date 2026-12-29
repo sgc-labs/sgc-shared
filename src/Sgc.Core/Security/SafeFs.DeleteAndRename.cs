@@ -29,14 +29,12 @@ public static partial class SafeFs
     /// Deletes a folder's contents, and with <paramref name="includeSelf"/> the folder, through handles. A link inside is deleted as a
     /// link; read-only files go too. The folder must have been opened with <see cref="SafeAccess.Delete"/>.
     /// </summary>
-    /// <remarks>
-    /// It never calls itself, so a deep tree cannot overflow the stack of an elevated process. A path cannot pass 32,767 characters, so no
-    /// real tree is deeper than about 16,000 folders; one deeper than <see cref="MostDeleteDepth"/> is refused.
-    /// </remarks>
-    /// <exception cref="IOException">The tree is more than 20,000 folders deep.</exception>
+    /// <remarks>It never calls itself, so a deep tree cannot overflow the stack of an elevated process. A path cannot pass 32,767
+    /// characters, so no real tree is deeper than about 16,000 folders.</remarks>
+    /// <exception cref="IOException">The tree is deeper than <see cref="MostDeleteDepth"/>.</exception>
     public static void DeleteTree(SafeNode directory, bool includeSelf)
     {
-        // Next is how many of the folder's names have been dealt with; a folder is marked deleted when none is left.
+        // Next is how many of the folder's names have been dealt with; a folder is marked deleted when none is left
         Stack<(SafeNode Node, IReadOnlyList<SafeEntry> Entries, int Next, bool Owned)> stack = new();
         stack.Push((directory, ListChildren(directory), 0, false));
         try
@@ -91,8 +89,6 @@ public static partial class SafeFs
     internal const int MostDeleteDepth = 20000;
 
     /// <summary>Deletes one name in a folder: a link is deleted as a link, a folder must be empty.</summary>
-    /// <param name="parent">The folder.</param>
-    /// <param name="name">The name in it.</param>
     /// <param name="evenRunning">False to refuse a program that is running. Windows 11 refuses one with no other name even when true, and
     /// where only the classic delete works, false makes no difference.</param>
     public static void DeleteChild(SafeNode parent, string name, bool evenRunning = true)
@@ -133,9 +129,9 @@ public static partial class SafeFs
     }
 
     /// <summary>
-    /// Renames a file in its folder in one step on disk. The file must not be a link or have other names. With
-    /// <paramref name="replace"/> a link at the new name is replaced, never followed. The file is the one at that name now: for one just
-    /// written, use <see cref="RenameChild(SafeNode, SafeNode, string, string, bool)"/>.
+    /// Renames a file in its folder in one step on disk. The file must not be a link or have other names. With <paramref name="replace"/> a
+    /// link at the new name is replaced, never followed. The file is the one at that name now: for one just written, use
+    /// <see cref="RenameChild(SafeNode, SafeNode, string, string, bool)"/>.
     /// </summary>
     /// <exception cref="IOException">Nothing was renamed: the file is missing, held by another program, or the new name is taken by a
     /// running program or while <paramref name="replace"/> is false.</exception>
@@ -151,13 +147,8 @@ public static partial class SafeFs
     /// Renames a file through its own open handle, so what gets the new name is the file that was written, never another one put at its
     /// name since. Otherwise as <see cref="RenameChild(SafeNode, string, string, bool)"/>.
     /// </summary>
-    /// <param name="parent">The folder.</param>
-    /// <param name="file">The file, made with <c>toRename</c> (<see cref="CreateChild"/>). Close it before anything is told to read or
-    /// start it: until then only a program that shares it for reading, writing and deleting can open it (with <c>exclusive</c>,
-    /// none).</param>
-    /// <param name="from">Its name in the folder.</param>
-    /// <param name="to">Its new name there.</param>
-    /// <param name="replace">Whether a file at the new name is replaced.</param>
+    /// <param name="file">Made with <c>toRename</c> (<see cref="CreateChild"/>). Close it before anything is told to read or start it:
+    /// until then only a program that shares it for reading, writing and deleting can open it (with <c>exclusive</c>, none).</param>
     /// <exception cref="UnsafePathException">What is at <paramref name="from"/> is not this file. Nothing was renamed.</exception>
     /// <exception cref="IOException">Nothing was renamed: the new name is taken, in use (32, or <see cref="StillHeld"/> after about a
     /// second), or a folder or a read-only file (5, as for one in use that may be closed soon); or the file was not made for this
@@ -169,7 +160,7 @@ public static partial class SafeFs
         _ = LiveFile(file);
         try
         {
-            // Opened as whatever it is: a link or a folder is then refused as one.
+            // opened as whatever it is: a link or a folder is then refused as one
             using SafeNode there = Accept(NtOpenRelative(parent, from, Meta, FileOpen,
                 OptionReparsePoint | OptionBackupIntent | OptionSynchronous, null, "open"), from, false);
             if (there.FileId != file.FileId) { throw new UnsafePathException($"{from} is not the file that was written; refused."); }
@@ -184,8 +175,7 @@ public static partial class SafeFs
     private static void Rename(SafeNode parent, SafeNode file, string from, string to, bool replace)
     {
         SafeFileHandle folder = Live(parent);
-        // The new name is relative to the folder's handle (RootDirectory), so a folder swapped for a link after opening changes nothing. A
-        // link already at that name is replaced, never followed.
+        // The new name is relative to the folder's handle (RootDirectory), so a folder swapped for a link after opening changes nothing.
         bool added = false;
         try
         {
@@ -203,7 +193,7 @@ public static partial class SafeFs
         {
             if (added) { folder.DangerousRelease(); }
         }
-        // What is at the new name now is the file that was moved, not something else a path could have led to.
+        // what is at the new name must be the file that was moved, not something else a path could have led to
         try
         {
             using SafeNode moved = OpenChild(parent, to, directory: false);
@@ -217,8 +207,8 @@ public static partial class SafeFs
     }
 
     /// <summary>
-    /// What Windows is given for a rename: the structure, and the name written over its last field. The size is that of the whole structure
-    /// and the name (Microsoft Learn, FILE_RENAME_INFORMATION).
+    /// The structure Windows is given for a rename, with the name written over its last field. The size is that of the whole structure and
+    /// the name (Microsoft Learn, FILE_RENAME_INFORMATION).
     /// </summary>
     internal static byte[] RenameInformation(IntPtr folder, string to, bool replace)
     {

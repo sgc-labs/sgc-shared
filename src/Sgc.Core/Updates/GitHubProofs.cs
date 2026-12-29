@@ -24,23 +24,22 @@ namespace Sgc.Core;
 /// </summary>
 internal sealed class GitHubProofs(ReleaseSource source) : IReleaseProofs
 {
-    /// <summary>The most the API's answer may be. It holds the release's notes too.</summary>
+    /// <summary>For the API's answer, which holds the release's notes too.</summary>
     internal const int MaxAnswer = 1 << 20;
 
-    /// <summary>The most the list of checksums may be.</summary>
+    /// <summary>For the list of checksums.</summary>
     internal const int MaxSums = 1 << 16;
 
-    /// <summary>The longest each of the two requests may take, redirects and body included.</summary>
+    /// <summary>For each of the two requests, redirects and body included.</summary>
     internal static readonly TimeSpan Limit = TimeSpan.FromSeconds(20);
 
     private static readonly JsonDocumentOptions Strict = new() { MaxDepth = 16, AllowDuplicateProperties = false };
 
-    /// <inheritdoc />
     /// <remarks>Runs on its own thread, as <see cref="ReleaseFeed.ReadAsync(CancellationToken)"/> does.</remarks>
     public Task<ReleaseProof> ForAsync(ReleaseVersion version, CancellationToken cancel) =>
         Task.Run(() => ForAsync(version, ReleaseWeb.Http, Limit, cancel), cancel);
 
-    /// <summary>The same, with what sends the requests and the time limit given (for the tests).</summary>
+    /// <summary>For the tests: with what sends the requests and the time limit given.</summary>
     internal async Task<ReleaseProof> ForAsync(ReleaseVersion version, HttpMessageInvoker http, TimeSpan limit, CancellationToken cancel)
     {
         (byte[]? answer,
@@ -63,7 +62,7 @@ internal sealed class GitHubProofs(ReleaseSource source) : IReleaseProofs
             : ReleaseProof.Unproven;
     }
 
-    /// <summary>The setup file as the API's answer for the release describes it; null when anything about it is not as expected.</summary>
+    /// <summary>The setup file as the API's answer describes it; null when anything about it is not as expected.</summary>
     private ProvenSetup? FromAnswer(ReleaseVersion version, byte[] answer)
     {
         try

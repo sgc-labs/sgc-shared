@@ -19,16 +19,16 @@ public static partial class SafeFs
     /// <summary>A Windows call that <see cref="Faults"/> can make fail.</summary>
     internal enum NativeCall
     {
-        /// <summary>NtCreateFile, on the root of a drive.</summary>
+        /// <summary>NtCreateFile, on a drive's root.</summary>
         OpenDrive,
 
-        /// <summary>NtCreateFile, on one name in a folder: to open it or to make it.</summary>
+        /// <summary>NtCreateFile, on one name in a folder.</summary>
         OpenName,
 
-        /// <summary>GetFileInformationByHandle: whether it is a folder, a link or a file with other names.</summary>
+        /// <summary>GetFileInformationByHandle.</summary>
         ReadKind,
 
-        /// <summary>GetFinalPathNameByHandleW: where it really is.</summary>
+        /// <summary>GetFinalPathNameByHandleW.</summary>
         ReadPath,
 
         /// <summary>GetKernelObjectSecurity.</summary>
@@ -37,10 +37,10 @@ public static partial class SafeFs
         /// <summary>OpenThread, for the limit on a wait.</summary>
         OpenThread,
 
-        /// <summary>NtSetInformationFile, for a rename.</summary>
+        /// <summary>NtSetInformationFile.</summary>
         Rename,
 
-        /// <summary>GetFileInformationByHandleEx: the next names in a folder.</summary>
+        /// <summary>GetFileInformationByHandleEx.</summary>
         List,
 
         /// <summary>SetKernelObjectSecurity.</summary>
@@ -75,7 +75,7 @@ public static partial class SafeFs
             _here = this;
         }
 
-        /// <summary>Run just before each call, as somebody else who is quick enough would.</summary>
+        /// <summary>Runs just before each call, as somebody else who is quick enough would.</summary>
         public Action<NativeCall>? Before { get; init; }
 
         /// <summary>Every call so far, the one that failed too.</summary>
@@ -98,7 +98,6 @@ public static partial class SafeFs
         /// <summary>The chosen error as an NTSTATUS, for the calls that give one (NTSTATUS_FROM_WIN32 in ntstatus.h).</summary>
         public static int Status() => unchecked((int)0xC0070000) | Marshal.GetLastPInvokeError();
 
-        /// <summary>Keeps a handle a call has just given.</summary>
         public static T Seen<T>(T handle)
             where T : SafeHandle
         {

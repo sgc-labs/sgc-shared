@@ -17,7 +17,7 @@ namespace Sgc.Core;
 /// <summary>The all-users folders an app looks up.</summary>
 public enum MachineFolder
 {
-    /// <summary>The all-users data folder (C:\ProgramData on most PCs).</summary>
+    /// <summary>C:\ProgramData on most PCs.</summary>
     ProgramData,
 
     /// <summary>The all-users Start menu's Programs folder.</summary>
@@ -59,7 +59,7 @@ public static class MachineFolders
         string path = programData;
         if (folder == MachineFolder.CommonPrograms)
         {
-            // The ProgramData value is checked first, so a bad one never ends up inside the Start menu path.
+            // the ProgramData value is checked first, so a bad one never ends up inside the Start menu path
             RequirePlain(programData, nameof(MachineFolder.ProgramData), programDataRaw);
             path = ExpandDrive(commonProgramsRaw, drive).Replace("%ProgramData%", programData, StringComparison.OrdinalIgnoreCase);
         }
@@ -73,7 +73,7 @@ public static class MachineFolders
 
     private static void RequirePlain(string path, string name, string? raw)
     {
-        // A drive letter and a backslash: no relative, rooted-only, UNC or device path, and no token left over.
+        // a drive letter and a backslash: no relative, rooted-only, UNC or device path, and no token left over
         bool plain = path.Length >= 3 && char.IsAsciiLetter(path[0]) && path[1] == ':' && path[2] == '\\'
             && !path.Contains('%', StringComparison.Ordinal) && Path.IsPathFullyQualified(path);
         if (!plain) { throw new InvalidOperationException($"Windows' record of the {name} folder is not a plain path: {raw}"); }

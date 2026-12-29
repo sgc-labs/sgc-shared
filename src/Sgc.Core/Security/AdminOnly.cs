@@ -40,28 +40,24 @@ public static class AdminOnly
     private const int DeleteRight = 0x10000, WriteDac = 0x40000, WriteOwner = 0x80000;
     private const int GenericAll = 0x10000000, GenericWrite = 0x40000000, MaximumAllowed = 0x02000000;
 
-    // What may change the thing itself or what is inside it.
+    // what may change the thing itself or what is inside it
     private const int TargetMask = WriteData | AppendData | WriteExtendedAttributes | WriteAttributes | DeleteRight | DeleteChild | WriteDac
         | WriteOwner | GenericAll | GenericWrite | MaximumAllowed;
 
-    // A folder above only has to keep its own permissions and what is in it in place, so on it no other account may have:
+    // On a folder above, no other account may have:
     // - DeleteChild: deletes or renames anything in it, whatever the permissions of that thing;
-    // - DeleteRight: deletes or renames the folder itself (on a drive's root it counts only above a program that is run elevated:
-    //   DriveRootMask);
+    // - DeleteRight: deletes or renames the folder itself (for a drive's root see DriveRootMask);
     // - WriteDac and WriteOwner: an account with either can give itself the others;
     // - GenericAll, which holds all four, and MaximumAllowed, which is never expected in a permission.
-    // Others may have, unlike on the thing itself (TargetMask):
-    // - WriteData and AppendData: every account may add files in ProgramData and folders at the root of a drive, and nobody can put a new
-    //   thing at a name that is taken. Whoever makes something at a free name must refuse one that exists (CreateFolder) or check it like
-    //   anything else;
-    // - WriteAttributes and WriteExtendedAttributes, which move nothing, and GenericWrite, which holds those four.
-    // WriteData or WriteAttributes does allow an empty folder to be made a link, also after CheckParentChain has passed it. So make things
-    // in it only through a handle that refuses links (SafeFs, CreateFolder), never by its path.
+    // The other rights in TargetMask are let by: every account may add files in ProgramData and folders at the root of a drive, and
+    // nobody can put a new thing at a name that is taken. Whoever makes something at a free name must refuse one that exists
+    // (CreateFolder) or check it. WriteData or WriteAttributes allows an empty folder to be made a link, also after CheckParentChain has
+    // passed it, so make things in it only through a handle that refuses links (SafeFs, CreateFolder), never by path.
     private const int ParentMask = DeleteChild | DeleteRight | WriteDac | WriteOwner | GenericAll | MaximumAllowed;
 
-    // Without the delete right on the root itself: Windows never renames a volume's root (Microsoft Learn, FILE_RENAME_INFORMATION) and
-    // never deletes a folder that has something in it, and a drive formatted in Windows gives that right to every signed-in user. Not for a
-    // program that is run elevated (CheckInstall): there the root is judged as any folder, as the elevated launcher does.
+    // Windows never renames a volume's root (Microsoft Learn, FILE_RENAME_INFORMATION) and never deletes a folder that has something in it,
+    // and a drive formatted in Windows gives every signed-in user the right to delete the root. Above a program that is run elevated
+    // (CheckInstall) the root is judged as any folder, as the elevated launcher does.
     private const int DriveRootMask = ParentMask & ~DeleteRight;
 
     /// <summary>
@@ -75,24 +71,21 @@ public static class AdminOnly
     /// Every folder above the path, from the drive root down, then <see cref="Check"/> for the path itself; each is checked before anything
     /// in it is opened. A folder above may let other accounts create items in it and change its attributes, but not delete or rename it or
     /// what is inside it, change its permissions or take ownership; its owner must be Administrators, SYSTEM or TrustedInstaller. The right
-    /// to delete a drive's root is let by here, not by <see cref="CheckInstall"/>. What a handle opened before may do is not seen, and once
-    /// the thing is removed its name may be free to all. To use what was checked, open it with <see cref="OpenChecked"/>. Returns the first
-    /// reason, or null.
+    /// to delete a drive's root is let by here, not by <see cref="CheckInstall"/>. Returns the first reason, or null.
+    /// <para>What a handle opened before may do is not seen, and once the thing is removed its name may be free to all. To use what was
+    /// checked, open it with <see cref="OpenChecked"/>.</para>
     /// </summary>
     public static string? CheckChain(string path) => CheckPath(path, parent: false, CheckAbove);
 
     /// <summary>
-    /// For a folder something will be made in: every folder above it, then the folder itself, by the looser parent rule. Others may add
-    /// items (as every user may in ProgramData, which fails the strict rule of <see cref="CheckChain"/>), but not delete or rename it (a
-    /// drive's root nobody can) or its contents, change permissions or take ownership, and the owner must be Administrators, SYSTEM or
-    /// TrustedInstaller. Returns the first reason, or null.
+    /// For a folder something will be made in: every folder above it, then the folder itself, by the looser rule <see cref="CheckChain"/>
+    /// has for a folder above. ProgramData, where every user may add items, passes this and fails <see cref="CheckChain"/>. Returns the
+    /// first reason, or null.
     /// </summary>
     public static string? CheckParentChain(string folder) => CheckPath(folder, parent: true, CheckAbove);
 
     /// <summary><see cref="CheckChain"/> and then what it checked, open: the path is not looked up a second time.</summary>
-    /// <param name="path">The full path.</param>
-    /// <param name="directory">True for a folder, false for a file.</param>
-    /// <param name="access">What to open it for.</param>
+    /// <param name="path">Full path.</param>
     /// <param name="denyDelete">Keep anyone else from deleting or renaming it while it is open.</param>
     /// <exception cref="UnsafePathException">The reason <see cref="CheckChain"/> would give, or the wrong kind.</exception>
     /// <exception cref="IOException">It cannot be opened: missing, access denied, or, for a file to be read, open for writing
@@ -128,15 +121,13 @@ public static class AdminOnly
         return folder is null ? $"{programPath} is not in a folder" : CheckTree(folder);
     }
 
-    /// <summary>
-    /// The most entries <see cref="CheckTree"/> will look at, and how deep it goes: a folder with more than that is refused, not skipped.
-    /// </summary>
+    /// <summary>A folder with more entries, or deeper, is refused by <see cref="CheckTree"/>, not skipped.</summary>
     internal const int TreeMostEntries = 20000, TreeMostDepth = 32;
 
     /// <summary>
     /// <see cref="Check"/>'s rule for a folder and everything inside it, each item opened by handle and never through a link. Each file is
-    /// checked, since one moved in keeps its permissions. Refuses links, files with another name, nodes that cannot be read, and trees
-    /// deeper than 32 folders or over 20,000 entries. Returns the first reason, or null.
+    /// checked, since one moved in keeps its permissions. Refuses links, files with another name, nodes that cannot be read, and trees over
+    /// <see cref="TreeMostDepth"/> or <see cref="TreeMostEntries"/>. Returns the first reason, or null.
     /// </summary>
     public static string? CheckTree(string folder)
     {
@@ -228,11 +219,11 @@ public static class AdminOnly
     }
 
     /// <summary>
-    /// The rule alone, on a binary security descriptor: null when only trusted accounts can change what it guards or, for a parent, move it
+    /// The rule alone, on a binary security descriptor. Null when only trusted accounts can change what it guards or, for a parent, move it
     /// or what is in it, or take it over.
     /// </summary>
     /// <param name="what">The full path: used in the reason, and a drive's root (<c>D:\</c>) is known by it.</param>
-    /// <param name="parent">True for the looser parent-folder rule (see <see cref="CheckChain"/>).</param>
+    /// <param name="parent">The looser rule for a folder above (see <see cref="CheckChain"/>).</param>
     public static string? CheckDescriptor(string what, byte[] descriptor, bool parent = false) =>
         Judge(what, descriptor, !parent ? TargetMask : IsDriveRoot(what) ? DriveRootMask : ParentMask, parent);
 
@@ -247,8 +238,8 @@ public static class AdminOnly
             if (ace.AceQualifier != AceQualifier.AccessAllowed || (ace.AccessMask & mask) == 0) { continue; }
             string sid = ace.SecurityIdentifier.Value;
             if (IsTrusted(sid)) { continue; }
-            // An entry that only applies to what is made inside the folder still counts for the thing being checked (new items would
-            // inherit it), except CREATOR OWNER's, which applies to each new item's creator only.
+            // an entry that only applies to what is made inside the folder still counts here (new items would inherit it), except CREATOR
+            // OWNER's, which applies to each new item's creator only
             bool inheritOnly = (ace.AceFlags & AceFlags.InheritOnly) != 0;
             if (inheritOnly && (parent || sid == CreatorOwnerSid)) { continue; }
             return $"{what} can be changed by {Describe(ace.SecurityIdentifier)}";
@@ -277,8 +268,7 @@ public static class AdminOnly
     private static DriveType DriveTypeOf(string root) => new DriveInfo(root).DriveType;
 
     /// <summary>
-    /// What is looked at before the path is opened: a network or device path is refused from its text, then a drive that is not a fixed
-    /// one.
+    /// Before the path is opened: a network or device path is refused from its text, then a drive that is not a fixed one.
     /// </summary>
     private static string? PlaceProblem(string full) => SafeFs.NotLocalReason(full) ?? NotFixedReason(full, DriveTypeOf);
 
@@ -306,7 +296,7 @@ public static class AdminOnly
 
     private static string? CheckAboveProgram(SafeNode folder, string path) => CheckAboveProgram(path, SafeFs.GetSecurity(folder));
 
-    /// <summary>The rule for a folder above a program that is run elevated, on its descriptor: no exception for a drive's root.</summary>
+    /// <summary>The rule for a folder above a program that is run elevated: no exception for a drive's root.</summary>
     internal static string? CheckAboveProgram(string what, byte[] descriptor) => Judge(what, descriptor, ParentMask, parent: true);
 
     /// <summary>
@@ -337,10 +327,10 @@ public static class AdminOnly
     }
 
     /// <summary>
-    /// True for Windows' own well-known identities (Microsoft Learn, "Well-known SIDs"): Everyone (S-1-1-0), Local and Console Logon
-    /// (S-1-2-0, S-1-2-1), the Creator identities (S-1-3-0 to S-1-3-4), the NT Authority ones with one number after S-1-5 (SYSTEM
-    /// S-1-5-18), the Builtin groups (S-1-5-32-n) and All Application Packages (S-1-15-2-1, S-1-15-2-2). False for everything else:
-    /// accounts of this PC or a domain (S-1-5-21-...), Microsoft Entra accounts (S-1-12-1-...), service and other numbered identities.
+    /// True for Windows' own well-known identities (Microsoft Learn, "Well-known SIDs"): Everyone, Local and Console Logon, the Creator
+    /// identities, the NT Authority ones with one number after S-1-5, the Builtin groups and All Application Packages. False for everything
+    /// else: accounts of this PC or a domain (S-1-5-21-...), Microsoft Entra accounts (S-1-12-1-...), service and other numbered
+    /// identities.
     /// </summary>
     internal static bool NamedLocally(string sid)
     {
