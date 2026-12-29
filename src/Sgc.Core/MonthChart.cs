@@ -80,14 +80,15 @@ public sealed record MonthChart(IReadOnlyList<MonthBar> Bars, double ScaleGB, st
     {
         ArgumentNullException.ThrowIfNull(days);
         bool limited = limitGB > 0 && !double.IsInfinity(limitGB);   // NaN is not above 0; as Allowance.Status
-        int day = limited ? Math.Clamp(resetDay, 1, 28) : 1;
+        int day = limited ? Math.Clamp(resetDay, 1, 31) : 1;
         CultureInfo au = CultureInfo.GetCultureInfo("en-AU");
-        (DateTime current, _) = Allowance.Period(now, day);
-        DateTime? began = FirstRecorded(days);
+        var periods = new List<(DateTime Start, DateTime End)> { Allowance.Period(now, day) };
+        while (periods.Count < Count) { periods.Insert(0, Allowance.Period(periods[0].Start.AddDays(-1), day)); }
+        DateTime? began = Allowance.FirstRecorded(days);
         var bars = new List<MonthBar>(Count);
         for (int i = Count - 1; i >= 0; i--)
         {
-            DateTime start = current.AddMonths(-i), end = start.AddMonths(1);
+            (DateTime start, DateTime end) = periods[Count - 1 - i];
             bool partial = i == 0;
             DateTime last = partial ? now : end.AddDays(-1);
             double bytes = Allowance.Counted(days, start, last, countService);
@@ -132,21 +133,5 @@ public sealed record MonthChart(IReadOnlyList<MonthBar> Bars, double ScaleGB, st
         }
         if (limited) { summary += "; allowance " + Formats.FormatAmount(limitGB) + " GB"; }
         return new MonthChart(bars, scale, Formats.FormatScale(scale) + " GB", limited ? limitGB : null, summary);
-    }
-
-    /// <summary>The first day the history holds a record for (as the bars count one: 4 slots or more), or null for none.</summary>
-    private static DateTime? FirstRecorded(IReadOnlyDictionary<string, double[]> days)
-    {
-        DateTime? first = null;
-        foreach (KeyValuePair<string, double[]> kv in days)
-        {
-            if (kv.Value is not { Length: >= 4 }
-                || !DateTime.TryParseExact(kv.Key, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime d))
-            {
-                continue;
-            }
-            if (first is null || d < first) { first = d; }
-        }
-        return first;
     }
 }

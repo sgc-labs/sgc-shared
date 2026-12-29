@@ -74,9 +74,14 @@ public sealed class ErrorLogTests : IDisposable
         _now = _now.AddSeconds(1);                                           // a minute after the first: logged again
         log.Write("unit test", "boom a minute on");
         Assert.Equal("2026-12-02 09:06:07 unit test: boom a minute on", Lines(log)[^1]);
+        _now = _now.AddHours(-3);                                            // a clock put back does not silence the log
+        log.Write("unit test", "boom after the clock");
+        Assert.EndsWith("boom after the clock", Lines(log)[^1]);
+        _now = _now.AddHours(3);
+        log.Write("unit test", "boom again");
         _now = _now.AddSeconds(30);                                          // and the minute counts from there
         log.Write("unit test", "too soon");
-        Assert.Equal(3, Lines(log).Length);
+        Assert.Equal(5, Lines(log).Length);
     }
 
     [Fact]

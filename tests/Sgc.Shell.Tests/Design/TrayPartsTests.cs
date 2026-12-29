@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -92,6 +93,31 @@ public sealed class TrayPartsTests
                 double at = shape.TranslatePoint(default, menu).X, there = other.TranslatePoint(default, menu).X;
                 Assert.Equal(there, at, 1.0);
                 PartSheet.Keep(menu, $"menu-{mode.ToString().ToLowerInvariant()}");
+            });
+        }
+    });
+
+    /// <summary>The arrow keys pass the row by, so the menu's name says it.</summary>
+    [Theory]
+    [InlineData("", "App, This PC is offline")]
+    [InlineData("Turn on Wi-Fi in Windows Settings to go on.", "App, This PC is offline. Turn on Wi-Fi in Windows Settings to go on.")]
+    public void TheMenusNameSaysTheStateAndWhatToDo(string advice, string name) => Sta.Run(() =>
+    {
+        ContextMenu menu = new();
+        AutomationProperties.SetName(menu, "App");
+        TrayState state = new() { Level = SummaryLevel.Problem, Words = "This PC is offline", Advice = advice };
+        state.Head(menu);
+        Assert.Same(state, menu.Items[0]);
+        Assert.Equal(name, AutomationProperties.GetName(menu));
+        foreach (BrandMode mode in PartSheet.Modes)
+        {
+            TrayState row = new() { Level = SummaryLevel.Problem, Words = "This PC is offline", Advice = advice };
+            InAMenu(mode, row, (opened, _, _) =>
+            {
+                TextBlock under = PartSheet.Every(row).OfType<TextBlock>().Single(t => t.Name == "AAdvice");
+                Assert.Equal(advice.Length > 0, under.IsVisible);
+                Assert.True(under.ActualWidth <= 240, $"{under.ActualWidth}");
+                PartSheet.Keep(opened, $"menu-advice{advice.Length}-{mode.ToString().ToLowerInvariant()}");
             });
         }
     });

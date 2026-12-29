@@ -130,10 +130,15 @@
             <Setter.Value>
                 <ControlTemplate TargetType="d:TrayState">
                     <DockPanel Margin="16,8">
+                        <TextBlock x:Name="AAdvice" DockPanel.Dock="Bottom" Text="{TemplateBinding Advice}" Style="{DynamicResource Brand.Style.Text.Secondary}"
+                                   TextWrapping="Wrap" shell:TextScale.Width="240" HorizontalAlignment="Left" Margin="0,4,0,0" />
                         <d:StateMark x:Name="AShape" Style="{DynamicResource Brand.Style.StateMark}" Level="{TemplateBinding Level}" Margin="0,0,8,0" VerticalAlignment="Center" />
                         <TextBlock Text="{TemplateBinding Words}" Style="{DynamicResource Brand.Style.Text.Body}" VerticalAlignment="Center" />
                     </DockPanel>
                     <ControlTemplate.Triggers>
+                        <Trigger Property="Advice" Value="">
+                            <Setter TargetName="AAdvice" Property="Visibility" Value="Collapsed" />
+                        </Trigger>
                         <Trigger Property="Checking" Value="True">
                             <Setter TargetName="AShape" Property="Visibility" Value="Collapsed" />
                         </Trigger>

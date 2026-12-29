@@ -94,7 +94,9 @@ public sealed class GeneratedInputTests : IDisposable
     {
         if (UsageCorrection.FromJson(Damage(r, Correction(r).ToJson())) is { } c)
         {
-            Assert.Equal(c.PeriodStart, Allowance.Period(c.SetAt, c.PeriodStart.Day).Start);
+            // on a month's last day the reset day may be a later one
+            int day = c.PeriodStart.Day;
+            Assert.Contains(Enumerable.Range(day, 32 - day), d => Allowance.Period(c.SetAt, d).Start == c.PeriodStart);
             Assert.True(double.IsFinite(c.Apply(0)));
         }
     });

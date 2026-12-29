@@ -105,7 +105,9 @@ public sealed class HistoryStoreTests : IDisposable
         h.Load();
         Assert.Single(Directory.GetFiles(_dir, "history.json.damaged-*"));
         Assert.Equal(1500, h.Days[Today][0]);
-        Assert.False(h.LoadFailed);
+        Assert.Equal((false, true), (h.LoadFailed, h.WasDamaged));
+        Assert.StartsWith("loading history (damaged; a copy was kept): ", Assert.Single(_logged));
+        _logged.Clear();
 
         // another program holding the file: it could not be read, so it is never overwritten
         DateTime before;
@@ -120,7 +122,19 @@ public sealed class HistoryStoreTests : IDisposable
         Assert.True(h.LoadFailed);
         Assert.Equal(before, File.GetLastWriteTimeUtc(_path));
         Assert.Single(_logged);
-        Assert.StartsWith("loading history (not saving until restart): ", _logged[0]);
+        Assert.StartsWith("loading history (not saving): ", _logged[0]);
+    }
+
+    [Fact]
+    public void WithoutACopyTheLogDoesNotSayThereIsOne()
+    {
+        Directory.CreateDirectory(_dir);
+        File.WriteAllText(_path, "not json");
+        HistoryStore h = NewStore();
+        h.Keep = static () => false;
+        h.Load();
+        Assert.Empty(Directory.GetFiles(_dir, "history.json.damaged-*"));
+        Assert.StartsWith("loading history (damaged): ", Assert.Single(_logged));
     }
 
     [Theory]

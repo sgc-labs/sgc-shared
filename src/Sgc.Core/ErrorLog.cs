@@ -92,7 +92,7 @@ public sealed class ErrorLog
                 _lastError = now.ToString("HH:mm:ss", CultureInfo.InvariantCulture) + " " + msg;
                 if (!Path.IsPathFullyQualified(AppDir)) { return; }       // never a file in the current folder
                 if (_keep is not null && !_keep()) { return; }            // the privacy switch is off: memory only
-                if (_loggedAt.TryGetValue(where, out DateTime at) && now - at < Interval) { return; }
+                if (_loggedAt.TryGetValue(where, out DateTime at) && now >= at && now - at < Interval) { return; }   // a clock put back starts anew
                 _loggedAt[where] = now;
                 Directory.CreateDirectory(AppDir);
                 string log = FilePath;

@@ -57,6 +57,9 @@ public sealed partial class HistoryStore
     /// </summary>
     public Func<bool>? Keep { get; set; }
 
+    /// <summary>Whether <see cref="Load"/> waits up to a second for a file that another program holds.</summary>
+    public bool Waits { get; set; } = true;
+
     private bool Keeping => Keep?.Invoke() ?? true;
 
     /// <summary>By local day, 'yyyy-MM-dd'.</summary>
@@ -73,6 +76,9 @@ public sealed partial class HistoryStore
 
     /// <summary>The file was there but could not be read (locked, no permission). <see cref="Save"/> then never overwrites it.</summary>
     public bool LoadFailed { get; set; }
+
+    /// <summary>True when the file was damaged: the figures are those of the save before, or none.</summary>
+    public bool WasDamaged { get; set; }
 
     /// <summary>True while a background save has been started and not yet collected by <see cref="CompleteSave"/>.</summary>
     public bool SaveRunning => _saveJob is not null;
@@ -356,7 +362,7 @@ public sealed partial class HistoryStore
     /// </summary>
     public void Load()
     {
-        LoadFailed = false;
+        LoadFailed = WasDamaged = false;
         string main = Path, bak = Path + ".bak";
         if (!File.Exists(main) && !File.Exists(bak)) { return; }
         string? text = null;
@@ -368,7 +374,7 @@ public sealed partial class HistoryStore
         {
             // could not READ it: keep it untouched and do not save over it
             LoadFailed = true;
-            _logError?.Invoke("loading history (not saving until restart)", ex);
+            _logError?.Invoke("loading history (not saving)", ex);
             return;
         }
         try
@@ -380,11 +386,14 @@ public sealed partial class HistoryStore
         }
         catch (Exception) { /* damaged, or not there: the backup is next */ }
         // the main file is damaged: keep a dated copy, then try the backup from the save before
+        WasDamaged = text is not null;
+        bool copied = false;
         try
         {
             if (Keeping && File.Exists(main))
             {
                 File.Copy(main, main + ".damaged-" + _now().ToString("yyyyMMdd-HHmmss", Inv), overwrite: true);
+                copied = true;
             }
         }
         catch (Exception) { /* the copy is a courtesy; loading goes on without it */ }
@@ -392,14 +401,17 @@ public sealed partial class HistoryStore
         {
             Import(ReadTextRetry(bak));
             Limit();
+            if (WasDamaged) { _logError?.Invoke(Damaged(), new InvalidDataException("the save before is in use")); }
         }
         catch (Exception ex)
         {
             Days = new(StringComparer.OrdinalIgnoreCase);
             Minutes = [];
             LastClient = 0;   // the PowerShell kept LastClient
-            _logError?.Invoke("loading history (damaged; a copy was kept)", ex);
+            _logError?.Invoke(Damaged(), ex);
         }
+
+        string Damaged() => copied ? "loading history (damaged; a copy was kept)" : "loading history (damaged)";
     }
 
     /// <summary>Older than a day, left by a save that was cut off.</summary>
@@ -585,7 +597,7 @@ public sealed partial class HistoryStore
     }
 
     /// <summary>Another program (a scanner, a sync client) may hold the file for a moment.</summary>
-    private static string ReadTextRetry(string path)
+    private string ReadTextRetry(string path)
     {
         for (int i = 0; ; i++)
         {
@@ -593,7 +605,7 @@ public sealed partial class HistoryStore
             {
                 return File.ReadAllText(path);
             }
-            catch (IOException) when (i < 4)
+            catch (IOException) when (Waits && i < 4)
             {
                 Thread.Sleep(200);
             }

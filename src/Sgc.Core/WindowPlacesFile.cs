@@ -35,6 +35,10 @@ public static class WindowPlacesFile
         return IsProfileFolder(localAppData) ? PathIn(localAppData, app) : null;
     }
 
+    /// <summary>The folder of the app's own files, for the person running this process; empty when Windows gives no full path.</summary>
+    /// <param name="app">The app's name, which is its folder's name.</param>
+    public static string FolderFor(string app) => PathFor(app) is { } file ? Path.GetDirectoryName(file)! : string.Empty;
+
     /// <param name="localAppData">A profile's local data folder: a full path, never one taken from the current folder.</param>
     /// <param name="app">The app's name.</param>
     public static string PathIn(string localAppData, string app)
