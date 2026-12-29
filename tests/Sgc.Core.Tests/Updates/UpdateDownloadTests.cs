@@ -454,6 +454,18 @@ public sealed class UpdateDownloadTests : IDisposable
         Assert.Throws<IOException>(() => File.Delete(_person.Combine(name)));
     }
 
+    /// <summary>With a full disk the file cannot be made, and then it is not there: the full disk is what is told.</summary>
+    [Fact]
+    public void AFileThatCannotBeMadeSaysWhyNotThatItIsMissing()
+    {
+        IOException full = new("full", new System.ComponentModel.Win32Exception(112));
+        IOException told = Assert.Throws<IOException>(() => UpdateFolder.OpenOrMake<int>(() => throw new FileNotFoundException(), () => throw full));
+        Assert.Same(full, told);
+        Assert.Equal(DownloadEnd.NoSpace, UpdateDownload.EndOf(told, DownloadEnd.NoFolder));
+        int opened = 0;
+        Assert.Equal(7, UpdateFolder.OpenOrMake(() => opened++ == 0 ? throw new FileNotFoundException() : 7, () => throw new IOException("exists")));
+    }
+
     /// <summary>Time that passes only while a file is tried; a pause is over at once and counts as its length.</summary>
     private sealed class TryClock : TimeProvider
     {
