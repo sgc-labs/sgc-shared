@@ -28,11 +28,16 @@ public sealed class ShellTrayIconTests
     public void AKeyOnTheIconIsOneClick() => Sta.Run(static () =>
     {
         using ShellTrayIcon icon = Quiet();
+        ManualClock clock = new();
+        icon.Keys.Clock = clock;
         int clicks = 0;
         icon.Clicked += () => clicks++;
         Raise(icon, TaskbarIcon.TrayKeyboardKeySelectEvent);
         Raise(icon, TaskbarIcon.TrayKeyboardKeySelectEvent);
         Assert.Equal(1, clicks);
+        clock.Advance(TimeSpan.FromSeconds(2));   // longer than any keyboard takes to repeat a key
+        Raise(icon, TaskbarIcon.TrayKeyboardKeySelectEvent);
+        Assert.Equal(2, clicks);
     });
 
     [Fact]
@@ -55,6 +60,7 @@ public sealed class ShellTrayIconTests
     {
         Sta.UseDispatcherContext();
         using ShellTrayIcon icon = Quiet();
+        icon.Keys.Clock = new ManualClock();
         int made = 0;
         icon.MakeMenu = () => { made++; return Menu(); };
         OpenMenu(icon, byKey: true);

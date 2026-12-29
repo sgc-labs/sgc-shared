@@ -67,11 +67,13 @@ public sealed class TrayKeys
         ArgumentNullException.ThrowIfNull(icon);
         ArgumentNullException.ThrowIfNull(showMenu);
         ArgumentNullException.ThrowIfNull(menu);
-        (_act, _icon, _showMenu, _menu, _pointerAway, _select, _open) = (act, icon, showMenu, menu, pointerAway,
-            new Press(clock, held), new Press(clock, held));
+        (_act, _icon, _showMenu, _menu, _pointerAway, _select, _open, Clock) = (act, icon, showMenu, menu, pointerAway,
+            new Press(this, held), new Press(this, held), clock);
         _pointerOn = pointerOn ?? (id => IconPointedAt(id) is not null);
         _underPointer = underPointer ?? (() => NativeMethods.GetCursorPos(out NativeMethods.Spot at) ? WindowAt(at.X, at.Y) : string.Empty);
     }
+
+    internal TimeProvider Clock { get; set; }
 
     /// <summary>The left mouse button was let go on the icon, or Windows 11 says so for a key.</summary>
     public void Click()
@@ -188,7 +190,7 @@ public sealed class TrayKeys
     /// <summary>
     /// Tells a new press from another message of the last one. Two of the mouse's are always two: a person can click that fast.
     /// </summary>
-    private sealed class Press(TimeProvider clock, Func<TimeSpan> held)
+    private sealed class Press(TrayKeys keys, Func<TimeSpan> held)
     {
         private long? _last;
         private bool _lastWasKey;
@@ -198,10 +200,10 @@ public sealed class TrayKeys
         {
             bool same = _last is { } last
                 && (key || _lastWasKey)
-                && (_running || clock.GetElapsedTime(last) < (key && _lastWasKey ? held() : OnePress));
+                && (_running || keys.Clock.GetElapsedTime(last) < (key && _lastWasKey ? held() : OnePress));
             if (same && !key) { return false; }
             if (same && !_lastWasKey) { return false; }   // the last press stays the mouse's
-            _last = clock.GetTimestamp();                  // moved on by a repeated key as well: one held down acts once
+            _last = keys.Clock.GetTimestamp();             // moved on by a repeated key as well: one held down acts once
             _lastWasKey = key;
             return !same;
         }
@@ -214,7 +216,7 @@ public sealed class TrayKeys
             finally
             {
                 _running = false;
-                _last = clock.GetTimestamp();
+                _last = keys.Clock.GetTimestamp();
             }
         }
     }
