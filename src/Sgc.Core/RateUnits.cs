@@ -174,9 +174,6 @@ public sealed class AutoRateUnit
     /// <summary>The figure, in its own unit, below which it counts towards a step down.</summary>
     public const double DownBelow = 0.9;
 
-    /// <summary>The figure, as printed in its own unit, from which it counts towards a step up (999.5 prints as 1,000).</summary>
-    public const double UpFrom = 1000;
-
     private const double Slack = 1e-6;   // so ten readings of 0.1 s make 10 s, whatever the sum's last bit says
 
     private double _up;
