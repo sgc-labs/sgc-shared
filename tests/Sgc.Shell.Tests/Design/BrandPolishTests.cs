@@ -182,6 +182,29 @@ public sealed class BrandPolishTests
     });
 
     [Theory]
+    [InlineData(BrandMode.Light)]
+    [InlineData(BrandMode.Dark)]
+    public void ALinkCanBeReadOnTheBand(BrandMode mode) => Sta.Run(() =>
+    {
+        Button link = new() { Content = "Open the download page" };
+        link.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Button.Link");
+        Border host = Host(mode, 300, link);
+        Color band = Assert.IsType<SolidColorBrush>(host.FindResource("Brand.Header")).Color;
+        Color words = Assert.IsType<SolidColorBrush>(link.Foreground).Color;
+        Assert.True(BrandContrast.Ratio(words, band) >= BrandContrast.Text, $"{mode}: the words {words} on the band {band}");
+    });
+
+    [Fact]
+    public void TheEdgedButtonOnTheBandIsAsHeavyAsTheOneOnThePage() => Sta.Run(() =>
+    {
+        Button band = new() { Content = "Check" }, page = new() { Content = "Save" };
+        band.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Button.Header.Edged");
+        page.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Button.Secondary");
+        _ = Host(BrandMode.Light, 300, new StackPanel { Children = { band, page } });
+        Assert.Equal((page.FontWeight, page.FontSize), (band.FontWeight, band.FontSize));
+    });
+
+    [Theory]
     [InlineData("IsMouseOverPropertyKey")]
     [InlineData("IsKeyboardFocusedPropertyKey")]
     [InlineData("IsPressedPropertyKey")]

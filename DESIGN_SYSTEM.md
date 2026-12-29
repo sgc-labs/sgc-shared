@@ -38,7 +38,7 @@ The apps and their installers look custom-made, with a restrained sci-fi feel: a
 - **The ring is the family's motif.** Every mark but MALP's and Window of Opportunity's (§1.2) is built on one (§7). It is in the main window's picture (§2.5), in About's moving mark (§9.4) and in the tray, and the signature moment is the ring lighting up (§9.3).
 - **Instrument-grade detail.** Hairlines sit on whole device pixels at every scale; one stroke weight per size; figures are tabular; shapes are centred by eye, not just by their boxes.
 - **Our own glyphs** (§7), drawn in the ring's stroke weight, not taken from an icon font.
-- **The installer is the showpiece** (§10): one of the family's small windows, with the app's own picture in it. The largest mark stays About's moving one (96, `Brand.Size.Mark.About`).
+- **The installer is the showpiece** (§10): one of the family's small windows, with the app's own picture in it. The largest mark stays About's moving one (76, `Brand.Size.Mark.About`).
 
 The full set is for 1.0.0. Type stays Segoe UI: a display typeface was tried and not adopted (`docs/decisions.md`, 9 Dec 2026).
 
@@ -181,7 +181,7 @@ Every top-level window of every app is one of six kinds. Nothing else.
 | Kind | Examples | Chrome |
 |---|---|---|
 | **Main** | the app's main window | the family's title bar with the corner button, the notice strip while there is a notice, the picture (or the app's live graph), one statement with one line or two figures under it (a line saying what the app does may stand with the figures), the action, and a bar at the bottom: today's figure or a quiet Stop at the left, Settings and About at the right, each a small button. No band, no cards, no footer bar |
-| **Primary** | About | the family's title bar with the corner button, the **band** with the app's moving mark, then the page, with the legal lines in `Caption` at its end and never behind a heading, and a footer bar |
+| **Primary** | About | the family's title bar with the corner button, the **band** with the app's moving mark, its name, and the version with its button beside it on one line, then the page, and a footer bar. The page ends with the legal lines in `Caption`, never behind a heading: one paragraph for the licence, one for what is said of Tor |
 | **Secondary** | Settings, Connections, a long form | the family's title bar with the corner button, `Title` heading on the page (not where the title bar says the same), cards, footer bar |
 | **Question / progress** | confirm dialogs, the elevated helper's progress | the family's title bar with Close only, the app's picture where the page sets something up, the question or step, one line, Learn more, footer bar. A job that stops something ends with the paused shape, not the good one |
 | **Setup** | the installer's own window | the family's title bar with Minimise and Close, the still picture, one headline, one line, one row of links, footer bar |
@@ -247,7 +247,7 @@ Only the family's controls, from `Sgc.Shell`. An app that needs one the family l
 | Tray state line and card (`TrayState`, `TrayCard`, `StatusCard`) | §8 |
 | Stat tile, state mark | A row of tiles shares row heights, so the figures stand level |
 | Buttons: primary, secondary, small, quiet, quiet-danger, header | The primary button is a fill with no edge: one in the same colour shows as a pale line inside the round corners at 125 and 150%. A small button is the secondary one beside words: 13, regular, 32 high. A quiet button has a 1 px outline in its label's colour (`Brand.QuietEdge`). A header link is at full text strength and is underlined while the pointer or the keyboard is on it or it is pressed |
-| The band's own buttons | The edged header button is something to press on the band, such as a newer version in About. The band's primary button is the blue one with an edge, since blue alone is too close to the band in light, and has the band's own focus ring |
+| The band's own buttons | The edged header button is something to press on the band, such as a newer version in About. Its words are as heavy as on every other button with an edge. The band's primary button is the blue one with an edge, since blue alone is too close to the band in light, and has the band's own focus ring |
 | Switch | A setting in a window. It takes effect at once, or with Save in a window that has it, as where Windows asks before settings are changed. Never a bare check box there |
 | Tick box | For setup only (§10): what is ticked takes effect when the person presses the button |
 | Link button, choice of several (`ChoiceButton`) | Below |
@@ -422,7 +422,7 @@ The installer is the first screen a person sees, so it is held to the same bar a
 - **No jargon:** broker, bridge (except in Chappa'ai, or where a fact is only about bridges), NAT, proxy, service, host, daemon, registry, port forwarding. In Chappa'ai say "bridge" for the bridge it sets up, "relay" for any other, and "Port forwarding" only as the router's own name for it.
 - **Honest:** every sentence is true to the code; nothing claims what has not been checked.
 - **Names:** Puddle Jumper, Chappa'ai, MALP, Window of Opportunity, SGC Labs. No other product's name or imagery. Every app that runs Tor software says it is not made by the Tor Project.
-- **Mechanics:** sentence case. Buttons are verbs naming what they do ("Start sharing", "Stop sharing", "Remove Puddle Jumper…"), with an ellipsis on one that asks a question first. A line about what is happening now ends in an ellipsis ("Checking this PC…", "Installing files…"; the shared progress and setup windows add it), and an outcome in a full stop. Numbers as figures; dates as "1 Dec"; no exclamation marks; no "please"; no "oops".
+- **Mechanics:** sentence case. Buttons are verbs naming what they do ("Start sharing", "Stop sharing", "Remove Puddle Jumper…"), with an ellipsis on one that asks something first: a question, or where to save a file ("Save a log file…"). One that only opens a window has none ("Settings", "About"), and a sentence that names a button leaves the ellipsis out. A line about what is happening now ends in an ellipsis ("Checking this PC…", "Installing files…"; the shared progress and setup windows add it), and an outcome in a full stop. Numbers as figures; dates as "1 Dec"; no exclamation marks; no "please"; no "oops".
 - **Documentation** (README, release notes, help pages) uses the same voice, the same names and pictures from the gallery or the real app, never mock-ups passed off as real.
 
 ## 12. Accessibility, DPI and states

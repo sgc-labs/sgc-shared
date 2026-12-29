@@ -347,10 +347,11 @@
         </Style.Triggers>
     </Style>
 
-    <!-- a small button on the band, for something to press there and then (About, under the version) -->
+    <!-- a small button on the band, for something to press there and then (About, beside the version) -->
     <Style x:Key="Brand.Style.Button.Header.Edged" TargetType="Button" BasedOn="{StaticResource Brand.Style.Button.Header}">
         <Setter Property="Foreground" Value="{DynamicResource Brand.HeaderText}" />
         <Setter Property="BorderBrush" Value="{DynamicResource Brand.HeaderMuted}" />
+        <Setter Property="FontWeight" Value="SemiBold" />   <!-- as every button with an edge -->
         <Setter Property="Padding" Value="12,8" />   <!-- its edge needs more room inside it than the bare link's words do -->
         <Style.Triggers>
             <!-- a button, not a link: its words are never underlined -->
