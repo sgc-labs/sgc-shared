@@ -10,7 +10,7 @@ release them. It is not an app and has no download: each app takes it as a git s
 
 | App | What it is |
 |---|---|
-| [Puddle Jumper](https://github.com/sgc-labs/PuddleJumper) | Lends a little of your PC's internet to people whose own is censored |
+| [Puddle Jumper](https://github.com/sgc-labs/PuddleJumper) | Shares some of your PC's internet with people whose own is censored |
 | Chappa'ai | Sets up a Tor relay and shows how it is doing (in development) |
 | [MALP](https://github.com/sgc-labs/MALP) | An internet speed monitor for Windows (just started) |
 
