@@ -64,7 +64,7 @@ public sealed class AppLookTests
         using (ThemeTrial trial = new())
         {
             trial.Show(ThemeChoice.Dark);
-            trial.Keep();
+            trial.Keep(ThemeChoice.Dark);
             trial.Show(ThemeChoice.Light);   // chosen after the save, and not saved
         }
         Assert.Equal(ThemeChoice.Dark, AppLook.Theme);
