@@ -124,7 +124,6 @@ public sealed class TrayCard : Control
         set => SetValue(FiguresProperty, value);
     }
 
-    /// <inheritdoc />
     protected override Size MeasureOverride(Size constraint)
     {
         double wide = Math.Min(Wide * (TextScale.Factor >= Bigger ? Bigger : 1), constraint.Width);
@@ -132,7 +131,6 @@ public sealed class TrayCard : Control
         return new Size(wide, asked.Height);
     }
 
-    /// <inheritdoc />
     protected override AutomationPeer OnCreateAutomationPeer() => new Peer(this);
 
     private static void OnWords(DependencyObject d, DependencyPropertyChangedEventArgs e)

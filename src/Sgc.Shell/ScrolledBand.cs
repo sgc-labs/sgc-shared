@@ -57,7 +57,6 @@ public sealed class ScrolledBand : FrameworkElement
         band.SizeChanged += (_, _) => Look();
     }
 
-    /// <inheritdoc />
     protected override void OnRender(DrawingContext drawingContext)
     {
         ArgumentNullException.ThrowIfNull(drawingContext);

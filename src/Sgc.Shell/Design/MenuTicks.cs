@@ -70,7 +70,6 @@ public sealed class MenuTicks : IMultiValueConverter
         finally { _refreshing = false; }
     }
 
-    /// <inheritdoc />
     public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) =>
         throw new NotSupportedException();
 }

@@ -29,7 +29,6 @@ public sealed class Switch : CheckBox
         if (IsEnabled) { OnClick(); }
     }
 
-    /// <inheritdoc />
     protected override AutomationPeer OnCreateAutomationPeer() => new SwitchPeer(this);
 
     private sealed class SwitchPeer(Switch owner) : CheckBoxAutomationPeer(owner), IToggleProvider

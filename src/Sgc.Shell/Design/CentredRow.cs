@@ -69,7 +69,6 @@ public sealed class CentredRow : Panel
         return rows;
     }
 
-    /// <inheritdoc />
     protected override Size MeasureOverride(Size availableSize)
     {
         foreach (UIElement child in InternalChildren) { child.Measure(new Size(availableSize.Width, double.PositiveInfinity)); }
@@ -80,7 +79,6 @@ public sealed class CentredRow : Panel
                 rows.Sum(r => r.Height + r.Under) - rows[rows.Count - 1].Under);
     }
 
-    /// <inheritdoc />
     protected override Size ArrangeOverride(Size finalSize)
     {
         double y = 0;

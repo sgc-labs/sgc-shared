@@ -44,10 +44,8 @@ public sealed class InfoGlyphButton : ToggleButton
         BrandMotion.SetUnfolded(note, open);
     }
 
-    /// <inheritdoc />
     protected override AutomationPeer OnCreateAutomationPeer() => new InfoGlyphPeer(this);
 
-    /// <inheritdoc />
     protected override void OnChecked(RoutedEventArgs e)
     {
         base.OnChecked(e);
@@ -60,7 +58,6 @@ public sealed class InfoGlyphButton : ToggleButton
         Changed(ExpandCollapseState.Collapsed, ExpandCollapseState.Expanded);
     }
 
-    /// <inheritdoc />
     protected override void OnUnchecked(RoutedEventArgs e)
     {
         base.OnUnchecked(e);

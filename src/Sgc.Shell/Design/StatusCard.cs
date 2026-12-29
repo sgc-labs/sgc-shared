@@ -78,21 +78,18 @@ public sealed class StatusCard : Control
     /// <summary>A picture under the figures, or null. A screen reader does not meet it.</summary>
     public UIElement? Foot { get => (UIElement?)GetValue(FootProperty); set => SetValue(FootProperty, value); }
 
-    /// <inheritdoc />
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
         Fill();
     }
 
-    /// <inheritdoc />
     protected override Size MeasureOverride(Size constraint)
     {
         double wide = Math.Min(Wide * Math.Min(TextScale.Factor, Widest), constraint.Width);
         return new Size(wide, base.MeasureOverride(new Size(wide, constraint.Height)).Height);
     }
 
-    /// <inheritdoc />
     protected override AutomationPeer OnCreateAutomationPeer() => new Peer(this);
 
     private static void OnFacts(DependencyObject d, DependencyPropertyChangedEventArgs e)

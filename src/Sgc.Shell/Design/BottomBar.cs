@@ -134,7 +134,6 @@ public sealed class BottomBar : Control
 
     public event EventHandler? AboutPressed;
 
-    /// <inheritdoc />
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();

@@ -21,7 +21,6 @@ namespace Sgc.Shell;
 /// </summary>
 public sealed class MarkView : Viewbox
 {
-    /// <inheritdoc />
     protected override AutomationPeer OnCreateAutomationPeer() => new MarkViewAutomationPeer(this);
 
     private sealed class MarkViewAutomationPeer(MarkView owner) : FrameworkElementAutomationPeer(owner)

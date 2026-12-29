@@ -68,7 +68,6 @@ public sealed class ButtonRow : Panel
 
     private List<List<UIElement>> _lines = [];
 
-    /// <inheritdoc />
     protected override Size MeasureOverride(Size availableSize)
     {
         double gap = Gap, width = 0, height = 0, used = 0;
@@ -100,7 +99,6 @@ public sealed class ButtonRow : Panel
         return new Size(double.IsInfinity(availableSize.Width) ? width : Math.Min(width, availableSize.Width), height);
     }
 
-    /// <inheritdoc />
     protected override Size ArrangeOverride(Size finalSize)
     {
         foreach (UIElement child in InternalChildren)

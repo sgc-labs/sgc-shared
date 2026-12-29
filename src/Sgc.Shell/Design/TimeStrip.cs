@@ -24,14 +24,12 @@ internal sealed class TimeStrip : Panel
     internal static readonly DependencyProperty RoomProperty = DependencyProperty.RegisterAttached("Room", typeof(int), typeof(TimeStrip),
         new FrameworkPropertyMetadata(1, FrameworkPropertyMetadataOptions.Inherits | FrameworkPropertyMetadataOptions.AffectsArrange));
 
-    /// <inheritdoc />
     protected override Size MeasureOverride(Size availableSize)
     {
         foreach (UIElement child in InternalChildren) { child.Measure(availableSize); }
         return default;
     }
 
-    /// <inheritdoc />
     protected override Size ArrangeOverride(Size finalSize)
     {
         int room = (int)GetValue(RoomProperty), before = room - InternalChildren.Count;

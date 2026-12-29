@@ -86,7 +86,6 @@ public sealed class DayChart : Control
         Fill();
     }
 
-    /// <inheritdoc />
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();

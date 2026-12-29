@@ -64,7 +64,6 @@ public sealed class PictureRoom : Panel
     /// <summary>The picture's height now; 0 while it is gone.</summary>
     internal double Picture { get; private set; }
 
-    /// <inheritdoc />
     protected override Size MeasureOverride(Size availableSize)
     {
         if (InternalChildren.Count != 2) { throw new InvalidOperationException("A picture and the words under it, and nothing else."); }
@@ -80,7 +79,6 @@ public sealed class PictureRoom : Panel
         return new Size(wide, Picture + words.DesiredSize.Height);
     }
 
-    /// <inheritdoc />
     protected override Size ArrangeOverride(Size finalSize)
     {
         UIElement picture = InternalChildren[0], words = InternalChildren[1];

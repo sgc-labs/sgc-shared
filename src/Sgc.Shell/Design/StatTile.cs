@@ -51,7 +51,6 @@ public sealed class StatTile : HeaderedContentControl
 #endif
     }
 
-    /// <inheritdoc />
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
@@ -59,7 +58,6 @@ public sealed class StatTile : HeaderedContentControl
         ShowWholeFigure();
     }
 
-    /// <inheritdoc />
     protected override void OnContentChanged(object oldContent, object newContent)
     {
         base.OnContentChanged(oldContent, newContent);
@@ -97,7 +95,6 @@ public sealed class StatTile : HeaderedContentControl
         IsTabStop = reachable;
     }
 
-    /// <inheritdoc />
     protected override AutomationPeer OnCreateAutomationPeer() => new StatTilePeer(this);
 
     private sealed class StatTilePeer(StatTile owner) : FrameworkElementAutomationPeer(owner)

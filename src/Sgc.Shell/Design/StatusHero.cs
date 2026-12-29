@@ -124,7 +124,6 @@ public sealed class StatusHero : Control
         _ => "Not working",
     };
 
-    /// <inheritdoc />
     protected override AutomationPeer OnCreateAutomationPeer() => new StatusHeroPeer(this);
 
     private static void OnChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)

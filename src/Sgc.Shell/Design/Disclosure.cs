@@ -21,7 +21,6 @@ namespace Sgc.Shell.Design;
 /// </summary>
 public sealed class Disclosure : Expander
 {
-    /// <inheritdoc />
     protected override AutomationPeer OnCreateAutomationPeer() => new DisclosurePeer(this);
 
     private sealed class DisclosurePeer(Disclosure owner) : FrameworkElementAutomationPeer(owner)

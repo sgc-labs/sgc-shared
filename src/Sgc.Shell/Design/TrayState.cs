@@ -55,7 +55,6 @@ public sealed class TrayState : Separator
 
     public TrayState() => Style = BrandParts.Style("TrayState");
 
-    /// <inheritdoc />
     protected override AutomationPeer OnCreateAutomationPeer() => new Peer(this);
 
     private sealed class Peer(TrayState owner) : FrameworkElementAutomationPeer(owner)

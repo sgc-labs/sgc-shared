@@ -44,7 +44,6 @@ public sealed class FigureFit : Decorator
     /// <summary>The child is wider than the room even at its smallest size, as of the last layout.</summary>
     internal bool IsCut { get; private set; }
 
-    /// <inheritdoc />
     protected override Size MeasureOverride(Size constraint)
     {
         if (Child is not { } child)
@@ -66,7 +65,6 @@ public sealed class FigureFit : Decorator
             child.DesiredSize.Height * scale);
     }
 
-    /// <inheritdoc />
     protected override Size ArrangeOverride(Size arrangeSize)
     {
         if (Child is { } child)

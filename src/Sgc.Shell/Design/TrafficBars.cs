@@ -110,19 +110,16 @@ internal sealed class TrafficBars : FrameworkElement
         InvalidateVisual();
     }
 
-    /// <inheritdoc />
     protected override Size MeasureOverride(Size availableSize) =>
         new(double.IsInfinity(availableSize.Width) ? 0 : availableSize.Width,
             (_times.Count == 0 ? (_low ? NoneLowTall : NoneTall) : _low ? LowTall : Tall) * Math.Min(TextScale.Factor, 1.5));
 
-    /// <inheritdoc />
     protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
     {
         base.OnDpiChanged(oldDpi, newDpi);
         InvalidateVisual();
     }
 
-    /// <inheritdoc />
     protected override void OnRender(DrawingContext drawingContext)
     {
         double dot = 1 / VisualTreeHelper.GetDpi(this).DpiScaleX, width = ActualWidth, height = ActualHeight, slot = width / _room;

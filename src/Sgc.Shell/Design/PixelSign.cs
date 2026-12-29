@@ -49,10 +49,8 @@ internal abstract class PixelSign : FrameworkElement
         Math.Max(1,
             Math.Round(length * Dpi * Math.Min((double)GetValue(GrowthProperty), WindowBar.MostGrowth), MidpointRounding.AwayFromZero));
 
-    /// <inheritdoc />
     protected override AutomationPeer? OnCreateAutomationPeer() => null;
 
-    /// <inheritdoc />
     protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
     {
         base.OnDpiChanged(oldDpi, newDpi);
@@ -60,10 +58,8 @@ internal abstract class PixelSign : FrameworkElement
         InvalidateVisual();
     }
 
-    /// <inheritdoc />
     protected override Size MeasureOverride(Size availableSize) => new(Pixels(_width) / Dpi, Pixels(_height) / Dpi);
 
-    /// <inheritdoc />
     protected override void OnRender(DrawingContext drawingContext)
     {
         ArgumentNullException.ThrowIfNull(drawingContext);

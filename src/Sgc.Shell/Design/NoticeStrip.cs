@@ -140,14 +140,12 @@ public sealed class NoticeStrip : Decorator
         _last.Source = null;
     }
 
-    /// <inheritdoc />
     protected override Size MeasureOverride(Size constraint)
     {
         Child.Measure(new Size(constraint.Width, double.PositiveInfinity));
         return new Size(Child.DesiredSize.Width, Child.DesiredSize.Height * (double)GetValue(OutProperty));
     }
 
-    /// <inheritdoc />
     protected override Size ArrangeOverride(Size arrangeSize)
     {
         double whole = Child.DesiredSize.Height;

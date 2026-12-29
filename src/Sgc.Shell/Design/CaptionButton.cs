@@ -75,7 +75,6 @@ internal sealed class CaptionButton : Button
 
     internal void Choose() => OnClick();
 
-    /// <inheritdoc />
     protected override void OnClick()
     {
         base.OnClick();
@@ -128,7 +127,6 @@ internal sealed class CaptionSign : PixelSign
         }
     }
 
-    /// <inheritdoc />
     protected override void Draw(DrawingContext on, Brush ink, double width, double height, double line)
     {
         Pen pen = new(ink, line);

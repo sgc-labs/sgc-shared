@@ -33,7 +33,6 @@ public sealed class LimitBar : ProgressBar
 
     public LimitLevel Level => (LimitLevel)GetValue(LevelProperty);
 
-    /// <inheritdoc />
     protected override void OnValueChanged(double oldValue, double newValue)
     {
         base.OnValueChanged(oldValue, newValue);

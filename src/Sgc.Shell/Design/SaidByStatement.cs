@@ -25,7 +25,6 @@ public sealed class SaidByStatement : Decorator
     /// <summary>The statement whose name has these lines.</summary>
     public UIElement? SaidBy { get; set; }
 
-    /// <inheritdoc />
     protected override AutomationPeer OnCreateAutomationPeer() => new Peer(this);
 
     private sealed class Peer(SaidByStatement owner) : FrameworkElementAutomationPeer(owner)

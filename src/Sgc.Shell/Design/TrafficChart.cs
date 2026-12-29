@@ -120,7 +120,6 @@ public sealed class TrafficChart : Control
         Fill(other);
     }
 
-    /// <inheritdoc />
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();

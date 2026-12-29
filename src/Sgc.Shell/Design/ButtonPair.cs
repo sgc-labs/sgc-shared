@@ -49,7 +49,6 @@ public sealed class ButtonPair : Panel
     /// <summary>In the order they stand in, which the Tab key and a screen reader go by.</summary>
     protected override Visual GetVisualChild(int index) => base.GetVisualChild(LastFirst ? VisualChildrenCount - 1 - index : index);
 
-    /// <inheritdoc />
     protected override void OnVisualChildrenChanged(DependencyObject visualAdded, DependencyObject visualRemoved)
     {
         base.OnVisualChildrenChanged(visualAdded, visualRemoved);
@@ -76,7 +75,6 @@ public sealed class ButtonPair : Panel
         return seen;
     }
 
-    /// <inheritdoc />
     protected override Size MeasureOverride(Size availableSize)
     {
         _stacked = false;
@@ -92,7 +90,6 @@ public sealed class ButtonPair : Panel
         return new Size(Math.Min(widest, availableSize.Width), seen.Sum(c => c.DesiredSize.Height) + (Gap * (seen.Count - 1)));
     }
 
-    /// <inheritdoc />
     protected override Size ArrangeOverride(Size finalSize)
     {
         List<UIElement> seen = Seen();

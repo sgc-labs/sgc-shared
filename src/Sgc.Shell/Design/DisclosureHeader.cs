@@ -67,7 +67,6 @@ public sealed class DisclosureHeader : ToggleButton
         });
     }
 
-    /// <inheritdoc />
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
         ArgumentNullException.ThrowIfNull(e);
@@ -82,7 +81,6 @@ public sealed class DisclosureHeader : ToggleButton
         base.OnPreviewKeyDown(e);
     }
 
-    /// <inheritdoc />
     protected override void OnChecked(RoutedEventArgs e)
     {
         if (Opens is { } part) { OpenPart(part); }
@@ -90,7 +88,6 @@ public sealed class DisclosureHeader : ToggleButton
         Say(ExpandCollapseState.Collapsed, ExpandCollapseState.Expanded);
     }
 
-    /// <inheritdoc />
     protected override void OnUnchecked(RoutedEventArgs e)
     {
         if (Opens is { } part) { BrandMotion.SetUnfolded(part, false); }
@@ -98,7 +95,6 @@ public sealed class DisclosureHeader : ToggleButton
         Say(ExpandCollapseState.Expanded, ExpandCollapseState.Collapsed);
     }
 
-    /// <inheritdoc />
     protected override AutomationPeer OnCreateAutomationPeer() => new DisclosureHeaderPeer(this);
 
     /// <summary>For the tests: each change of state passed on to a screen reader, on this thread.</summary>

@@ -29,7 +29,6 @@ public sealed class StatusText : TextBox
     /// <summary>Still a tab stop, so that the keyboard can reach it to select and copy.</summary>
     public StatusText() => IsReadOnly = true;
 
-    /// <inheritdoc />
     protected override AutomationPeer OnCreateAutomationPeer() => new StatusTextPeer(this);
 
     private sealed class StatusTextPeer(StatusText owner) : FrameworkElementAutomationPeer(owner)

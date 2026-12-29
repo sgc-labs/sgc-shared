@@ -60,7 +60,6 @@ public sealed class EdgeRow : Panel
 
     private IEnumerable<UIElement> Shown => InternalChildren.Cast<UIElement>().Where(c => c.Visibility != Visibility.Collapsed);
 
-    /// <inheritdoc />
     protected override Size MeasureOverride(Size availableSize)
     {
         UIElement[] shown = [.. Shown];
@@ -116,7 +115,6 @@ public sealed class EdgeRow : Panel
         return new Size(Math.Min(width, availableSize.Width), height);
     }
 
-    /// <inheritdoc />
     protected override Size ArrangeOverride(Size finalSize)
     {
         foreach (UIElement child in InternalChildren.Cast<UIElement>().Where(c => c.Visibility == Visibility.Collapsed))

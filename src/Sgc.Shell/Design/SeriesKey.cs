@@ -39,10 +39,8 @@ public sealed class SeriesKey : FrameworkElement
     /// <summary>It stands for upload.</summary>
     public bool Up { get => (bool)GetValue(UpProperty); set => SetValue(UpProperty, value); }
 
-    /// <inheritdoc />
     protected override Size MeasureOverride(Size availableSize) => new(Wide, High);
 
-    /// <inheritdoc />
     protected override void OnRender(DrawingContext drawingContext)
     {
         Brush? fill = (Brush?)GetValue(FillProperty);
