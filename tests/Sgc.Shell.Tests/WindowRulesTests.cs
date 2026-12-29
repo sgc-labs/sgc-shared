@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using Sgc.Core;
 using Sgc.Shell.Design;
+using Sgc.Shell.Tests.Design;
 using Sgc.TestSupport;
 
 namespace Sgc.Shell.Tests;
