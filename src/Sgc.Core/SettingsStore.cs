@@ -22,11 +22,13 @@ namespace Sgc.Core;
 /// </summary>
 public sealed class SettingsStore
 {
-    /// <summary>Said by <see cref="Unreadable"/> when the file could not be read at the start.</summary>
+    /// <summary>
+    /// Said by <see cref="Unreadable"/> when the file could not be read at the start, was empty then, or was missing then and is there now.
+    /// </summary>
     public const string StandardInUse =
         "Your saved settings could not be read, so the standard ones are in use. Changes are not being saved.";
 
-    /// <summary>Said by <see cref="Unreadable"/> when the file cannot be read now, but was read or saved before.</summary>
+    /// <summary>Said by <see cref="Unreadable"/> when the file cannot be read later on.</summary>
     public const string NotBeingSaved = "Your settings file cannot be read, so changes are not being saved.";
 
     /// <summary>The button beside <see cref="Unreadable"/>, which does <see cref="Fix"/>.</summary>
@@ -42,7 +44,8 @@ public sealed class SettingsStore
     private readonly List<string> _order = [];
     private readonly string[] _fileOnlyKeys;
     private readonly Action<string, Exception>? _logError;
-    // for Unreadable while a file is there: the last Load failed or found nothing, so the settings held now are not the ones in the file
+    // for Unreadable while a file is there: a Load failed or the first one found nothing, and nothing was read or saved since,
+    // so the settings held now are not the ones in the file
     private string? _loadProblem;
     // the settings held now were read from the file, or saved to it: they are the person's, not the defaults
     private bool _known;
@@ -128,8 +131,8 @@ public sealed class SettingsStore
     }
 
     /// <summary>
-    /// Reads the declared settings the file has. With no file, or one that will not parse, the values stay as they are; for the second
-    /// <see cref="Unreadable"/> says why.
+    /// Reads the declared settings the file has; a null there is passed over. With no file, an empty one or one that will not parse, the
+    /// values stay as they are. <see cref="Unreadable"/> is set for one that will not parse, and for one that is empty at the first Load.
     /// </summary>
     public void Load()
     {
@@ -176,7 +179,7 @@ public sealed class SettingsStore
 
     /// <summary>
     /// Writes all settings to a .tmp file and swaps it in, so a crash cannot leave half a file. Never overwrites a file that will not parse
-    /// (the user may be mid-edit), nor one that the last <see cref="Load"/> could not read. True when written.
+    /// (the user may be mid-edit), nor one whose settings are not known here (<see cref="SyncFileOnlyKeys"/>). True when written.
     /// </summary>
     public bool Save()
     {
@@ -239,7 +242,7 @@ public sealed class SettingsStore
             return "Your settings are back.";
         }
 
-        // the file cannot be read, holds none of the settings, or is gone or empty
+        // the file cannot be read, or holds none of the settings; or it is gone or empty, so there is nothing to keep
         string saved = _known || _order.Any(k => !Equals(this[k], _defaults.GetValueOrDefault(k)))
             ? "Your settings are saved."
             : "Standard settings saved.";
