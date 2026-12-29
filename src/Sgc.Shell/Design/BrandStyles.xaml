@@ -221,15 +221,15 @@
     <Style x:Key="Brand.Style.Button.Primary" TargetType="Button" BasedOn="{StaticResource Brand.Style.Button.Base}">
         <Setter Property="Background" Value="{DynamicResource Brand.Accent}" />
         <Setter Property="Foreground" Value="{DynamicResource Brand.OnAccent}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource Brand.Accent}" />
+        <!-- no edge of its own: one in the fill's colour leaves a pale line inside the rounded corners at 125 and 150% -->
+        <Setter Property="BorderThickness" Value="0" />
         <Setter Property="d:BrandMotion.HoverFill" Value="{DynamicResource Brand.AccentHover}" />
-        <Setter Property="d:BrandMotion.HoverEdge" Value="{DynamicResource Brand.AccentHover}" />
         <Setter Property="d:BrandMotion.PressFill" Value="{DynamicResource Brand.AccentPressed}" />
-        <Setter Property="d:BrandMotion.PressEdge" Value="{DynamicResource Brand.AccentPressed}" />
         <!-- the shield's blue half on the accent fill: a keyline in the label's colour keeps its shape -->
         <Setter Property="shell:UacShield.Edged" Value="True" />
         <Style.Triggers>
             <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="BorderThickness" Value="1" />
                 <Setter Property="Background" Value="{DynamicResource Brand.Well}" />
                 <Setter Property="BorderBrush" Value="{DynamicResource Brand.BorderDisabled}" />
                 <Setter Property="Foreground" Value="{DynamicResource Brand.TextDisabled}" />
@@ -259,6 +259,14 @@
         <Setter Property="Padding" Value="16,4" />
     </Style>
 
+    <!-- beside words: in the bottom bar, in a notice and after a state's line. Quiet, so the window's one filled button leads -->
+    <Style x:Key="Brand.Style.Button.Small" TargetType="Button" BasedOn="{StaticResource Brand.Style.Button.InRow}">
+        <Setter Property="shell:TextScale.FontSize" Value="{StaticResource Brand.Size.Secondary}" />
+        <Setter Property="FontWeight" Value="Normal" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="Padding" Value="12,4" />
+    </Style>
+
     <!-- a choice of several at the end of a card's row -->
     <Style x:Key="Brand.Style.ChoiceButton.InRow" TargetType="d:ChoiceButton" BasedOn="{StaticResource Brand.Style.Button.InRow}">
         <Setter Property="Padding" Value="12,4" />
@@ -278,35 +286,6 @@
             <Trigger Property="IsEnabled" Value="False">
                 <Setter Property="Foreground" Value="{DynamicResource Brand.TextDisabled}" />
                 <Setter Property="BorderBrush" Value="{DynamicResource Brand.RingDisabled}" />   <!-- off: no bright edge round grey text in high contrast -->
-            </Trigger>
-        </Style.Triggers>
-    </Style>
-
-    <!-- for an action that must stay out of the way: words alone until it is pointed at. Its area reaches 8 past them on both sides,
-         so the words stand at the margin -->
-    <Style x:Key="Brand.Style.Button.Subtle" TargetType="Button" BasedOn="{StaticResource Brand.Style.Button.Base}">
-        <Setter Property="Background" Value="Transparent" />
-        <Setter Property="Foreground" Value="{DynamicResource Brand.TextSecondary}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource Brand.Ring}" />   <!-- an outline in high contrast only -->
-        <Setter Property="FontWeight" Value="Normal" />
-        <Setter Property="shell:TextScale.FontSize" Value="{StaticResource Brand.Size.Secondary}" />
-        <Setter Property="Padding" Value="8,4" />
-        <Setter Property="Margin" Value="-8,0" />
-        <Setter Property="MinHeight" Value="32" />
-        <Setter Property="MinWidth" Value="0" />
-        <Setter Property="HorizontalAlignment" Value="Left" />
-        <Setter Property="d:BrandMotion.HoverFill" Value="{DynamicResource Brand.SubtleHover}" />
-        <Setter Property="d:BrandMotion.PressFill" Value="{DynamicResource Brand.Pressed}" />
-        <Style.Triggers>
-            <Trigger Property="IsMouseOver" Value="True">
-                <Setter Property="Foreground" Value="{DynamicResource Brand.Text}" />
-            </Trigger>
-            <Trigger Property="IsPressed" Value="True">
-                <Setter Property="Foreground" Value="{DynamicResource Brand.Text}" />
-            </Trigger>
-            <Trigger Property="IsEnabled" Value="False">
-                <Setter Property="Foreground" Value="{DynamicResource Brand.TextDisabled}" />
-                <Setter Property="BorderBrush" Value="{DynamicResource Brand.RingDisabled}" />
             </Trigger>
         </Style.Triggers>
     </Style>
@@ -379,6 +358,7 @@
 
     <!-- the primary button on the band, with the band's edge and focus ring -->
     <Style x:Key="Brand.Style.Button.Header.Primary" TargetType="Button" BasedOn="{StaticResource Brand.Style.Button.Primary}">
+        <Setter Property="BorderThickness" Value="1" />
         <Setter Property="BorderBrush" Value="{DynamicResource Brand.HeaderMuted}" />
         <Setter Property="d:BrandMotion.HoverEdge" Value="{DynamicResource Brand.HeaderMuted}" />
         <Setter Property="d:BrandMotion.PressEdge" Value="{DynamicResource Brand.HeaderMuted}" />
@@ -705,7 +685,7 @@
                         <Grid x:Name="ASwitch" Width="44" Height="24" VerticalAlignment="Top" Margin="0,0,12,0" shell:TextScale.Zoom="True">
                             <Border x:Name="ATrack" CornerRadius="12" Background="Transparent" BorderBrush="{DynamicResource Brand.BorderControl}" BorderThickness="1.5" />
                             <!-- on: the accent track, faded in and out as the knob slides (DESIGN_SYSTEM section 9.2) -->
-                            <Border x:Name="ATrackOn" CornerRadius="12" Background="{DynamicResource Brand.Accent}" BorderBrush="{DynamicResource Brand.Accent}" BorderThickness="1.5" Opacity="0" />
+                            <Border x:Name="ATrackOn" CornerRadius="12" Background="{DynamicResource Brand.Accent}" Opacity="0" />
                             <Border x:Name="ARing" CornerRadius="12" BorderBrush="{DynamicResource Brand.Ring}" BorderThickness="0" />
                             <!-- 19 px puts the 14 px knob in the right end, 5 px from the edge (44 - 5 - 14 - 6) -->
                             <Ellipse x:Name="AKnob" Width="12" Height="12" Fill="{DynamicResource Brand.KnobOff}" HorizontalAlignment="Left" Margin="6,0,0,0" />
@@ -741,7 +721,6 @@
                             <Setter Property="Foreground" Value="{DynamicResource Brand.TextDisabled}" />
                             <Setter TargetName="ATrack" Property="BorderBrush" Value="{DynamicResource Brand.TextDisabled}" />
                             <Setter TargetName="ATrackOn" Property="Background" Value="{DynamicResource Brand.TextDisabled}" />
-                            <Setter TargetName="ATrackOn" Property="BorderBrush" Value="{DynamicResource Brand.TextDisabled}" />
                             <Setter TargetName="AKnob" Property="Fill" Value="{DynamicResource Brand.TextDisabled}" />
                         </Trigger>
                         <!-- on and greyed out: the track is grey, so it does not read as something to press, and the knob keeps the on
@@ -782,7 +761,7 @@
                         <!-- the box is as tall as a line of the words and stands beside the first one -->
                         <Grid Width="20" Height="20" VerticalAlignment="Top" Margin="0,0,12,0" shell:TextScale.Zoom="True">
                             <Border x:Name="ABox" CornerRadius="{StaticResource Brand.Radius.Small}" Background="Transparent" BorderBrush="{DynamicResource Brand.BorderControl}" BorderThickness="1.5" />
-                            <Border x:Name="ABoxOn" CornerRadius="{StaticResource Brand.Radius.Small}" Background="{DynamicResource Brand.Accent}" BorderBrush="{DynamicResource Brand.Accent}" BorderThickness="1.5" Opacity="0" />
+                            <Border x:Name="ABoxOn" CornerRadius="{StaticResource Brand.Radius.Small}" Background="{DynamicResource Brand.Accent}" Opacity="0" />
                             <Border x:Name="ARing" CornerRadius="{StaticResource Brand.Radius.Small}" BorderBrush="{DynamicResource Brand.Ring}" BorderThickness="0" />
                             <Path x:Name="ATick" Data="M5,10.5 L8.5,14 L15,6.5" Stroke="{DynamicResource Brand.OnAccent}" StrokeThickness="1.6" StrokeStartLineCap="Round"
                                   StrokeEndLineCap="Round" StrokeLineJoin="Round" Visibility="Collapsed" />
@@ -807,7 +786,6 @@
                             <Setter Property="Foreground" Value="{DynamicResource Brand.TextDisabled}" />
                             <Setter TargetName="ABox" Property="BorderBrush" Value="{DynamicResource Brand.TextDisabled}" />
                             <Setter TargetName="ABoxOn" Property="Background" Value="{DynamicResource Brand.TextDisabled}" />
-                            <Setter TargetName="ABoxOn" Property="BorderBrush" Value="{DynamicResource Brand.TextDisabled}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -979,12 +957,18 @@
                         <!-- 1 px at rest: clear in light and dark, Windows' text colour in high contrast -->
                         <Border x:Name="ARing" CornerRadius="{StaticResource Brand.Radius.Small}" BorderBrush="{DynamicResource Brand.Ring}" BorderThickness="1" Margin="-8,0" />
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="True" />
+                            <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="True">
+                                <ContentPresenter.Resources>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="TextDecorations" Value="Underline" />
+                                    </Style>
+                                </ContentPresenter.Resources>
+                            </ContentPresenter>
                             <!-- the chevron follows the text size by the layout zoom on the grid around it; the turn is the path's own
                                  render transform, so the two compose -->
                             <Grid x:Name="AChevronZoom" VerticalAlignment="Center" shell:TextScale.Zoom="True">
                                 <Path x:Name="AChevron" Data="M0,0 L4.5,4.5 L9,0" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.6" StrokeStartLineCap="Round"
-                                      StrokeEndLineCap="Round" StrokeLineJoin="Round" Margin="8,2,0,0" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5" />
+                                      StrokeEndLineCap="Round" StrokeLineJoin="Round" Margin="4,0,0,0" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5" />
                             </Grid>
                         </StackPanel>
                     </Grid>

@@ -55,7 +55,7 @@ public class WindowRulesTests
     [Fact]
     public void LinksStandOnlyWhereTheFamilyAllowsThemAndOneElsewhereIsFound()
     {
-        // the style; the state line and the bottom bar; the notice; setup's links
+        // the style; the state line; the notice; setup's links
         string[] places = ["BrandStyles.xaml", "BrandParts.xaml", "NoticeLine.cs", "SetupWindow.xaml"];
         string source = Path.Join(Repo.Library, "src");
         Assert.Empty(WindowRules.LinksElsewhere(source, places));

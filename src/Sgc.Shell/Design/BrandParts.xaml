@@ -72,7 +72,7 @@
                                 <TextBlock x:Name="ALine" Style="{DynamicResource Brand.Style.Text.Secondary}" shell:TextScale.FontSize="{DynamicResource Brand.Size.Body}"
                                            shell:TextScale.LineHeight="{DynamicResource Brand.Line.Body}" Padding="0,6" TextAlignment="Center" TextWrapping="Wrap" />
                             </d:SaidByStatement>
-                            <Button x:Name="AFix" Style="{DynamicResource Brand.Style.Button.Link}" Content="{TemplateBinding Fix}" />
+                            <Button x:Name="AFix" Style="{DynamicResource Brand.Style.Button.Small}" Content="{TemplateBinding Fix}" />
                             <d:LearnMoreLink x:Name="AMore" Style="{DynamicResource Brand.Style.Button.Link}" Content="Learn more" />
                         </d:CentredRow>
                         <!-- what Learn more opens, in place: read from the left, as every text of several lines -->
@@ -83,8 +83,7 @@
         </Setter>
     </Style>
 
-    <!-- The figure and the links are of two sizes. Each link starts with an empty run at the figure's size, so all of them stand on one
-         base line. -->
+    <!-- what the bar holds opens a window of the app or does something, so each is a small quiet button -->
     <Style x:Key="Brand.Style.BottomBar" TargetType="d:BottomBar">
         <Setter Property="IsTabStop" Value="False" />
         <Setter Property="Focusable" Value="False" />
@@ -92,40 +91,29 @@
             <Setter.Value>
                 <ControlTemplate TargetType="d:BottomBar">
                     <Border Style="{DynamicResource Brand.Style.FooterBar}" Padding="28,8">
-                        <shell:EdgeRow Gap="24" MinHeight="36">
+                        <shell:EdgeRow Gap="8" MinHeight="36">
                             <Grid>
-                                <!-- holds the last figure's room while there is none: as high as the link, with its 2 px above and below
-                                     the words -->
-                                <TextBlock x:Name="AKeep" Visibility="Hidden" Margin="0,2" TextWrapping="Wrap" Style="{DynamicResource Brand.Style.Text.Numeric}" shell:TextScale.FontSize="{DynamicResource Brand.Size.Title}"
-                                           shell:TextScale.LineHeight="{DynamicResource Brand.Line.Title}"><Run x:Name="AKeepNumber" Text="0 " /><Run x:Name="AKeepWords" FontFamily="{DynamicResource Brand.Font.Text}" shell:TextScale.FontSize="{DynamicResource Brand.Size.Secondary}" /></TextBlock>
-                                <Button x:Name="AFigure" Style="{DynamicResource Brand.Style.Button.Link}" MinHeight="{DynamicResource Brand.Size.Control}">
-                                    <TextBlock TextWrapping="Wrap" Style="{DynamicResource Brand.Style.Text.Numeric}" shell:TextScale.FontSize="{DynamicResource Brand.Size.Title}"
-                                               shell:TextScale.LineHeight="{DynamicResource Brand.Line.Title}"><Run x:Name="ANumber" /><Run x:Name="AWords" FontFamily="{DynamicResource Brand.Font.Text}" shell:TextScale.FontSize="{DynamicResource Brand.Size.Secondary}" Foreground="{DynamicResource Brand.AccentText}" TextDecorations="Underline" /></TextBlock>
+                                <!-- holds the last figure's room while there is none: the button's padding and edge round the same words -->
+                                <TextBlock x:Name="AKeep" Visibility="Hidden" Margin="12,4" TextWrapping="Wrap" Typography.NumeralAlignment="Tabular"
+                                           shell:TextScale.FontSize="{DynamicResource Brand.Size.Secondary}"><Run x:Name="AKeepNumber" FontWeight="SemiBold" Text="0 " /><Run x:Name="AKeepWords" /></TextBlock>
+                                <Button x:Name="AFigure" Style="{DynamicResource Brand.Style.Button.Small}" HorizontalAlignment="Left">
+                                    <TextBlock TextWrapping="Wrap" Typography.NumeralAlignment="Tabular"><Run x:Name="ANumber" FontWeight="SemiBold" /><Run x:Name="AWords" /></TextBlock>
                                 </Button>
-                                <!-- 2 above and below the words, as the links have: the bar is one height with it and without -->
-                                <Button x:Name="AAction" Style="{DynamicResource Brand.Style.Button.Subtle}" Padding="8,2" Visibility="Collapsed">
+                                <Button x:Name="AAction" Style="{DynamicResource Brand.Style.Button.Small}" HorizontalAlignment="Left" Visibility="Collapsed">
                                     <StackPanel Orientation="Horizontal">
-                                        <Grid VerticalAlignment="Bottom" shell:TextScale.MinHeight="18">
-                                            <shell:UacShieldMark x:Name="AActionShield" Margin="0,0,8,0" VerticalAlignment="Center" Visibility="Collapsed" />
-                                        </Grid>
-                                        <TextBlock Style="{DynamicResource Brand.Style.Text.Numeric}" shell:TextScale.FontSize="{DynamicResource Brand.Size.Title}"
-                                                   shell:TextScale.LineHeight="{DynamicResource Brand.Line.Title}"><Run Text="&#x200B;" /><Run x:Name="AActionWords" FontFamily="{DynamicResource Brand.Font.Text}" shell:TextScale.FontSize="{DynamicResource Brand.Size.Secondary}" FontWeight="Normal" Foreground="{Binding Foreground, ElementName=AAction}" /></TextBlock>
+                                        <shell:UacShieldMark x:Name="AActionShield" Margin="0,0,8,0" VerticalAlignment="Center" Visibility="Collapsed" />
+                                        <TextBlock x:Name="AActionWords" VerticalAlignment="Center" />
                                     </StackPanel>
                                 </Button>
                             </Grid>
-                            <Button x:Name="ASettings" Style="{DynamicResource Brand.Style.Button.Link}" MinHeight="{DynamicResource Brand.Size.Control}" AutomationProperties.Name="Settings">
+                            <Button x:Name="ASettings" Style="{DynamicResource Brand.Style.Button.Small}" AutomationProperties.Name="Settings">
                                 <StackPanel Orientation="Horizontal">
-                                    <!-- level with the word, which stands low in its line as the figure is bigger -->
-                                    <Grid VerticalAlignment="Bottom" shell:TextScale.MinHeight="22">
-                                        <shell:UacShieldMark x:Name="AShield" Margin="0,0,8,0" VerticalAlignment="Center" Visibility="Collapsed" />
-                                    </Grid>
-                                    <TextBlock Style="{DynamicResource Brand.Style.Text.Numeric}" shell:TextScale.FontSize="{DynamicResource Brand.Size.Title}"
-                                               shell:TextScale.LineHeight="{DynamicResource Brand.Line.Title}"><Run Text="&#x200B;" /><Run Text="Settings" FontFamily="{DynamicResource Brand.Font.Text}" shell:TextScale.FontSize="{DynamicResource Brand.Size.Secondary}" Foreground="{DynamicResource Brand.AccentText}" TextDecorations="Underline" /></TextBlock>
+                                    <shell:UacShieldMark x:Name="AShield" Margin="0,0,8,0" VerticalAlignment="Center" Visibility="Collapsed" />
+                                    <TextBlock Text="Settings" VerticalAlignment="Center" />
                                 </StackPanel>
                             </Button>
-                            <Button x:Name="AAbout" Style="{DynamicResource Brand.Style.Button.Link}" MinHeight="{DynamicResource Brand.Size.Control}" AutomationProperties.Name="About">
-                                <TextBlock Style="{DynamicResource Brand.Style.Text.Numeric}" shell:TextScale.FontSize="{DynamicResource Brand.Size.Title}"
-                                           shell:TextScale.LineHeight="{DynamicResource Brand.Line.Title}"><Run Text="&#x200B;" /><Run Text="About" FontFamily="{DynamicResource Brand.Font.Text}" shell:TextScale.FontSize="{DynamicResource Brand.Size.Secondary}" Foreground="{DynamicResource Brand.AccentText}" TextDecorations="Underline" /></TextBlock>
+                            <Button x:Name="AAbout" Style="{DynamicResource Brand.Style.Button.Small}" AutomationProperties.Name="About">
+                                <TextBlock Text="About" VerticalAlignment="Center" />
                             </Button>
                         </shell:EdgeRow>
                     </Border>

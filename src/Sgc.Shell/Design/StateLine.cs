@@ -57,12 +57,12 @@ public sealed class StateLine : Control
         DependencyProperty.Register(nameof(Status), typeof(string), typeof(StateLine),
             new PropertyMetadata(string.Empty, null, BrandParts.Words));
 
-    /// <summary>The words of a link that puts something right, before "Learn more"; empty for none.</summary>
+    /// <summary>The words of a small button that puts something right, before "Learn more"; empty for none.</summary>
     public static readonly DependencyProperty FixProperty =
         DependencyProperty.Register(nameof(Fix), typeof(string), typeof(StateLine),
             new PropertyMetadata(string.Empty, OnWords, BrandParts.Words));
 
-    /// <summary>What that link does, for a screen reader, where its words do not say it.</summary>
+    /// <summary>What that button does, for a screen reader, where its words do not say it.</summary>
     public static readonly DependencyProperty FixHelpProperty =
         DependencyProperty.Register(nameof(FixHelp), typeof(string), typeof(StateLine),
             new PropertyMetadata(string.Empty, OnWords, BrandParts.Words));
@@ -134,14 +134,14 @@ public sealed class StateLine : Control
         set => SetValue(StatusProperty, value);
     }
 
-    /// <summary>The words of a link that puts something right, before "Learn more"; empty for none.</summary>
+    /// <summary>The words of a small button that puts something right, before "Learn more"; empty for none.</summary>
     public string Fix
     {
         get => (string)GetValue(FixProperty);
         set => SetValue(FixProperty, value);
     }
 
-    /// <summary>What that link does, for a screen reader, where its words do not say it.</summary>
+    /// <summary>What that button does, for a screen reader, where its words do not say it.</summary>
     public string FixHelp
     {
         get => (string)GetValue(FixHelpProperty);
@@ -196,7 +196,7 @@ public sealed class StateLine : Control
         BrandParts.PressOnce(this);
     }
 
-    /// <summary>The link <see cref="Fix"/> was pressed.</summary>
+    /// <summary>The button <see cref="Fix"/> was pressed.</summary>
     public event EventHandler? FixPressed;
 
     /// <summary>"Learn more" was pressed, after the text it opens has come or gone.</summary>
@@ -330,6 +330,8 @@ internal sealed class LearnMoreLink : Button
             if (value == _open) { return; }
             bool? before = _open;
             _open = value;
+            LinkSign.SetKind(this, value is null ? LinkSignKind.None : LinkSignKind.Unfolds);
+            LinkSign.SetOpen(this, value == true);
             if (UIElementAutomationPeer.FromElement(this) is { } peer)
             {
                 peer.RaisePropertyChangedEvent(ExpandCollapsePatternIdentifiers.ExpandCollapseStateProperty,

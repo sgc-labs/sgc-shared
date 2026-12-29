@@ -18,9 +18,9 @@ using System.Windows.Documents;
 namespace Sgc.Shell.Design;
 
 /// <summary>
-/// The bar at the foot of a small window: a figure at the start ("8 connections today"), which is a link to what it counts, and Settings
-/// and About at the end. While there is no figure its words hold the room of the last one, so nothing moves when it comes back. An app
-/// whose work goes on for weeks has its quiet way to stop it there instead (<see cref="Action"/>).
+/// The bar at the foot of a small window, of small quiet buttons: a figure at the start ("8 connections today"), which opens what it
+/// counts, and Settings and About at the end. While there is no figure its words hold the room of the last one, so nothing moves when it
+/// comes back. An app whose work goes on for weeks has its way to stop it there instead (<see cref="Action"/>).
 /// </summary>
 public sealed class BottomBar : Control
 {
@@ -118,7 +118,7 @@ public sealed class BottomBar : Control
     }
 
     private Button? _action;
-    private Run? _actionWords;
+    private TextBlock? _actionWords;
     private UIElement? _actionShield;
     private Button? _figure;
     private Button? _settings;
@@ -161,7 +161,7 @@ public sealed class BottomBar : Control
         _about = GetTemplateChild("AAbout") as Button;
         _shield = GetTemplateChild("AShield") as UIElement;
         _action = GetTemplateChild("AAction") as Button;
-        _actionWords = GetTemplateChild("AActionWords") as Run;
+        _actionWords = GetTemplateChild("AActionWords") as TextBlock;
         _actionShield = GetTemplateChild("AActionShield") as UIElement;
         if (_action is not null) { _action.Click += (_, _) => ActionPressed?.Invoke(this, EventArgs.Empty); }
         if (_figure is not null) { _figure.Click += (_, _) => FigurePressed?.Invoke(this, EventArgs.Empty); }

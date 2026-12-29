@@ -119,6 +119,19 @@ public sealed class NoticeLineTests
     });
 
     [Fact]
+    public void WhatDoesSomethingIsAButtonAndWhatOpensTheBrowserIsALinkWithTheArrow() => Sta.Run(() =>
+    {
+        using Shown shown = new();
+        shown.Notice.Say(new("Something.", Go with { Outside = true }, Leave));
+        Assert.Same(shown.Window.FindResource(WindowRules.LinkStyle), shown.Line.First.Style);
+        Assert.Equal(LinkSignKind.OpensOutside, LinkSign.GetKind(shown.Line.First));
+        Assert.Same(shown.Window.FindResource("Brand.Style.Button.Small"), shown.Line.Second.Style);
+        shown.Notice.Say(new("Something else.", Go, Leave));   // the same button, now for something the app does
+        Assert.Same(shown.Window.FindResource("Brand.Style.Button.Small"), shown.Line.First.Style);
+        Assert.Equal(LinkSignKind.None, LinkSign.GetKind(shown.Line.First));
+    });
+
+    [Fact]
     public void ItIsAsHighWithoutLinksAsWithThem() => Sta.Run(() =>
     {
         using Shown shown = new();

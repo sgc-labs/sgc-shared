@@ -32,6 +32,7 @@ namespace Sgc.Shell;
 /// <para>Restored before the window is shown, if its place is on a current screen. The size is kept in window units at 100% text and
 /// applied once the window is on its screen, so screen scale and text size do not skew it. <see cref="ScreenFollower"/> then keeps it on
 /// screen.</para>
+/// <para>A window opened over another (<see cref="SecondWindow"/>) keeps only its size: it stands over that window each time.</para>
 /// </remarks>
 public static class Placement
 {
@@ -123,7 +124,7 @@ public static class Placement
 
     private static void Restore(Window window)
     {
-        if (GetRemembers(window) is not { } key || Store?.Find(key) is not { } place) { return; }
+        if (GetRemembers(window) is not { } key || Store?.Find(key) is not { } place || SecondWindow.Places(window)) { return; }
         if ((s_testScreens ?? UsableAreaOf)(place.Bounds) is not { } area) { return; }   // the screen it was on is gone: the designed place
         IntPtr handle = new WindowInteropHelper(window).Handle;
         if (!NativeMethods.GetWindowRect(handle, out PixelRect made)) { return; }
@@ -152,6 +153,7 @@ public static class Placement
     /// </summary>
     internal static void PutBack(Window window)
     {
+        if (SecondWindow.PutBack(window)) { return; }
         if (window.WindowState != WindowState.Normal || GetRemembers(window) is not { } key || Store?.Find(key) is not { } place)
         {
             return;
@@ -159,10 +161,21 @@ public static class Placement
         if ((s_testScreens ?? UsableAreaOf)(place.Bounds) is { } area) { ToItsPlace(new WindowInteropHelper(window).Handle, place, area); }
     }
 
+    /// <summary>A window's rectangle, or null when there is no such window.</summary>
+    internal static PixelRect? RectOf(IntPtr handle) => NativeMethods.GetWindowRect(handle, out PixelRect now) ? now : null;
+
+    /// <summary>The size the person gave a window, in its own units at 100% text, or null.</summary>
+    internal static Size? SizeOf(Window window) => GetRemembers(window) is { } key ? Store?.Find(key)?.Size : null;
+
+    /// <summary>
+    /// The usable area of the screen a rectangle is on (a test's made-up one where it has one), or null when it is on none.
+    /// </summary>
+    internal static PixelRect? AreaOf(PixelRect place) => (s_testScreens ?? UsableAreaOf)(place);
+
     /// <summary>
     /// The area made larger by a window's invisible borders: where its own rectangle may be while all a person sees of it is in the area.
     /// </summary>
-    private static PixelRect WithBorders(PixelRect area, HiddenBorder border) =>
+    internal static PixelRect WithBorders(PixelRect area, HiddenBorder border) =>
         new(area.Left - border.Left, area.Top - border.Top, area.Right + border.Right, area.Bottom + border.Bottom);
 
     /// <summary>
