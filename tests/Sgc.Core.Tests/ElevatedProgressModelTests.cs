@@ -275,6 +275,17 @@ public sealed class ElevatedProgressModelTests
         Assert.Equal((reason, null), (m.OnShow, m.Detail));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheRestartThatIsNeededIsOnShowWhole(bool undone)
+    {
+        ElevatedProgressModel m = new();
+        m.End(new ElevatedResult(false, ElevatedRunner.DidNotClose, undone));
+        Assert.Equal((ElevatedRunner.DidNotClose, null), (m.OnShow, m.Detail));
+        Assert.Equal(14, ElevatedProgressModel.Words(m.OnShow));
+    }
+
     [Fact]
     public void AnotherProgramAnsweringThePermissionStepIsShownWholeNeverAsTheCalmLine()
     {

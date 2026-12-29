@@ -143,7 +143,8 @@ public sealed class ElevatedProgressModel
                 Detail = ElevatedReasons.SaysMoreThanItsLine(result.Why) ? Say : null;
                 return;
             }
-            if (Words(Say) <= MostWordsOnShow)
+            // the one longer reason on show whole: a restart is the only way on
+            if (Words(Say) <= MostWordsOnShow || Say == ElevatedRunner.DidNotClose)
             {
                 OnShow = Say;
                 return;

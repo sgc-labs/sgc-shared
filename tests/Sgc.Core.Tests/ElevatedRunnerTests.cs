@@ -193,6 +193,27 @@ public sealed class ElevatedRunnerTests
         Assert.Equal((kept, recorded), (SupportVocabulary.OutcomeOf(r), SupportReport.Say(kept)));
     }
 
+    [Theory]
+    [InlineData("undone", ElevatedRunner.DidNotClose, true)]
+    [InlineData("repairs kept", ElevatedRunner.DidNotClose, false)]
+    [InlineData("undo fails", ElevatedRunner.NotAllPutBack, false)]
+    [InlineData("cannot be undone", ElevatedRunner.CouldNotFinish, false)]
+    public async Task ARestartIsAskedForOnlyWhereEveryChangeWasPutBack(string how, string told, bool undone)
+    {
+        List<string> log = [];
+        ElevatedStep first = Step("One", log, failUndo: how == "undo fails") with
+        {
+            Kept = () => how == "repairs kept",
+            Irreversible = how == "cannot be undone",
+        };
+        ElevatedStep second = new("Two", _ => throw new ElevatedNotClosedException());
+        (ElevatedResult r, _) = await Run(new Fake(_ => [first, second]));
+        Assert.Equal((false, told, undone), (r.Done, r.Reason, r.Undone));
+        if (told != ElevatedRunner.DidNotClose) { return; }
+        Assert.Equal(SupportOutcome.DidNotClose, SupportVocabulary.OutcomeOf(r));
+        Assert.Equal("the program it had to stop did not close, so Windows needs a restart", SupportReport.Say(SupportOutcome.DidNotClose));
+    }
+
     /// <summary>What a step did decides, not what it may do: it is asked once its own undo is over.</summary>
     [Theory]
     [InlineData(false)]

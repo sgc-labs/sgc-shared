@@ -29,6 +29,12 @@ namespace Sgc.Core;
 public sealed record ElevatedStep(string Say, Func<CancellationToken, Task> Do, Func<CancellationToken, Task>? Undo = null,
     bool Irreversible = false, bool Checks = false, Func<bool>? Kept = null, bool GoesOn = false);
 
+/// <summary>
+/// A step's service was told to stop, and its program could not be ended. When everything was put back, the person is told to restart
+/// Windows (<see cref="ElevatedRunner.DidNotClose"/>).
+/// </summary>
+public sealed class ElevatedNotClosedException() : InvalidOperationException("The service's program did not close.");
+
 /// <summary>An operation the elevated helper does (an entry on its allowlist): its name and, for a request, its steps.</summary>
 public interface IElevatedOperation
 {
@@ -84,7 +90,9 @@ public static class ElevatedRunner
         StoppedNotAllPutBack = "It was stopped, and not every change could be put back. Press the same button to try again; "
             + TroubleshootingAdvice,
         CouldNotGoAhead = "It could not go ahead, so nothing was changed. Press the same button to try again; " + TroubleshootingAdvice,
-        CouldNotFinish = "It could not be finished. Press the same button again to finish it.";
+        CouldNotFinish = "It could not be finished. Press the same button again to finish it.",
+        // only once everything was put back (ElevatedNotClosedException)
+        DidNotClose = "The old sharing program did not close. Choose Restart in Windows, then try\u00A0again.";
 
     /// <summary>Does the operation, already found on the allowlist by the request's name, for a request.</summary>
     /// <param name="report">Sends progress to the app; an exception from it (the pipe closed) stops the run.</param>
@@ -120,7 +128,7 @@ public static class ElevatedRunner
         }
 
         int doneCount = 0;
-        bool stopped = false, committed = false, left = false;   // left: a step that goes on has failed
+        bool stopped = false, committed = false, left = false, notClosed = false;   // left: a step that goes on has failed
         ElevatedWhy refusedFor = ElevatedWhy.None;   // only ever a name on the closed list, never text from an exception
         try
         {
@@ -155,6 +163,7 @@ public static class ElevatedRunner
         {
             stopped = !committed && e is OperationCanceledException;   // told to stop, or the pipe closed under a report
             if (e is ElevatedRefusal refusal) { refusedFor = refusal.Why; }
+            notClosed = e is ElevatedNotClosedException;
         }
         bool onlyChecked = steps.Take(doneCount).All(s => s.Checks);   // true as well when it ended before the first step
         bool irreversible = steps.Take(doneCount).Any(s => s.Irreversible);
@@ -175,7 +184,9 @@ public static class ElevatedRunner
                 log.UndoEnded(i + 1, steps.Count, name, SupportVocabulary.ErrorOf(e), Stopwatch.GetElapsedTime(began));
             }
         }
-        if (allBack && steps.Take(doneCount).Any(HasKept))
+        bool kept = allBack && steps.Take(doneCount).Any(HasKept);
+        if (allBack && notClosed) { return new ElevatedResult(false, DidNotClose, Undone: !kept); }
+        if (kept)
         {
             // not all of it: no place with less room may say "nothing was changed"
             return new ElevatedResult(false, stopped ? StoppedButRepairs : PutBackButRepairs, Undone: false);

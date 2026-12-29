@@ -724,7 +724,7 @@ public sealed class ElevatedLauncherTests
             ElevatedLauncher.NotTheHelper, ElevatedLauncher.LostTouch,
             ElevatedRunner.PutBack, ElevatedRunner.PutBackButRepairs, ElevatedRunner.NotAllPutBack, ElevatedRunner.Stopped,
             ElevatedRunner.StoppedButRepairs, ElevatedRunner.StoppedInChecks, ElevatedRunner.StoppedNotAllPutBack,
-            ElevatedRunner.CouldNotGoAhead, ElevatedRunner.CouldNotFinish, ElevatedRunner.NotUnderstood];
+            ElevatedRunner.CouldNotGoAhead, ElevatedRunner.CouldNotFinish, ElevatedRunner.NotUnderstood, ElevatedRunner.DidNotClose];
         foreach (string s in sentences)
         {
             // one plain sentence the app would accept: short, no control characters, no path
@@ -762,6 +762,7 @@ public sealed class ElevatedLauncherTests
         string[] shown = [ElevatedRunner.NotUnderstood, ElevatedRunner.CouldNotGoAhead, ElevatedRunner.PutBack,
             ElevatedRunner.PutBackButRepairs, ElevatedRunner.NotAllPutBack, ElevatedRunner.Stopped, ElevatedRunner.StoppedButRepairs,
             ElevatedRunner.StoppedInChecks, ElevatedRunner.StoppedNotAllPutBack, ElevatedRunner.CouldNotFinish,
+            ElevatedRunner.DidNotClose,
             ElevatedLauncher.NeedsAdministrator, ElevatedLauncher.AdministratorProtection, ElevatedLauncher.NotProtected,
             ElevatedLauncher.NotProtectedButInstalled, ElevatedLauncher.UnsupportedAccount,
             ElevatedLauncher.RefusedAfterApproval, ElevatedLauncher.ApprovedByAnother, ElevatedLauncher.DidNotStart,

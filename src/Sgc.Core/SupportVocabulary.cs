@@ -404,6 +404,9 @@ public enum SupportOutcome
 
     /// <summary>The run was stopped; every change was put back but the repairs a step kept. New at the end.</summary>
     StoppedButRepairs,
+
+    /// <summary>A service's program did not close, and the changes were put back. New at the end.</summary>
+    DidNotClose,
 }
 
 /// <summary>Why the helper did nothing at all (it never ran an operation).</summary>
@@ -636,6 +639,7 @@ public static class SupportVocabulary
             [ElevatedRunner.StoppedInChecks] = SupportOutcome.StoppedInChecks,
             [ElevatedRunner.PutBackButRepairs] = SupportOutcome.PutBackButRepairs,
             [ElevatedRunner.StoppedButRepairs] = SupportOutcome.StoppedButRepairs,
+            [ElevatedRunner.DidNotClose] = SupportOutcome.DidNotClose,
         }.ToFrozenDictionary(StringComparer.Ordinal);
 
     /// <summary>Every sentence a step may have and still be named in the log (for the tests that keep this list whole).</summary>

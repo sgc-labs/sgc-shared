@@ -202,6 +202,7 @@ public static partial class SupportReport
         SupportOutcome.StoppedInChecks => "it was stopped before anything was changed",
         SupportOutcome.PutBackButRepairs => "it did not finish, and everything but repairs was undone",
         SupportOutcome.StoppedButRepairs => "it was stopped, and everything but repairs was undone",
+        SupportOutcome.DidNotClose => "the program it had to stop did not close, so Windows needs a restart",
         _ => "it did not work, for another reason",
     };
 

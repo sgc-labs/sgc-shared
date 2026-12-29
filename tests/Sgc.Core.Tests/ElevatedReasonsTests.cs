@@ -477,10 +477,11 @@ public sealed class ElevatedReasonsTests
     public void EveryFailureSentenceTheRunnerGivesIsAPlainSentenceWithANextStep()
     {
         foreach (string sentence in new[] { ElevatedRunner.PutBack, ElevatedRunner.PutBackButRepairs, ElevatedRunner.NotAllPutBack,
-            ElevatedRunner.StoppedNotAllPutBack, ElevatedRunner.CouldNotGoAhead, ElevatedRunner.CouldNotFinish })
+            ElevatedRunner.StoppedNotAllPutBack, ElevatedRunner.CouldNotGoAhead, ElevatedRunner.CouldNotFinish,
+            ElevatedRunner.DidNotClose })
         {
             Assert.True(ElevatedMessage.IsSentence(sentence), sentence);
-            Assert.Matches("(?i)(try again|press the same button|save a log file)", sentence);   // each tells the person what to do next
+            Assert.Matches("(?i)(try[ \u00A0]again|press the same button|save a log file)", sentence);   // each tells the person what to do next
             foreach (string jargon in new[] { "exception", "service", "elevat" })
             {
                 Assert.DoesNotContain(jargon, sentence, StringComparison.OrdinalIgnoreCase);
