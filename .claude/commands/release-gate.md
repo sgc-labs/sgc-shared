@@ -3,7 +3,7 @@ description: Run the pre-release gate (AGENTS.md section 7) on this repository, 
 argument-hint: [what is being released, e.g. 0.9.0]
 ---
 
-Run the pre-release gate for `$ARGUMENTS` on this repository, exactly as `AGENTS.md` section 7 says (`lib/sgc-shared/AGENTS.md` from an app). Do every step, in order, without asking:
+Run the pre-release gate for `$ARGUMENTS` on this repository, exactly as `AGENTS.md` section 7 says (`lib/sgc-shared/AGENTS.md` from an app). Read `docs/audit/agy-release-audit.md` in the library first. Do every step, in order, without asking:
 
 1. **Verify.** List every change since the last tag (`git log --oneline <last tag>..HEAD`). Check each user-facing one against `DESIGN_SYSTEM.md`, the official documentation and established reference projects. Fix what does not hold, through the normal check and commit.
 2. **Pictures.** Run `tools/Update-AuditScreens.ps1` where the repository has one. For installer pages, run the virtual-machine capture script, and ask the Product Owner only for a screen no script can capture (a UAC prompt). Commit, so the tree is clean.
