@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- SPDX-License-Identifier: GPL-3.0-or-later
+       Copyright (C) 2026 SGC Labs contributors -->
+
+  <!-- An app's icon by the clock. A project of its own, so that only an app with an icon carries the package it stands on. -->
+  <PropertyGroup>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="H.NotifyIcon.Wpf" Version="2.4.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Sgc.Core\Sgc.Core.csproj" />
+    <ProjectReference Include="..\Sgc.Shell\Sgc.Shell.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Sgc.Shell.Tests" />
+  </ItemGroup>
+
+</Project>

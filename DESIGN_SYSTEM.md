@@ -44,7 +44,7 @@ The full set is for 1.0.0. Type stays Segoe UI: a display typeface was tried and
 
 ### 1.2 Window of Opportunity's exceptions
 
-Window of Opportunity has seven exceptions of its own. No other app takes them up, and nothing in the shared library changes for them:
+Window of Opportunity has eight exceptions of its own. No other app takes them up, and nothing in the shared library changes for them:
 
 - a main window with a band, a list on a card and a footer bar, which opens wider than the family's and can be resized, in place of the picture, the statement and the 420 width (§5). It has no signature moment (§9.3);
 - its mark: a tall, tapered cell in greys and amber, not a ring (§7);
@@ -52,7 +52,8 @@ Window of Opportunity has seven exceptions of its own. No other app takes them u
 - art in the main window's band: stars, and the top of its mark. In a wide window also stars beside or below the list, in the dark theme only, and with enough room at both sides one ring and one small ship;
 - the colours of that art: three star tints, the ring's blue, the greys of the ship, and the greys and amber of its mark. They are used in its art and nowhere else;
 - larger text and controls when the window has room for the whole list at that size;
-- tick boxes in Settings where the person picks which of a service's limits the list shows. They are in the service's details: one line for each group, with its limits beside or under it, or only the limits where there are no groups. They are the shared tick box, and take effect at once. The service itself, and any other on/off setting, is a switch.
+- tick boxes in Settings where the person picks which of a service's limits the list shows. They are in the service's details: one line for each group, with its limits beside or under it, or only the limits where there are no groups. They are the shared tick box, and take effect at once. The service itself, and any other on/off setting, is a switch;
+- no badge on its tray icon while all is well (§8): beside a quota a green dot would read as "plenty left". The warning triangle stands for one thing only, a service that needs signing in or connecting again.
 
 The art in the band and around the list never moves, never stands behind words or buttons, is not drawn in high contrast, is not announced by a screen reader, and gives way before any figure or word does.
 
@@ -289,7 +290,7 @@ Only the family's controls, from `Sgc.Shell`. An app that needs one the family l
 
 ## 8. Tray
 
-- **Icon:** the app's tray mark (pixel map for the size and taskbar colour), with the health badge in the bottom-right corner, drawn by the shared `TrayIconPainter`. The badge shows the state's shape. Rebuilt when the taskbar's light or dark setting changes.
+- **Icon:** the app's tray mark (pixel map for the size and taskbar colour), with the health badge in the bottom-right corner, drawn by the shared `TrayIconPainter`. A new app puts it by the clock with `ShellTrayIcon` (`Sgc.Tray`). The badge shows the state's shape. Rebuilt when the taskbar's light or dark setting changes.
 - **Tooltip:** `"<App name> - <state headline>"`, no full stop, no ellipsis. On Windows 11 it is the app's name alone: Windows makes the icon's name from it once and keeps it, so a state would grow old. On Windows 10 a warning's reason follows the headline.
 - **Menu:** `Brand.Style.ContextMenu`. Order: the state, as a line of text (`TrayState`); separator; Open <App> (bold); the one action the state offers (Start or Stop); the app's window of numbers (Connections); Settings; About <App>; separator; Close <App>, or, while something carries on without the app, Close <App> (<what> stays on) ("Close Puddle Jumper (sharing stays on)").
   - One verb turns the same thing on in every state, and one turns it off (Puddle Jumper: "Start sharing" and "Stop sharing"). It is the one that is true of what happens: "Stop" only where it stays off until it is turned on again.

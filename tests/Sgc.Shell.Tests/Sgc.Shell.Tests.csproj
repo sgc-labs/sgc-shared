@@ -25,6 +25,7 @@
   <ItemGroup>
     <ProjectReference Include="$(SgcRoot)tests\Sgc.TestSupport\Sgc.TestSupport.csproj" />
     <ProjectReference Include="..\..\src\Sgc.Shell\Sgc.Shell.csproj" />
+    <ProjectReference Include="..\..\src\Sgc.Tray\Sgc.Tray.csproj" />
   </ItemGroup>
 
 </Project>

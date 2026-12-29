@@ -11,7 +11,7 @@ public sealed class AssetOwnershipRulesTests
 {
     [Fact]
     public void TheSharedLibraryHoldsNoAppsMark() =>
-        AssetOwnershipRules.AssertTheLibraryNamesNoAppsAssets("src/Sgc.Core", "src/Sgc.Shell", "tests/Sgc.Core.Tests",
+        AssetOwnershipRules.AssertTheLibraryNamesNoAppsAssets("src/Sgc.Core", "src/Sgc.Shell", "src/Sgc.Tray", "tests/Sgc.Core.Tests",
             "tests/Sgc.Shell.Tests", "tests/Sgc.TestSupport");
 
     [Theory]

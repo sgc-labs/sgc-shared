@@ -7,6 +7,12 @@ The family's design and architecture decisions, newest first: what was decided, 
 
 ## 29 Dec 2026
 
+**The icon by the clock is a project of its own, `Sgc.Tray`,** on the package H.NotifyIcon.Wpf 2.4.1 (MIT).
+- One copy means one place to mend. An app with an icon of its own keeps that code until it moves to this one.
+- The package is named in that project alone, so a program without an icon, and setup, carry none of it.
+- An app gives the name, the picture, the menu, the card and what a click does.
+- Not taken: our own calls to `Shell_NotifyIcon`. The package has the message window, the popups and the Windows versions already.
+
 **Four code checkers run in the full check** (#323): golangci-lint for Go, zizmor for the workflows, PSScriptAnalyzer for scripts, InspectCode for C# and windows.
 - They were picked by a trial on 105 known faults. InspectCode is the only one that reads windows (XAML).
 - For Go and scripts only findings on changed lines, or about a whole changed file, count: old ones there are mostly harmless. So a fault that a change causes on a line it did not touch is missed.
