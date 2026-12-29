@@ -343,6 +343,8 @@ public sealed partial class SetupWindow : Window
         // the app's own window may be beside it. How the job ended comes first, for a person who comes back to the window
         string name = _facts.AppName + " setup";
         Title = screen.WithoutShape ? name : $"{screen.Page.Headline} - {name}";
+        if (screen.ShowsProgress && before?.Step != screen.Step) { FillPicture(0); }
+        APicture.State = RingOf(screen);
         TellPicture(screen.IsInstalled);
         SetupWords words = _words;
         AHero.Checking = screen.WithoutShape;
@@ -448,7 +450,11 @@ public sealed partial class SetupWindow : Window
     }
 
     /// <param name="percent">0 to 100.</param>
-    public void Progress(int percent) => ABar.Value = Math.Clamp(percent, 0, 100);
+    public void Progress(int percent)
+    {
+        ABar.Value = Math.Clamp(percent, 0, 100);
+        FillPicture(ABar.Value / 100);
+    }
 
     /// <summary>Shown above the progress bar with an ellipsis, as every progress line is, and announced when it is new.</summary>
     public void Step(string step)
