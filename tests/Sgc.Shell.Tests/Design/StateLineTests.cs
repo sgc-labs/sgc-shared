@@ -381,6 +381,7 @@ public sealed class StateLineTests
     {
         char kept = (char)0xA0;
         Assert.Equal($"Your PC is{kept}offline{kept}now", StateLine.Together("Your PC is offline now"));
+        Assert.Equal($"Restart, then{kept}try{kept}again", StateLine.Together($"Restart, then try{kept}again"));
         Assert.Equal($"One{kept}two", StateLine.Together("One two"));
         Assert.Equal("One", StateLine.Together("One"));
         Assert.Equal(string.Empty, StateLine.Together(string.Empty));

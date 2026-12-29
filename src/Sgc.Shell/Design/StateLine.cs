@@ -307,7 +307,7 @@ public sealed class StateLine : Control
         char[] words = line.ToCharArray();
         for (int i = words.Length - 1, kept = 0; i > 0 && kept < 2; i--)
         {
-            if (words[i] == ' ')
+            if (words[i] is ' ' or NoBreak)   // two the sentence itself ties count too
             {
                 words[i] = NoBreak;
                 kept++;
