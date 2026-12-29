@@ -36,11 +36,11 @@
         ProgramHash = '2b219f688bcdd67101040f845e530b22907d39bbf49089b4b5b2afaba7996791'
     }
     'InspectCode' = @{
-        Version = '2026.3.2'
-        Url = 'https://api.nuget.org/v3-flatcontainer/jetbrains.resharper.globaltools/2026.3.2/jetbrains.resharper.globaltools.2026.3.2.nupkg'
+        Version = '2026.3.2.1'
+        Url = 'https://api.nuget.org/v3-flatcontainer/jetbrains.resharper.globaltools/2026.3.2.1/jetbrains.resharper.globaltools.2026.3.2.1.nupkg'
         Algorithm = 'SHA512'
-        Hash = '056c2f6cb07b8b05ca85997f2d51dd5d906eaa205ab078e492f7ae8999e5a667299a201b0ada646447d19287f78e4310738a941f280cec8e89bda12b06062140'
+        Hash = '7053a9cf34b6e1a242fdcde72babffe80b078571be9446a93441e1935f7f60c9661cf8ea66c470ab5c0e96513d8de151499e3f5ebc16b72632bd492b994ebfdc'
         Program = 'tools/net10.0/any/JetBrains.CommandLine.Products.dll'
-        ProgramHash = 'b989514dc22afa4c18a96cf0199a525b5b38b22a8a61e532142205ff874d6972'
+        ProgramHash = '926c1cbaaa06792ea76713fe518d9f8d9f326f1511f97b2857835754611c5895'
     }
 }

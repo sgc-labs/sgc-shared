@@ -14,10 +14,6 @@ Ends with the number of FAIL lines.
 pwsh -NoProfile -File tools\checkers\Invoke-CodeCheckers.ps1 -Repo C:\code\app
 #>
 #Requires -Version 7
-# the rule does not look into functions, and that is where all three are used
-[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'Base')]
-[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'Everything')]
-[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'Folder')]
 param(
     [Parameter(Mandatory)] [string]$Repo,
     [string]$Base = 'refs/remotes/origin/main',
