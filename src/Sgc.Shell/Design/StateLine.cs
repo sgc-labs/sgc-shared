@@ -254,6 +254,8 @@ public sealed class StateLine : Control
     {
         if (Details.Length > 0)
         {
+            // "Show less" is shorter: as wide as before, the link stays where it was pressed
+            if (!IsOpen && _more is not null) { _more.MinWidth = _more.ActualWidth; }
             IsOpen = !IsOpen;
             if (IsOpen && _more is not null)
             {
@@ -286,6 +288,7 @@ public sealed class StateLine : Control
         _more.Content = IsOpen ? ShowLess : LearnMore;
         AutomationProperties.SetName(_more, (IsOpen ? ShowLess : LearnMore) + " about " + About);
         _more.Open = Details.Length == 0 ? null : IsOpen;
+        if (!IsOpen) { _more.ClearValue(MinWidthProperty); }
         _details.Text = Details;
         _details.Visibility = Shown(IsOpen && more);
         bool row = line || fix || more || Checking;

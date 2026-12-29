@@ -93,6 +93,7 @@ public sealed class SecondWindowTests : PlacementTestBase
         Window second = Second("settings");
         _ = WhileOpen(main, second, () =>
         {
+            second.SizeToContent = SizeToContent.Manual;   // the person sizes it, which has WPF stop fitting it to its content
             (second.Width, second.Height) = (520, 460);
             Put(second, 20, 20);
             return 0;

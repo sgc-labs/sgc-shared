@@ -155,8 +155,11 @@ public static class SecondWindow
             new(all.Left + border.Left, all.Top + border.Top, all.Right - border.Right, all.Bottom - border.Bottom);
 
         /// <summary>The usable area of the screen the pointer is on, as WPF's CenterScreen takes it.</summary>
-        private static PixelRect? InUse() =>
-            NativeMethods.GetCursorPos(out PixelPoint at) ? NearestArea(new PixelRect(at.X, at.Y, at.X + 1, at.Y + 1)) : null;
+        private static PixelRect? InUse()
+        {
+            if (!NativeMethods.GetCursorPos(out PixelPoint at)) { at = default; }   // not told: the main screen, which holds 0,0
+            return NearestArea(new PixelRect(at.X, at.Y, at.X + 1, at.Y + 1));
+        }
     }
 
     /// <summary>

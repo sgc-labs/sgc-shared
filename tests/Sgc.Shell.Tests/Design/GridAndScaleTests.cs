@@ -20,8 +20,6 @@ public sealed partial class GridAndScaleTests
     {
         ["Ellipse#AKnob.Margin=6,0,0,0"] = "the switch's knob, centred in the 24 px track's left end ((24 - 12) / 2)",
         ["ContentPresenter#AWords.Margin=0,2,0,0"] = "the switch's words, lined up with the middle of its 24 px track ((24 - 20) / 2)",
-        ["Path#AChevron.Margin=8,2,0,0"] =
-            "the disclosure's chevron: 8 px from its words, 2 px down so it sits on their middle, not their top",
         ["Ellipse#APlate.Margin=6"] = "the info glyph's round plate, inset in its 44 px target",
         ["Ellipse#ARing.Margin=6"] = "the info glyph's focus ring, on the plate's edge",
         ["Rectangle#ARing.Margin=2"] =
