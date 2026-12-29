@@ -20,8 +20,8 @@ public sealed partial class GridAndScaleTests
     {
         ["Ellipse#AKnob.Margin=6,0,0,0"] = "the switch's knob, centred in the 24 px track's left end ((24 - 12) / 2)",
         ["ContentPresenter#AWords.Margin=0,2,0,0"] = "the switch's words, lined up with the middle of its 24 px track ((24 - 20) / 2)",
-        ["Ellipse#APlate.Margin=6"] = "the info glyph's round plate, inset in its 44 px target",
-        ["Ellipse#ARing.Margin=6"] = "the info glyph's focus ring, on the plate's edge",
+        ["Setter.Padding=6"] = "the info glyph's round plate and the ring on its edge, inset in its 44 px target",
+        ["Setter.Padding=2"] = "the same in a card's row, inset in a 32 px target",
         ["Rectangle#ARing.Margin=2"] =
             "the title bar button's keyboard ring, just inside its edge: the buttons beside it leave no room round it",
         ["Border#APlate.Margin=3"] = "the scroll thumb: 6 px drawn in the middle of its 12 px bar ((12 - 6) / 2)",

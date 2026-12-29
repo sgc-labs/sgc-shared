@@ -17,15 +17,14 @@ using Sgc.Core;
 namespace Sgc.Shell.Design;
 
 /// <summary>
-/// What is wrong with a number box, said under it: the problem mark, then the sentence it holds, in <c>Brand.Style.Text.FieldError</c>. In
-/// the box's grid it spans the columns up to the box's, so it ends at the box's right edge. The box has <see cref="InputError"/>.
+/// What is wrong with a number box, said directly under its row: the problem mark, then the sentence it holds, in
+/// <c>Brand.Style.Text.FieldError</c>. It starts where the row's words start. The box has <see cref="InputError"/>.
 /// </summary>
 public sealed class FieldProblem : DockPanel
 {
     /// <summary>Makes one with its mark.</summary>
     public FieldProblem()
     {
-        HorizontalAlignment = HorizontalAlignment.Right;
         StateMark mark = new()
         {
             Level = SummaryLevel.Problem,

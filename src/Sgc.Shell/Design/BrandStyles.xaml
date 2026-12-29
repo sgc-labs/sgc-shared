@@ -78,7 +78,7 @@
         <Setter Property="shell:TextScale.LineHeight" Value="{StaticResource Brand.Line.Secondary}" />
         <Setter Property="Foreground" Value="{DynamicResource Brand.TextSecondary}" />
     </Style>
-    <!-- what is wrong with a number box, said directly under it in a d:FieldProblem; the box has d:InputError.HasError -->
+    <!-- what is wrong with a number box, said directly under its row in a d:FieldProblem; the box has d:InputError.HasError -->
     <Style x:Key="Brand.Style.Text.FieldError" TargetType="TextBlock" BasedOn="{StaticResource Brand.Style.Text.Body}">
         <Setter Property="shell:TextScale.FontSize" Value="{StaticResource Brand.Size.Secondary}" />
         <Setter Property="shell:TextScale.LineHeight" Value="{StaticResource Brand.Line.Secondary}" />
@@ -127,6 +127,19 @@
                 <ControlTemplate>
                     <Grid shell:TextScale.Zoom="True" IsHitTestVisible="False">
                         <Ellipse Margin="4" Stroke="{DynamicResource Brand.Focus}" StrokeThickness="2" SnapsToDevicePixels="True" />
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- the same on the smaller glyph in a card's row -->
+    <Style x:Key="Brand.Style.FocusVisual.Round.InRow">
+        <Setter Property="Control.Template">
+            <Setter.Value>
+                <ControlTemplate>
+                    <Grid shell:TextScale.Zoom="True" IsHitTestVisible="False">
+                        <Ellipse Stroke="{DynamicResource Brand.Focus}" StrokeThickness="2" SnapsToDevicePixels="True" />
                     </Grid>
                 </ControlTemplate>
             </Setter.Value>
@@ -840,6 +853,13 @@
         </Setter>
     </Style>
 
+    <!-- a number in a card's row, before its unit and the row's switch -->
+    <Style x:Key="Brand.Style.NumberBox.InRow" TargetType="TextBox" BasedOn="{StaticResource Brand.Style.TextBox}">
+        <Setter Property="shell:TextScale.MinHeight" Value="32" />
+        <Setter Property="shell:TextScale.Width" Value="96" />
+        <Setter Property="TextAlignment" Value="Right" />
+    </Style>
+
     <!-- ===== progress bar. How far it has gone is information, so both of its edges have 3 to 1 (WCAG 2.2, 1.4.11): the track's end is in
          a control's edge colour, as Border is too faint ===== -->
     <Style x:Key="Brand.Style.ProgressBar" TargetType="ProgressBar">
@@ -1110,13 +1130,14 @@
              press -->
         <Setter Property="shell:TextScale.Width" Value="44" />
         <Setter Property="Height" Value="{Binding Width, RelativeSource={RelativeSource Self}}" />
+        <Setter Property="Padding" Value="6" />
         <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ToggleButton">
                     <Grid Background="Transparent" shell:TextScale.Zoom="True">
-                        <Ellipse x:Name="APlate" Fill="{DynamicResource Brand.Well}" Opacity="0" Margin="6" />
-                        <Ellipse x:Name="ARing" Stroke="{DynamicResource Brand.Ring}" StrokeThickness="0" Margin="6" />
+                        <Ellipse x:Name="APlate" Fill="{DynamicResource Brand.Well}" Opacity="0" Margin="{TemplateBinding Padding}" />
+                        <Ellipse x:Name="ARing" Stroke="{DynamicResource Brand.Ring}" StrokeThickness="0" Margin="{TemplateBinding Padding}" />
                         <!-- outlined at rest, and the same "i" cut out of a solid disc while its note is open -->
                         <Grid x:Name="AIcon" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center">
                             <Path x:Name="AOutline" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.6">
@@ -1169,6 +1190,13 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+    </Style>
+
+    <!-- in a card's row, right after the row's words, as high as the row's text box or switch -->
+    <Style x:Key="Brand.Style.InfoGlyph.InRow" TargetType="ToggleButton" BasedOn="{StaticResource Brand.Style.InfoGlyph}">
+        <Setter Property="FocusVisualStyle" Value="{StaticResource Brand.Style.FocusVisual.Round.InRow}" />
+        <Setter Property="shell:TextScale.Width" Value="32" />
+        <Setter Property="Padding" Value="2" />
     </Style>
 
     <!-- ===== scroll area. The keyboard's ring is inside its edge, as a scroll area usually runs to the edge of its window ===== -->

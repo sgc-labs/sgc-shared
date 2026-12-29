@@ -62,6 +62,9 @@ public static class SecondWindow
         finally { _ = open.Remove(window); }
     }
 
+    /// <summary>Whether one is open.</summary>
+    public static bool IsOpen => s_open is { Count: > 0 };
+
     /// <summary>Brings the open one to the front, or the question that is open over it. False when none is open.</summary>
     public static bool BringForward()
     {

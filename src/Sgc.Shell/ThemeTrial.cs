@@ -28,8 +28,9 @@ public sealed class ThemeTrial : IDisposable
         if (!_over) { AppLook.UseTheme(choice); }
     }
 
-    /// <summary>The choice was saved: the theme shown now stays.</summary>
-    public void Keep() => _kept = AppLook.Theme;
+    /// <summary>A choice was saved: it is the one that stays, whatever is on trial.</summary>
+    /// <param name="choice">The theme as saved.</param>
+    public void Keep(ThemeChoice choice) => _kept = choice;
 
     /// <inheritdoc />
     public void Dispose()
