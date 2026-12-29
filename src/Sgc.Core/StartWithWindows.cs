@@ -16,29 +16,28 @@ using Microsoft.Win32;
 namespace Sgc.Core;
 
 /// <summary>
-/// Whether an app starts at Windows sign-in, as one value in the current user's Run key, so it needs no administrator and affects no other
+/// Starts an app at Windows sign-in with one value in the current user's Run key, so it needs no administrator and affects no other
 /// account.
 /// </summary>
-/// <remarks>
-/// The Startup apps switch in Task Manager and Settings is a binary value of the same name under StartupApproved\Run; an odd first byte
-/// means switched off. <see cref="IsOn"/> treats that as off, so the app never shows a tick Windows ignores, and turning on clears it.
-/// </remarks>
+/// <remarks>The Startup apps switch in Task Manager and Settings is a binary value of the same name under StartupApproved\Run; an odd first
+/// byte means switched off. <see cref="IsOn"/> treats that as off, so the app never shows a tick Windows ignores, and turning on clears
+/// it.</remarks>
 public sealed class StartWithWindows
 {
-    /// <summary>The key Windows reads at sign-in.</summary>
+    /// <summary>Windows reads this key at sign-in.</summary>
     public const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
 
-    /// <summary>The key where Windows' Startup apps switch keeps what the person chose there.</summary>
+    /// <summary>Windows' Startup apps switch keeps what the person chose here.</summary>
     public const string ApprovedKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
 
-    /// <summary>The argument that starts the app hidden in the tray instead of showing its window.</summary>
+    /// <summary>Starts the app hidden in the tray instead of showing its window.</summary>
     public const string TrayArgument = "--tray";
 
     private readonly string _valueName;
     private readonly string _keyPath;
     private readonly string _approvedPath;
 
-    /// <summary>Makes the switch for the app called <paramref name="valueName"/>; the key paths are Windows' own except in tests.</summary>
+    /// <summary>The key paths are Windows' own except in tests.</summary>
     public StartWithWindows(string valueName, string keyPath = RunKeyPath, string approvedKeyPath = ApprovedKeyPath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(valueName);
@@ -47,9 +46,6 @@ public sealed class StartWithWindows
         (_valueName, _keyPath, _approvedPath) = (valueName, keyPath, approvedKeyPath);
     }
 
-    /// <summary>
-    /// The command Windows runs at sign-in for the program at <paramref name="exePath"/>: quoted, then the tray argument.
-    /// </summary>
     public static string CommandFor(string exePath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(exePath);
@@ -67,9 +63,7 @@ public sealed class StartWithWindows
         return !(approved?.GetValue(_valueName) is byte[] { Length: > 0 } flags && (flags[0] & 1) == 1);
     }
 
-    /// <summary>
-    /// Turns it on for <paramref name="exePath"/>, or off. Both clear Windows' own off switch, so an old one does not outlive the app.
-    /// </summary>
+    /// <summary>On and off both clear Windows' own off switch, so an old one does not outlive the app.</summary>
     public void Set(bool on, string exePath)
     {
         if (on)
@@ -90,10 +84,9 @@ public sealed class StartWithWindows
     }
 
     /// <summary>
-    /// Removes the Run value <paramref name="valueName"/> from every account loaded under <paramref name="users"/> (HKEY_USERS: the
-    /// accounts signed in now), but only where it starts the program at <paramref name="exePath"/>, comparing the quoted path at its start
-    /// as full paths, ignoring case. For uninstalling an app that runs as the system, which has no account of its own to clear. Accounts
-    /// whose keys cannot be opened are skipped, and no registry link is followed. Never throws.
+    /// Removes the Run value from every account loaded under <paramref name="users"/> (HKEY_USERS: the accounts signed in now), but only
+    /// where it starts the program at <paramref name="exePath"/>. For an uninstall that runs as the system, which has no account of its own
+    /// to clear. Accounts whose keys cannot be opened are skipped, and no registry link is followed. Never throws.
     /// </summary>
     /// <returns>The number of accounts the value was removed from.</returns>
     public static int RemoveFromLoadedAccounts(string valueName, string exePath, RegistryKey users, string keyPath = RunKeyPath,
@@ -127,8 +120,7 @@ public sealed class StartWithWindows
     }
 
     /// <summary>
-    /// As <see cref="RemoveFromLoadedAccounts"/>, for the one account this process runs as: for a removal that runs with the person's own
-    /// rights. <paramref name="log"/> is told what it did or could not do. Never throws.
+    /// The same for the account this process runs as, for a removal that runs with the person's own rights. Never throws.
     /// </summary>
     public static void RemoveFromThisAccount(string valueName, string exePath, Action<string> log)
     {
@@ -144,7 +136,7 @@ public sealed class StartWithWindows
         }
     }
 
-    /// <summary>The same for one account under <paramref name="users"/>, so that the tests can give their own.</summary>
+    /// <summary>The same for one account under <paramref name="users"/>, for the tests.</summary>
     internal static void RemoveFromAccount(string valueName, string exePath, Action<string> log, RegistryKey users,
         string account, string keyPath = RunKeyPath)
     {
@@ -160,9 +152,7 @@ public sealed class StartWithWindows
         }
     }
 
-    /// <summary>
-    /// Removes the value from one account's keys, and Windows' switch for it. False when it is not there or starts another program.
-    /// </summary>
+    /// <summary>Removes Windows' switch for it too. False when the value is not there or starts another program.</summary>
     private static bool RemoveFrom(RegistryKey users, string account, string valueName, string target,
         string keyPath, string approvedKeyPath)
     {
@@ -179,15 +169,10 @@ public sealed class StartWithWindows
         return true;
     }
 
-    /// <summary>
-    /// The length of the value Windows' Startup apps switch writes: a flag byte, three bytes, then the time it was switched (eight bytes).
-    /// </summary>
+    /// <summary>What Windows' Startup apps switch writes: a flag byte, three bytes, then the time it was switched (eight bytes).</summary>
     private const int SwitchLength = 12;
 
-    /// <summary>
-    /// True when the value is what Windows' Startup apps switch writes (binary, <see cref="SwitchLength"/> bytes): anything else of that
-    /// name is not touched.
-    /// </summary>
+    /// <summary>Anything else of that name is not touched.</summary>
     private static bool IsWindowsSwitch(RegistryKey? approved, string valueName)
     {
         if (approved is null) { return false; }
@@ -200,8 +185,7 @@ public sealed class StartWithWindows
     }
 
     /// <summary>
-    /// True when <paramref name="command"/> starts with the quoted full path <paramref name="target"/>, as <see cref="CommandFor"/> writes
-    /// it.
+    /// True when the command starts with the quoted full path <paramref name="target"/>, as <see cref="CommandFor"/> writes it.
     /// </summary>
     private static bool StartsProgram(string? command, string target)
     {
@@ -212,8 +196,8 @@ public sealed class StartWithWindows
     }
 
     /// <summary>
-    /// If it is on, points it at the program now running, so an update or a move does not leave it starting nothing. Only a program called
-    /// <paramref name="programName"/> counts: a copy run through another host (such as dotnet.exe) is left alone.
+    /// If it is on, points it at the program now running, so an update or a move does not leave it starting nothing. A copy run through
+    /// another host than <paramref name="programName"/> (such as dotnet.exe) is left alone.
     /// </summary>
     public void Refresh(string exePath, string programName)
     {

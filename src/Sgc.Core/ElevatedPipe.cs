@@ -18,16 +18,15 @@ using System.Text;
 namespace Sgc.Core;
 
 /// <summary>
-/// Pipe between an app and its elevated helper (docs/elevated-helper.md). The app creates it: one instance, a GUID name, and an ACL set at
-/// creation so only the starting user and SYSTEM can connect, never the network. Lines are read with a limit so a misbehaving helper cannot
-/// make the app read forever.
+/// The pipe between an app and its elevated helper (docs/elevated-helper.md). The app creates it: one instance, a GUID name, and an ACL set
+/// at creation so only the starting user and SYSTEM can connect, never the network. Lines are read with a limit, so a misbehaving helper
+/// cannot make the app read for ever.
 /// </summary>
 public static class ElevatedPipe
 {
-    /// <summary>A new pipe name: a GUID in the form 32 hex digits.</summary>
+    /// <summary>A GUID in the form 32 hex digits.</summary>
     public static string NewName() => Guid.NewGuid().ToString("N");
 
-    /// <summary>The pipe, ready for the helper to connect to. Only the current user and SYSTEM may open it; one instance only.</summary>
     /// <exception cref="ArgumentException">The name is not a GUID in the form 32 hex digits.</exception>
     /// <exception cref="IOException">A pipe of that name already exists (Windows may report this as
     /// <see cref="UnauthorizedAccessException"/>).</exception>
@@ -58,7 +57,6 @@ public static class ElevatedPipe
             System.Security.Principal.TokenImpersonationLevel.Anonymous);
     }
 
-    /// <summary>Writes one line (a message from <see cref="ElevatedMessage"/>) and a newline.</summary>
     public static async Task WriteLineAsync(Stream stream, string line, CancellationToken cancel)
     {
         ArgumentNullException.ThrowIfNull(stream);
@@ -69,9 +67,7 @@ public static class ElevatedPipe
         await stream.FlushAsync(cancel).ConfigureAwait(false);
     }
 
-    /// <summary>
-    /// Reads one line. Null when the other end closed before sending a whole line.
-    /// </summary>
+    /// <summary>Null when the other end closed before sending a whole line.</summary>
     /// <exception cref="InvalidDataException">The line is over 64 KB.</exception>
     public static async Task<string?> ReadLineAsync(Stream stream, CancellationToken cancel)
     {

@@ -15,34 +15,29 @@ using System.Diagnostics;
 namespace Sgc.Core;
 
 /// <summary>
-/// Opens a web page, a Settings page or a file for an app's buttons as the signed-in person, through <see cref="UnelevatedShell.Open"/>. An
-/// app normally runs without administrator rights, but a copy that could not start again without them carries on with them, and a browser
-/// or an editor it started itself would have them too. "The signed-in person" is whoever the desktop belongs to when this copy has
-/// administrator rights; without them, whoever runs it.
+/// Opens a web page, a Settings page or a file for an app's buttons as the signed-in person (<see cref="UnelevatedShell.Open"/>). An app
+/// normally runs without administrator rights, but a copy that could not start again without them carries on with them, and a browser it
+/// started itself would have them too. With them, the signed-in person is whoever the desktop belongs to; without, whoever runs this
+/// copy.
 /// <para><see cref="Start(ProcessStartInfo)"/> has the shape of <see cref="Process.Start(ProcessStartInfo)"/>, so a window takes it where a
-/// test gives a stand-in. It is always the shell's ordinary open. A start with any other setting changed is refused
-/// (<see cref="NotAsAsked"/>), a verb even when it is "open". The environment is not looked at: variables set on the start are not carried.
-/// A program opens in its own folder, so a file given to it as an argument is given by its full path.</para>
-/// <para>What is opened is named in full: an address with its scheme or a full path the app itself holds, never text from a file, the
-/// network or a person. Arguments are quoted for a program that reads its command line as C programs do
-/// (<see cref="UnelevatedShell.CommandLine"/>), so only a program by its full path is given any, and one that reads its line another way
-/// (<c>cmd.exe</c>, a script host) must be given none that is not the app's own. Each app lists every place it starts a program in a test
-/// (<c>Sgc.TestSupport.ProgramStarts</c>).</para>
+/// test gives a stand-in. It is always the shell's ordinary open: a start with any other setting changed is refused, a verb even when it is
+/// "open". The environment is not looked at: variables set on the start are not carried. A program opens in its own folder, so a file given
+/// to it as an argument is given by its full path.</para>
+/// <para>Pass only an address with its scheme or a full path the app itself holds, never text from a file, the network or a person. Never
+/// give <c>cmd.exe</c> or a script host an argument that is not the app's own (<see cref="UnelevatedShell.CommandLine"/>). Each app lists
+/// every place it starts a program in a test (<c>Sgc.TestSupport.ProgramStarts</c>).</para>
 /// </summary>
 public static class AsThePerson
 {
     /// <summary>
-    /// Opens <see cref="ProcessStartInfo.FileName"/> with its arguments and returns null, because a shell start gives no process. One not
-    /// answered in time (<see cref="ShellStartOutcome.TimedOut"/>) counts as opened, since it may still open. It blocks for up to
-    /// <see cref="UnelevatedShell.Wait"/>, so a window that must not stop meanwhile calls it from another thread.
+    /// Returns null, because a shell start gives no process. One not answered in time counts as opened, since it may still open. It blocks
+    /// for up to <see cref="UnelevatedShell.Wait"/>, so a window that must not stop meanwhile calls it from another thread.
     /// </summary>
-    /// <exception cref="InvalidOperationException"> The shell could not open it, and nothing was started; or the start has an argument no
-    /// command line can carry, or is one <see cref="NotAsAsked"/> refuses. </exception>
+    /// <exception cref="InvalidOperationException">Nothing was started: the shell could not open it, an argument has something no command
+    /// line can carry, or <see cref="NotAsAsked"/> refuses it.</exception>
     public static Process? Start(ProcessStartInfo info) => Start(info, UnelevatedShell.Open);
 
-    /// <summary>
-    /// The start with the shell given, for the tests: <paramref name="open"/> is <see cref="UnelevatedShell.Open"/> in the app.
-    /// </summary>
+    /// <param name="open">For the tests; <see cref="UnelevatedShell.Open"/> in the app.</param>
     internal static Process? Start(ProcessStartInfo info, Func<string, string, ShellStartResult> open)
     {
         ArgumentNullException.ThrowIfNull(info);
@@ -58,13 +53,9 @@ public static class AsThePerson
     }
 
     /// <summary>
-    /// Why <paramref name="info"/> cannot be opened as it asks, or null when it can. For a log, never shown to a person, and for an app's
-    /// tests, since it opens nothing. Refused: nothing to open; both <see cref="ProcessStartInfo.Arguments"/> and
-    /// <see cref="ProcessStartInfo.ArgumentList"/>; a null character, or a null argument; with
-    /// <see cref="ProcessStartInfo.UseShellExecute"/> off, anything but a program by its full path ending in ".exe"; with it on, a name
-    /// that is neither a full path nor an address with its scheme, and an address with a space, a quotation mark or a control character in
-    /// it; arguments for anything but a program by its full path ending in ".exe"; and every other setting that is not as a new
-    /// <see cref="ProcessStartInfo"/> has it, but for the environment, which is not looked at.
+    /// Why this start is refused, or null; for a log and an app's tests, never shown to a person. Only a full path or an address with its
+    /// scheme is opened, only a program by its full path ending in ".exe" is given arguments or started without the shell, and no other
+    /// setting may differ from a new <see cref="ProcessStartInfo"/>, but for the environment, which is not looked at.
     /// </summary>
     public static string? NotAsAsked(ProcessStartInfo info)
     {
@@ -91,14 +82,14 @@ public static class AsThePerson
         {
             return "Nothing was opened: a program started without the shell is named by its full path, ending in .exe.";
         }
-        // A shorter path is looked for from the starting program's folder: this app's without administrator rights, the desktop shell's
-        // with them.
+        // a shorter path is looked for from the starting program's folder: this app's without administrator rights, the desktop shell's
+        // with them
         if (info.UseShellExecute && !full && !HasScheme(name))
         {
             return "Nothing was opened: what the shell opens is named in full, by its full path or as an address with its scheme.";
         }
-        // An address has none of these (RFC 3986, section 2), and one that did could end early on the command line of the program that
-        // opens it.
+        // an address has none of these (RFC 3986, section 2), and one that did could end early on the command line of the program that
+        // opens it
         if (!full && name.Any(c => c == '"' || char.IsWhiteSpace(c) || char.IsControl(c)))
         {
             return "Nothing was opened: the address has a space, a quotation mark or a control character in it.";
@@ -143,10 +134,10 @@ public static class AsThePerson
     }
 
     /// <summary>
-    /// Whether the full path <paramref name="name"/> names a program: a file whose name ends in ".exe". Windows drops the spaces and full
-    /// stops a name ends with, except after <c>\\?\</c>; <c>\??\</c> is held to the same here. The one colon it may have is a drive's,
-    /// before a separator: a stream inside a file ("notes.txt:tool.exe") or a drive with no folder ("\\?\C:tool.exe") is not taken for a
-    /// program, nor is a device prefix written with forward slashes ("//?/C:/tool.exe").
+    /// A full path whose file name ends in ".exe". Windows drops the spaces and full stops a name ends with, except after <c>\\?\</c>;
+    /// <c>\??\</c> is held to the same here. The one colon it may have is a drive's, before a separator: a stream inside a file
+    /// ("notes.txt:tool.exe") or a drive with no folder ("\\?\C:tool.exe") is not taken for a program, nor is a device prefix written with
+    /// forward slashes ("//?/C:/tool.exe").
     /// </summary>
     private static bool IsProgram(string name)
     {
@@ -160,9 +151,8 @@ public static class AsThePerson
     }
 
     /// <summary>
-    /// Whether <paramref name="name"/> begins as an address does (RFC 3986, section 3.1): a letter, then letters, digits, "+" or "-", then
-    /// a colon. One letter before the colon is a drive; and a full stop, which the RFC allows, is left out, since "notes.txt:stream" and
-    /// "www.example.org:8080" are not addresses.
+    /// A letter, then letters, digits, "+" or "-", then a colon (RFC 3986, section 3.1). One letter before the colon is a drive; and a full
+    /// stop, which the RFC allows, is left out, since "notes.txt:stream" and "www.example.org:8080" are not addresses.
     /// </summary>
     private static bool HasScheme(string name)
     {

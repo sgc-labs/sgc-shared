@@ -16,47 +16,45 @@ using System.IO.Pipes;
 namespace Sgc.Core;
 
 /// <summary>
-/// The elevated helper's whole job, apart from starting up (docs/elevated-helper.md): read one request from the pipe the app made, check it
-/// is the operation it was started for and is on its allowlist, run it with <see cref="ElevatedRunner"/>, write the result, and return an
-/// exit code.
+/// The elevated helper's whole job, apart from starting up (docs/elevated-helper.md): read one request from the pipe the app made, check
+/// that it is the operation the helper was started for and is on its allowlist, run it with <see cref="ElevatedRunner"/>, write the result,
+/// and return an exit code.
 /// </summary>
 public static class ElevatedHost
 {
-    /// <summary>Exit codes: the operation worked.</summary>
+    /// <summary>Exit code: the operation worked.</summary>
     public const int Worked = 0;
 
-    /// <summary>Exit codes: it did not work (the result line says whether everything was put back).</summary>
+    /// <summary>Exit code: it did not work (the result line says whether everything was put back).</summary>
     public const int Failed = 1;
 
-    /// <summary>Exit codes: the request was refused before anything was done, or the pipe never carried one.</summary>
+    /// <summary>Exit code: the request was refused before anything was done, or the pipe never carried one.</summary>
     public const int Refused = 2;
 
     /// <summary>
-    /// Another administrator's account approved the prompt, so Windows would not let the helper open the pipe. Not 3, which is the
-    /// launcher's own (src\Sgc.Launcher, cannotStart).
+    /// Exit code: another administrator's account approved the prompt, so Windows would not let the helper open the pipe. Not 3, which is
+    /// the launcher's own (src\Sgc.Launcher, cannotStart).
     /// </summary>
     public const int AnotherAccount = 4;
 
-    /// <summary>Exit codes: a file of the install is in use, and nothing was begun.</summary>
+    /// <summary>Exit code: a file of the install is in use, and nothing was begun.</summary>
     public const int FilesInUse = 5;
 
     private static readonly TimeSpan ConnectWithin = TimeSpan.FromSeconds(10);
 
     /// <summary>
-    /// How long the app has to send its request, and to take each message: one that does neither must not keep an elevated process waiting.
+    /// For the app to send its request, and to take each message: one that does neither must not keep an elevated process waiting.
     /// </summary>
     public static readonly TimeSpan TalkWithin = TimeSpan.FromSeconds(30);
 
-    /// <summary>
-    /// Runs the helper's one operation over the pipe. <paramref name="cancel"/> is cancelled when the helper is told to stop.
-    /// </summary>
+    /// <summary>Runs the helper's one operation over the pipe.</summary>
     /// <param name="pipeName">From <see cref="ElevatedPipe.NewName"/>.</param>
-    /// <param name="operations">The allowlist of operations, by name.</param>
+    /// <param name="operations">The allowlist, by name.</param>
     /// <param name="expectedOp">The operation named on the command line; a request for any other is refused.</param>
     /// <param name="rule">Who may have made the pipe, and the one account a request may name.</param>
-    /// <param name="log">The support log, or null.</param>
-    /// <param name="busy">True when another helper holds the <see cref="HelperLock"/>: the request is answered with
-    /// <see cref="ElevatedWhy.Busy"/>, and nothing is done.</param>
+    /// <param name="cancel">Cancelled when the helper is told to stop.</param>
+    /// <param name="busy">Another helper holds the <see cref="HelperLock"/>: the answer is <see cref="ElevatedWhy.Busy"/>, and nothing is
+    /// done.</param>
     public static Task<int> RunAsync(string pipeName, IReadOnlyDictionary<string, IElevatedOperation> operations, string expectedOp,
         IElevatedPeerRule rule, CancellationToken cancel, ISupportLog? log = null, bool busy = false) =>
         RunAsync(pipeName, operations, expectedOp, rule, TalkWithin, cancel, log, busy);
@@ -131,7 +129,8 @@ public static class ElevatedHost
         }
         catch (Exception e) when (e is IOException or InvalidDataException or OperationCanceledException or ObjectDisposedException)
         {
-            // The pipe closed, sent too much, or was not read. A run that had a result keeps it: its changes are made, and the app is gone.
+            // the pipe closed, carried too much, or was not read; a run that had a result keeps it: its changes are made, and the app is
+            // gone
             if (result is null)
             {
                 if (started) { log.RunEnded(SupportOutcome.Other, Refused, took.Elapsed); }
@@ -159,10 +158,9 @@ public static class ElevatedHost
         TryParseArgs(args, out pipeName, out operation, out bool keepSupportLog) && keepSupportLog;
 
     /// <summary>
-    /// The same, followed by <c>--support-log off</c> (<see cref="SupportLogOption.Name"/>) only when the app forbids the helper's support
-    /// log. No other argument is accepted.
+    /// The same, followed by <see cref="SupportLogOption.Name"/> and "off" only when the app forbids the helper's support log. No other
+    /// argument is accepted.
     /// </summary>
-    /// <param name="keepSupportLog">False when <c>--support-log off</c> is given.</param>
     public static bool TryParseArgs(string[] args, out string pipeName, out string operation, out bool keepSupportLog)
     {
         keepSupportLog = true;
@@ -188,9 +186,7 @@ public static class ElevatedHost
     private static Task Say(Stream pipe, ElevatedResult result, TimeSpan within, CancellationToken cancel) =>
         Say(pipe, ElevatedMessage.ToLine(result), within, cancel);
 
-    /// <summary>
-    /// Writes one line within <see cref="TalkWithin"/>: an app that stops reading is the same as one that closed the pipe.
-    /// </summary>
+    /// <summary>An app that stops reading for <see cref="TalkWithin"/> is the same as one that closed the pipe.</summary>
     private static async Task Say(Stream pipe, string line, TimeSpan within, CancellationToken cancel)
     {
         using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(cancel);

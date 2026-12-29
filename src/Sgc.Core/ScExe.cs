@@ -19,16 +19,13 @@ using System.Text;
 namespace Sgc.Core;
 
 /// <summary>
-/// What sc.exe said: its exit code (0 for success) and what it printed. Both must agree: a program that ends sc.exe early chooses its exit
+/// What sc.exe answered. Its exit code (0 for success) and what it printed must agree: a program that ends sc.exe early chooses its exit
 /// code, but sc.exe has then printed nothing, or not the number.
 /// </summary>
-/// <param name="ExitCode">The exit code.</param>
-/// <param name="Output">Standard output.</param>
 public sealed record ScResult(int ExitCode, string Output)
 {
     /// <summary>
-    /// True when sc.exe ended with 0, printed something (it always does), and printed no failure number on any of its own <c>[SC]</c>
-    /// lines.
+    /// It ended with 0, printed something (it always does), and printed no failure number on any of its own <c>[SC]</c> lines.
     /// </summary>
     public bool Ok => ExitCode == 0 && !string.IsNullOrWhiteSpace(Output) && !FailureNumbers(Output).Any(n => n.OnScLine);
 
@@ -45,8 +42,7 @@ public sealed record ScResult(int ExitCode, string Output)
     }
 
     /// <summary>
-    /// Each number in the text written as sc.exe writes a failure, and whether its line is one of sc.exe's own (it starts with
-    /// <c>[SC]</c>).
+    /// Each number written as sc.exe writes a failure, and whether its line is one of sc.exe's own (it starts with <c>[SC]</c>).
     /// </summary>
     private static IEnumerable<(string Number, bool OnScLine)> FailureNumbers(string text)
     {
@@ -75,21 +71,19 @@ public sealed record ScResult(int ExitCode, string Output)
     }
 }
 
-/// <summary>Runs sc.exe, so the setup can be tested with one that does not touch the PC.</summary>
+/// <summary>Lets the setup be tested without touching the PC.</summary>
 public interface IScRunner
 {
-    /// <summary>Runs sc.exe with these arguments.</summary>
     Task<ScResult> RunAsync(IReadOnlyList<string> args, CancellationToken cancel);
 }
 
 /// <summary>
-/// The real sc.exe: System32's, by full path (never one found through PATH), no window, output read in full, 15 seconds at most.
+/// System32's sc.exe, by full path (never one found through PATH), with no window, output read in full, 15 seconds at most.
 /// </summary>
 public sealed class ScExe : IScRunner
 {
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(15);
 
-    /// <inheritdoc />
     public async Task<ScResult> RunAsync(IReadOnlyList<string> args, CancellationToken cancel)
     {
         ArgumentNullException.ThrowIfNull(args);
@@ -131,14 +125,11 @@ public sealed class ScExe : IScRunner
     }
 
     /// <summary>
-    /// The PC's OEM code page, which sc.exe writes in when its output goes to a pipe, whatever the console code page (also after <c>chcp
-    /// 65001</c>).
+    /// What sc.exe writes in when its output goes to a pipe, whatever the console code page (also after <c>chcp 65001</c>).
     /// </summary>
     internal static int OemCodePage => (int)NativeMethods.GetOEMCP();
 
-    /// <summary>
-    /// The encoding for a code page, from the code pages .NET carries; plain ASCII if there is none, which keeps the digits and the colon.
-    /// </summary>
+    /// <summary>Plain ASCII when .NET does not carry the code page, which keeps the digits and the colon.</summary>
     internal static Encoding OutputEncoding(int codePage)
     {
         try
@@ -151,7 +142,6 @@ public sealed class ScExe : IScRunner
         }
     }
 
-    /// <summary>What sc.exe's bytes say, read in this code page.</summary>
     internal static string Decode(ReadOnlySpan<byte> bytes, int codePage) => OutputEncoding(codePage).GetString(bytes);
 
     /// <summary>

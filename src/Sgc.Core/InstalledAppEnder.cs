@@ -30,60 +30,52 @@ public interface IInstalledAppEnder
     int EndRunning(string appPath, TimeSpan limit);
 }
 
-/// <summary>A process this run holds open. It is one handle, so what was looked at is what is ended.</summary>
+/// <summary>One open handle, so what was looked at is what is ended.</summary>
 public interface IOpenedProcess : IDisposable
 {
-    /// <summary>
-    /// The full path of the program file this process runs (asked of the open handle), or null when Windows does not say.
-    /// </summary>
+    /// <summary>The full path of the program file, asked of the open handle; null when Windows does not say.</summary>
     string? ImagePath { get; }
 
     /// <summary>
-    /// True when the process runs in the same Windows session as this one, where the app's close signal reaches it
-    /// (<see cref="AppCloseSignal"/>).
+    /// In the same Windows session as this process, where the app's close signal reaches it (<see cref="AppCloseSignal"/>).
     /// </summary>
     bool InThisSession { get; }
 
-    /// <summary>Ends the process at once, through the open handle. True when Windows accepted that.</summary>
+    /// <summary>Ends the process at once. True when Windows accepted that.</summary>
     bool Terminate();
 
-    /// <summary>Waits for the process to be gone, for at most <paramref name="span"/>. True when it is gone.</summary>
+    /// <summary>True when the process is gone within <paramref name="span"/>.</summary>
     bool WaitForExit(TimeSpan span);
 }
 
-/// <summary>The processes of this PC (replaceable in tests).</summary>
+/// <summary>The processes of this PC.</summary>
 public interface IProcessTable
 {
     /// <summary>
-    /// Ids of processes in any session whose program file is named <paramref name="imageName"/> (no extension). Only a guess: each process
-    /// is checked through its own handle.
+    /// The ids of processes in any session whose program file has this name (no extension). Only a guess: each process is checked
+    /// through its own handle.
     /// </summary>
     IReadOnlyList<int> IdsNamed(string imageName);
 
-    /// <summary>Opens the process with this id for looking at and ending it, or null when it is gone or may not be opened.</summary>
+    /// <summary>Opens the process for looking at and ending it; null when it is gone or may not be opened.</summary>
     IOpenedProcess? Open(int id);
 }
 
-/// <summary>Asks the app's copy in this Windows session to close itself, as Close in its tray menu does (replaceable in tests).</summary>
+/// <summary>Asks the app's copy in this Windows session to close itself, as Close in its tray menu does.</summary>
 public interface IAppCloseSignal
 {
-    /// <summary>
-    /// Sends the request. Returns what withdraws it again once disposed, or null when no copy in this session listens for it.
-    /// </summary>
+    /// <summary>Returns what withdraws the request once disposed, or null when no copy in this session listens for it.</summary>
     IDisposable? Send();
 }
 
 /// <summary>
-/// The family's close request, by the app's one-copy name (<c>Sgc.Shell.SingleInstance</c>): a named event the app's first copy listens on
-/// and answers by closing as Close in its tray menu does. Only this session is reached, since each has its own <c>Local\</c> names, and
-/// only a process that may already end the app may set it.
+/// The family's close request: a named event the app's first copy (<c>Sgc.Shell.SingleInstance</c>) listens on. Only this session is
+/// reached, since each has its own <c>Local\</c> names, and only a process that may already end the app may set it.
 /// </summary>
 public sealed class AppCloseSignal(string oneCopyName) : IAppCloseSignal
 {
-    /// <summary>The event's full name for the app whose one-copy lock is named <paramref name="oneCopyName"/>.</summary>
     public static string EventName(string oneCopyName) => @"Local\" + oneCopyName + ".Close";
 
-    /// <inheritdoc />
     public IDisposable? Send()
     {
         if (string.IsNullOrEmpty(oneCopyName) || !EventWaitHandle.TryOpenExisting(EventName(oneCopyName), out EventWaitHandle? signal))
@@ -116,24 +108,22 @@ public sealed class AppCloseSignal(string oneCopyName) : IAppCloseSignal
 
 /// <summary>
 /// Ends the installed app's open copies, which would keep running without their files. Setup calls it just before the app's package runs,
-/// and a quiet Windows Installer removal for what is left. Only processes whose full image path equals <c>appPath</c> are ended, in any
-/// case (Windows may report a short 8.3 name for a part of it). The path is read from the process's own handle and that handle ends it, so
-/// a reused process id is never ended.
+/// and a quiet Windows Installer removal for what is left. Only processes whose full image path equals <c>appPath</c> are ended (Windows
+/// may report a short 8.3 name for a part of it). The path is read from the process's own handle and that handle ends it, so a reused
+/// process id is never ended.
 /// <para>Given the app's close signal, it first asks the copy in this session to close, so its tray icon goes with it, and waits up to
-/// <c>closeWait</c>. Restart Manager does the same (learn.microsoft.com/windows/win32/rstmgr/guidelines-for-applications). The signal does
-/// not reach a copy in another session, so that one is ended at once. All work is bounded by the limit and nothing it meets fails the
-/// job.</para>
+/// <c>closeWait</c>, as Restart Manager does (learn.microsoft.com/windows/win32/rstmgr/guidelines-for-applications). The signal does not
+/// reach another session, so a copy there is ended at once. All work is bounded by the limit, and nothing it meets fails the job.</para>
 /// </summary>
 public sealed class InstalledAppEnder(IProcessTable processes, Func<TimeSpan>? elapsed = null, IAppCloseSignal? closeSignal = null,
     TimeSpan? closeWait = null) : IInstalledAppEnder
 {
-    /// <summary>How long a copy asked to close is given before it is ended, unless another time is given.</summary>
+    /// <summary>For a copy asked to close, before it is ended.</summary>
     public static readonly TimeSpan CloseWait = TimeSpan.FromSeconds(3);
 
     private readonly Func<TimeSpan> _elapsed = elapsed ?? StopwatchClock();
     private readonly TimeSpan _closeWait = closeWait ?? CloseWait;
 
-    /// <inheritdoc />
     public int EndRunning(string appPath, TimeSpan limit)
     {
         int ended = 0;
@@ -260,7 +250,6 @@ public sealed class InstalledAppEnder(IProcessTable processes, Func<TimeSpan>? e
     }
 }
 
-/// <summary>The real processes of this PC.</summary>
 public sealed class WindowsProcessTable : IProcessTable
 {
     private const uint Terminate = 0x0001;
@@ -268,7 +257,6 @@ public sealed class WindowsProcessTable : IProcessTable
     private const uint QueryLimitedInformation = 0x1000;
     private const int MostPath = 32768;
 
-    /// <inheritdoc />
     public IReadOnlyList<int> IdsNamed(string imageName)
     {
         List<int> ids = [];
@@ -279,7 +267,6 @@ public sealed class WindowsProcessTable : IProcessTable
         return ids;
     }
 
-    /// <inheritdoc />
     public IOpenedProcess? Open(int id)
     {
         if (id <= 0) { return null; }
@@ -292,7 +279,6 @@ public sealed class WindowsProcessTable : IProcessTable
         return new Opened(handle, (uint)id);
     }
 
-    /// <summary>The session this process runs in.</summary>
     private static readonly int s_session = CurrentSession();
 
     private static int CurrentSession()
@@ -301,8 +287,7 @@ public sealed class WindowsProcessTable : IProcessTable
         return self.SessionId;
     }
 
-    /// <param name="handle">The open handle, which also keeps the id from being given to another process while it is held.</param>
-    /// <param name="id">The process's id.</param>
+    /// <param name="handle">Also keeps the id from being given to another process while it is held.</param>
     private sealed class Opened(SafeProcessHandle handle, uint id) : IOpenedProcess
     {
         // ProcessIdToSessionId needs PROCESS_QUERY_INFORMATION; where Windows refuses that, the copy counts as elsewhere and is ended
