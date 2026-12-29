@@ -625,9 +625,9 @@
                     <Grid Background="{DynamicResource Brand.Header}">
                         <!-- the logo's faint stars (none in high contrast) -->
                         <d:BannerStars Fill="{DynamicResource Brand.Star}" />
-                        <StackPanel Margin="28,16" HorizontalAlignment="Center">
+                        <StackPanel Margin="28,8,28,16" HorizontalAlignment="Center">   <!-- the mark has clear space of its own round it -->
                             <ContentPresenter Content="{TemplateBinding Mark}" Width="{StaticResource Brand.Size.Mark.About}" Height="{StaticResource Brand.Size.Mark.About}" HorizontalAlignment="Center" shell:TextScale.ZoomLimit="1.5" shell:TextScale.Zoom="True" />
-                            <TextBlock x:Name="AName" Text="{TemplateBinding Title}" Margin="0,8,0,0" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
+                            <TextBlock x:Name="AName" Text="{TemplateBinding Title}" Margin="0,4,0,0" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
                                        FontFamily="{StaticResource Brand.Font.Display}" FontWeight="SemiBold" shell:TextScale.FontSize="{StaticResource Brand.Size.Hero}" shell:TextScale.LineHeight="{StaticResource Brand.Line.Hero}"
                                        Foreground="{DynamicResource Brand.HeaderText}" d:Heading.Level="1" />
                             <ContentPresenter Content="{TemplateBinding Actions}" Margin="0,4,0,0" HorizontalAlignment="Center" TextElement.Foreground="{DynamicResource Brand.HeaderMuted}"

@@ -39,6 +39,11 @@ public sealed class BannerPictureTests
         Assert.True(new Rect(0, 0, width, height).Contains(drawn));
     });
 
+    /// <summary>The mark stands in the middle of the upper half, and words go from one gutter (28 of 630) to the other below it.</summary>
+    [Fact]
+    public void NoStarIsBehindTheMarkOrAWord() =>
+        Assert.All(BannerStars.s_stars, s => Assert.True(s.Y < 0.45 ? s.X is < 0.38 or > 0.62 : s.X is < 0.04 or > 0.96, $"{s}"));
+
     [Fact]
     public void AtTheLargestTextTheBannersMarkStopsAtOneAndAHalfTimesInEverySetAndThePicturesAreWrittenForTheGallery() => Sta.Run(() =>
     {
