@@ -127,13 +127,12 @@ public sealed partial class SetupApplication
     private Sgc.Core.ShellStartResult Opened(string target)
     {
         Sgc.Core.ShellStartResult result;
-#pragma warning disable CA1031   // a stand-in that fails is a start that did not happen, never an exception on a thread nobody waits on
+        // a stand-in that fails is a start that did not happen, never an exception on a thread nobody waits on
         try { result = OpenAsThePerson(target); }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
             result = new(Sgc.Core.ShellStartOutcome.Refused, $"did not start {target}: {e.GetType().Name}: {e.Message}");
         }
-#pragma warning restore CA1031
         TryLog($"open as the person signed in: {result.Outcome}: {result.Detail}");
         return result;
     }

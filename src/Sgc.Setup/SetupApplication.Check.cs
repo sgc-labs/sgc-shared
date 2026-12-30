@@ -260,14 +260,12 @@ public sealed partial class SetupApplication
     private string? WhatMayStay()
     {
         if (_job != SetupJob.Remove || _facts.Removal is not { } removal) { return null; }
-#pragma warning disable CA1031   // whatever the app's look does wrong
         try { return removal.KeptLine(); }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
             TryLog("could not look for what may go with the app, so it is not asked about and stays: " + e);
             return null;
         }
-#pragma warning restore CA1031
     }
 
     // Whatever becomes of the look, the page opens
@@ -280,7 +278,7 @@ public sealed partial class SetupApplication
     private SetupFacts? Looked(Action<SetupWords> use)
     {
         if (_facts.WordsNow is not { } look) { return null; }
-#pragma warning disable CA1031   // a look that fails must never stop a removal
+        // a look that fails must never stop a removal
         try
         {
             SetupFacts next = _facts with { Words = look() };
@@ -294,6 +292,5 @@ public sealed partial class SetupApplication
             TryLog("the words could not be asked for again, so the ones from the start stay: " + e);
             return null;
         }
-#pragma warning restore CA1031
     }
 }

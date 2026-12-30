@@ -167,10 +167,9 @@ public static class ModalOwner
             ExceptionDispatchInfo? first = null;
             for (int i = releases.Count - 1; i >= 0; i--)
             {
-#pragma warning disable CA1031 // every release is attempted, and the first failure is passed on after the last
+                // every release is attempted, and the first failure is passed on after the last
                 try { releases[i].Dispose(); }
                 catch (Exception e) { first ??= ExceptionDispatchInfo.Capture(e); }
-#pragma warning restore CA1031
             }
             if (!quietly) { first?.Throw(); }
         }

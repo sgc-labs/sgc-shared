@@ -274,7 +274,7 @@ public sealed partial class SetupApplication : BootstrapperApplication
     // nobody waits on a window that will never be told to close
     private void Guarded(Action act)
     {
-#pragma warning disable CA1031   // every exception ends the run; out of memory is thrown on after
+        // every exception ends the run; out of memory is thrown on after
         try { act(); }
         catch (Exception e)
         {
@@ -283,7 +283,6 @@ public sealed partial class SetupApplication : BootstrapperApplication
             CloseWindow();
             if (e is OutOfMemoryException) { throw; }
         }
-#pragma warning restore CA1031
     }
 
     private string ProgramFile => System.IO.Path.Combine(engine.FormatString("[ProgramFiles64Folder]"), _facts.ProgramPath);
@@ -296,9 +295,7 @@ public sealed partial class SetupApplication : BootstrapperApplication
     // for what is written while something is failing: a log that fails too must not turn that into an exception nobody catches
     private void TryLog(string message)
     {
-#pragma warning disable CA1031   // nothing a failed log line could do is worth more than the failure being handled
         try { Log(message); }
         catch (Exception) { }
-#pragma warning restore CA1031
     }
 }

@@ -30,7 +30,7 @@ public sealed partial class SetupApplication
     // caught too
     private void GuardedWindowThread()
     {
-#pragma warning disable CA1031   // every exception, out of memory too: the point is to fail closed, not to keep going
+        // every exception, out of memory too: the point is to fail closed, not to keep going
         try
         {
             // ends as a window that failed: a removal goes on under a hidden window of Windows' own
@@ -48,7 +48,6 @@ public sealed partial class SetupApplication
                 _ = _over.TrySetResult(true);
             }
         }
-#pragma warning restore CA1031
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]   // or WPF would load outside GuardedWindowThread's try

@@ -200,13 +200,12 @@ public static class UnelevatedShell
             }
             finally { desktop.Release(shell); }
         }
-#pragma warning disable CA1031   // on a thread of its own, an exception nobody catches would end the process: every no becomes the result
         catch (Exception e)
         {
+            // on a thread of its own, an exception nobody catches would end the process: every no becomes the result
             // OutOfMemoryException too: .NET turns COM's E_OUTOFMEMORY into it, so it can be the shell's answer
             return new ShellStartResult(ShellStartOutcome.Refused, $"did not start {target}: {e.GetType().Name}: {e.Message}");
         }
-#pragma warning restore CA1031
     }
 
     private static ShellStartResult Late(string target) =>
