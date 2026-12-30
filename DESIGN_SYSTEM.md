@@ -458,6 +458,7 @@ Checked against the code on 25 Dec 2026. None is accepted as the standard, but w
 | `Border` | 1.23–1.41:1, for decoration only. It must never become the edge of anything a person uses |
 | The setup window's headings | It runs on the .NET Framework 4.8 that Windows has built in, so setup carries no .NET. WPF there has no heading levels, so Narrator cannot move from heading to heading (§12). Every other name, role and announcement is as in the apps. Accepted on 9 Dec 2026 (`docs/decisions.md`) |
 | A PC without .NET Framework 4.8 (Windows 10 LTSC 1607 and 1809 may lack it) | No setup window. An install, update or repair changes nothing and ends with 1654. A run with the window asks in Windows' own message, No first, whether to open Microsoft's 4.8 page; a quiet or passive run shows nothing; a removal goes on without the window. Accepted on 10 Dec 2026. The message, and 1654 with nothing changed, were seen on Windows 10 1607; not tried on 1809 |
+| Puddle Jumper's tray card, and its tooltip on Windows 10 | Under a warning they show the state without its reason (§8). The main window has it |
 | MALP and Chappa'ai, not released yet | Their windows are still being built, and not every one has the family's title bar (§5). Chappa'ai has no word budget tests and no page like Puddle Jumper's design document: both are due before its first release |
 
 ## 14. How work is checked against this
