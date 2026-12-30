@@ -197,14 +197,15 @@ public sealed class ElevatedRunnerTests
     [InlineData("undone", ElevatedRunner.DidNotClose, true)]
     [InlineData("repairs kept", ElevatedRunner.DidNotClose, false)]
     [InlineData("undo fails", ElevatedRunner.NotAllPutBack, false)]
-    [InlineData("cannot be undone", ElevatedRunner.CouldNotFinish, false)]
-    public async Task ARestartIsAskedForOnlyWhereEveryChangeWasPutBack(string how, string told, bool undone)
+    [InlineData("cannot be undone", ElevatedRunner.DidNotClose, false)]
+    [InlineData("cannot be undone, undo fails", ElevatedRunner.CouldNotFinish, false)]
+    public async Task ARestartIsAskedForUnlessAnUndoFailed(string how, string told, bool undone)
     {
         List<string> log = [];
-        ElevatedStep first = Step("One", log, failUndo: how == "undo fails") with
+        ElevatedStep first = Step("One", log, failUndo: how.EndsWith("undo fails", StringComparison.Ordinal)) with
         {
             Kept = () => how == "repairs kept",
-            Irreversible = how == "cannot be undone",
+            Irreversible = how.StartsWith("cannot be undone", StringComparison.Ordinal),
         };
         ElevatedStep second = new("Two", _ => throw new ElevatedNotClosedException());
         (ElevatedResult r, _) = await Run(new Fake(_ => [first, second]));

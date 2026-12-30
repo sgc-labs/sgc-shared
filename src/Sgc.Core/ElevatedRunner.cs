@@ -30,8 +30,8 @@ public sealed record ElevatedStep(string Say, Func<CancellationToken, Task> Do, 
     bool Irreversible = false, bool Checks = false, Func<bool>? Kept = null, bool GoesOn = false);
 
 /// <summary>
-/// A step's service was told to stop, and its program could not be ended. When everything was put back, the person is told to restart
-/// Windows (<see cref="ElevatedRunner.DidNotClose"/>).
+/// A step's service was told to stop, and its program could not be ended. When everything that can be undone was, the person is told to
+/// restart Windows (<see cref="ElevatedRunner.DidNotClose"/>).
 /// </summary>
 public sealed class ElevatedNotClosedException() : InvalidOperationException("The service's program did not close.");
 
@@ -91,7 +91,7 @@ public static class ElevatedRunner
             + TroubleshootingAdvice,
         CouldNotGoAhead = "It could not go ahead, so nothing was changed. Press the same button to try again; " + TroubleshootingAdvice,
         CouldNotFinish = "It could not be finished. Press the same button again to finish it.",
-        // only once everything was put back (ElevatedNotClosedException)
+        // only once everything that can be undone was (ElevatedNotClosedException)
         DidNotClose = "The old sharing program did not close. Choose Restart in Windows, then try\u00A0again.";
 
     /// <summary>Does the operation, already found on the allowlist by the request's name, for a request.</summary>
@@ -167,7 +167,7 @@ public static class ElevatedRunner
         }
         bool onlyChecked = steps.Take(doneCount).All(s => s.Checks);   // true as well when it ended before the first step
         bool irreversible = steps.Take(doneCount).Any(s => s.Irreversible);
-        bool allBack = !irreversible;
+        bool undone = true;
         for (int i = doneCount - 1; i >= 0; i--)
         {
             if (steps[i].Undo is not { } undo) { continue; }
@@ -180,12 +180,13 @@ public static class ElevatedRunner
             }
             catch (Exception e)
             {
-                allBack = false;   // keep undoing the rest; say that not everything went back
+                undone = false;   // keep undoing the rest; say that not everything went back
                 log.UndoEnded(i + 1, steps.Count, name, SupportVocabulary.ErrorOf(e), Stopwatch.GetElapsedTime(began));
             }
         }
+        bool allBack = undone && !irreversible;
         bool kept = allBack && steps.Take(doneCount).Any(HasKept);
-        if (allBack && notClosed) { return new ElevatedResult(false, DidNotClose, Undone: !kept); }
+        if (undone && notClosed) { return new ElevatedResult(false, DidNotClose, Undone: allBack && !kept); }
         if (kept)
         {
             // not all of it: no place with less room may say "nothing was changed"
