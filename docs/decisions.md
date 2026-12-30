@@ -5,6 +5,14 @@
 
 The family's design and architecture decisions, newest first: what was decided, why, and what was not taken. A decision is changed only by a newer one. The issue beside each has the research.
 
+## 30 Dec 2026
+
+**After a removal with administrator rights, a second setup asks about the person's own files.**
+- Windows' list of apps starts the removal with administrator rights, sometimes as another account. It must not delete in a folder the person can change, and may not know whose files to look for.
+- So the desktop starts the kept setup file again with the person's rights. It takes away where the windows were and what an older version left, and asks about the rest. Only a press on Delete deletes history or settings.
+- The two setups tell each other only that they are there. A program that gives those signs itself can hide the question, never delete a person's history or settings.
+- Not taken: a tick box in the removal's own window, and deleting with administrator rights.
+
 ## 29 Dec 2026
 
 **The icon by the clock is a project of its own, `Sgc.Tray`,** on the package H.NotifyIcon.Wpf 2.4.1 (MIT).

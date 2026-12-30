@@ -42,13 +42,49 @@ public sealed record SetupRemoval
     /// <summary>The bundle's variable, declared there with an empty value; empty when the answer is not for the MSI.</summary>
     public string Variable { get; init; } = string.Empty;
 
+    /// <summary>
+    /// For a removal with an administrator's rights, which leaves the person's files alone and shows no box: the window that asks
+    /// afterwards (<see cref="SecondSetup"/>). Null asks nothing.
+    /// </summary>
+    public SetupAfterwards? Afterwards { get; init; }
+
     internal void Check()
     {
+        Afterwards?.Check();
         if (string.IsNullOrWhiteSpace(Label) || string.IsNullOrWhiteSpace(Line) || KeptLine is null || More is null || Working is null
             || Variable is null || Variable.Length > 0 && string.IsNullOrWhiteSpace(Variable))
         {
             throw new InvalidOperationException("SetupRemoval has a blank part.");
         }
+    }
+}
+
+/// <summary>
+/// The words of the window that asks about the person's own files after a removal. <see cref="SetupRemoval.KeptLine"/> says whether there
+/// are any, and <see cref="SetupFacts.AfterRemoval"/> deletes them.
+/// </summary>
+public sealed record SetupAfterwards
+{
+    public required SetupPage Question { get; init; }
+
+    /// <summary>Everything went.</summary>
+    public required SetupPage Deleted { get; init; }
+
+    /// <summary>Something could not be deleted.</summary>
+    public required SetupPage SomeLeft { get; init; }
+
+    /// <summary>The line of the removal's own last page when the question could not be asked.</summary>
+    public required string NotAsked { get; init; }
+
+    public string KeepButton { get; init; } = "Keep";
+
+    public string DeleteButton { get; init; } = "Delete";
+
+    internal void Check()
+    {
+        string[] needed =
+            [Question.Headline, Question.Line, Deleted.Headline, SomeLeft.Headline, SomeLeft.Line, NotAsked, KeepButton, DeleteButton];
+        if (needed.Any(string.IsNullOrWhiteSpace)) { throw new InvalidOperationException("SetupAfterwards has a blank part."); }
     }
 }
 

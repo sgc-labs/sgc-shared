@@ -31,6 +31,11 @@ public sealed partial class SetupApplication
 
     private void OnPressed(SetupButton button)
     {
+        if (_second)
+        {
+            PressedInSecond(button);
+            return;
+        }
         switch (button)
         {
             case SetupButton.Go:

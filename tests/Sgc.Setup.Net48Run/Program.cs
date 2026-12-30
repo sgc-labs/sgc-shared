@@ -19,6 +19,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -139,8 +140,12 @@ internal static class Program
     /// what was left, and with <c>--try-again</c> <c>asked</c> and how the box stood each time it was shown. Questions count among the
     /// notices. The program ends only once the setup's window thread has ended too,
     /// so a run that leaves it going never ends: the test waits on that.
+    /// <para><c>--second asks|nothing-to-ask|ends|never-shows|refused|other-file</c> has the run be raised, and plays the second setup it
+    /// starts; the line then ends <c>second</c> and what became of that one. <c>--answer keep|close-box|escape|enter|session-ends|delete|
+    /// delete-again|delete-and-sign-out</c> has the run be that second setup and answers its question; <c>--removed</c> says that the removal ended well,
+    /// <c>--entry-stays</c> that Windows still lists the app, <c>--as-administrator</c> that it is raised. The line then ends
+    /// <c>second-setup</c>, what was asked, the pages after it, and what Burn is told of its cleanup.</para>
     /// </summary>
-
     private static int RunSetup(string[] args)
     {
         if (args.Length < 4)
@@ -181,8 +186,35 @@ internal static class Program
         bool yes = false, noticeFails = false, press = false, cancelThenGo = false, cancelOnChecking = false, planFails = false,
             refuseElevation = false, page = false, programThere = false, cancelBeforeRollback = false,
             closes = false, cancelBeforePackage = false;
+        string? second = null, answer = null;
+        bool removed = false, asPerson = true, entryStays = false, deleted = false;
         for (int i = 4; i < args.Length; i++)
         {
+            if (args[i] == "--second" && i + 1 < args.Length)
+            {
+                second = args[++i];
+                continue;
+            }
+            if (args[i] == "--answer" && i + 1 < args.Length)
+            {
+                answer = args[++i];
+                continue;
+            }
+            if (args[i] == "--entry-stays")
+            {
+                entryStays = true;
+                continue;
+            }
+            if (args[i] == "--removed")
+            {
+                removed = true;
+                continue;
+            }
+            if (args[i] == "--as-administrator")
+            {
+                asPerson = false;
+                continue;
+            }
             if (args[i] == "--fault" && i + 1 < args.Length) { fault = args[++i]; }
             else if (args[i] == "--end" && i + 1 < args.Length) { end = args[++i]; }
             else if (args[i] == "--hold" && i + 1 < args.Length) { held = args[++i]; }
@@ -279,13 +311,21 @@ internal static class Program
             {
                 Removal = SampleSetup.Removal with { KeptLine =
                     () => removal switch { "there" =>
-                        SampleSetup.Kept, "gone" => null, _ => throw new InvalidOperationException("the look was made to fail") } },
+                        SampleSetup.Kept, "gone" => null,
+                        "goes-at-first" => afterSaid?.EndsWith("goes", StringComparison.Ordinal) == true ? null : SampleSetup.Kept,
+                        "goes-at-second" => afterSaid?.EndsWith("goesgoes", StringComparison.Ordinal) == true ? null : SampleSetup.Kept,
+                        "look-fails-after" when afterSaid?.EndsWith("goes", StringComparison.Ordinal) != true => SampleSetup.Kept,
+                        _ => throw new InvalidOperationException("the look was made to fail") } },
                 LeftByRemoval = () =>
                 {
                     looked++;
                     return left ? new SetupLeft(1061, "the sample thing still runs") : null;
                 },
             };
+        }
+        if (second is not null || answer is not null)
+        {
+            facts = facts with { Removal = (facts.Removal ?? SampleSetup.Removal) with { Afterwards = SampleSetup.Afterwards } };
         }
         if (unticked) { facts = facts with { Removal = facts.Removal! with { Ticked = false, Variable = string.Empty } }; }
         if (after is not null)
@@ -295,7 +335,12 @@ internal static class Program
                 AfterRemoval = (goes, _) =>
                 {
                     afterSaid += goes ? "goes" : "stays";
-                    if (after == "fails") { throw new InvalidOperationException("the app's own work was made to fail"); }
+                    if (after == "fails" || after == "fails-to-delete" && goes)
+                    {
+                        throw new InvalidOperationException("the app's own work was made to fail");
+                    }
+                    if (after == "slow" && goes) { Thread.Sleep(1000); }
+                    deleted |= goes;
                 },
             };
         }
@@ -322,7 +367,52 @@ internal static class Program
         }
         SetupApplication setup = new(facts, engine,
             new StandInCommand(action, display, upgrade ? RelationType.Upgrade : RelationType.None,
-                byApp ? "/other /StartedByApp" : "/other", resume));
+                answer is not null ? SecondSetup.Switch : byApp ? "/other /StartedByApp" : "/other", resume));
+        // two setups are never started here: the other one is played, under a name no real setup has
+        const string KeptFolder = @"\{0F1}\setup.exe";
+        string provider = "test-" + Guid.NewGuid().ToString("N"), kept = SecondSetup.PackageCache + KeptFolder;
+        SetupSigns signs = new(provider);
+        IDisposable? secondUp = null, secondShown = null, secondNothing = null;
+        string secondSaid = "not-started";
+        setup.MoreThanThePerson = () => second is not null || !asPerson;
+        setup.RegisteredFile = _ => second is null && !entryStays ? null : kept;
+        setup.WaitForTheRemoval = TimeSpan.FromSeconds(3);
+        setup.StartSecond = file =>
+        {
+            secondSaid = file == kept ? "started" : "started-elsewhere";
+            if (second == "refused") { return new Sgc.Core.ShellStartResult(Sgc.Core.ShellStartOutcome.Refused, "stand-in"); }
+            secondUp = signs.Give(SetupSign.Up);
+            Thread other = new(() =>
+            {
+                while (!signs.Sees(SetupSign.Removed)) { Thread.Sleep(20); }
+                secondSaid += " told";
+                if (second == "never-shows")
+                {
+                    while (signs.Sees(SetupSign.Removed)) { Thread.Sleep(20); }
+                    secondSaid += engine.QuitWith is null ? " called-off" : " window-gone";
+                    return;
+                }
+                Thread.Sleep(500);
+                if (second == "nothing-to-ask") { secondNothing = signs.Give(SetupSign.NothingToAsk); }
+                else if (second == "ends") { secondUp?.Dispose(); }
+                else
+                {
+                    secondSaid += engine.QuitWith is null ? " window-waits" : " window-gone";
+                    secondShown = signs.Give(SetupSign.OnScreen);
+                }
+            }) { IsBackground = true };
+            other.Start();
+            return new Sgc.Core.ShellStartResult(Sgc.Core.ShellStartOutcome.Started, "stand-in");
+        };
+        if (second is not null || answer is not null)
+        {
+            engine.ProviderKey = provider;
+            engine.StartedFrom = second == "other-file" ? @"C:\Sample\setup.exe" : kept;
+        }
+        using IDisposable? endedWell = removed ? signs.Give(SetupSign.Removed) : null;
+        string asked = "not-asked";
+        if (answer is not null) { engine.Answer ??= TimeSpan.Zero; }
+
         string? placesOf = null;
         setup.RemovePlaces = (app, _) => placesOf += app;   // noted only: this PC's own profile is never touched
         // the person's choice is played, and what would be saved only noted: nothing of this PC's is read or written
@@ -396,9 +486,37 @@ internal static class Program
             }, DispatcherPriority.Input);
         };
         int notices = 0;
-        bool begun = false;
+        bool begun = false, deletedAgain = false;
         setup.Fault = point =>
         {
+            if (point is "asked" or "answered" && Application.Current.Windows.OfType<SetupWindow>().FirstOrDefault() is { } question)
+            {
+                if (point == "asked")
+                {
+                    asked = "asked" + (signs.Sees(SetupSign.OnScreen) ? " on-screen" : string.Empty)
+                        + (((Button)question.FindName("APrimary")) is { IsCancel: true, IsFocused: true } ? " keep-first" : string.Empty);
+                }
+                else if (answer != "delete-and-sign-out") { asked += " \"" + question.Screen.Page.Headline + "\""; }
+                bool again = point == "answered" && answer == "delete-again" && !deletedAgain
+                    && question.Screen.Secondary == SetupButton.TryAgain;
+                deletedAgain |= again;
+                switch (again ? "try-again" : point == "answered" ? "close-box" : answer)
+                {
+                    case "try-again": setup.Press(SetupButton.TryAgain); break;
+                    case "escape": PressKey(question, Key.Escape); break;
+                    case "enter": PressKey(question, Key.Enter); break;
+                    case "keep": setup.Press(SetupButton.Keep); break;
+                    case "delete" or "delete-again": setup.Press(SetupButton.Delete); break;
+                    case "session-ends": Application.Current.Shutdown(); break;
+                    case "delete-and-sign-out":
+                        setup.Press(SetupButton.Delete);
+                        SignOut();
+                        asked += deleted ? " waited" : " cut-short";
+                        Application.Current.Shutdown();
+                        break;
+                    default: question.Close(); break;
+                }
+            }
             if (point == "application") { begun = true; }   // the first thing the window's thread does, before anything of WPF is made
             if (point == "window") { window = Dispatcher.CurrentDispatcher; }
             if (cancelOnChecking && point == "detect" && window is { } ui)
@@ -702,11 +820,36 @@ internal static class Program
                 : " removal " + removalSaid
                     + (engine.Variables.TryGetValue(SampleSetup.Removal.Variable, out string? given) ? " set " + given : " unset")
                     + " looked " + looked.ToString(CultureInfo.InvariantCulture) + (tryAgain ? " asked " + removalAsked : string.Empty),
-            after is null ? string.Empty : " after " + (afterSaid ?? "none")));
+            (after is null ? string.Empty : " after " + (afterSaid ?? "none"))
+                + (second is null ? string.Empty : " second " + secondSaid)
+                + (answer is null
+                    ? string.Empty
+                    : " second-setup " + asked + (engine.Detected ? " looked-at-the-pc" : string.Empty) + " " + engine.ShutDownAction)));
+        secondUp?.Dispose();
+        secondShown?.Dispose();
+        secondNothing?.Dispose();
         lock (engine.Log) { foreach (string line in engine.Log) { Console.Error.WriteLine(line); } }
         return quit ? 0 : 3;
     }
 
+    // as WPF does when Windows says that the person signs out
+    private static void SignOut()
+    {
+        const BindingFlags Inner = BindingFlags.Instance | BindingFlags.NonPublic;
+        object args = Activator.CreateInstance(typeof(SessionEndingCancelEventArgs), Inner, null,
+            [ReasonSessionEnding.Logoff], CultureInfo.InvariantCulture);
+        _ = typeof(Application).GetMethod("OnSessionEnding", Inner).Invoke(Application.Current, [args]);
+    }
+
+    // the window takes no keyboard here, so the key goes to the button that would have it, and then to the button that answers it
+    private static async void PressKey(Window window, Key key)
+    {
+        await System.Threading.Tasks.Task.Delay(700);   // no press counts just after the buttons changed
+        PresentationSource source = PresentationSource.FromVisual(window);
+        KeyEventArgs args = new(Keyboard.PrimaryDevice, source, 0, key) { RoutedEvent = Keyboard.KeyDownEvent };
+        ((UIElement)FocusManager.GetFocusedElement(window)).RaiseEvent(args);
+        if (!args.Handled) { _ = AccessKeyManager.ProcessKey(source, key == Key.Escape ? "\u001B" : "\r", false); }
+    }
 
     /// <summary><c>--sign-in</c>: an entry like the one that opens an app at sign-in is taken away through the whole of HKEY_USERS, as
     /// setup does, from a key of the test's own. Writes what the log says and what is left.</summary>

@@ -80,6 +80,7 @@ public sealed partial class SetupApplication
                 };
                 _handle = new WindowInteropHelper(window).EnsureHandle();   // Burn applies only with a window, shown or not
                 _window = window;
+                if (_second) { PresentQuestion(window); }
                 BeforeShow?.Invoke(window);
                 if (!_quiet && !_noScreens) { window.Show(); }
             }

@@ -410,13 +410,15 @@ The installer is the first screen a person sees, so it is held to the same bar a
 
 **What a removal takes.** Everything the app put on the PC, whether it starts from the app or from Windows' Apps list, and it says so first. Two things in people's own profiles stay, on purpose:
 
-- Where a person's windows were (§5), unless that person starts the removal with their own rights: a process with administrator or system rights that deletes inside a folder a person can change could be led to delete something else.
+- Where a person's windows were (§5), unless that person starts the removal with their own rights, or a second setup (below) runs with them: a process with administrator or system rights that deletes inside a folder a person can change could be led to delete something else.
 - The choices the app kept for an account that is not signed in at the time (`docs/decisions.md`, 15 Dec 2026).
 
 **What a removal may take too** has one tick box on the Remove page:
 
 - Something the app made that lives without it (Chappa'ai's bridge): ticked, there only while the thing is, with one short line under its words that says what follows and changes with the tick ("It cannot be brought back." / "Your bridge stays and keeps running."). Learn more says once more that it does not come back.
 - A person's history or settings (MALP): not ticked. Setup deletes them itself with that person's own rights once the removal has worked, and the last page says what went and what stayed. A removal without a window keeps them, and decides nothing else that cannot be undone.
+
+**A removal with administrator rights shows no such box for history or settings.** Once it has worked, setup starts once more with the person's own rights and asks in a window of its own: "Delete your history and settings too?". Keep is the blue button, and Enter, Esc and Close all keep. Delete is the quiet-danger button, and the page says that it cannot be undone. When something could not be deleted, the page says so and offers Try again. One window at a time: the removal's closes when the question is on the screen. When nobody could be asked, its last page says that history and settings stay.
 
 ## 11. Voice
 

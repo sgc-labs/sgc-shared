@@ -49,6 +49,12 @@ public enum SetupButton
 
     /// <summary>Opens Windows Update in Windows' Settings, and closes the window as <see cref="Open"/> does.</summary>
     OpenWindowsUpdate,
+
+    /// <summary>After a removal: leaves the person's files, and closes the window.</summary>
+    Keep,
+
+    /// <summary>After a removal: deletes the person's files.</summary>
+    Delete,
 }
 
 /// <summary>A link of the setup window that opens a page in the person's browser.</summary>
@@ -82,6 +88,9 @@ public sealed record SetupScreen(SetupStep Step, SetupJob Job, SummaryLevel Leve
     /// <summary>Whether the page has the links to the licence and the privacy policy.</summary>
     public bool HasLinks => Step == SetupStep.Ready && Job != SetupJob.Remove;
 
+    /// <summary>The words of <see cref="SetupButton.Delete"/>.</summary>
+    public string DeleteLabel { get; init; } = string.Empty;
+
     /// <summary>The words on a button.</summary>
     /// <param name="button">The button.</param>
     /// <param name="words">The app's words.</param>
@@ -95,6 +104,8 @@ public sealed record SetupScreen(SetupStep Step, SetupJob Job, SummaryLevel Leve
             SetupButton.Close => words.CloseButton,
             SetupButton.TryAgain => words.TryAgainButton,
             SetupButton.AskRemove => words.RemoveButton,
+            SetupButton.Keep => Page.Primary,
+            SetupButton.Delete => DeleteLabel,
             _ => string.Empty,
         };
     }
@@ -103,6 +114,17 @@ public sealed record SetupScreen(SetupStep Step, SetupJob Job, SummaryLevel Leve
 /// <summary>Which screen the setup window shows, for every step of every job.</summary>
 public static class SetupScreens
 {
+    /// <summary>The question after a removal. Keep is the button Enter and Escape press.</summary>
+    internal static SetupScreen AskAfterwards(SetupAfterwards words) =>
+        new(SetupStep.Ready, SetupJob.Remove, SummaryLevel.Paused, words.Question with { Primary = words.KeepButton }, false,
+            SetupButton.Keep, SetupButton.Delete, SetupButton.None, ReadyStatus) { DeleteLabel = words.DeleteButton };
+
+    /// <summary>What became of the files once the person had them deleted.</summary>
+    internal static SetupScreen Afterwards(SetupAfterwards words, bool someLeft) =>
+        new(SetupStep.Done, SetupJob.Remove, someLeft ? SummaryLevel.Warning : SummaryLevel.Good, someLeft ? words.SomeLeft : words.Deleted,
+            false, SetupButton.Close, someLeft ? SetupButton.TryAgain : SetupButton.None, SetupButton.None,
+            someLeft ? NotFinishedStatus : FinishedStatus);
+
     /// <summary>What a screen reader hears as the state of a page that offers a job.</summary>
     public const string ReadyStatus = "Ready";
 

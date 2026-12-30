@@ -73,7 +73,7 @@ public sealed partial class SetupApplication
             if (_started && !_noScreens && !cancelled && status >= 0 && _job == SetupJob.Remove && !another
                 && _command?.Relation is not RelationType.Upgrade && _facts.AfterRemoval is { } after)
             {
-                AfterRemoval(after, _removeToo == true);
+                _ = AfterRemoval(after, _removeToo == true);
             }
             if (_started && !_noScreens && !cancelled && status >= 0 && _job == SetupJob.Remove && _removeToo is null
                 && _command?.Relation is not RelationType.Upgrade && Left() is { } left)
@@ -87,6 +87,8 @@ public sealed partial class SetupApplication
                 OnWindow(w => w.Step(_facts.Options!.Saving));   // the bar is full: the line over it says it is not stuck
                 notSaved = Save(saves, restartRequired);
             }
+            // only once the removal is known to have ended well, with nothing left for a restart; a window closed meanwhile ends nothing
+            if (!cancelled && status >= 0 && !restartRequired && _exit == 0 && SecondTookOver()) { close = true; }
         }
         finally
         {
@@ -141,6 +143,7 @@ public sealed partial class SetupApplication
             }
             SetupScreen last = SetupScreens.For(step, job, SetupRefusal.None, _facts.Words, exit, begun,
                 programThere, restartRequired, filesLost);
+            last = WithWhatStays(last, restartRequired);
             w.Present(last);
             LogPage(() => last);
             if (notSaved.Count > 0) { w.SayNotSaved(notSaved); }
@@ -149,11 +152,19 @@ public sealed partial class SetupApplication
         });
     }
 
-    private void AfterRemoval(Action<bool, Action<string>> after, bool goes)
+    private bool AfterRemoval(Action<bool, Action<string>> after, bool goes)
     {
 #pragma warning disable CA1031   // whatever the app's own work does wrong: the removal itself went well
-        try { after(goes, TryLog); }
-        catch (Exception e) when (e is not OutOfMemoryException) { TryLog("could not finish what follows the removal: " + e); }
+        try
+        {
+            after(goes, TryLog);
+            return true;
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            TryLog("could not finish what follows the removal: " + e);
+            return false;
+        }
 #pragma warning restore CA1031
     }
 

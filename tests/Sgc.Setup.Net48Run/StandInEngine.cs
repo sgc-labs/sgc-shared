@@ -111,6 +111,7 @@ internal sealed class StandInEngine(bool installed, string? otherVersion = null)
 
     public void Detect(IntPtr hwndParent) => Later(s =>
     {
+        Detected = true;
         _planned = false;   // a second try plans anew
         bool cancel = false;
         if (DetectFails)
@@ -189,6 +190,12 @@ internal sealed class StandInEngine(bool installed, string? otherVersion = null)
                     _ = s.OnExecutePackageBegin("SamplePackage", false, ActionState.Repair, INSTALLUILEVEL.None, false, ref rollbackCancel);
                     RollbackCancelled = rollbackCancel;
                 }
+            }
+            // Burn 7.0.1 takes the setup's own entry off last, and keeps it when the job did not go well
+            if (Planned == LaunchAction.Uninstall && !RefuseElevation)
+            {
+                RegistrationType stays = cancel || JobEnds is not null ? RegistrationType.Full : RegistrationType.None, now = stays;
+                _ = s.OnUnregisterBegin(stays, ref now);
             }
             BOOTSTRAPPER_APPLYCOMPLETE_ACTION action = BOOTSTRAPPER_APPLYCOMPLETE_ACTION.None;
             _ = Interlocked.Decrement(ref _applying);   // the job is over once Burn reports it: a quit from here on is in order
@@ -337,6 +344,7 @@ internal sealed class StandInEngine(bool installed, string? otherVersion = null)
                 BOOTSTRAPPER_SHUTDOWN_ACTION action = default;
                 Stopwatch took = Stopwatch.StartNew();
                 _ = s.OnShutdown(ref action);
+                ShutDownAction = action;
                 ShutDown = (Volatile.Read(ref answered) ? "after-answer" : "before-answer")
                     + (took.Elapsed < TimeSpan.FromSeconds(4) ? " freed" : " held");
                 _ = down.TrySetResult(true);
@@ -383,7 +391,25 @@ internal sealed class StandInEngine(bool installed, string? otherVersion = null)
     public bool EvaluateCondition(string condition) => throw Unknown();
     public long GetVariableNumeric(string name) => throw Unknown();
     public SecureString GetVariableSecureString(string name) => throw Unknown();
-    public string GetVariableString(string name) => throw Unknown();
+    // only a removal that starts a second setup, or that second setup, asks for these two
+    public string GetVariableString(string name) => name switch
+    {
+        "WixBundleProviderKey" when ProviderKey is { } key => key,
+        "WixBundleSourceProcessPath" when StartedFrom is { } file => file,
+        _ => throw Unknown(),
+    };
+
+    /// <summary>The bundle's provider key, or null when the setup must not ask for it.</summary>
+    public string? ProviderKey { get; set; }
+
+    /// <summary>The file the setup was started from, or null when the setup must not ask for it.</summary>
+    public string? StartedFrom { get; set; }
+
+    /// <summary>Whether the setup asked for a look at the PC.</summary>
+    public bool Detected { get; private set; }
+
+    /// <summary>What the setup answered to Burn's shutdown.</summary>
+    public BOOTSTRAPPER_SHUTDOWN_ACTION? ShutDownAction { get; private set; }
     public string GetRelatedBundleVariable(string bundleId, string name) => throw Unknown();
     public void LaunchApprovedExe(IntPtr hwndParent, string approvedExeForElevationId, string arguments) => throw Unknown();
     public void LaunchApprovedExe(IntPtr hwndParent, string approvedExeForElevationId, string arguments, int waitForInputIdleTimeout) =>

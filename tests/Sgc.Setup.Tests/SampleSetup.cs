@@ -170,6 +170,16 @@ internal static class SampleSetup
         Variable = "RemoveSample",
     };
 
+    public static readonly SetupAfterwards Afterwards = new()
+    {
+        Question = SetupPage.Plain("Delete your history and settings too?",
+            App + " is removed." + Environment.NewLine + "Its history and settings are still on this\u00A0PC.")
+            with { Facts = ["Deleting them cannot be undone."] },
+        Deleted = SetupPage.Plain("Your history and settings are deleted"),
+        SomeLeft = SetupPage.Plain("Some files could not be deleted", "They are still on this PC."),
+        NotAsked = "Any history and settings stay on this PC.",
+    };
+
     /// <summary>Every screen the window can show: each step of each job, and every refusal.</summary>
     public static IReadOnlyList<(SetupStep Step, SetupJob Job, SetupRefusal Refusal)> Screens { get; } = AllScreens();
 

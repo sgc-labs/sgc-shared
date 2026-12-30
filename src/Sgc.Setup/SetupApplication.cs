@@ -192,6 +192,12 @@ public sealed partial class SetupApplication : BootstrapperApplication
             _byTheApp = display == Display.Full && appStarted;
             _seenPassive = _passive && appStarted;
             Log($"display {display}, action {_command?.Action}, version {_ourVersion}{(_byTheApp ? ", started by the app" : "")}");
+            if (SecondSetup.IsSecond(_command?.CommandLine))
+            {
+                _second = true;
+                RunSecond();
+                return;   // the run quits with 0 (finally)
+            }
             if (_command?.Action == LaunchAction.Help)
             {
                 // /?, /h or /help: nothing is looked at or changed
@@ -269,6 +275,8 @@ public sealed partial class SetupApplication : BootstrapperApplication
         _shuttingDown = true;
         _ = _quit?.Task.Wait(TimeSpan.FromSeconds(5));
         base.OnShutdown(args);
+        // the engine's own clean-up looks at the PC and may start a removal
+        if (_second) { args.Action = BOOTSTRAPPER_SHUTDOWN_ACTION.SkipCleanup; }
     }
 
     // nobody waits on a window that will never be told to close

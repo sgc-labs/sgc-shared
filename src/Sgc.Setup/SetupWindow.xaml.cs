@@ -411,7 +411,7 @@ public sealed partial class SetupWindow : Window
         // on the removal question Remove sits where a plain button would, so it wears the quiet danger look, as the confirmation window's
         // removal does
         ASecondary.SetResourceReference(StyleProperty,
-            screen is { Job: SetupJob.Remove, Secondary: SetupButton.Go }
+            screen is { Job: SetupJob.Remove, Secondary: SetupButton.Go or SetupButton.Delete }
                 ? "Brand.Style.Button.QuietDanger"
                 : "Brand.Style.Button.Secondary");
         Dress(ADanger, screen.Danger, screen, words);
@@ -485,7 +485,8 @@ public sealed partial class SetupWindow : Window
         // there is more than one thing to remove on a PC
         AutomationProperties.SetName(button, what == SetupButton.AskRemove ? words.RemoveButtonSpoken : label);
         AutomationProperties.SetHelpText(button, what == SetupButton.Go ? words.GoHelp : string.Empty);
-        button.IsCancel = what is SetupButton.Cancel or SetupButton.Close;   // Esc is always the safe way out, whichever button carries it
+        // Esc is always the safe way out, whichever button carries it
+        button.IsCancel = what is SetupButton.Cancel or SetupButton.Close or SetupButton.Keep;
     }
 
     // The blue button, which on a removal's question is Cancel, the safe answer; while a job runs, Cancel. Two exceptions, so that an Enter

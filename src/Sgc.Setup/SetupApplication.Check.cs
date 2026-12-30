@@ -264,6 +264,7 @@ public sealed partial class SetupApplication
     private string? WhatMayStay()
     {
         if (_job != SetupJob.Remove || _facts.Removal is not { } removal) { return null; }
+        if (removal.Afterwards is not null && !_second && MoreThanThePerson()) { return null; }   // asked afterwards, as the person
 #pragma warning disable CA1031   // whatever the app's look does wrong
         try { return removal.KeptLine(); }
         catch (Exception e) when (e is not OutOfMemoryException)

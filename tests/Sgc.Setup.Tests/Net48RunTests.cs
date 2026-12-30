@@ -754,6 +754,72 @@ public sealed class Net48RunTests
         }
     }
 
+    [Theory]
+    [InlineData("Uninstall Full installed --press --second asks", "started told window-waits", false)]
+    [InlineData("Uninstall Full installed --fault run --second asks", "started told window-waits", false)]
+    [InlineData("Uninstall Full installed --press --second nothing-to-ask", "started told", true)]
+    [InlineData("Uninstall Full installed --press --second refused", "started", true, true)]
+    [InlineData("Uninstall Full installed --press --second other-file", "not-started", true, true)]
+    [InlineData("Uninstall Full installed --press --second ends", "started told", true, true)]
+    [InlineData("Uninstall Full installed --press --second never-shows", "started told called-off", true, true)]
+    [InlineData("Uninstall Full installed --press --job-ends failed --second asks", "not-started", true)]
+    [InlineData("Uninstall Full installed --press --job-ends cancelled --second asks", "not-started", true)]
+    [InlineData("Uninstall Full installed --press --refuse-elevation --second asks", "not-started", true)]
+    [InlineData("Uninstall Full installed --press --restart --second asks", "started", true, true)]
+    [InlineData("Uninstall None installed --second asks", "not-started", false)]
+    [InlineData("Uninstall Passive installed --second asks", "not-started", false)]
+    [InlineData("Uninstall Full installed --press --upgrade --second asks", "not-started", true)]
+    [InlineData("Repair Full installed --press --second asks", "not-started", true)]
+    public async Task ARemovalGivesItsPlaceToTheQuestionOnlyOnceThatIsOnTheScreen(string how, string second, bool lastPage,
+        bool saysTheyStay = false)
+    {
+        (int code, string output, string errors) =
+            await Run(TimeSpan.FromMinutes(2), ["--setup", .. how.Split(' '), "--removal", "there", "--program-there"]);
+        Assert.True(code == 0, $"the setup did not quit ({code}): {output}{errors}");
+        Assert.EndsWith(" second " + second, output.Trim(), StringComparison.Ordinal);
+        Assert.Equal(lastPage, !output.Contains(" last none ", StringComparison.Ordinal));
+        Assert.Equal(saysTheyStay, errors.Contains(SampleSetup.Afterwards.NotAsked, StringComparison.Ordinal));
+        Assert.Contains(" removal hidden ", output, StringComparison.Ordinal);   // asked once, and never by the raised one
+    }
+
+    [Theory]
+    [InlineData("Uninstall Full absent --removed --answer keep", "stays", "asked on-screen keep-first")]
+    [InlineData("Uninstall Full absent --removed --answer close-box", "stays", "asked on-screen keep-first")]
+    [InlineData("Uninstall Full absent --removed --answer escape", "stays", "asked on-screen keep-first")]
+    [InlineData("Uninstall Full absent --removed --answer enter", "stays", "asked on-screen keep-first")]
+    [InlineData("Uninstall Full absent --removed --answer session-ends", "stays", "asked on-screen keep-first")]
+    [InlineData("Uninstall Full absent --removed --answer delete --removal goes-at-first", "staysgoes",
+        "asked on-screen keep-first \"Your history and settings are deleted\"")]
+    [InlineData("Uninstall Full absent --removed --answer delete --removal look-fails-after", "staysgoes",
+        "asked on-screen keep-first \"Some files could not be deleted\"")]
+    [InlineData("Uninstall Full absent --removed --answer delete-again --removal goes-at-second", "staysgoesgoes",
+        "asked on-screen keep-first \"Some files could not be deleted\" \"Your history and settings are deleted\"")]
+    [InlineData("Uninstall Full absent --removed --answer delete --removal goes-at-first --after fails-to-delete", "staysgoes",
+        "asked on-screen keep-first \"Some files could not be deleted\"")]
+    [InlineData("Uninstall Full absent --removed --answer delete-and-sign-out --after slow", "staysgoes",
+        "asked on-screen keep-first waited")]
+    [InlineData("Uninstall Full absent --removed --answer delete-again", "staysgoesgoes",
+        "asked on-screen keep-first \"Some files could not be deleted\" \"Some files could not be deleted\"")]
+    [InlineData("Uninstall Full absent --removed --answer delete", "staysgoes",
+        "asked on-screen keep-first \"Some files could not be deleted\"")]
+    [InlineData("Uninstall Full absent --removed --answer delete --removal gone", "stays", "not-asked")]
+    [InlineData("Uninstall Full absent --removed --answer delete --removal fails", "stays", "not-asked")]
+    [InlineData("Uninstall Full absent --answer delete", "none", "not-asked")]
+    [InlineData("Uninstall Full absent --removed --entry-stays --answer delete", "none", "not-asked")]
+    [InlineData("Uninstall Full absent --removed --as-administrator --answer delete", "none", "not-asked")]
+    [InlineData("Uninstall None absent --removed --answer delete", "none", "not-asked")]
+    [InlineData("Uninstall Passive absent --removed --answer delete", "none", "not-asked")]
+    public async Task TheSecondSetupDeletesOnlyOnItsOwnButtonAndChangesNothingElse(string how, string done, string asked)
+    {
+        string[] work = how.Contains("--after", StringComparison.Ordinal) ? [] : ["--after", "works"];
+        string[] there = how.Contains("--removal", StringComparison.Ordinal) ? [] : ["--removal", "there"];
+        (int code, string output, string errors) =
+            await Run(TimeSpan.FromMinutes(2), ["--setup", .. how.Split(' '), .. there, .. work]);
+        Assert.True(code == 0, $"the setup did not quit ({code}): {output}{errors}");
+        Assert.StartsWith("quit 0 plan none apply none ", output, StringComparison.Ordinal);
+        Assert.EndsWith($" after {done} second-setup {asked} SkipCleanup", output.Trim(), StringComparison.Ordinal);
+    }
+
     /// <summary>The person's own sign-in entry is reached through HKEY_USERS on .NET Framework 4.8, the build setup ships.</summary>
     [Fact]
     public async Task ASignInEntryIsTakenAwayOnDotNetFramework48()

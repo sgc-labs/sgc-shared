@@ -306,6 +306,40 @@ public sealed class SetupWindowPictureTests
                         removal.Close();
                     }
                 }
+                // the window that asks after a removal, what became of the files, and the removal's page when it could not be asked
+                SetupScreen removed = SetupScreens.For(SetupStep.Done, SetupJob.Remove, SetupRefusal.None, Words);
+                SetupScreen restartFirst = SetupScreens.For(SetupStep.Done, SetupJob.Remove, SetupRefusal.None, Words, restartRequired: true);
+                foreach ((string page, SetupScreen screen) in new[]
+                {
+                    ("asked", SetupScreens.AskAfterwards(SampleSetup.Afterwards)),
+                    ("deleted", SetupScreens.Afterwards(SampleSetup.Afterwards, someLeft: false)),
+                    ("some-left", SetupScreens.Afterwards(SampleSetup.Afterwards, someLeft: true)),
+                    ("not-asked", removed with { Page = removed.Page with { Line = SampleSetup.Afterwards.NotAsked } }),
+                    ("restart", restartFirst with { Page = restartFirst.Page with { Facts = [SampleSetup.Afterwards.NotAsked] } }),
+                })
+                {
+                    foreach (int size in TextSizes)
+                    {
+                        using IDisposable text = TextScale.Force(size);
+                        SetupWindow after = new(SampleSetup.Facts);
+                        try
+                        {
+                            after.Present(screen);
+                            Looks.ShowOutOfSight(after);
+                            if (high) { ContrastStandIn.Set(after.Resources, on: true); }
+                            Looks.Settle(after);
+                            BitmapSource picture = Looks.Picture(after, 1, Colors.Magenta);
+                            Assert.Equal(0, new Looks.Pixels(picture).Count(Colors.Magenta));
+                            if (folder is null) { continue; }
+                            Save(picture, System.IO.Path.Join(folder, $"setup-after-removal-{page}-{Slug(mode)}-text{size}.png"));
+                        }
+                        finally
+                        {
+                            after.MayClose = true;
+                            after.Close();
+                        }
+                    }
+                }
             }
         }
         finally { BrandTheme.Reader = was; }
