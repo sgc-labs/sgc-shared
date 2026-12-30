@@ -150,13 +150,14 @@ public sealed class ScExe : IScRunner
     internal static string Decode(ReadOnlySpan<byte> bytes, int codePage) => OutputEncoding(codePage).GetString(bytes);
 
     /// <summary>
-    /// Starts a program with the backup, restore and take-ownership privileges switched off for that moment, since a child gets the
-    /// process's token as it is then. Every program the elevated helper starts goes through this.
+    /// Starts a program with the backup, restore and take-ownership privileges switched off for that moment, and the debug right for good,
+    /// since a child gets the process's token as it is then. Every program the elevated helper starts goes through this.
     /// </summary>
     public static Process? StartWithoutPrivileges(ProcessStartInfo start)
     {
         using (SafeFs.WithoutPrivileges())
         {
+            DebugRight.OffForTheProcess();   // .NET may have left it on
             return Process.Start(start);
         }
     }

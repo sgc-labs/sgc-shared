@@ -263,6 +263,24 @@ public sealed class ServiceProcessEnderTests
         Assert.True(Rights.DebugIsOn(ofThread: true));
     }
 
+    [ElevatedFact]
+    public void NoStartedProgramGetsTheDebugRight()
+    {
+        Rights.SwitchDebugOn();
+        ProcessStartInfo look = new(Path.Join(Environment.SystemDirectory, "whoami.exe"), "/priv /fo csv /nh")
+        {
+            CreateNoWindow = true,
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+        };
+        using Process child = ScExe.StartWithoutPrivileges(look)!;
+        string[] rights = child.StandardOutput.ReadToEnd().Split((char)10);
+        // its last column says on or off in Windows' language: SeChangeNotifyPrivilege is on in every process
+        string on = Assert.Single(rights, r => r.Contains("SeChangeNotifyPrivilege", StringComparison.Ordinal)).Split(',')[^1];
+        string debug = Assert.Single(rights, r => r.Contains("SeDebugPrivilege", StringComparison.Ordinal)).Split(',')[^1];
+        Assert.NotEqual(on, debug);
+    }
+
     [Fact]
     public async Task ScExeSwitchesTheDebugRightOffOnEveryWayOut()
     {
