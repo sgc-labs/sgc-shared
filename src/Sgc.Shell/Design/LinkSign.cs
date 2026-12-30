@@ -21,7 +21,7 @@ public enum LinkSignKind
     /// <summary>A chevron, for a link that opens text on the page: down while it is closed, up while it is open.</summary>
     Unfolds,
 
-    /// <summary>An arrow leaving a box, for a link that opens the browser.</summary>
+    /// <summary>An arrow leaving a box, for a link that opens outside the app: the browser, or Notepad.</summary>
     OpensOutside,
 }
 
