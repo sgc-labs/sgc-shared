@@ -150,16 +150,6 @@ public static class NetworkAddress
     public static bool IsPublicIPv6(string? text) =>
         TryV6(text, out IPAddress? ip) && GlobalV6.Contains(ip) && !SpecialV6.Any(n => n.Contains(ip));
 
-    /// <summary>The router after this home's: 'cgnat' (100.64.0.0/10), 'private', or '' (public, or unknown).</summary>
-    public static string HopKind(string? text)
-    {
-        if (!TryV4(text, out IPAddress? ip)) { return string.Empty; }
-        byte[] b = ip.GetAddressBytes();
-        if (b[0] == 100 && b[1] >= 64 && b[1] <= 127) { return "cgnat"; }
-        if (b[0] == 10 || (b[0] == 172 && b[1] >= 16 && b[1] <= 31) || (b[0] == 192 && b[1] == 168)) { return "private"; }
-        return string.Empty;
-    }
-
     // Four parts of 0 to 255. A leading zero is refused: some programs read 010 as 10, others as 8.
     private static bool TryV4(string? text, [NotNullWhen(true)] out IPAddress? ip)
     {
