@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
-// OpenPGP detached-signature check for the Tor Expert Bundle, and a reader for the
-// bundle's .tar.gz. Only what is needed, and strict: v4 RSA keys (2048 bits or more) and
+// OpenPGP detached-signature check for the Tor Expert Bundle. Only what is needed, and strict: v4 RSA keys (2048 bits or more) and
 // signatures, SHA-256/384/512 only, the primary key pinned by fingerprint, every self-signature
 // checked (user ID certification, subkey binding, the signing subkey's own back-signature),
 // an unknown critical subpacket makes a signature invalid. Anything else is refused with a
@@ -33,7 +32,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
-using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -449,47 +447,5 @@ public static class SgcPgp {
         Sig s = ParseSig(sp[0].Body);
         foreach (Key k in subs) if (k.Revoked && IssuedBy(s, k)) return "the signing subkey has been revoked";
         return "";
-    }
-
-    // ---- .tar.gz: the named regular files, read into memory (at most maxTotal bytes in all)
-    public static Dictionary<string, byte[]> ReadTarGz(byte[] tgz, string[] wanted, long maxTotal) {
-        Dictionary<string, byte[]> got = new Dictionary<string, byte[]>(StringComparer.Ordinal);
-        HashSet<string> want = new HashSet<string>(wanted, StringComparer.Ordinal);
-        long total = 0; byte[] hdr = new byte[512]; string longName = null;
-        using (GZipStream z = new GZipStream(new MemoryStream(tgz), CompressionMode.Decompress)) {
-            while (true) {
-                if (!Fill(z, hdr, 512)) throw new InvalidDataException("the archive ends without its end marker (truncated)");
-                bool zero = true; foreach (byte x in hdr) if (x != 0) { zero = false; break; }
-                if (zero) break;
-                long size = Octal(hdr, 124, 12); char type = (char)hdr[156];
-                string name = Str(hdr, 0, 100);
-                if (Str(hdr, 257, 5) == "ustar") { string pre = Str(hdr, 345, 155); if (pre.Length > 0) name = pre + "/" + name; }
-                if (longName != null) { name = longName; longName = null; }
-                long padded = (size + 511) / 512 * 512;
-                if (type == 'L') { byte[] ln = ReadN(z, padded); longName = Encoding.UTF8.GetString(ln, 0, (int)size).TrimEnd('\0'); continue; }
-                if ((type == '0' || type == '\0') && want.Contains(name)) {
-                    if (got.ContainsKey(name)) throw new InvalidDataException("the archive holds " + name + " twice");
-                    total += size; if (total > maxTotal) throw new InvalidDataException("the archive is larger than expected");
-                    byte[] f = ReadN(z, padded); byte[] exact = new byte[size]; Buffer.BlockCopy(f, 0, exact, 0, (int)size); got[name] = exact;
-                } else Skip(z, padded);
-            }
-        }
-        return got;
-    }
-
-    static bool Fill(Stream s, byte[] b, int n) { int o = 0; while (o < n) { int r = s.Read(b, o, n - o); if (r <= 0) { if (o == 0) return false; throw new InvalidDataException("truncated archive"); } o += r; } return true; }
-    static byte[] ReadN(Stream s, long n) { if (n > int.MaxValue) throw new InvalidDataException("archive entry too large"); byte[] b = new byte[n]; if (n > 0 && !Fill(s, b, (int)n)) throw new InvalidDataException("truncated archive"); return b; }
-    static void Skip(Stream s, long n) { byte[] b = new byte[65536]; while (n > 0) { int r = s.Read(b, 0, (int)Math.Min(b.Length, n)); if (r <= 0) throw new InvalidDataException("truncated archive"); n -= r; } }
-    static string Str(byte[] b, int i, int n) { int e = i; while (e < i + n && b[e] != 0) e++; return Encoding.UTF8.GetString(b, i, e - i); }
-    static long Octal(byte[] b, int i, int n) {
-        if ((b[i] & 0x80) != 0) throw new InvalidDataException("archive entry size not supported");
-        long v = 0;
-        for (int k = i; k < i + n; k++) {
-            byte c = b[k];
-            if (c == 0 || c == 32) continue;                                    // NUL or space padding
-            if (c < 48 || c > 55) throw new InvalidDataException("bad archive header");
-            v = v * 8 + (c - 48);
-        }
-        return v;
     }
 }
