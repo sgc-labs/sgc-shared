@@ -199,13 +199,18 @@ public static class SecondWindow
         }
 
         // Before the open one is gone, or Windows goes on to another program (Microsoft Learn, EnableWindow). Not in Closing, where a window
-        // may still refuse. While its owner is minimized the open one is hidden too, but has no answer yet.
+        // may still refuse. While its owner is minimized the open one is hidden too, but has no answer yet. ShowDialog gives the keyboard
+        // back to the window that had it at the start: with the asker in the tray there was none, and Windows takes the program used last.
         private IntPtr OnOpenMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
         {
             const int PosChanging = 0x46, Hide = 0x80;   // WM_WINDOWPOSCHANGING, SWP_HIDEWINDOW
             if (message == PosChanging && (Marshal.PtrToStructure<WindowPos>(lParam).Flags & Hide) != 0 && _open.DialogResult is not null)
             {
                 SwitchOn();
+                if (NativeMethods.GetActiveWindow() == window && _asker is { IsVisible: true } and not { WindowState: WindowState.Minimized })
+                {
+                    _ = NativeMethods.SetActiveWindow(new WindowInteropHelper(_asker).Handle);
+                }
             }
             return IntPtr.Zero;
         }
@@ -253,5 +258,14 @@ public static class SecondWindow
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [return: MarshalAs(UnmanagedType.Bool)]
         internal static extern bool EnableWindow(IntPtr window, [MarshalAs(UnmanagedType.Bool)] bool enable);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        internal static extern IntPtr GetActiveWindow();
+
+        // never takes the front from another program
+        [DllImport("user32.dll", ExactSpelling = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        internal static extern IntPtr SetActiveWindow(IntPtr window);
     }
 }
