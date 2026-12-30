@@ -218,6 +218,68 @@ public sealed class SecondWindowTests : PlacementTestBase
         main.Close();
     });
 
+    [Fact]
+    public void AMainWindowThatCameOutOfTheTrayHasTheKeyboardWhenTheOpenOneCloses() => Sta.Run(() =>
+    {
+        using Desk desk = NewDesk();
+        Window main = desk.Open(MainWindow());
+        main.Hide();
+        IntPtr handle = new WindowInteropHelper(main).Handle;
+        Window second = Second();
+        bool ready = false;
+        InDialog(second, () =>
+        {
+            main.Show();
+            _ = second.Activate();
+            Assert.True(Sta.Until(() => second.IsActive));
+            HwndSource.FromHwnd(new WindowInteropHelper(second).Handle)!.AddHook(OnGoing);
+            second.Close();
+        });
+        _ = SecondWindow.Show(() => second, main);
+        Assert.True(ready);
+        Assert.Equal(handle, NativeMethods.GetActiveWindow());
+        main.Close();
+
+        IntPtr OnGoing(IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            if (message == 0x02) { ready = NativeMethods.IsWindowEnabled(handle); }   // WM_DESTROY
+            return IntPtr.Zero;
+        }
+    });
+
+    [Fact]
+    public void AMainWindowThatCameOutOfTheTrayStaysLockedWhileTheOpenOneRefusesToCloseOrIsMinimizedWithIt() => Sta.Run(() =>
+    {
+        using Desk desk = NewDesk();
+        Window main = desk.Open(MainWindow());
+        main.Hide();
+        IntPtr handle = new WindowInteropHelper(main).Handle;
+        Window second = Second();
+        bool refuses = true;
+        List<bool> enabled = [];
+        second.Closing += (_, e) => e.Cancel = refuses;
+        InDialog(second, () =>
+        {
+            main.Show();
+            second.Close();
+            enabled.Add(NativeMethods.IsWindowEnabled(handle));
+            main.WindowState = WindowState.Minimized;
+            Assert.False(NativeMethods.IsWindowVisible(new WindowInteropHelper(second).Handle));
+            enabled.Add(NativeMethods.IsWindowEnabled(handle));
+            main.WindowState = WindowState.Normal;
+            refuses = false;
+            second.Close();
+        });
+        _ = SecondWindow.Show(() => second, main);
+        Assert.Equal([false, false], enabled);
+        Assert.True(NativeMethods.IsWindowEnabled(handle));
+        main.Close();
+    });
+
+    // once the window is up in ShowDialog
+    private static void InDialog(Window window, Action act) =>
+        window.ContentRendered += (_, _) => _ = window.Dispatcher.BeginInvoke(act);
+
     [TwoScreensFact]
     public void OverAWindowOnARealSecondScreenItIsInTheMiddleOfItAtThatScreensScale() => Sta.RunOnNewThread(() =>
     {
@@ -252,5 +314,12 @@ public sealed class SecondWindowTests : PlacementTestBase
         [DllImport("user32.dll", ExactSpelling = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         internal static extern bool IsWindowEnabled(IntPtr window);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool IsWindowVisible(IntPtr window);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        internal static extern IntPtr GetActiveWindow();
     }
 }

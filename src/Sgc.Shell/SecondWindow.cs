@@ -56,7 +56,7 @@ public static class SecondWindow
         open.Add(window);
         try
         {
-            using Others others = new(asker);
+            using Others others = new(asker, window);
             return s_shows is { } shows ? shows(window) : window.ShowDialog();
         }
         finally { _ = open.Remove(window); }
@@ -171,14 +171,14 @@ public static class SecondWindow
     /// </summary>
     private sealed class Others : IDisposable
     {
-        private readonly Window _asker;
+        private readonly Window _asker, _open;
         private readonly IDisposable _held;
         private readonly List<HwndSource> _hooked = [];
         private bool _disabled;
 
-        internal Others(Window asker)
+        internal Others(Window asker, Window open)
         {
-            _asker = asker;
+            (_asker, _open) = (asker, open);
             _held = ModalOwner.Hold(asker);
             foreach (Window window in ModalOwner.Family(asker))
             {
@@ -188,6 +188,7 @@ public static class SecondWindow
                 _hooked.Add(source);
             }
             asker.IsVisibleChanged += OnShown;
+            open.SourceInitialized += (_, _) => HwndSource.FromHwnd(new WindowInteropHelper(open).Handle)!.AddHook(OnOpenMessage);
         }
 
         // ShowDialog switches off the windows that are on show as it starts, and not one that comes out of the tray meanwhile
@@ -195,6 +196,24 @@ public static class SecondWindow
         {
             if (!(bool)e.NewValue || _disabled) { return; }
             _disabled = !NativeMethods.EnableWindow(new WindowInteropHelper(_asker).Handle, false);
+        }
+
+        // Before the open one is gone, or Windows goes on to another program (Microsoft Learn, EnableWindow). Not in Closing, where a window
+        // may still refuse. While its owner is minimized the open one is hidden too, but has no answer yet.
+        private IntPtr OnOpenMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            const int PosChanging = 0x46, Hide = 0x80;   // WM_WINDOWPOSCHANGING, SWP_HIDEWINDOW
+            if (message == PosChanging && (Marshal.PtrToStructure<WindowPos>(lParam).Flags & Hide) != 0 && _open.DialogResult is not null)
+            {
+                SwitchOn();
+            }
+            return IntPtr.Zero;
+        }
+
+        private void SwitchOn()
+        {
+            if (_disabled) { _ = NativeMethods.EnableWindow(new WindowInteropHelper(_asker).Handle, true); }
+            _disabled = false;
         }
 
         // Windows gives a window that is switched off no press, but asks it for a pointer with these two (Microsoft Learn, WM_SETCURSOR)
@@ -211,13 +230,16 @@ public static class SecondWindow
         {
             _asker.IsVisibleChanged -= OnShown;
             foreach (HwndSource source in _hooked.Where(s => !s.IsDisposed)) { source.RemoveHook(OnMessage); }
-            if (_disabled) { _ = NativeMethods.EnableWindow(new WindowInteropHelper(_asker).Handle, true); }
+            SwitchOn();
             _held.Dispose();
         }
     }
 
     [StructLayout(LayoutKind.Sequential)]
     private readonly record struct PixelPoint(int X, int Y);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private readonly record struct WindowPos(IntPtr Window, IntPtr After, int X, int Y, int Width, int Height, int Flags);
 
     private static class NativeMethods
     {
