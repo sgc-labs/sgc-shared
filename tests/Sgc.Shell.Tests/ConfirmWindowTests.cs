@@ -130,6 +130,7 @@ public sealed class ConfirmWindowTests
         Assert.NotEmpty(AutomationProperties.GetHelpText(w.ANo));
         Assert.Equal(App, w.Title);
         Assert.Equal(App, AutomationProperties.GetName(w));
+        Assert.Equal("The question, scrolling text", AutomationProperties.GetName(w.AScroll));
         w.Close();
         Assert.Throws<ArgumentException>(() => new ConfirmWindow(App, Asks(" ", "Yes", "No")));
         Assert.Throws<ArgumentException>(() => new ConfirmWindow(App, Asks("Sure?", "", "No")));
@@ -167,6 +168,7 @@ public sealed class ConfirmWindowTests
         Assert.Equal("Close", w.ANo.Content);                    // a verb, never "OK" (DESIGN_SYSTEM.md section 11)
         Assert.Equal(ConfirmWindow.CloseLabel, w.ANo.Content);
         Assert.True(w.ANo.IsDefault && w.ANo.IsCancel);
+        Assert.Equal("The message, scrolling text", AutomationProperties.GetName(w.AScroll));
         w.Close();
     });
 
@@ -190,6 +192,7 @@ public sealed class ConfirmWindowTests
         Assert.True(w.ANo.IsCancel && !w.ANo.IsDefault);
         Assert.Equal(ConfirmWindow.FixesHelp, AutomationProperties.GetHelpText(w.AYes));
         Assert.Equal(ConfirmWindow.ClosesNoticeHelp, AutomationProperties.GetHelpText(w.ANo));
+        Assert.Equal("The message, scrolling text", AutomationProperties.GetName(w.AScroll));
         Assert.Equal("It was not removed Remove it from Windows' list of apps.", w.Copy.Spoken);
         Looks.ShowOutOfSight(w);
         Assert.Same(w.AYes, Looks.Focused(w));

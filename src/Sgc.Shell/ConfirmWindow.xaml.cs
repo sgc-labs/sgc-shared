@@ -138,6 +138,7 @@ public partial class ConfirmWindow : Window
             IsNotice = true,
         };
         AutomationProperties.SetHelpText(w.ANo, ClosesNoticeHelp);
+        AutomationProperties.SetName(w.AScroll, "The message, scrolling text");
         if (fix is null)
         {
             w.AYes.Visibility = Visibility.Collapsed;
