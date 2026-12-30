@@ -21,58 +21,67 @@ using PixelRect = Sgc.Shell.Placement.PixelRect;
 namespace Sgc.Shell;
 
 /// <summary>
-/// The line on the two edges that will meet when a window in hand is let go of (<see cref="WindowSnap"/>). The other edge may be a window
-/// of another app, so each line is a window of its own: it lets every click through (Microsoft Learn, "Layered Windows"), never takes the
-/// keyboard, and is not in the taskbar.
+/// The light where a window in hand will meet an edge when it is let go of (<see cref="WindowSnap"/>). It is as long as the two will touch,
+/// fades to nothing at both ends, and grows as the window comes nearer. The edge may be a window of another app, so each light is a window
+/// of its own: it lets every click through (Microsoft Learn, "Layered Windows"), never takes the keyboard, and is not in the taskbar.
 /// </summary>
 /// <param name="window">The window in hand.</param>
 internal sealed class EdgeLines(Window window)
 {
-    /// <summary>How thick a line is, and how far it stops short of a window's corners, which Windows 11 rounds by as much.</summary>
-    internal const double Thick = 4, Corner = 8;
+    /// <summary>How far a plain line stops short of the ends, which Windows 11 rounds by as much.</summary>
+    internal const double Corner = 8;
+
+    /// <summary>How near the window is when the light has all its strength, in device-independent pixels.</summary>
+    internal const double Full = 4;
+
+    /// <summary>How far the light reaches in from the edge, in device-independent pixels.</summary>
+    internal const double Depth = 8;
+
+    /// <summary>How thick the plain line of high contrast is, where a gradient would be lost.</summary>
+    internal const double PlainDepth = 2;
+
+    /// <summary>From nothing where the snap begins to 1 at <see cref="Full"/>.</summary>
+    /// <param name="away">How far the edges are apart, in device-independent pixels.</param>
+    internal static double StrengthAt(double away) => Math.Clamp((WindowSnap.Reach - away) / (WindowSnap.Reach - Full), 0, 1);
 
     private readonly List<Line> _lines = [];
-    private int _thick, _corner;
+    private double _scale = 1;
+    private bool _isPlain;
 
-    /// <summary>Where the lines on show are, those that are leaving left out.</summary>
+    /// <summary>Where the lights on show are, those that are leaving left out.</summary>
     internal IEnumerable<PixelRect> Places => _lines.Where(l => !l.Leaves && l.IsShown).Select(l => l.Place);
 
-    /// <summary>Shows the lines of these meetings and lets every other one go.</summary>
+    /// <summary>Shows the lights of these meetings and lets every other one go.</summary>
     /// <param name="mine">The frame of the window in hand, as a person sees it.</param>
+    /// <param name="place">Where that frame goes if the window is let go of now.</param>
     /// <param name="area">The usable area of its screen.</param>
     /// <param name="meetings">The edges that will meet.</param>
     /// <param name="scale">Device pixels to a unit.</param>
-    internal void Show(PixelRect mine, PixelRect area, IReadOnlyList<WindowSnap.Meeting> meetings, double scale)
+    internal void Show(PixelRect mine, PixelRect place, PixelRect area, IReadOnlyList<WindowSnap.Meeting> meetings, double scale)
     {
-        (_thick, _corner) = (Math.Max(1, (int)Math.Round(Thick * scale)), (int)Math.Round(Corner * scale));
+        _scale = scale;
+        if (_lines.Count == 0) { _isPlain = BrandTheme.Current == BrandMode.HighContrast; }
         foreach (WindowSnap.Meeting met in meetings)
         {
-            Put(met, true, Along(mine, met.Side, _corner));
-            Put(met, false, met.With is { } other ? Along(other, WindowSnap.Facing(met.Side), _corner) : Along(area, met.Side, 0));
+            double away = Math.Abs(WindowSnap.EdgeOf(mine, met.Side) - WindowSnap.EdgeOf(place, met.Side)) / scale;
+            double strength = _isPlain ? 1 : StrengthAt(away);
+            PixelRect other = met.With ?? area;
+            WindowSnap.Side edge = met.With is null ? met.Side : WindowSnap.Facing(met.Side);
+            (int start, int end) = Touch(place, other, met.Side);
+            if (_isPlain && end - start > 4 * Corner * scale) { (start, end) = (start + Pixels(Corner), end - Pixels(Corner)); }
+            Put(met, Along(other, edge, start, end), edge, strength);
         }
         LetGo(line => !meetings.Contains(line.Met));
-        Follow(mine);
     }
 
-    /// <summary>Lets every line go.</summary>
-    /// <param name="mine">Where the window in hand has come to.</param>
-    internal void LetGo(PixelRect? mine)
-    {
-        LetGo(_ => true);
-        if (mine is { } now) { Follow(now); }
-    }
+    /// <summary>Lets every light go.</summary>
+    internal void LetGo() => LetGo(_ => true);
 
-    /// <summary>Takes every line away at once.</summary>
+    /// <summary>Takes every light away at once.</summary>
     internal void End()
     {
         foreach (Line line in _lines) { line.Dispose(); }
         _lines.Clear();
-    }
-
-    // a line that is fading stays on its window
-    private void Follow(PixelRect mine)
-    {
-        foreach (Line line in _lines.Where(l => l.Leaves && l.IsMine)) { line.Move(Along(mine, line.Met.Side, _corner)); }
     }
 
     private void LetGo(Func<Line, bool> which)
@@ -88,17 +97,23 @@ internal sealed class EdgeLines(Window window)
         }
     }
 
-    private void Put(WindowSnap.Meeting met, bool isMine, PixelRect place)
+    private void Put(WindowSnap.Meeting met, PixelRect place, WindowSnap.Side edge, double strength)
     {
-        Line? line = _lines.Find(l => l.Met == met && l.IsMine == isMine);
+        Line? line = _lines.Find(l => l.Met == met);
         bool comes = line is null or { Leaves: true };
         if (line is null)
         {
-            line = new Line(met, isMine, window.TryFindResource("Brand.Accent") as Brush ?? SystemColors.HighlightBrush);
+            // on white the light needs the darker shade and more of it to be seen
+            bool isLight = BrandTheme.Current == BrandMode.Light;
+            string shade = isLight ? "Brand.AccentPressed" : "Brand.Accent";
+            Color colour = (window.TryFindResource(shade) as SolidColorBrush ?? SystemColors.HighlightBrush).Color;
+            (double glow, double fine) = isLight ? (0.30, 0.75) : (0.18, 0.50);
+            line = new Line(met, _isPlain ? new EdgeLight(colour) : new EdgeLight(edge, colour, glow, fine));
             _lines.Add(line);
         }
         line.Leaves = false;
         line.Move(place);
+        line.Strength = strength;
         if (comes) { Fade(line, true, null); }
     }
 
@@ -107,24 +122,39 @@ internal sealed class EdgeLines(Window window)
         BrandMotion.Go(window, line.Paint, UIElement.OpacityProperty, comes ? 1 : 0, BrandMotion.Fast,
             comes ? BrandMotion.EaseEnter : BrandMotion.EaseExit, done: done);
 
-    private PixelRect Along(PixelRect of, WindowSnap.Side side, int corner) => side switch
-    {
-        WindowSnap.Side.Left => new PixelRect(of.Left, of.Top + corner, of.Left + _thick, of.Bottom - corner),
-        WindowSnap.Side.Right => new PixelRect(of.Right - _thick, of.Top + corner, of.Right, of.Bottom - corner),
-        WindowSnap.Side.Top => new PixelRect(of.Left + corner, of.Top, of.Right - corner, of.Top + _thick),
-        _ => new PixelRect(of.Left + corner, of.Bottom - _thick, of.Right - corner, of.Bottom),
-    };
+    private int Pixels(double units) => Math.Max(1, (int)Math.Round(units * _scale));
 
-    /// <summary>One line: on the window in hand, or on what it will meet.</summary>
+    private static bool Upright(WindowSnap.Side side) => side is WindowSnap.Side.Left or WindowSnap.Side.Right;
+
+    /// <summary>The stretch where a window at <paramref name="place"/> and what it meets touch.</summary>
+    private static (int Start, int End) Touch(PixelRect place, PixelRect other, WindowSnap.Side side) => Upright(side)
+        ? (Math.Max(place.Top, other.Top), Math.Min(place.Bottom, other.Bottom))
+        : (Math.Max(place.Left, other.Left), Math.Min(place.Right, other.Right));
+
+    private PixelRect Along(PixelRect of, WindowSnap.Side edge, int start, int end)
+    {
+        int deep = Pixels(_isPlain ? PlainDepth : Depth);
+        return edge switch
+        {
+            WindowSnap.Side.Left => new PixelRect(of.Left, start, of.Left + deep, end),
+            WindowSnap.Side.Right => new PixelRect(of.Right - deep, start, of.Right, end),
+            WindowSnap.Side.Top => new PixelRect(start, of.Top, end, of.Top + deep),
+            _ => new PixelRect(start, of.Bottom - deep, end, of.Bottom),
+        };
+    }
+
+    /// <summary>One light, on what the window in hand will meet.</summary>
     private sealed class Line : IDisposable
     {
         private readonly HwndSource _source;
+        private readonly EdgeLight _light;
 
-        internal Line(WindowSnap.Meeting met, bool isMine, Brush paint)
+        internal Line(WindowSnap.Meeting met, EdgeLight light)
         {
             const int Popup = unchecked((int)0x80000000);   // WS_POPUP, and not yet shown
             const int Layered = 0x80000, Transparent = 0x20, NoActivate = 0x8000000, ToolWindow = 0x80, Topmost = 0x8;   // WS_EX_
-            (Met, IsMine, Paint) = (met, isMine, new Border { Background = paint, Opacity = 0 });
+            (Met, _light) = (met, light);
+            Paint = new Border { Child = _light, Opacity = 0 };
             _source = new HwndSource(new HwndSourceParameters(string.Empty, 1, 1)
             {
                 WindowStyle = Popup,
@@ -141,7 +171,8 @@ internal sealed class EdgeLines(Window window)
 
         internal WindowSnap.Meeting Met { get; }
 
-        internal bool IsMine { get; }
+        /// <summary>How much of the light shows, apart from the fade in and out.</summary>
+        internal double Strength { set => _light.Opacity = value; }
 
         internal Border Paint { get; }
 
@@ -161,6 +192,74 @@ internal sealed class EdgeLines(Window window)
         }
 
         public void Dispose() => _source.Dispose();
+    }
+
+    /// <summary>What is drawn: a glow with a fine line at the edge, fading to nothing at both ends, or the plain line.</summary>
+    private sealed class EdgeLight : Grid
+    {
+        private const double Fall = 1.4;   // of the glow: quick at the edge, slow at its end
+
+        internal EdgeLight(Color plain) => Background = Frozen(new SolidColorBrush(plain));
+
+        internal EdgeLight(WindowSnap.Side edge, Color colour, double glow, double line)
+        {
+            _ = Children.Add(Glow(edge, colour, glow));
+            _ = Children.Add(Fine(edge, colour, line));
+        }
+
+        private static Border Glow(WindowSnap.Side edge, Color colour, double most)
+        {
+            Point inwards = edge switch
+            {
+                WindowSnap.Side.Left => new Point(1, 0),
+                WindowSnap.Side.Right => new Point(-1, 0),
+                WindowSnap.Side.Top => new Point(0, 1),
+                _ => new Point(0, -1),
+            };
+            Point from = new(inwards.X < 0 ? 1 : 0, inwards.Y < 0 ? 1 : 0);
+            LinearGradientBrush glow = new() { StartPoint = from, EndPoint = from + (Vector)inwards };
+            const int Steps = 8;
+            for (int i = 0; i <= Steps; i++)
+            {
+                double at = (double)i / Steps;
+                glow.GradientStops.Add(new GradientStop(Of(colour, most * Math.Pow(1 - at, Fall)), at));
+            }
+            return new Border { Background = Frozen(glow), OpacityMask = Ends(edge, 0.42) };
+        }
+
+        // one unit deep, as a part of the light's depth, so it needs no scale of its own
+        private static Border Fine(WindowSnap.Side edge, Color colour, double most)
+        {
+            Border line = new() { Background = Frozen(new SolidColorBrush(Of(colour, most))), OpacityMask = Ends(edge, 0.5) };
+            line.RenderTransformOrigin = new Point(edge == WindowSnap.Side.Right ? 1 : 0, edge == WindowSnap.Side.Bottom ? 1 : 0);
+            const double part = 1 / Depth;
+            line.RenderTransform = Frozen(Upright(edge) ? new ScaleTransform(part, 1) : new ScaleTransform(1, part));
+            return line;
+        }
+
+        /// <summary>Nothing at both ends and all of it in the middle, with no corner in the curve.</summary>
+        private static LinearGradientBrush Ends(WindowSnap.Side edge, double part)
+        {
+            LinearGradientBrush mask = new() { EndPoint = Upright(edge) ? new Point(0, 1) : new Point(1, 0) };
+            const int Steps = 8;
+            for (int i = 0; i <= Steps; i++)
+            {
+                double at = (double)i / Steps;
+                Color shows = Of(Colors.Black, at * at * (3 - (2 * at)));
+                mask.GradientStops.Add(new GradientStop(shows, at * part));
+                mask.GradientStops.Add(new GradientStop(shows, 1 - (at * part)));
+            }
+            return Frozen(mask);
+        }
+
+        private static Color Of(Color colour, double part) =>
+            Color.FromArgb((byte)Math.Round(255 * part), colour.R, colour.G, colour.B);
+
+        private static T Frozen<T>(T made) where T : Freezable
+        {
+            made.Freeze();
+            return made;
+        }
     }
 
     private static class NativeMethods

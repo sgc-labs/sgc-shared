@@ -156,47 +156,95 @@ public sealed partial class WindowSnapWindowTests
         AssertAt(at.Left, at.Bottom, meter);
     });
 
-    /// <summary>In hand and near, a line stands on both edges that will meet; it moves with the window and goes when the window is let go
-    /// of. It is never there for a window far away, or while Alt is held.</summary>
+    /// <summary>In hand and near, a light stands where the two will touch; it moves with the window and goes when the window is let go of.
+    /// It is never there for a window far away, or while Alt is held.</summary>
     [Fact]
-    public void ALineStandsOnTheEdgesThatWillMeetOnlyWhileTheWindowIsInHandAndNear() => Sta.Run(() =>
+    public void ALightStandsWhereTheTwoWillTouchOnlyWhileTheWindowIsInHandAndNear() => Sta.Run(() =>
     {
         using Desk desk = new();
         Window still = desk.Open(Area.Left + 600, Area.Top + 300);
         Window dragged = desk.Open(Area.Left + 1800, Area.Top + 900, 425, 429);
         PixelRect at = Frame(still);
         double scale = VisualTreeHelper.GetDpi(dragged).DpiScaleX;
-        int thick = (int)Math.Round(EdgeLines.Thick * scale), corner = (int)Math.Round(EdgeLines.Corner * scale);
-        int near = at.Right + (int)(18 * scale);
-        Drag(dragged, near, at.Top + 5, inHand: () =>
+        int near = at.Right + (int)(18 * scale), lower = at.Top + (int)(60 * scale), deep = (int)Math.Round(EdgeLines.Depth * scale);
+        Drag(dragged, near, lower, inHand: () =>
         {
             Tell(dragged, Moving);
-            PixelRect mine = Frame(dragged);
-            PixelRect[] both =
-            [
-                new(mine.Left, mine.Top + corner, mine.Left + thick, mine.Bottom - corner),
-                new(at.Right - thick, at.Top + corner, at.Right, at.Bottom - corner),
-            ];
-            Assert.Equal(both, WindowSnap.LinesOf(dragged));
-            PutFrame(dragged, near - 3, at.Top + 5);
+            PixelRect light = new(at.Right - deep, lower, at.Right, at.Bottom);
+            Assert.Equal([light], WindowSnap.LinesOf(dragged));
+            double faint = StrengthOf(LineWindows()[0]);
+            PutFrame(dragged, at.Right + (int)(6 * scale), lower + 30);
             Tell(dragged, Moving);
-            Assert.Equal([near - 3, at.Right - thick], WindowSnap.LinesOf(dragged).Select(l => l.Left));
+            Assert.Equal([light with { Top = lower + 30 }], WindowSnap.LinesOf(dragged));
+            Assert.InRange(StrengthOf(LineWindows()[0]), faint + 0.5, 1);
             desk.Alt = true;
             Tell(dragged, Moving);
             Assert.Empty(WindowSnap.LinesOf(dragged));
             desk.Alt = false;
-            PutFrame(dragged, at.Right + (int)(40 * scale), at.Top + 5);
+            PutFrame(dragged, at.Right + (int)(40 * scale), lower);
             Tell(dragged, Moving);
             Assert.Empty(WindowSnap.LinesOf(dragged));
             PutFrame(dragged, Area.Left + 700, Area.Top + 5);
-            Tell(dragged, Moving);   // the edge of the screen, from end to end
-            Assert.Contains(new PixelRect(Area.Left, Area.Top, Area.Right, Area.Top + thick), WindowSnap.LinesOf(dragged));
-            PutFrame(dragged, near, at.Top + 5);
+            Tell(dragged, Moving);   // the edge of the screen
+            PixelRect mine = Frame(dragged);
+            Assert.Equal([new PixelRect(mine.Left, Area.Top, mine.Right, Area.Top + deep)], WindowSnap.LinesOf(dragged));
+            PutFrame(dragged, near, lower);
             Tell(dragged, Moving);
-            Assert.Equal(2, WindowSnap.LinesOf(dragged).Count());
+            _ = Assert.Single(WindowSnap.LinesOf(dragged));
         });
         Assert.Empty(WindowSnap.LinesOf(dragged));
-        AssertAt(at.Right, at.Top, dragged);
+        AssertAt(at.Right, lower, dragged);
+    });
+
+    private static double StrengthOf(HwndSource light) => ((Border)light.RootVisual).Child.Opacity;
+
+    [Theory]
+    [InlineData(20, 0)]
+    [InlineData(12, 0.5)]
+    [InlineData(4, 1)]
+    [InlineData(0, 1)]
+    public void ALightGrowsAsTheWindowComesNearer(double away, double strength) => Assert.Equal(strength, EdgeLines.StrengthAt(away), 6);
+
+    /// <summary>In light it is the darker shade and more of it, to be seen on white.</summary>
+    [Theory]
+    [InlineData(BrandMode.Dark, "Brand.Accent", 0.50, 0.18)]
+    [InlineData(BrandMode.Light, "Brand.AccentPressed", 0.75, 0.30)]
+    public void TheLightIsAGlowWithAFineLineInTheShadeOfTheAppsTheme(BrandMode mode, string shade, double line, double glow) => Sta.Run(() =>
+    {
+        using IDisposable look = BrandTheme.Force(mode);
+        using Desk desk = new();
+        Window dragged = desk.Open(Area.Left + 600, Area.Top + 300, window: Demo("In your hand", "", mode));
+        Color accent = ((SolidColorBrush)dragged.FindResource(shade)).Color;
+        Drag(dragged, Area.Left + 6, Area.Top + 300, inHand: () =>
+        {
+            Tell(dragged, Moving);
+            Border[] parts = [.. ((Panel)((Border)Assert.Single(LineWindows()).RootVisual).Child).Children.OfType<Border>()];
+            Assert.Equal(Part(glow), ((LinearGradientBrush)parts[0].Background).GradientStops[0].Color);
+            Assert.Equal(Part(line), ((SolidColorBrush)parts[1].Background).Color);
+        });
+        AssertNoneStays();
+
+        Color Part(double part) => Color.FromArgb((byte)Math.Round(255 * part), accent.R, accent.G, accent.B);
+    });
+
+    /// <summary>A gradient would be lost in high contrast: a plain line, as strong far away as near.</summary>
+    [Fact]
+    public void InHighContrastTheLightIsAPlainLine() => Sta.Run(() =>
+    {
+        using IDisposable contrast = BrandTheme.Force(BrandMode.HighContrast);
+        using Desk desk = new();
+        Window dragged = desk.Open(Area.Left + 600, Area.Top + 300);
+        double scale = VisualTreeHelper.GetDpi(dragged).DpiScaleX;
+        Drag(dragged, Area.Left + (int)(17 * scale), Area.Top + 300, inHand: () =>
+        {
+            Tell(dragged, Moving);
+            PixelRect line = Assert.Single(WindowSnap.LinesOf(dragged));
+            Assert.Equal((Area.Left, Area.Left + (int)Math.Round(EdgeLines.PlainDepth * scale)), (line.Left, line.Right));
+            Panel light = (Panel)((Border)LineWindows()[0].RootVisual).Child;
+            Assert.Equal((1.0, 0), (light.Opacity, light.Children.Count));
+            Assert.Equal(byte.MaxValue, Assert.IsType<SolidColorBrush>(light.Background).Color.A);
+        });
+        AssertNoneStays();
     });
 
     /// <summary>The gallery's demo: a window as large as an app's main window and a narrow one, both of the family.</summary>
@@ -249,10 +297,16 @@ public sealed partial class WindowSnapWindowTests
                 dc.DrawRectangle(null, new Pen((Brush)window.FindResource("Brand.HeaderRim"), edge),
                     Rect.Inflate(seen, -edge / 2, -edge / 2));
             }
-            foreach ((Window window, PixelRect line) in windows.SelectMany(w => WindowSnap.LinesOf(w).Select(l => (w, l))))
+            foreach (HwndSource light in LineWindows())
             {
-                dc.DrawRectangle((Brush)window.FindResource("Brand.Accent"), null,
-                    new Rect(new Point(Across(line.Left), Down(line.Top)), new Point(Across(line.Right), Down(line.Bottom))));
+                Assert.True(NativeMethods.GetWindowRect(light.Handle, out PixelRect line));
+                Matrix units = light.CompositionTarget!.TransformToDevice;
+                RenderTargetBitmap drawn = new(line.Right - line.Left, line.Bottom - line.Top, 96 * units.M11, 96 * units.M22,
+                    PixelFormats.Pbgra32);
+                light.RootVisual.Dispatcher.Invoke(() => { }, DispatcherPriority.Render);
+                drawn.Render(light.RootVisual);
+                Point from = new(Across(line.Left), Down(line.Top));
+                dc.DrawImage(drawn, new Rect(from, new Point(Across(line.Right), Down(line.Bottom))));
             }
         }
         RenderTargetBitmap together = new(width, height, 96, 96, PixelFormats.Pbgra32);

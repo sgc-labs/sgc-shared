@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 SGC Labs contributors
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using Sgc.Shell.Design;
 using Sgc.TestSupport;
 using PixelRect = Sgc.Shell.Placement.PixelRect;
 
@@ -55,7 +58,7 @@ public sealed partial class WindowSnapWindowTests
         Drag(dragged, at.Right + 6, at.Top + 5, inHand: () =>
         {
             Tell(dragged, Moving);
-            Assert.Equal(2, LineWindows().Length);
+            _ = Assert.Single(LineWindows());
             foreach (HwndSource line in LineWindows())
             {
                 Assert.True(NativeMethods.GetWindowRect(line.Handle, out PixelRect before));
@@ -121,7 +124,7 @@ public sealed partial class WindowSnapWindowTests
             look.Start();
             MoveLoop(window, ending == AltKey ? [LeftArrow, AltKey, WithAlt + LeftArrow, WithAlt + Return] : [LeftArrow, ending]);
             look.Stop();
-            Assert.Contains(2, seen);
+            Assert.Contains(1, seen);
             if (ending == AltKey) { Assert.Equal(0, seen[^1]); }   // gone before the window was let go of
             AssertNoneStays();
         }
@@ -137,7 +140,7 @@ public sealed partial class WindowSnapWindowTests
         Tell(window, EnterSizeMove);
         PutFrame(window, Area.Left + 6, Area.Top + 300);
         Tell(window, Moving);
-        Assert.Equal(2, LineWindows().Length);
+        _ = Assert.Single(LineWindows());
         if (!hides) { window.Close(); }
         else
         {
@@ -146,6 +149,47 @@ public sealed partial class WindowSnapWindowTests
             Tell(window, Moving);
         }
         Assert.Empty(LineWindows());
+    });
+
+    /// <summary>Every look at every side of the screen, far and near. Set SGC_LOOKS_DIR to look at the pictures.</summary>
+    [Theory]
+    [InlineData(BrandMode.Light)]
+    [InlineData(BrandMode.Dark)]
+    [InlineData(BrandMode.HighContrast)]
+    public void EverySideHasItsLightAndIsDrawnForTheGallery(BrandMode mode) => Sta.Run(() =>
+    {
+        string? dir = Environment.GetEnvironmentVariable("SGC_LOOKS_DIR") is { Length: > 0 } d ? d : null;
+        using IDisposable look = BrandTheme.Force(mode);
+        Color page = mode == BrandMode.Light ? Colors.White : mode == BrandMode.Dark ? Color.FromRgb(0x10, 0x15, 0x22) : Colors.Black;
+        foreach (WindowSnap.Side side in Enum.GetValues<WindowSnap.Side>())
+        {
+            foreach (int away in (int[])[18, 10, 3])
+            {
+                using Desk desk = new();
+                Window window = desk.Open(Area.Left + 600, Area.Top + 300, 300, 240, ResizeMode.CanMinimize,
+                    window: Demo("In your hand", $"{side}, {away} away", mode));
+                double scale = VisualTreeHelper.GetDpi(window).DpiScaleX;
+                PixelRect frame = Frame(window);
+                int gap = (int)(away * scale), wide = frame.Right - frame.Left, high = frame.Bottom - frame.Top;
+                (int left, int top) = side switch
+                {
+                    WindowSnap.Side.Left => (Area.Left + gap, frame.Top),
+                    WindowSnap.Side.Right => (Area.Right - gap - wide, frame.Top),
+                    WindowSnap.Side.Top => (frame.Left, Area.Top + gap),
+                    _ => (frame.Left, Area.Bottom - gap - high),
+                };
+                Drag(window, left, top, inHand: () =>
+                {
+                    Tell(window, Moving);
+                    Assert.NotEmpty(LineWindows());
+                    if (dir is null) { return; }
+                    PngBitmapEncoder png = new();
+                    png.Frames.Add(BitmapFrame.Create(Together([window], scale, page)));
+                    using FileStream file = File.Create(Path.Join(dir, $"light-{side}-{away}-{mode}.png".ToLowerInvariant()));
+                    png.Save(file);
+                });
+            }
+        }
     });
 
     private static class LineNative

@@ -21,7 +21,7 @@ namespace Sgc.Shell;
 /// <summary>
 /// Makes a window dropped near another window of the family, or near an edge of its screen, move itself flush against it (DESIGN_SYSTEM.md
 /// section 5). Set <c>shell:WindowSnap.Snaps="True"</c> in XAML beside <c>Placement.Remembers</c>. Nothing is resized, and dragging one
-/// window never moves another. While it is in hand and near, a line stands on the two edges that will meet (<see cref="EdgeLines"/>).
+/// window never moves another. While it is in hand and near, a faint light stands where they will meet (<see cref="EdgeLines"/>).
 /// </summary>
 /// <remarks>
 /// The snap runs once, when the person lets go of a move by mouse or keyboard, after <see cref="ScreenFollower"/> has fitted the window to
@@ -148,7 +148,7 @@ public static class WindowSnap
         return found;
     }
 
-    private static int EdgeOf(PixelRect of, Side side) => side switch
+    internal static int EdgeOf(PixelRect of, Side side) => side switch
     {
         Side.Left => of.Left,
         Side.Top => of.Top,
@@ -376,27 +376,27 @@ public static class WindowSnap
 
         private double Scale => VisualTreeHelper.GetDpi(_window).DpiScaleX;
 
-        /// <summary>A line where the window meets something if let go of at <paramref name="outer"/>, and none elsewhere.</summary>
+        /// <summary>A light where the window meets something if let go of at <paramref name="outer"/>, and none elsewhere.</summary>
         private void ShowLines(PixelRect outer)
         {
             PixelRect seen = Seen(outer, HiddenBorder.Of(_handle));
             if (!_on || !_window.IsVisible || OffKeyHeld() || _window.WindowState != WindowState.Normal || PlacedByOthers(_handle)
                 || (s_testArea ?? AreaOf)(_handle) is not { } area)
             {
-                _lines.LetGo(seen);
+                _lines.LetGo();
                 return;
             }
             IntPtr screen = NativeMethods.MonitorFromWindow(_handle, NearestScreen);
             if (_near?.Screen != screen) { _near = (screen, Neighbours(_handle)); }
             IReadOnlyList<PixelRect> near = _near.Value.Frames;
             PixelRect place = Settle(seen, area, near, (int)Math.Round(Reach * Scale));
-            _lines.Show(seen, area, Meetings(place, area, near), Scale);
+            _lines.Show(seen, place, area, Meetings(place, area, near), Scale);
         }
 
         private void OnDropped()
         {
             Drop();
-            _lines.LetGo(SeenFrame(_handle));
+            _lines.LetGo();
         }
 
         private void Drop()
