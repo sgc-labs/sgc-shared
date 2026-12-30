@@ -537,6 +537,43 @@ try {
                 ($same | ConvertTo-Json) | Should Be ($old.steps | ConvertTo-Json)
             }
         }
+        It 'looks for the words and presses the buttons the setup itself has' {
+            $one = {
+                param($file, $pattern)
+                $text = Get-Content -LiteralPath (Join-Path $root "src\$file") -Raw -Encoding UTF8
+                $found = [regex]::Matches($text, $pattern)
+                if ($found.Count -ne 1) { throw "$file has $($found.Count) of: $pattern" }
+                $found[0].Groups[1].Value
+            }
+            # the line the first setup writes once it has started the second, put together from the setup's own source
+            $prefix = & $one 'Sgc.Setup\SetupApplication.cs' (
+                'void Log\(string message\) => engine\.Log\(LogLevel\.Standard, "([^"]+)" \+ message\);')
+            $said = & $one 'Sgc.Setup\SetupApplication.AfterRemoval.cs' 'TryLog\(\$"([^"]*\{start\.Outcome\}[^"]*)"\);'
+            $started = & $one 'Sgc.Core\UnelevatedShell.cs' 'bool Started => Outcome == ShellStartOutcome\.(\w+);'
+            $line = {
+                param($outcome, $up)
+                "[0F00:0F0C][2026-01-01T00:12:04]i000: $prefix" +
+                    $said.Replace('{start.Outcome}', $outcome).Replace('{_secondUp}', $up)
+            }
+            $judge = & (Get-Module SgcLifecycle) { (Get-Command Get-LifecycleAskedProblem).Definition }
+            $looksFor = [regex]::Match($judge, "-cnotmatch '([^']+)'").Groups[1].Value
+            & $line $started 'True' | Should MatchExactly $looksFor
+            & $line $started 'False' | Should Not Match $looksFor
+            & $line 'TimedOut' 'True' | Should Not Match $looksFor
+            # Keep is the question's first button and Delete its second, each under the name the test presses
+            $asks = 'AskAfterwards\(SetupAfterwards words\) =>\s*new\([^;]*?#, SetupButton\.None, ReadyStatus\)'
+            $first = & $one 'Sgc.Setup\SetupScreens.cs' $asks.Replace('#', 'SetupButton\.(\w+), SetupButton\.\w+')
+            $second = & $one 'Sgc.Setup\SetupScreens.cs' $asks.Replace('#', 'SetupButton\.\w+, SetupButton\.(\w+)')
+            "$first $second" | Should Be 'Keep Delete'
+            $window = (New-LifecycleTestConfigText -Personal | ConvertFrom-Json).window
+            $pressed = @('Primary', $first, $window.removeThenKeep[1]), @('Secondary', $second, $window.removeThenDelete[1])
+            foreach ($b in $pressed) {
+                $id = & $one 'Sgc.Setup\SetupWindow.xaml.cs' "Dress\((\w+), screen\.$($b[0]), screen, words\)"
+                $word = & $one 'Sgc.Setup\SetupRemoval.cs' "string $($b[1])Button \{ get; init; \} = ""([^""]+)"";"
+                & $one 'Sgc.Setup\SetupWindow.xaml' "<Button x:Name=""($id)""" | Should Be $id
+                $b[2] | Should Be "$id=^$word`$"
+            }
+        }
         It 'passes when Keep left the files as they were and Delete took them and their folder' {
             $rec = & $run @{}
             "$($rec.verdict) $($rec.uninstall)" | Should Be 'PASS pass'
