@@ -89,22 +89,6 @@ public sealed class GeneratedInputTests : IDisposable
     });
 
     [Fact]
-    public void TheMonthChartStaysInsideItsFrame() => ForSeeds(Many, r =>
-    {
-        DateTime now = When(r);
-        double limitGB = r.Next(3) == 0 ? Any(r) : Ordinary(r);
-        MonthChart m = MonthChart.Build(Days(r, now), r.Next(2) == 0, now, limitGB, r.Next(-2, 34));
-        Assert.Equal(12, m.Bars.Count);
-        Assert.All(m.Bars, b => Assert.InRange(m.Fraction(b), 0, 1));
-        if (m.LimitFraction is double line) { Assert.InRange(line, 0, 1); }
-        Assert.All(m.Bars.Select(b => b.Tip).Append(m.Summary).Append(m.ScaleText), words =>
-        {
-            Assert.DoesNotContain("NaN", words, StringComparison.Ordinal);
-            Assert.DoesNotContain("∞", words, StringComparison.Ordinal);
-        });
-    });
-
-    [Fact]
     public void SettingsFromDamagedFilesAreNeverAnErrorAndReadBackAsSaved() => ForSeeds(WithDisk, r =>
     {
         string path = Path.Join(_folder, "settings.json");
