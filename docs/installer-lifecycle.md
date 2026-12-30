@@ -38,6 +38,8 @@ Committed in each app that ships an installer.
 | `window.install`, `.repair`, `.update`, `.remove`, `.removeFromApps` | the buttons to press, in order, as `<AutomationId>=<regex of its name>`. `in[<regex>]:` before a button looks only in the window whose title matches and in the windows it owns. A rule in any other form is refused before a machine starts |
 | `window.cancelUpdate` | the buttons that start an update and cancel it. `working:` before a button waits until the progress bar shows. Ids joined by `\|` are alternatives |
 | `window.updateOpen` | the buttons of an update that ends with the finished page's Open |
+| `window.removeThenKeep`, `window.removeThenDelete` | the buttons of a removal that asks about the person's files afterwards: one answers Keep, the other Delete. Both need `personal` |
+| `personal` | the files that question is about. `folder`: where they are, under the profile. `files`: those of them to look at, none of them in `owns.userPaths`. `alwaysGo`: the ones a removal takes unasked. Needs both lists above. A part no one reads stops the run |
 | `app.program`, `app.startSeconds` | the program, and how long it must stay up (default 10) |
 | `app.windowsFile` | the file the app keeps its window places in, under the profile and inside one of `owns.userPaths`. Needs `app.program` |
 | `app.openBefore` | `true`: also test each job with the app open. `owns.processPathPattern` must then match the process name as well as the path |
@@ -80,8 +82,12 @@ Each phase starts clean: whatever of the app is there is removed first. That is 
 | I | with the app open: update the previous release quietly; remove with the window |
 | J | with the app open: start an update with the window and cancel it |
 | K | with the app open: start the setup with `previous.updateCommand`, as the previous release's own app does, and press nothing |
+| L | install quietly; put the person's files there; remove with administrator rights and answer Keep |
+| M | the same, and answer Delete |
 
-A phase runs only when the settings name what it needs. Before a repair in A or B, the app's program is deleted, so that the repair has something to put back. With `app.windowsFile`, the app is also opened, and its window closed as a person closes it, before each removal.
+A phase runs only when the settings name what it needs. Before a repair in A or B, the app's program is deleted, so that the repair has something to put back. With `app.windowsFile`, the app is also opened, and its window closed as a person closes it, before each removal in A to I.
+
+L and M are for an app that asks what becomes of the person's files (`personal`). Windows' Settings starts a removal with administrator rights. Such a removal leaves the files alone, and a second setup asks about them with the person's own rights. The other phases remove the app quietly, or start the removal without administrator rights, so they never see that question.
 
 ### When a step passes
 
@@ -98,6 +104,12 @@ A phase runs only when the settings name what it needs. Before a repair in A or 
   - the logs have no line about a file in use, a restart, or Restart Manager closing programs.
 - **Ended with Open:** the copy it started is the new release.
 - **Started by the app:** the setup was given that command, no button was pressed, and it opened the new release by itself.
+- **The person's files put there:** the app was closed, and every file in `personal` is there with its SHA-256.
+- **Removed, then asked:** as for every removal, and:
+  - the exit code is 0, not 3010, and no setup program is left running;
+  - the removal had administrator rights, and its log says that the second setup was started as the person and came up;
+  - every button after the first was pressed in a window without those rights;
+  - after Keep, every file in `files` has the SHA-256 it had before. After Delete, they and their folder are gone. Those in `alwaysGo` are gone after both.
 - **Cancelled:** exit code 1602, the previous release still installed, and no entry of the new one.
 
 With `app.updatesItselfSince`, the record also has `updateCommand`: `pass`, `fail`, or `nothing to run yet` while no earlier release updates itself. The last is not a pass. The run says so; the release gate does not.
@@ -132,6 +144,10 @@ The machines are thrown-away ones, listed in `$HOME\.sgc-labs\test-vms.json` on 
 - Two people signed in at once, each with the app open. The second copy is in session 0.
 - The previous release's app itself downloading and checking its update. Phase K gives the setup the command named in `lifecycle.json`, with a log file added; that it is the one the release really uses, a test in the app's repository holds.
 - An update between two releases that both close the app themselves, until `previous` is such a release.
+- The click on Uninstall in Windows' Settings itself. Phases L and M start the same command with the same rights.
+- The question when an ordinary account removes the app with an administrator's password, and whether another person's files stay.
+- The exit code of the second setup, and files of the app that `personal.files` does not name, after Keep in phase L.
+- Real files of the app in phases L and M, when it has saved none: the test writes some under the same names.
 - That the helper's log survives an update. The 0.8.0 beta's own removal deletes it, so this is added once `previous` is 0.9.0 or later (#104).
 
 `tests/Lifecycle.Tests.ps1` checks the plan and the judge on made-up evidence. Only a run in the machines shows how a real installer behaves.

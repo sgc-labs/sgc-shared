@@ -97,6 +97,8 @@ function Get-LifecycleCommittedConfig([string]$Root, [string]$Commit) {
         $why = Get-LifecycleWindowsFileProblem $config
         if ($why) { return "app.windowsFile in docs/audit/lifecycle.json at $Commit $why" }
     }
+    $why = Get-LifecyclePersonalProblem $config
+    if ($why) { return "$why (docs/audit/lifecycle.json at $Commit)" }
     $vf = Get-LifecycleCommittedFile $Root $Commit ([string]$config.version.file)
     if ($null -eq $vf) { return "the version file $($config.version.file) is not committed at $Commit" }
     $m = [regex]::Match($vf, [string]$config.version.pattern)
@@ -156,16 +158,61 @@ function Get-LifecycleWindowsRoots($Config) {
     return @(@($Config.owns.userPaths) | Where-Object { $null -ne $_ -and $_ -is [string] -and $_.TrimEnd('\') } | ForEach-Object { $_.TrimEnd('\') } |
             Where-Object { $w.Equals($_, [StringComparison]::OrdinalIgnoreCase) -or $w.StartsWith($_ + '\', [StringComparison]::OrdinalIgnoreCase) })
 }
+function Test-LifecyclePlainPath([string]$Path) {
+    if ($Path -match '[/:*?"<>|\[\]]' -or $Path -ne $Path.Trim()) { return $false }
+    return (-not @($Path.Split('\') | Where-Object { $_ -in @('', '.', '..') }).Count)
+}
 function Get-LifecycleWindowsFileProblem($Config) {
     $w = $Config.app.windowsFile
     if ($w -isnot [string] -or -not $w) { return 'is not a path in the profile' }
-    if ($w -match '[/:*?"<>|\[\]]' -or $w -ne $w.Trim() -or @($w.Split('\') | Where-Object { $_ -in @('', '.', '..') }).Count) {
+    if (-not (Test-LifecyclePlainPath $w)) {
         return 'is not a plain path in the profile, such as AppData\Local\MyApp\windows.json'
     }
     if (-not ((Test-HasValue $Config.app 'program') -and [string]$Config.app.program)) { return 'needs app.program, which is opened and closed to write it' }
     if (-not @(Get-LifecycleWindowsRoots $Config).Count) { return 'is not in any of owns.userPaths' }
     return ''
 }
+
+# personal: the files a removal asks the person about (files) and those it takes unasked (alwaysGo), all in one folder of the
+# profile. What is wrong with it and its two lists of buttons, or '': half given, the question would go untested without a word.
+function Get-LifecyclePersonalProblem($Config) {
+    $given = $null -ne $Config.PSObject.Properties['personal']
+    $lists = 'removeThenKeep', 'removeThenDelete'
+    $odd = @($Config.PSObject.Properties.Name | Where-Object { $_ -like 'person*' -and $_ -ne 'personal' })
+    if (Test-HasValue $Config 'window') {
+        $odd += @($Config.window.PSObject.Properties.Name | Where-Object { $_ -like 'removeThen*' -and $_ -notin $lists } |
+            ForEach-Object { "window.$_" })
+    }
+    if ($odd.Count) { return "no one reads $($odd -join ', ')" }
+    foreach ($k in $lists) {
+        $list = if (Test-HasValue $Config 'window') { $Config.window.PSObject.Properties[$k] } else { $null }
+        if (-not $given) {
+            if ($null -ne $list) { return "window.$k needs personal" }
+            continue
+        }
+        if ($null -eq $list -or -not @(@($list.Value) | Where-Object { $_ }).Count) { return "personal needs window.$k" }
+    }
+    if (-not $given) { return '' }
+    if ($Config.personal -isnot [Management.Automation.PSCustomObject]) { return 'personal does not name a folder and its files' }
+    $parts = $Config.personal.PSObject.Properties
+    $odd = @($parts | ForEach-Object { $_.Name } | Where-Object { @('folder', 'files', 'alwaysGo') -cnotcontains $_ })
+    if ($odd.Count) { return "personal has a part no one reads: $($odd -join ', ')" }
+    foreach ($k in 'folder', 'files') { if (-not (Test-HasValue $Config.personal $k)) { return "personal has no $k" } }
+    foreach ($part in $parts) {
+        $paths = @($part.Value)
+        if ($part.Name -eq 'folder' -and $part.Value -isnot [string]) { return 'personal.folder is not one path in the profile' }
+        if (-not $paths.Count) { return "personal.$($part.Name) is empty" }
+        foreach ($path in $paths) {
+            if ($path -is [string] -and (Test-LifecyclePlainPath $path)) { continue }
+            return "personal.$($part.Name) has no plain path: '$path'"
+        }
+    }
+    return ''
+}
+function Get-LifecyclePersonalNames($Config) {
+    return @($Config.personal.files) + @($(if (Test-HasValue $Config.personal 'alwaysGo') { $Config.personal.alwaysGo }))
+}
+
 # A list the state holds, or $null when the VM did not look (an empty list is a look that found nothing).
 function Get-LifecycleStateList($State, [string]$Name) {
     $p = if ($null -ne $State) { $State.PSObject.Properties[$Name] } else { $null }
@@ -284,6 +331,15 @@ function Get-LifecyclePlan($Config) {
                 & $add 'K' 'previous-install' 'upgrade' 'previous-install' '' 'previous'
                 & $withOpen 'K' 'update-by-app' 'upgrade' 'window-installer' 'updateByApp' 'upgraded' 'previous'
             }
+        }
+    }
+    if (Test-HasValue $Config 'personal') {
+        # a removal started as Windows' Settings starts it, with administrator rights, asks the person afterwards about their files.
+        # Last of all, so that no other step changes its number or its start; M takes away what L kept
+        foreach ($answer in @(@('L', 'remove-keep', 'removeThenKeep', 'kept'), @('M', 'remove-delete', 'removeThenDelete', 'deleted'))) {
+            & $add $answer[0] 'install-quiet' 'install' 'quiet-install' '' 'installed'
+            & $add $answer[0] 'put-personal' 'uninstall' 'put-personal' '' 'personal-put'
+            & $add $answer[0] $answer[1] 'uninstall' 'window-raised' $answer[2] $answer[3]
         }
     }
     return $s.ToArray()
@@ -626,6 +682,95 @@ function Get-SharingProofProblem($Step, $Act, $Config, [string]$VmDir, [string]$
     return ''
 }
 
+# The person's files as the VM noted them in a step (Get-Personal, Lifecycle-Guest.ps1), or a string that says what is wrong.
+function Get-LifecyclePersonal($Act, $Config) {
+    if (-not (Test-HasValue $Act 'personal')) { return "the person's files were not looked at" }
+    $noted = $Act.personal
+    if ((Test-HasValue $noted 'error') -and [string]$noted.error) { return "the person's files could not be read: $($noted.error)" }
+    if (-not (Test-HasValue $noted 'folder') -or
+        [string]$noted.folder -notmatch (Get-OwnProfilePattern ([string]$Config.personal.folder))) {
+        return "the person's files were not looked for in their own profile"
+    }
+    if (-not (Test-HasValue $noted 'kind') -or $noted.kind -notin @('', 'folder')) {
+        return "whether the person's folder is there was not recorded"
+    }
+    $files = @($(if (Test-HasValue $noted 'files') { $noted.files }))
+    foreach ($name in @(Get-LifecyclePersonalNames $Config)) {
+        $file = @($files | Where-Object { (Test-HasValue $_ 'name') -and [string]$_.name -eq $name })
+        if ($file.Count -ne 1 -or -not (Test-HasValue $file[0] 'kind') -or $file[0].kind -notin @('', 'file', 'folder')) {
+            return "whether $name is there was not recorded"
+        }
+        if ($file[0].kind -ne 'file') { continue }
+        if (-not (Test-HasValue $file[0] 'sha256') -or [string]$file[0].sha256 -notmatch '^[0-9A-F]{64}$') {
+            return "the SHA-256 of $name was not recorded"
+        }
+    }
+    return $noted
+}
+function Get-LifecyclePersonalFile($Noted, [string]$Name) { return @($Noted.files | Where-Object { [string]$_.name -eq $Name })[0] }
+# The first of the person's files that was not there, or ''.
+function Get-LifecyclePersonalMissing($Noted, $Config) {
+    foreach ($name in @(Get-LifecyclePersonalNames $Config)) {
+        if ((Get-LifecyclePersonalFile $Noted $name).kind -ne 'file') { return $name }
+    }
+    return ''
+}
+
+# What is wrong with a removal that asks about the person's files afterwards, or ''. The removal runs with administrator rights; the
+# question comes in a second setup without them, and only that one may delete what is the person's.
+function Get-LifecycleAskedProblem($Step, $Act, $Config, [string]$VmDir) {
+    if ([string]$Act.exitCode -ne '0') { return "exit code $($Act.exitCode), not 0" }
+    $setups = @($(if (Test-HasValue $Act 'setups') { $Act.setups }))
+    $rights = {
+        param($id)
+        $of = @($setups | Where-Object { (Test-HasValue $_ 'id') -and [string]$_.id -eq [string]$id })
+        if ($of.Count -ne 1 -or -not (Test-HasValue $of[0] 'raised') -or $of[0].raised -isnot [bool]) { return 'not recorded' }
+        if ($of[0].raised) { return 'administrator' }
+        return 'person'
+    }
+    $first = if (Test-HasValue $Act 'first') { & $rights $Act.first } else { 'not recorded' }
+    if ($first -ne 'administrator') { return "the removal was not seen to have administrator rights ($first)" }
+    $in = Get-LifecycleStateList $Act 'pressedIn'
+    if ($null -eq $in -or $in.Count -ne @($Act.pressed).Count) { return 'the window each button was pressed in was not recorded' }
+    $asked = & $rights $in[0]
+    if ($asked -ne 'administrator') { return "the removal's own window was not seen to have administrator rights ($asked)" }
+    $answered = @($in | Select-Object -Skip 1 | ForEach-Object { & $rights $_ })
+    $odd = @($(if ($answered.Count) { $answered } else { 'not recorded' }) | Where-Object { $_ -ne 'person' })
+    if ($odd.Count) {
+        return "the question was not seen to be answered in a window with the person's own rights ($($odd[0]))"
+    }
+    $left = Get-LifecycleStateList $Act 'setupsLeft'
+    if ($null -eq $left) { return 'whether a setup program was still running was not recorded' }
+    if ($left.Count) { return "a setup program was still running after it: $($left -join '; ')" }
+    $log = Join-Path $VmDir "$($Step.Id).log"
+    if (-not (Test-Path -LiteralPath $log -PathType Leaf)) {
+        return "it left no setup log ($($Step.Id).log), so the second setup's start was not checked"
+    }
+    if ((Read-LifecycleLog $log) -cnotmatch '(?m) Setup window: started again as the person: Started, up True\r?$') {
+        return "$($Step.Id).log does not say that the setup was started again as the person and came up"
+    }
+    $put = @(Get-LifecyclePlan $Config | Where-Object { $_.Phase -eq $Step.Phase -and $_.Action -eq 'put-personal' })
+    $before = Get-LifecyclePersonal (Read-LifecycleJson (Join-Path $VmDir "$($put[0].Id).run.json")) $Config
+    if ($before -is [string]) { return "before the removal: $before" }
+    $missing = Get-LifecyclePersonalMissing $before $Config
+    if ($missing) { return "there was no $missing before the removal, so nothing shows what became of it" }
+    $after = Get-LifecyclePersonal $Act $Config
+    if ($after -is [string]) { return "after the removal: $after" }
+    if ([string]$after.folder -ne [string]$before.folder) {
+        return "the person's files were in $($before.folder) and were looked for in $($after.folder)"
+    }
+    foreach ($name in @(Get-LifecyclePersonalNames $Config)) {
+        $was = Get-LifecyclePersonalFile $before $name
+        $now = Get-LifecyclePersonalFile $after $name
+        if ($Step.Expect -eq 'deleted' -or @($Config.personal.files) -notcontains $name) {
+            if ($now.kind) { return "left behind: $name in $($after.folder)" }
+        } elseif ($now.kind -ne 'file') { return "the person kept their files, and $name is gone" }
+        elseif ([string]$now.sha256 -ne [string]$was.sha256) { return "the person kept their files, and $name was changed" }
+    }
+    if ($Step.Expect -eq 'deleted' -and $after.kind) { return "left behind: the folder $($after.folder)" }
+    return ''
+}
+
 function Get-BundleEntry($State, $Config) {
     return @(@($State.appsEntries) | Where-Object { $null -ne $_ -and [string]$_.name -eq [string]$Config.displayName -and $_.bundle -eq $true -and $_.systemComponent -ne $true })
 }
@@ -706,7 +851,7 @@ function Get-LifecycleStepResult($Step, $Run, $Config, [string]$VmDir, [string]$
         if ([string]$act.computer -ne $Vm) { return (& $fail "ran on $($act.computer), not $Vm") }
     }
     $state = $null
-    if ($Step.Expect -notin @('hash', 'started', 'running', 'network-proved', 'sharing-proved', 'places-saved')) {
+    if ($Step.Expect -notin @('hash', 'started', 'running', 'network-proved', 'sharing-proved', 'places-saved', 'personal-put')) {
         $state = Read-LifecycleJson (Join-Path $VmDir "$($Step.Id).state.json")
         if ($null -eq $state) { return (& $fail 'no state was taken after it') }
         if ([string]$state.computer -ne $Vm) { return (& $fail "state taken on $($state.computer), not $Vm") }
@@ -724,7 +869,7 @@ function Get-LifecycleStepResult($Step, $Run, $Config, [string]$VmDir, [string]$
         if ([string]$dmg.computer -ne $Vm) { return (& $fail "the damage was done on $($dmg.computer), not $Vm") }
         if ($dmg.removed -ne $true) { return (& $fail "the app's program could not be removed before the repair$(if ((Test-HasValue $dmg 'error') -and [string]$dmg.error) { ": $($dmg.error)" })") }
     }
-    if ($null -ne $act -and $Step.Action -notin @('hash', 'start-app', 'previous-open', 'set-up-sharing', 'open-app', 'prove-network', 'prove-sharing', 'save-places')) {
+    if ($null -ne $act -and $Step.Action -notin @('hash', 'start-app', 'previous-open', 'set-up-sharing', 'open-app', 'prove-network', 'prove-sharing', 'save-places', 'put-personal')) {
         if ((Test-HasValue $act 'error') -and [string]$act.error) { return (& $fail ([string]$act.error)) }
         if ($act.timedOut -eq $true) {
             # the last page or message the window showed, when it stopped on one no rule presses
@@ -737,7 +882,7 @@ function Get-LifecycleStepResult($Step, $Run, $Config, [string]$VmDir, [string]$
             # Windows' code for a job the person cancelled (ERROR_INSTALL_USEREXIT); 0 means the update finished before the cancel
             if ([int]$act.exitCode -ne $script:Cancelled) { return (& $fail "exit code $($act.exitCode), not $script:Cancelled (cancelled)") }
         } elseif ($script:GoodExit -notcontains [int]$act.exitCode) { return (& $fail "exit code $($act.exitCode)") }
-        if ($Step.Action -in @('window-installer', 'window-apps')) {
+        if ($Step.Action -in @('window-installer', 'window-apps', 'window-raised')) {
             # every button the rules name was pressed: a window that ended on its own before them did not do what the step asks
             $rules = @(Get-LifecycleStepRules $Config $Step)
             $pressed = @(@($(if (Test-HasValue $act 'pressed') { $act.pressed })) | Where-Object { $_ })
@@ -762,7 +907,7 @@ function Get-LifecycleStepResult($Step, $Run, $Config, [string]$VmDir, [string]$
             if (([string]$act.installer).ToUpperInvariant() -ne ([string]$Run.installer.sha256).ToUpperInvariant()) { return (& $fail "the installer in the VM has SHA-256 $($act.installer), not $($Run.installer.sha256)") }
             if ((Test-HasValue $Run 'previous') -and ([string]$act.previous).ToUpperInvariant() -ne ([string]$Run.previous.sha256).ToUpperInvariant()) { return (& $fail "the previous release in the VM has SHA-256 $($act.previous), not $($Run.previous.sha256)") }
         }
-        'clean' {
+        { $_ -in @('clean', 'kept', 'deleted') } {
             if ($Step.Phase -eq 'F' -and (Test-HasValue $Config 'sharing')) {
                 # the support log set-up-sharing found must be gone too, looked for by itself
                 if (-not (Test-HasValue $state 'supportLog') -or $state.supportLog -isnot [bool]) { return (& $fail "the support log at $($Config.sharing.supportLog) was not looked for after the removal") }
@@ -770,7 +915,7 @@ function Get-LifecycleStepResult($Step, $Run, $Config, [string]$VmDir, [string]$
             }
             $left = @(@($state.items) | Where-Object { $null -ne $_ })
             $wf = Get-LifecycleWindowsFile $Config
-            if ($wf -and $Step.Action -in @('quiet-remove', 'window-installer', 'window-apps')) {
+            if ($wf -and $Step.Action -in @('quiet-remove', 'window-installer', 'window-apps', 'window-raised')) {
                 # the file the app keeps its window places in (app.windowsFile), saved just before: a quiet removal runs as another
                 # account and may leave it in the person's profile, and nothing else; the person's own removal (the setup window, or
                 # Windows' Apps list) must delete it
@@ -795,6 +940,21 @@ function Get-LifecycleStepResult($Step, $Run, $Config, [string]$VmDir, [string]$
                 } elseif ($files.Count) { return (& $fail "the person's own removal left their $wf`: $($files -join '; ')") }
             }
             if ($left.Count) { return (& $fail ('left behind: ' + ((@($left | Select-Object -First 6 | ForEach-Object { "$($_.kind) $($_.name)" })) -join '; ') + $(if ($left.Count -gt 6) { "; and $($left.Count - 6) more" } else { '' }))) }
+        }
+        { $_ -in @('kept', 'deleted') } {
+            $why = Get-LifecycleAskedProblem $Step $act $Config $VmDir
+            if ($why) { return (& $fail $why) }
+        }
+        'personal-put' {
+            if ((Test-HasValue $act 'error') -and [string]$act.error) { return (& $fail ([string]$act.error)) }
+            # an open app could write its files again after they were noted
+            $open = Get-LifecycleStateList $act 'open'
+            if ($null -eq $open) { return (& $fail 'whether the app was open was not recorded') }
+            if ($open.Count) { return (& $fail "the app was open: $($open -join '; ')") }
+            $noted = Get-LifecyclePersonal $act $Config
+            if ($noted -is [string]) { return (& $fail $noted) }
+            $missing = Get-LifecyclePersonalMissing $noted $Config
+            if ($missing) { return (& $fail "there was no $missing, so its removal is not tested") }
         }
         'shared' {
             # sharing was set up only with its program blocked from the internet (the guard, as SYSTEM, just before), by the app's

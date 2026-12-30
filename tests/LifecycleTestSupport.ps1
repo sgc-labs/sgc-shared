@@ -11,6 +11,7 @@
 # with the app open ends on the finished page's Open button (window.updateOpen); -WindowsFile: the app keeps its window places in
 # AppData\Local\Test App\windows.json (app.windowsFile, in owns.userPaths), which a quiet removal may leave.
 # -UpdateByApp: the app updates itself since 0.8.0, and the previous release's own command starts an update (previous.updateCommand).
+# -Personal: a removal with administrator rights asks about the person's files afterwards (personal, the two lists of buttons).
 # ConvertTo-InstallSharing turns the text of a -Sharing one into an app whose setup puts sharing on the PC (sharing.withInstall) and
 # whose main window says when it has started (sharing.started).
 function ConvertTo-InstallSharing([string]$Text) {
@@ -21,7 +22,7 @@ function ConvertTo-InstallSharing([string]$Text) {
     $c.sharing | Add-Member withInstall @('service=^TestShare$', 'firewall=^Test App sharing$')
     return (($c | ConvertTo-Json -Depth 6) + "`n")
 }
-function New-LifecycleTestConfigText([switch]$Previous, [switch]$PreviousOpen, [switch]$Sharing, [switch]$OpenBefore, [switch]$OtherSession, [switch]$CancelUpdate, [switch]$KeptByQuiet, [switch]$UpdateOpen, [switch]$WindowsFile, [switch]$UpdateByApp, [string[]]$Vms = @('VM11', 'VM10')) {
+function New-LifecycleTestConfigText([switch]$Previous, [switch]$PreviousOpen, [switch]$Sharing, [switch]$OpenBefore, [switch]$OtherSession, [switch]$CancelUpdate, [switch]$KeptByQuiet, [switch]$UpdateOpen, [switch]$WindowsFile, [switch]$UpdateByApp, [switch]$Personal, [string[]]$Vms = @('VM11', 'VM10')) {
     $c = [ordered]@{
         displayName = 'Test App'
         version = [ordered]@{ file = 'Directory.Build.props'; pattern = '<VersionPrefix>([^<]+)</VersionPrefix>' }
@@ -43,6 +44,13 @@ function New-LifecycleTestConfigText([switch]$Previous, [switch]$PreviousOpen, [
     if ($WindowsFile) {
         $c.owns.userPaths = @('AppData\Local\Test App')
         $c.app.windowsFile = 'AppData\Local\Test App\windows.json'
+    }
+    if ($Personal) {
+        $c.window.removeThenKeep = @('ASecondary=^Remove$', 'APrimary=^Keep$')
+        $c.window.removeThenDelete = @('ASecondary=^Remove$', 'ASecondary=^Delete$', 'APrimary=^Close$')
+        $c.owns.userPaths = @('AppData\Local\Test App\windows.json')
+        $c.personal = [ordered]@{ folder = 'AppData\Local\Test App'; files = @('settings.json', 'history.json');
+            alwaysGo = @('windows.json') }
     }
     if ($CancelUpdate) { $c.window.cancelUpdate = @('APrimary=^Update$', 'working:ASecondary=^Cancel$', 'APrimary|ASecondary=^Close$') }
     if ($UpdateOpen) { $c.window.updateOpen = @('APrimary=^Update$', 'APrimary=^Open$') }
@@ -133,6 +141,14 @@ function New-LifecycleTestTries {
 # previous release left it in Default alone), 'noprofiles' (the state does not say which profiles were looked in), 'usersonly' (only
 # those in C:\Users were),
 # 'windowsnotlooked' and 'besidenotlooked' (the state does not say).
+# With personal, on the step that puts the files there: 'putfailed', 'appopen', 'opennotlooked', 'onemissing' (one file is not there),
+# 'nosha', 'putelsewhere' (in no person's own profile), 'nopersonal' (no word on the files) and 'unreadable'. On the removal that asks:
+# 'unraised' (it had no administrator rights), 'closedthere' (the last button was pressed in the removal's own window),
+# 'deletedthere' (only the middle one was), 'pressedbelow'
+# (the first in one without the rights), 'norights', 'nowindows' and 'noleft' (rights, windows or setups left not noted), 'setupleft'
+# (a setup still ran), 'notup' and 'notagain' (its log says the second setup did not come up, or says nothing), 'code3010', 'changed',
+# 'filegone', 'filekept', 'folderkept', 'placesleft' (a file of alwaysGo stays), 'foldernotlooked', 'filenotlooked' (no word on history.json), 'otherperson' (another profile was
+# looked in), 'nopersonal' and 'unreadable'.
 # -Precheck, with sharing, the check of each VM before the run (sharing-precheck.json): 'ok', 'none' (no file), 'guardonly' (only
 # the installer test's own rules block the sharing program), 'noown' (no rule blocks it), 'leftover' (a LifecycleGuard rule is
 # left from an earlier run), 'error' (the rules could not be read), 'nolookleft' (no list of rules left by an earlier run),
@@ -250,13 +266,59 @@ function New-LifecycleTestEvidence {
             }
             if ($st.Action -ne 'state') {
                 $act = [ordered]@{ computer = $vm; step = $st.Id; action = $st.Action; exitCode = $(if ($how -eq 'exit') { 1603 } else { 0 }); timedOut = $false; seconds = 12.5 }
-                if ($st.Action -in @('window-installer', 'window-apps')) {
+                if ($st.Action -in @('window-installer', 'window-apps', 'window-raised')) {
                     $rules = @(if ($st.Rules -ne 'updateByApp') { $config.window.$($st.Rules) })
                     $act.command = "`"C:\LC\TestAppSetup.exe`" $(if ($st.Rules -eq 'updateByApp' -and $how -ne 'nocommand') { "$($config.previous.updateCommand) " })/log `"C:\LC\out\$($st.Id).log`""
                     $act.pressed = @($rules | ForEach-Object { "$(($_ -split '=')[0]) '$((($_ -split '=', 2)[1]) -replace '[\^$]', '')'" })
                     if ($how -eq 'buttonpressed') { $act.pressed = @("APrimary 'Update'") }
                     if ($how -eq 'nopressed') { $act.Remove('pressed') }
                     if ($how -eq 'unpressed') { $act.pressed = @($act.pressed | Select-Object -First 1) }
+                }
+                if ($st.Action -in @('put-personal', 'window-raised')) {
+                    # the person's files: all there before the removal, then kept as they were or gone with their folder
+                    $gone = $st.Expect -eq 'deleted'
+                    $owner = if ($how -eq 'otherperson') { 'C:\Users\<you>2' } elseif ($how -eq 'putelsewhere') { 'C:\Users\Public' } else {
+                        'C:\Users\<you>' }
+                    $noted = [ordered]@{ folder = "$owner\$($config.personal.folder)";
+                        kind = $(if ($gone -and $how -ne 'folderkept') { '' } else { 'folder' }); files = @(); error = '' }
+                    foreach ($name in @($config.personal.files) + @($config.personal.alwaysGo)) {
+                        $there = $st.Action -eq 'put-personal' -or (-not $gone -and @($config.personal.files) -contains $name)
+                        if ($how -in @('onemissing', 'filegone') -and $name -eq 'history.json') { $there = $false }
+                        if (($how -eq 'filekept' -and $name -eq 'history.json') -or
+                            ($how -eq 'placesleft' -and $name -eq 'windows.json')) { $there = $true }
+                        $fileSha = if ($how -eq 'changed' -and
+                            $name -eq 'history.json') { 'EE' * 32 } elseif ($how -eq 'nosha') { '' } else { 'DD' * 32 }
+                        $noted.files += [ordered]@{ name = $name; kind = $(if ($there) { 'file' } else { '' });
+                            sha256 = $(if ($there) { $fileSha } else { '' }) }
+                    }
+                    if ($how -eq 'foldernotlooked') { $noted.kind = $null }
+                    if ($how -eq 'filenotlooked') { $noted.files = @($noted.files | Where-Object { $_.name -ne 'history.json' }) }
+                    if ($how -eq 'unreadable') { $noted.error = 'Access is denied' }
+                    if ($st.Action -eq 'put-personal') {
+                        $act = [ordered]@{ computer = $vm; step = $st.Id; action = 'put-personal'; made = @('history.json'); open = @();
+                            error = '' }
+                        if ($how -eq 'putfailed') { $act.error = 'The disk is full' }
+                        if ($how -eq 'appopen') { $act.open = @('TestApp(42)') }
+                        if ($how -eq 'opennotlooked') { $act.Remove('open') }
+                    } else {
+                        # the setup started with administrator rights (800) shows its window from a process of its own (801); 802
+                        # is the second
+                        $act.first = 800
+                        $act.setups = @(@(800, $true), @(801, $true), @(802, $false) |
+                            ForEach-Object { [ordered]@{ id = $_[0]; name = 'TestAppSetup'; raised = $_[1] } })
+                        $act.pressedIn = @(801) + @(@($act.pressed) | Select-Object -Skip 1 | ForEach-Object { 802 })
+                        $act.setupsLeft = @()
+                        if ($how -eq 'unraised') { $act.setups[0].raised = $false }
+                        if ($how -eq 'deletedthere') { $act.pressedIn[1] = 801 }
+                        if ($how -eq 'closedthere') { $act.pressedIn[-1] = 801 }
+                        if ($how -eq 'pressedbelow') { $act.pressedIn[0] = 802 }
+                        if ($how -eq 'norights') { $act.setups = @($act.setups | Select-Object -First 2) }
+                        if ($how -eq 'nowindows') { $act.Remove('pressedIn') }
+                        if ($how -eq 'noleft') { $act.Remove('setupsLeft') }
+                        if ($how -eq 'setupleft') { $act.setupsLeft = @('TestAppSetup(802)') }
+                        if ($how -eq 'code3010') { $act.exitCode = 3010 }
+                    }
+                    if ($how -ne 'nopersonal') { $act.personal = $noted }
                 }
                 if ($how -eq 'stuck') { $act.exitCode = $null; $act.timedOut = $true; $act.seconds = 180.3; $act.window = @("   1.2s PAGE 'Test App' text 'Another version is installed. / Close' buttons 'ASecondary:Close'", ' 180.3s still running after 180 s: ended') }
                 if ($st.Action -eq 'hash') { $act = [ordered]@{ computer = $vm; step = $st.Id; action = 'hash'; installer = $(if ($how -eq 'hash') { 'CD' * 32 } else { $sha }) }; if ($hasPrev) { $act.previous = [string]$config.previous.sha256 } }
@@ -345,6 +407,10 @@ function New-LifecycleTestEvidence {
                     '[0F00:0F08][2026-01-01T00:12:06]i007: Exit code: 0x0, restarting: No'
                 )
                 if ($how -eq 'criticalnoburn') { $burnLog = @('a setup log') }
+                if ($st.Action -eq 'window-raised' -and $how -ne 'notagain') {
+                    $burnLog += "[0F00:0F0C][2026-01-01T00:12:04]i000: Setup window: started again as the person: Started, up " +
+                        "$($how -ne 'notup')"
+                }
                 $critical = $how -like 'critical*'
                 if ($st.Open) {
                     if ($how -in @('restart', 'critical3010')) { $act.exitCode = 3010 }
@@ -394,19 +460,19 @@ function New-LifecycleTestEvidence {
                 & $save (Join-Path $vd "$($st.Id).run.json") $act
                 if ($how -ne 'noburnlog') { [IO.File]::WriteAllText((Join-Path $vd "$($st.Id).log"), (($burnLog -join "`r`n") + "`r`n"), $utf8) }
             }
-            if ($st.Expect -notin @('hash', 'started', 'running', 'network-proved', 'sharing-proved', 'places-saved')) { & $save (Join-Path $vd "$($st.Id).state.json") $state }
+            if ($st.Expect -notin @('hash', 'started', 'running', 'network-proved', 'sharing-proved', 'places-saved', 'personal-put')) { & $save (Join-Path $vd "$($st.Id).state.json") $state }
         }
     }
     return (New-LifecycleRecord $dir)
 }
 
 # A stand-in app repository with the gate's and the lifecycle config committed. Returns the commit.
-function New-LifecycleTestRepo([string]$Path, [string]$Version = '0.9.0', [switch]$Previous, [switch]$PreviousOpen, [switch]$Sharing, [switch]$OpenBefore, [switch]$OtherSession, [switch]$CancelUpdate, [switch]$KeptByQuiet, [switch]$UpdateOpen, [switch]$WindowsFile, [switch]$UpdateByApp) {
+function New-LifecycleTestRepo([string]$Path, [string]$Version = '0.9.0', [switch]$Previous, [switch]$PreviousOpen, [switch]$Sharing, [switch]$OpenBefore, [switch]$OtherSession, [switch]$CancelUpdate, [switch]$KeptByQuiet, [switch]$UpdateOpen, [switch]$WindowsFile, [switch]$UpdateByApp, [switch]$Personal) {
     New-Item -ItemType Directory -Force -Path (Join-Path $Path 'docs\audit') | Out-Null
     & git -C $Path init -q -b main 2>$null
     foreach ($kv in @(@('user.name', 'Test'), @('user.email', 'lifecycle-test'), @('commit.gpgsign', 'false'), @('core.hooksPath', '.git/no-hooks'), @('core.autocrlf', 'false'))) { & git -C $Path config $kv[0] $kv[1] }
     [IO.File]::WriteAllText((Join-Path $Path 'Directory.Build.props'), "<Project>`n  <PropertyGroup>`n    <VersionPrefix>$Version</VersionPrefix>`n  </PropertyGroup>`n</Project>`n")
-    [IO.File]::WriteAllText((Join-Path $Path 'docs\audit\lifecycle.json'), (New-LifecycleTestConfigText -Previous:($Previous -or $PreviousOpen) -PreviousOpen:$PreviousOpen -Sharing:$Sharing -OpenBefore:$OpenBefore -OtherSession:$OtherSession -CancelUpdate:$CancelUpdate -KeptByQuiet:$KeptByQuiet -UpdateOpen:$UpdateOpen -WindowsFile:$WindowsFile -UpdateByApp:$UpdateByApp))
+    [IO.File]::WriteAllText((Join-Path $Path 'docs\audit\lifecycle.json'), (New-LifecycleTestConfigText -Previous:($Previous -or $PreviousOpen) -PreviousOpen:$PreviousOpen -Sharing:$Sharing -OpenBefore:$OpenBefore -OtherSession:$OtherSession -CancelUpdate:$CancelUpdate -KeptByQuiet:$KeptByQuiet -UpdateOpen:$UpdateOpen -WindowsFile:$WindowsFile -UpdateByApp:$UpdateByApp -Personal:$Personal))
     [IO.File]::WriteAllText((Join-Path $Path 'docs\audit\release-gate.json'), '{ "versionFiles": ["Directory.Build.props"], "versionLine": "<Version(Prefix|Suffix)?>", "installer": true }')
     [IO.File]::WriteAllText((Join-Path $Path '.gitignore'), "/docs/audit/reports/`n/*.exe`n")
     & git -C $Path add -A 2>$null

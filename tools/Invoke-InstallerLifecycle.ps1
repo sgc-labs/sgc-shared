@@ -33,6 +33,8 @@ installer must install comes from the version file committed at that commit. In 
                                                                         (when lifecycle.json has window.cancelUpdate)
   K  install the last public release; open it, start the new setup with that release's own update command and press nothing: it
      must install by itself, close the app and open the new one               (when lifecycle.json has previous.updateCommand)
+  L  install quietly; put the person's files there; remove with administrator rights and answer Keep to the question about them
+  M  the same, and answer Delete                                                          (when lifecycle.json has personal)
 
 With app.openBefore the app is opened in the signed-in session (and with app.otherSession a second copy in session 0 as well)
 just before each job of phases G, H, I and K and left running. Such a job passes only when it ended with exactly 0 (3010 asks for
@@ -47,7 +49,7 @@ the repair must put it back. A step passes only when its program ended by itself
 button its rules name, and the state was read in full and is what it should be: after an install, a repair or an update, one
 entry of the app in Windows' Apps list, the setup's, at the expected version (and suffix, when the entry carries one) and the
 app's program there (and after an update no product of the previous release's upgrade code at another version); after a
-removal, nothing at all. The app's processes are ended after each state is taken, so nothing shares from a VM.
+removal, nothing at all (after L, only the files the person kept). The app's processes are ended after each state is taken, so nothing shares from a VM.
 
 Everything the VMs wrote (the states, exit codes, the setup's own logs, every page of its window as a picture) is copied to
 <repo>/docs/audit/reports/<time>-lifecycle/ (the main checkout's, git-ignored), with run.json and manifest.json (the SHA-256 of
@@ -520,7 +522,7 @@ try {
                     Reset-Vm $machine $drive "reset-$phase"
                 }
                 Say "  $($st.Id)"
-                $kind = if ($st.Action -in @('window-installer', 'window-apps', 'start-app', 'previous-open', 'set-up-sharing', 'open-app', 'save-places')) { 'user' } elseif ($st.Action -eq 'previous-install' -and [string]$config.previous.session -eq 'user') { 'user' } else { 'sys' }
+                $kind = if ($st.Action -in @('window-installer', 'window-apps', 'start-app', 'previous-open', 'set-up-sharing', 'open-app', 'save-places', 'put-personal', 'window-raised')) { 'user' } elseif ($st.Action -eq 'previous-install' -and [string]$config.previous.session -eq 'user') { 'user' } else { 'sys' }
                 $limit = if ($kind -eq 'user' -and $st.Action -notin @('previous-install', 'open-app', 'save-places')) { $windowSeconds } else { $quietSeconds }
                 # a repair is tried on a damaged app: its program is taken away first, and the repair must put it back (not with the app open)
                 if ($st.Damage -eq $true) { [void](Invoke-Guest $machine $drive 'sys' 'damage' $st.Id '' 120) }
@@ -543,7 +545,7 @@ try {
                 if ($st.Action -eq 'open-app' -and $otherSession) { [void](Invoke-Guest $machine $drive 'sys' 'open-other' $st.Id '' $quietSeconds) }
                 # no state after an opening: taking a state ends the app's processes, and the job after it is to find them running
                 # (save-places ends the app itself)
-                if ($st.Expect -notin @('hash', 'started', 'running', 'network-proved', 'sharing-proved', 'places-saved')) { [void](Invoke-Guest $machine $drive 'sys' 'state' $st.Id '' 120) }
+                if ($st.Expect -notin @('hash', 'started', 'running', 'network-proved', 'sharing-proved', 'places-saved', 'personal-put')) { [void](Invoke-Guest $machine $drive 'sys' 'state' $st.Id '' 120) }
             }
             Reset-Vm $machine $drive 'reset-end'
         } catch {

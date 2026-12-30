@@ -19,6 +19,11 @@ it writes what it saw to <Run>\out\ as JSON (and the setup's own logs and pictur
   window-installer, window-apps, start-app, previous-open, set-up-sharing, save-places, reset-user   (in the signed-in person's session)
   save-places       (the signed-in person's session) before a removal, with lifecycle.json app.windowsFile: opens the app, closes its
                     window as a person closes it (the close message its system menu sends) and waits for that file in this profile
+  put-personal      (the signed-in person's session) before a removal that asks about the person's files: writes those of lifecycle.json
+                    personal that are not there, and notes the SHA-256 of all
+  window-raised     (the signed-in person's session) the removal from Windows' list as Windows' Settings starts it, with administrator
+                    rights: this script starts itself once more with them (-Raised), for a program without them may not press the
+                    buttons of a window that has them. It follows the setup the removal starts, then notes the person's files again
 
 A job done with the app open (-Opened, the step that opened it) also records when each copy that opening recorded ended, and
 Windows' pending file renames before and after it.
@@ -32,7 +37,8 @@ param(
     [string]$Rules = '',
     [string[]]$Allowed = @(),
     [string]$RebootTask = '',
-    [string]$Opened = ''
+    [string]$Opened = '',
+    [switch]$Raised
 )
 $ErrorActionPreference = 'Stop'
 $names = @($Allowed | ForEach-Object { ([string]$_) -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
@@ -176,7 +182,63 @@ function Get-ProfileFolders([string]$Key = 'HKLM:\SOFTWARE\Microsoft\Windows NT\
     return [pscustomobject]@{ folders = $folders; errors = $errs.ToArray() }
 }
 
-function Stop-Setups { @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Name -match $setupPattern }) | ForEach-Object { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue; "$($_.Name)($($_.Id))" } }
+function Get-Setups { @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Name -match $setupPattern }) }
+function Stop-Setups { @(Get-Setups) |
+    ForEach-Object { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue; "$($_.Name)($($_.Id))" } }
+
+# Whether a process has administrator rights: its token is elevated (GetTokenInformation, TokenElevation).
+function Test-Raised([Diagnostics.Process]$Process) {
+    if (-not ('SgcLife.Token' -as [type])) {
+        Add-Type -Namespace SgcLife -Name Token -MemberDefinition @'
+[DllImport("advapi32.dll", SetLastError = true)]
+public static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
+[DllImport("advapi32.dll", SetLastError = true)]
+public static extern bool GetTokenInformation(IntPtr token, int what, out int value, int size, out int needed);
+[DllImport("kernel32.dll")] public static extern bool CloseHandle(IntPtr handle);
+'@
+    }
+    $tokenQuery = 0x0008; $tokenElevation = 20
+    $token = [IntPtr]::Zero
+    if (-not [SgcLife.Token]::OpenProcessToken($Process.Handle, $tokenQuery, [ref]$token)) {
+        throw (New-Object ComponentModel.Win32Exception)
+    }
+    try {
+        $elevated = 0; $needed = 0
+        if (-not [SgcLife.Token]::GetTokenInformation($token, $tokenElevation, [ref]$elevated, 4, [ref]$needed)) {
+            throw (New-Object ComponentModel.Win32Exception)
+        }
+        return ($elevated -ne 0)
+    } finally { [void][SgcLife.Token]::CloseHandle($token) }
+}
+
+# Adds the setup programs not seen before, each with its rights. One Windows does not answer for is asked about again at the next look.
+function Add-SetupRights([Collections.Generic.List[object]]$Seen) {
+    foreach ($setup in @(Get-Setups)) {
+        if (@($Seen | Where-Object { $_.id -eq $setup.Id }).Count) { continue }
+        try { $Seen.Add([pscustomobject]@{ id = $setup.Id; name = $setup.Name; raised = (Test-Raised $setup) }) } catch { }
+    }
+}
+
+# personal: the folder and each file of it, in this person's profile. A look that is refused is an error, never "not there".
+function Get-PersonalFolder { return (Join-Path ([Environment]::GetFolderPath('UserProfile')) ([string]$config.personal.folder)) }
+function Get-PersonalNames {
+    $config.personal.files
+    if ($config.personal.PSObject.Properties.Name -contains 'alwaysGo') { $config.personal.alwaysGo }
+}
+function Get-Personal {
+    $folder = Get-PersonalFolder
+    $noted = [ordered]@{ folder = $folder; kind = $null; files = @(); error = '' }
+    try {
+        $noted.kind = Get-PathKind $folder
+        $noted.files = @(foreach ($name in @(Get-PersonalNames)) {
+                $kind = Get-PathKind "$folder\$name"
+                $sha = ''
+                if ($kind -eq 'file') { $sha = (Get-FileHash -LiteralPath "$folder\$name" -Algorithm SHA256 -ErrorAction Stop).Hash }
+                [pscustomobject]@{ name = $name; kind = $kind; sha256 = $sha }
+            })
+    } catch { $noted.error = $_.Exception.GetBaseException().Message }
+    return [pscustomobject]$noted
+}
 
 function Get-State {
     $items = New-Object System.Collections.Generic.List[object]
@@ -381,7 +443,9 @@ function Get-AppAfter {
 # run ends at the first of them whose title matches -EndTitle, after pressing its -CloseId button; then the app's processes are ended.
 # -StatusId, -StatusSaid and -Services (an app that opens no window of its own for this): the run ends once the words of that element
 # match and Windows says every one of the services is running; the words and the services just before the first press are kept too.
-function Invoke-Window([string]$Exe, [string]$Arguments, [string[]]$RuleList, [int]$Seconds, [string]$Windows = $setupPattern, [string]$EndTitle = '', [string]$CloseId = '', [string]$StatusId = '', [string]$StatusSaid = '', [string[]]$Services = @()) {
+# -UntilAllEnd (a removal whose question comes from a second setup): goes on until every setup program has ended, not only the first,
+# and notes the rights of each and the one whose window each button was pressed in.
+function Invoke-Window([string]$Exe, [string]$Arguments, [string[]]$RuleList, [int]$Seconds, [string]$Windows = $setupPattern, [string]$EndTitle = '', [string]$CloseId = '', [string]$StatusId = '', [string]$StatusSaid = '', [string[]]$Services = @(), [switch]$UntilAllEnd) {
     Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing, System.Windows.Forms
     if (-not ('SgcLife.N' -as [type])) {
         Add-Type -Namespace SgcLife -Name N -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetProcessDPIAware(); [DllImport("user32.dll")] public static extern int GetSystemMetrics(int i);'
@@ -407,11 +471,13 @@ function Invoke-Window([string]$Exe, [string]$Arguments, [string[]]$RuleList, [i
     $null = $p.Handle
     & $say "started `"$Exe`" $Arguments"
     $seen = @{}; $pressed = New-Object System.Collections.Generic.List[string]; $next = 0; $until = $t0.AddSeconds($Seconds); $ended = ''; $before = ''; $status = ''; $keepsRunning = [bool]($EndTitle -or $StatusId); $servicesBefore = @()
+    $setups = New-Object System.Collections.Generic.List[object]; $pressedIn = @()
     # each service and what Windows says of it, such as 'MySharing=Paused' (nothing after the = when it is not there)
     $serviceStates = { @($Services | ForEach-Object { $n = $_; "$n=$(try { [string](Get-Service -Name $n -ErrorAction Stop).Status } catch { '' })" }) }
     # a setup ends when its process does; an app (which may hand over to a copy already running) when its window says so
-    while (($keepsRunning -or -not $p.HasExited) -and -not $ended -and (Get-Date) -lt $until) {
+    while (($keepsRunning -or -not $p.HasExited -or ($UntilAllEnd -and @(Get-Setups).Count)) -and -not $ended -and (Get-Date) -lt $until) {
         $ids = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Name -match $Windows } | ForEach-Object Id)
+        if ($UntilAllEnd) { Add-SetupRights $setups }
         foreach ($w in $AE::RootElement.FindAll('Children', $T)) {
             try {
                 $wc = $w.Current; if ($ids -notcontains $wc.ProcessId) { continue }
@@ -485,9 +551,11 @@ function Invoke-Window([string]$Exe, [string]$Arguments, [string[]]$RuleList, [i
                         }
                         $ps = [PowerShell]::Create(); [void]$ps.AddScript({ param($i, $toggle) if ($toggle) { $i.Toggle() } else { $i.Invoke() } }).AddArgument($ip).AddArgument($switch); [void]$ps.BeginInvoke()
                         & $say "pressed $what"
+                        # not before: a window that went away first leaves this one short, and the judge fails the step
+                        if (-not $switch) { $pressedIn += $wc.ProcessId }
                         if ($switch) {
                             for ($i = 0; $i -lt 50 -and [string]$ip.Current.ToggleState -ne 'On'; $i++) { Start-Sleep -Milliseconds 100 }
-                            if ([string]$ip.Current.ToggleState -eq 'On') { $next++; $pressed.Add($what) }
+                            if ([string]$ip.Current.ToggleState -eq 'On') { $next++; $pressed.Add($what); $pressedIn += $wc.ProcessId }
                         }
                     }
                 }
@@ -504,11 +572,14 @@ function Invoke-Window([string]$Exe, [string]$Arguments, [string[]]$RuleList, [i
         $r.pressed = $pressed.ToArray()
         return $r
     }
-    $r = [ordered]@{ command = "`"$Exe`" $Arguments"; exitCode = $null; timedOut = -not $p.HasExited; seconds = [math]::Round(((Get-Date) - $t0).TotalSeconds, 1); ended = @() }
-    if ($p.HasExited) { $p.WaitForExit(); $r.exitCode = $p.ExitCode; & $say "ended with exit code $($p.ExitCode)" }
+    $left = @(if ($UntilAllEnd) { Get-Setups | ForEach-Object { "$($_.Name)($($_.Id))" } })
+    $over = $p.HasExited -and -not $left.Count
+    $r = [ordered]@{ command = "`"$Exe`" $Arguments"; exitCode = $null; timedOut = -not $over; seconds = [math]::Round(((Get-Date) - $t0).TotalSeconds, 1); ended = @() }
+    if ($over) { $p.WaitForExit(); $r.exitCode = $p.ExitCode; & $say "ended with exit code $($p.ExitCode)" }
     else { & $picture 'still-running'; try { $p.Kill() } catch { }; $r.ended = @(Stop-Setups); & $say "still running after $Seconds s: ended" }
     $r.window = $log.ToArray()
     $r.pressed = $pressed.ToArray()
+    if ($UntilAllEnd) { $r.first = $p.Id; $r.pressedIn = $pressedIn; $r.setups = $setups.ToArray(); $r.setupsLeft = $left }
     return $r
 }
 
@@ -672,6 +743,42 @@ switch ($Action) {
         $u = Get-BundleUninstall
         if (-not $u) { Save-Run @{ exitCode = $null; timedOut = $false; seconds = 0; error = "no Apps entry for $($config.displayName) from a setup program"; window = @() } }
         else { Save-Run (Invoke-Window $u.exe "$($u.args) /log `"$logPath`"" $ruleList $windowSeconds) }
+        'done'
+    }
+    'window-raised' {
+        if (-not $Raised) {
+            $again = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSCommandPath`" -Raised -Action $Action"
+            $again += " -Run `"$Run`" -Step $Step -Rules $Rules -Allowed `"$($names -join ',')`""
+            $w = Invoke-Waited "$PSHOME\powershell.exe" $again ($windowSeconds + 60) -Elevate
+            if (-not (Test-Path -LiteralPath (Join-Path $out "$Step.run.json"))) {
+                $w.error = 'the removal with administrator rights left no evidence'
+                Save-Run $w
+            }
+        }
+        else {
+            $u = Get-BundleUninstall
+            if (-not $u) { Save-Run @{ exitCode = $null; error = "no Apps entry for $($config.displayName) from a setup program" } }
+            else {
+                $r = Invoke-Window $u.exe "$($u.args) /log `"$logPath`"" $ruleList $windowSeconds -UntilAllEnd
+                $r.personal = Get-Personal
+                Save-Run $r
+            }
+        }
+        'done'
+    }
+    'put-personal' {
+        # the test ends the app by force, so it may not have saved them; the setup goes by their names, not by what is in them
+        $folder = Get-PersonalFolder; $err = ''; $made = @()
+        try {
+            foreach ($name in @(Get-PersonalNames)) {
+                if (Get-PathKind "$folder\$name") { continue }
+                New-Item -ItemType Directory -Force -Path (Split-Path -Path "$folder\$name" -Parent) | Out-Null
+                [IO.File]::WriteAllText("$folder\$name", "{ `"installerTest`": `"$Step $([guid]::NewGuid())`" }", $utf8)
+                $made += $name
+            }
+        } catch { $err = $_.Exception.GetBaseException().Message }
+        $open = @(Get-AppProcesses | ForEach-Object { "$($_.Name)($($_.Id))" })
+        Save-Run @{ made = $made; open = $open; personal = (Get-Personal); error = $err }
         'done'
     }
     'start-app' {

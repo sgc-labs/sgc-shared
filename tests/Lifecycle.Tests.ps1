@@ -481,6 +481,185 @@ try {
         }
     }
 
+    Describe 'The question about the person''s files after a removal (personal)' {
+        $repo = Join-Path $base 'personal'
+        $commit = New-LifecycleTestRepo $repo -Personal
+        $setup = New-TestInstaller $repo 'TestAppSetup.exe' 'the tested installer'
+        $run = { param($break) Read-Record (
+            New-LifecycleTestEvidence -ReportsDir (Reset-Reports $repo) -Root $repo -Commit $commit -InstallerPath $setup -Break $break) }
+        $folder = 'AppData\Local\Test App'
+        $mine = "C:\Users\<you>\$folder"
+        It 'comes after every other step, which stays as it is' {
+            $full = @{ Previous = $true; PreviousOpen = $true; Sharing = $true; OtherSession = $true; CancelUpdate = $true;
+                UpdateOpen = $true; UpdateByApp = $true }
+            foreach ($with in @{}, $full) {
+                $today = @(Get-LifecyclePlan ((New-LifecycleTestConfigText @with) | ConvertFrom-Json))
+                $plan = @(Get-LifecyclePlan ((New-LifecycleTestConfigText @with -Personal) | ConvertFrom-Json))
+                ($plan | Select-Object -First $today.Count | ConvertTo-Json) | Should Be ($today | ConvertTo-Json)
+                @($today | Where-Object { $_.Phase -in 'L', 'M' -or $_.Action -in 'put-personal', 'window-raised' }).Count | Should Be 0
+                (@($plan | Select-Object -Skip $today.Count |
+                    ForEach-Object { "$($_.Phase) $($_.Name) $($_.Category) $($_.Action) $($_.Rules) $($_.Expect)" }) -join '; ') |
+                    Should Be (
+                        'L install-quiet install quiet-install  installed; L put-personal uninstall put-personal  personal-put; ' +
+                        'L remove-keep uninstall window-raised removeThenKeep kept; ' +
+                        'M install-quiet install quiet-install  installed; M put-personal uninstall put-personal  personal-put; ' +
+                        'M remove-delete uninstall window-raised removeThenDelete deleted')
+            }
+        }
+        It 'leaves the plan and the record of an app without personal as they were' {
+            $config = (New-LifecycleTestConfigText -Previous -PreviousOpen -Sharing -OtherSession -CancelUpdate) | ConvertFrom-Json
+            $ids = @(Get-LifecyclePlan $config | ForEach-Object { "$($_.Phase)$($_.Id):$($_.Expect)" }) -join ' '
+            $ids | Should Be (
+                'A01-copy:hash A02-clean-start:clean A03-install-window:installed A04-start-app:started A05-repair-window:installed ' +
+                'A06-remove-window:clean ' +
+                'B07-install-quiet:installed B08-repair-quiet:installed B09-remove-apps:clean C10-install-quiet:installed ' +
+                'C11-remove-quiet:clean ' +
+                'D12-previous-install:previous D13-previous-open:opened D14-upgrade-window:upgraded D15-remove-quiet:clean ' +
+                'E16-previous-install:previous E17-upgrade-quiet:upgraded E18-remove-apps:clean ' +
+                'F19-install-quiet:installed F20-prove-network:network-proved F21-set-up-sharing:shared ' +
+                'F22-prove-sharing:sharing-proved F23-remove-apps:clean ' +
+                'G24-install-quiet:installed G25-open-app:running G26-repair-window:installed G27-open-app:running ' +
+                'G28-repair-quiet:installed G29-open-app:running G30-remove-apps:clean ' +
+                'H31-previous-install:previous H32-open-app:running H33-upgrade-window:upgraded H34-open-app:running ' +
+                'H35-remove-quiet:clean ' +
+                'I36-previous-install:previous I37-open-app:running I38-upgrade-quiet:upgraded I39-open-app:running ' +
+                'I40-remove-window:clean ' +
+                'J41-previous-install:previous J42-open-app:running J43-cancel-update:cancelled')
+            $plain = Join-Path $base 'personal-none'
+            $at = New-LifecycleTestRepo $plain
+            $installer = New-TestInstaller $plain 'TestAppSetup.exe' 'the tested installer'
+            foreach ($break in @{}, @{ '09-remove-apps' = 'leftover' }, @{ '06-remove-window' = 'unpressed' }) {
+                $old = Read-Record (
+                    New-LifecycleTestEvidence -ReportsDir (
+                    Reset-Reports $plain) -Root $plain -Commit $at -InstallerPath $installer -Break $break)
+                $new = & $run $break
+                $same = @($new.steps | Where-Object { $_.step -notmatch '^1[2-7]-' })
+                ($same | ConvertTo-Json) | Should Be ($old.steps | ConvertTo-Json)
+            }
+        }
+        It 'passes when Keep left the files as they were and Delete took them and their folder' {
+            $rec = & $run @{}
+            "$($rec.verdict) $($rec.uninstall)" | Should Be 'PASS pass'
+            foreach ($vm in 'VM11', 'VM10') {
+                foreach ($id in '14-remove-keep', '17-remove-delete') { (Get-Step $rec $vm $id).result | Should Be 'pass' }
+            }
+        }
+        $removal = @(
+            @{ How = 'unpressed'; Why = 'the window ended before its button A(Primary=\^Keep|Secondary=\^Delete)\$ was pressed' }
+            @{ How = 'stuck'; Why = 'did not end within 180\.3 s, stopped on: ' }
+            @{ How = 'exit'; Why = 'exit code 1603' }
+            @{ How = 'code3010'; Why = 'exit code 3010, not 0' }
+            @{ How = 'unraised'; Why = 'the removal was not seen to have administrator rights \(person\)' }
+            @{ How = 'pressedbelow'; Why = "the removal's own window was not seen to have administrator rights \(person\)" }
+            @{ How = 'closedthere';
+                Why = "the question was not seen to be answered in a window with the person's own rights \(administrator\)" }
+            @{ How = 'norights';
+                Why = "the question was not seen to be answered in a window with the person's own rights \(not recorded\)" }
+            @{ How = 'nowindows'; Why = 'the window each button was pressed in was not recorded' }
+            @{ How = 'setupleft'; Why = 'a setup program was still running after it: TestAppSetup\(802\)' }
+            @{ How = 'noleft'; Why = 'whether a setup program was still running was not recorded' }
+            @{ How = 'notup'; Why = 'does not say that the setup was started again as the person and came up' }
+            @{ How = 'notagain'; Why = 'does not say that the setup was started again as the person and came up' }
+            @{ How = 'noburnlog'; Why = "it left no setup log \(1\d-remove-\w+\.log\), so the second setup's start was not checked" }
+            @{ How = 'leftover'; Why = 'left behind: path C:\\Program Files\\Test App' }
+            @{ How = 'placesleft'; Why = 'left behind: windows\.json in ' }
+            @{ How = 'nopersonal'; Why = "after the removal: the person's files were not looked at" }
+            @{ How = 'unreadable'; Why = "after the removal: the person's files could not be read: Access is denied" }
+            @{ How = 'foldernotlooked'; Why = "after the removal: whether the person's folder is there was not recorded" }
+            @{ How = 'filenotlooked'; Why = 'after the removal: whether history\.json is there was not recorded' }
+            @{ How = 'otherperson'; Why = "the person's files were in .+ and were looked for in .+2\\AppData" }
+            @{ How = 'missing'; Why = 'not run' })
+        It 'fails both removals: <How>' -TestCases $removal {
+            param($How, $Why)
+            foreach ($id in '14-remove-keep', '17-remove-delete') {
+                $rec = & $run @{ $id = $How }
+                "$id $($rec.verdict) $($rec.uninstall) $((Get-Step $rec 'VM11' $id).why)" | Should Match "^$id FAIL fail .*$Why"
+                @($rec.steps | Where-Object { $_.result -ne 'pass' }).Count | Should Be 2
+            }
+        }
+        It 'fails Keep when a file was changed or lost, and Delete when a file or the folder stays' {
+            foreach ($c in @(
+                    @('14-remove-keep', 'changed', 'the person kept their files, and history.json was changed'),
+                    @('14-remove-keep', 'filegone', 'the person kept their files, and history.json is gone'),
+                    @('17-remove-delete', 'deletedthere',
+                        "the question was not seen to be answered in a window with the person's own rights (administrator)"),
+                    @('17-remove-delete', 'filekept', "left behind: history.json in $mine"),
+                    @('17-remove-delete', 'folderkept', "left behind: the folder $mine"))) {
+                $rec = & $run @{ $c[0] = $c[1] }
+                "$($rec.verdict) $((Get-Step $rec 'VM11' $c[0]).why)" | Should Be "FAIL $($c[2])"
+            }
+        }
+        $put = @(
+            @{ How = 'putfailed'; Why = 'The disk is full'; Then = '' }
+            @{ How = 'appopen'; Why = 'the app was open: TestApp(42)'; Then = '' }
+            @{ How = 'opennotlooked'; Why = 'whether the app was open was not recorded'; Then = '' }
+            @{ How = 'onemissing'; Why = 'there was no history.json, so its removal is not tested';
+                Then = 'there was no history.json before the removal, so nothing shows what became of it' }
+            @{ How = 'nosha'; Why = 'the SHA-256 of settings.json was not recorded';
+                Then = 'before the removal: the SHA-256 of settings.json was not recorded' }
+            @{ How = 'putelsewhere'; Why = "the person's files were not looked for in their own profile";
+                Then = "before the removal: the person's files were not looked for in their own profile" }
+            @{ How = 'nopersonal'; Why = "the person's files were not looked at";
+                Then = "before the removal: the person's files were not looked at" }
+            @{ How = 'unreadable'; Why = "the person's files could not be read: Access is denied";
+                Then = "before the removal: the person's files could not be read: Access is denied" }
+            @{ How = 'missing'; Why = 'not run'; Then = "before the removal: the person's files were not looked at" })
+        It 'fails when the files were not seen there before the removal: <How>' -TestCases $put {
+            param($How, $Why, $Then)
+            foreach ($pair in @('13-put-personal', '14-remove-keep'), @('16-put-personal', '17-remove-delete')) {
+                $rec = & $run @{ $pair[0] = $How }
+                "$($rec.verdict) $((Get-Step $rec 'VM11' $pair[0]).why)" | Should Be "FAIL $Why"
+                (Get-Step $rec 'VM11' $pair[1]).why | Should Be $Then
+            }
+        }
+        It 'stops the run for a personal that is misspelt or half given' {
+            $bad = Join-Path $base 'personal-bad'
+            [void](New-LifecycleTestRepo $bad -Personal)
+            $path = Join-Path $bad 'docs\audit\lifecycle.json'
+            $orig = Get-Content -LiteralPath $path -Raw
+            $try = {
+                param([scriptblock]$change)
+                $c = $orig | ConvertFrom-Json
+                & $change $c
+                [IO.File]::WriteAllText($path, ($c | ConvertTo-Json -Depth 6))
+                & git -C $bad commit -q -a --allow-empty -m 'fix: a try' 2>$null
+                $got = Get-LifecycleCommittedConfig $bad (@(& git -C $bad rev-parse HEAD)[0].Trim())
+                if ($got -is [string]) { $got -replace ' \(docs/audit/lifecycle\.json at [0-9a-f]+\)$', '' } else { 'taken' }
+            }
+            $drop = { param($from, $name) $from.PSObject.Properties.Remove($name) }
+            & $try { } | Should Be 'taken'
+            & $try { param($c) & $drop $c.personal 'alwaysGo' } | Should Be 'taken'
+            & $try { param($c) & $drop $c 'personal'; & $drop $c.window 'removeThenKeep'; & $drop $c.window 'removeThenDelete' } |
+                Should Be 'taken'
+            & $try { param($c) & $drop $c 'personal' } | Should Be 'window.removeThenKeep needs personal'
+            & $try { param($c) & $drop $c 'personal'; & $drop $c.window 'removeThenKeep' } |
+                Should Be 'window.removeThenDelete needs personal'
+            & $try { param($c) & $drop $c 'personal'; $c | Add-Member personl $c.window } | Should Be 'no one reads personl'
+            & $try { param($c) $c.window | Add-Member removeThenKep @('APrimary=^Keep$') } | Should Be 'no one reads window.removeThenKep'
+            foreach ($list in 'removeThenKeep', 'removeThenDelete') {
+                & $try { param($c) & $drop $c.window $list } | Should Be "personal needs window.$list"
+                & $try { param($c) $c.window.$list = @() } | Should Be "personal needs window.$list"
+                & $try { param($c) $c.window.$list = $null } | Should Be "personal needs window.$list"
+            }
+            foreach ($value in $null, 'AppData', 5) { & $try { param($c) $c.personal = $value } |
+                Should Be 'personal does not name a folder and its files' }
+            foreach ($part in 'folder', 'files') {
+                & $try { param($c) & $drop $c.personal $part } | Should Be "personal has no $part"
+                & $try { param($c) $c.personal.$part = $null } | Should Be "personal has no $part"
+            }
+            & $try { param($c) $c.personal | Add-Member alwaysgoes @('x.json') } | Should Be 'personal has a part no one reads: alwaysgoes'
+            & $try { param($c) $c.personal.folder = @('A', 'B') } | Should Be 'personal.folder is not one path in the profile'
+            foreach ($part in 'files', 'alwaysGo') {
+                & $try { param($c) $c.personal.$part = @() } | Should Be "personal.$part is empty"
+                & $try { param($c) $c.personal.$part = @('a.json', 5) } | Should Be "personal.$part has no plain path: '5'"
+            }
+            foreach ($odd in '', '..\other', 'C:\Users\Public', '\AppData', 'AppData\', 'App*', 'App/Data', ' AppData') {
+                & $try { param($c) $c.personal.folder = $odd } | Should Be "personal.folder has no plain path: '$odd'"
+                & $try { param($c) $c.personal.files = @('a.json', $odd) } | Should Be "personal.files has no plain path: '$odd'"
+            }
+        }
+    }
+
     Describe 'Each job done with the app open' {
         $repo = Join-Path $base 'open-before'
         $commit = New-LifecycleTestRepo $repo -Previous -OpenBefore
@@ -1601,17 +1780,18 @@ namespace SgcLifecycleTest {
         $item = { param([hashtable]$with) $i = New-Object SgcLifecycleTest.Item; foreach ($k in $with.Keys) { $i.$k = $with[$k] }; $i }
         # one look at the window: how many rules are done then, what the step says it pressed, and what each item was asked to do
         $pressOnce = {
-            param([string]$Text, [string]$Rule, [object[]]$all, $w = (& $item @{ Kind = 'Window'; Name = 'Test App'; Inside = $all }), [int]$Done = 0, [string]$StatusId = '')
+            param([string]$Text, [string]$Rule, [object[]]$all, $w = (& $item @{ Kind = 'Window'; Name = 'Test App'; Inside = $all }),
+                [int]$Done = 0, [string]$StatusId = '', [int]$In = 0)
             Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
             # only the wait for a switch to turn is waited for, in full: the press runs beside the driver
             function Start-Sleep([int]$Milliseconds) { if ($Milliseconds -eq 100) { [Threading.Thread]::Sleep(100) } }
             $T = $null; $s = & $item @{ Kind = 'Text'; Name = 'Ready to start' }; $serviceStates = { 'A=Stopped' }; $before = 'not read'; $servicesBefore = @()
             $RuleList = @($Rule, $Rule); $next = $Done; $pressed = New-Object System.Collections.Generic.List[string]; $say = { }
-            $btns = @($all | Where-Object { $_.Kind -eq 'Button' -and -not $_.IsOffscreen })
+            $btns = @($all | Where-Object { $_.Kind -eq 'Button' -and -not $_.IsOffscreen }); $wc = @{ ProcessId = $In }; $pressedIn = @()
             . ([scriptblock]::Create($Text))
             $until = (Get-Date).AddSeconds(10)   # the press runs beside the driver
             while ($next -and -not @($all | Where-Object { $_.Toggled + $_.Invoked }).Count -and (Get-Date) -lt $until) { [Threading.Thread]::Sleep(20) }
-            "$next [$($pressed -join ',')] $(@($all | ForEach-Object { "$($_.Kind):$($_.ToggleState):$($_.Toggled)/$($_.Invoked)" }) -join ' ')$(if ($StatusId) { " before '$before' $($servicesBefore -join ',')" })"
+            "$next [$($pressed -join ',')] $(@($all | ForEach-Object { "$($_.Kind):$($_.ToggleState):$($_.Toggled)/$($_.Invoked)" }) -join ' ')$(if ($StatusId) { " before '$before' $($servicesBefore -join ',')" })$(if ($In) { " in $($pressedIn -join ',')" })"
         }
         It 'has one place that presses by rule' {
             $pressBy.Count | Should Be 1
@@ -1633,6 +1813,118 @@ namespace SgcLifecycleTest {
             & $pressOnce $pressBy[0].Extent.Text 'on:ALimit=^Limit data$' @($slow) | Should Be "1 [ALimit 'Limit data'] CheckBox:On:1/0"
             $dead = & $item @{ AutomationId = 'ALimit'; Name = 'Limit data'; Kind = 'CheckBox'; Dead = $true }
             & $pressOnce $pressBy[0].Extent.Text 'on:ALimit=^Limit data$' @($dead) | Should Be '0 [] CheckBox:Off:1/0'
+        }
+        It 'notes the window each button was pressed in' {
+            $button = & $item @{ AutomationId = 'AAction'; Name = 'Start' }
+            & $pressOnce $pressBy[0].Extent.Text 'AAction=^Start$' @($button) -In 802 |
+                Should Be "1 [AAction 'Start'] Button:Off:0/1 in 802"
+            # only once it was pressed: a window that goes away before that must not count
+            $pressBy[0].Extent.Text | Should Match '(?s)"pressed \$what".*\(-not \$switch\) \{ \$pressedIn \+='
+            & $pressOnce $pressBy[0].Extent.Text 'AAction=^Keep$' @($button) -In 802 | Should Be '0 [] Button:Off:0/1 in '
+            $switch = & $item @{ AutomationId = 'ALimit'; Name = 'Limit data'; Kind = 'CheckBox' }
+            & $pressOnce $pressBy[0].Extent.Text 'on:ALimit=^Limit data$' @($switch) -In 802 |
+                Should Be "1 [ALimit 'Limit data'] CheckBox:On:1/0 in 802"
+        }
+        It 'does the removal that asks and puts the person''s files there in the person''s session, and takes no state between' {
+            $r = Get-Content -LiteralPath $runner -Raw -Encoding UTF8
+            foreach ($a in 'put-personal', 'window-raised') { $r |
+                Should Match "\`$kind = if \(\`$st\.Action -in @\([^)]*'$a'[^)]*\)\) \{ 'user' \}" }
+            $r | Should Match "\`$st\.Expect -notin @\([^)]*'personal-put'[^)]*\)"
+        }
+        It 'tells whether a program has administrator rights' {
+            . ([scriptblock]::Create((& $guestFn 'Test-Raised')))
+            $me = New-Object Security.Principal.WindowsPrincipal ([Security.Principal.WindowsIdentity]::GetCurrent())
+            Test-Raised (Get-Process -Id $PID) | Should Be $me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+        }
+        It 'notes each setup program''s rights once, and asks again about one Windows did not answer for' {
+            . ([scriptblock]::Create((& $guestFn 'Add-SetupRights')))
+            $script:answers = $false
+            function Get-Setups { 800, 802 | ForEach-Object { [pscustomobject]@{ Id = $_; Name = 'TestAppSetup' } } }
+            function Test-Raised($Process) { if ($Process.Id -eq 802 -and -not $script:answers) { throw 'Access is denied' };
+                $Process.Id -eq 800 }
+            $seen = New-Object System.Collections.Generic.List[object]
+            Add-SetupRights $seen
+            (@($seen | ForEach-Object { "$($_.id) $($_.raised)" }) -join ', ') | Should Be '800 True'
+            $script:answers = $true
+            Add-SetupRights $seen; Add-SetupRights $seen
+            (@($seen | ForEach-Object { "$($_.id) $($_.raised)" }) -join ', ') | Should Be '800 True, 802 False'
+        }
+        $window = $ast.Find({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Invoke-Window' },
+            $true)
+        It 'follows the second setup only for the removal that asks, until every setup has ended' {
+            $loop = @($window.Body.EndBlock.Statements | Where-Object { $_ -is [Management.Automation.Language.WhileStatementAst] })
+            $loop.Count | Should Be 1
+            $goesOn = [scriptblock]::Create(
+                "param(`$UntilAllEnd, `$running, `$p)`nfunction Get-Setups { `$running }`n`$ended = ''; `$until = " +
+                "(Get-Date).AddMinutes(1); `$keepsRunning = `$false`n[bool]($($loop[0].Condition.Extent.Text))")
+            $first = { param($ended) [pscustomobject]@{ HasExited = $ended } }
+            & $goesOn $true @('second') (& $first $true) | Should Be $true
+            & $goesOn $true @() (& $first $true) | Should Be $false
+            & $goesOn $false @('second') (& $first $true) | Should Be $false
+            & $goesOn $false @() (& $first $false) | Should Be $true
+            $g = Get-Content -LiteralPath $guest -Raw -Encoding UTF8
+            [regex]::Matches($g, ' -UntilAllEnd\b(?! \()').Count | Should Be 1
+            [regex]::Match($g, "(?s)\n    'window-raised' \{.*?\n    \}").Value | Should Match 'Invoke-Window [^\r\n]* -UntilAllEnd\r?\n'
+        }
+        It 'takes a second setup that still runs for a removal that did not end' {
+            $all = @($window.Body.EndBlock.Statements)
+            $from = [array]::IndexOf($all, @($all | Where-Object { $_.Extent.Text.StartsWith('$left = ') })[0])
+            $text = @($all | Select-Object -Skip $from | ForEach-Object { $_.Extent.Text }) -join "`n"
+            $end = [scriptblock]::Create(
+                "param(`$UntilAllEnd, `$running)`nfunction Get-Setups { `$running }`nfunction Stop-Setups { 'stopped' }`n`$say = { }; " +
+                "`$picture = { }; `$t0 = Get-Date`n" +
+                "`$log = New-Object System.Collections.Generic.List[string]; `$pressed = New-Object " +
+                "System.Collections.Generic.List[string]; `$setups = New-Object System.Collections.Generic.List[object]; `$pressedIn = " +
+                "@(801, 802)`n" +
+                "`$p = New-Object psobject -Property @{ HasExited = `$true; ExitCode = 0; Id = 800 }; `$p | Add-Member ScriptMethod " +
+                "WaitForExit { }; `$p | Add-Member ScriptMethod Kill { }`n$text")
+            $second = [pscustomobject]@{ Name = 'TestAppSetup'; Id = 802 }
+            $r = & $end $true @($second)
+            "$($r.timedOut) [$($r.exitCode)] $($r.setupsLeft -join ',') $($r.first) $($r.pressedIn -join ',')" |
+                Should Be 'True [] TestAppSetup(802) 800 801,802'
+            $r = & $end $true @()
+            "$($r.timedOut) [$($r.exitCode)] $(@($r.setupsLeft).Count)" | Should Be 'False [0] 0'
+            # every other job is as it was: judged on the setup it started, with nothing more noted
+            $r = & $end $false @($second)
+            "$($r.timedOut) [$($r.exitCode)] $(@($r.Keys) -join ',')" |
+                Should Be 'False [0] command,exitCode,timedOut,seconds,ended,window,pressed'
+        }
+        It 'puts there only the person''s files that are missing, and notes every one' {
+            $clause = @($ast.FindAll(
+                { param($n) $n -is [Management.Automation.Language.SwitchStatementAst] -and $n.Condition.Extent.Text -eq '$Action' },
+                $true))[0].Clauses | Where-Object { $_.Item1.Extent.Text -eq "'put-personal'" }
+            $names = 'Get-PathKind', 'Get-PersonalNames', 'Get-Personal'
+            $put = [scriptblock]::Create("param(`$at, `$config, `$open)`n" + (@($names | ForEach-Object { & $guestFn $_ }) -join "`n") +
+                "`nfunction Get-PersonalFolder { `$at }`nfunction Get-AppProcesses { `$open }`nfunction Save-Run(`$Extra) { " +
+                "`$script:saved = `$Extra }`n" +
+                "`$Step = '13-put-personal'; `$utf8 = New-Object Text.UTF8Encoding `$false`n" +
+                ($clause.Item2.Statements.Extent.Text -join "`n"))
+            $config = (New-LifecycleTestConfigText -Personal) | ConvertFrom-Json
+            $at = Join-Path $base 'personal files\Test App'
+            New-Item -ItemType Directory -Force -Path $at | Out-Null
+            [IO.File]::WriteAllText("$at\settings.json", 'the app''s own')
+            [void](& $put $at $config @())
+            $saved = $script:saved
+            "$($saved.made -join ',') [$($saved.error)$($saved.personal.error)] $($saved.personal.kind) $(@($saved.open).Count)" |
+                Should Be 'history.json,windows.json [] folder 0'
+            [IO.File]::ReadAllText("$at\settings.json") | Should Be 'the app''s own'
+            (@($saved.personal.files | ForEach-Object { "$($_.name) $($_.kind) $($_.sha256)" }) -join '; ') |
+                Should Be (
+                    @('settings.json', 'history.json', 'windows.json' |
+                    ForEach-Object { "$_ file $((Get-FileHash -LiteralPath "$at\$_" -Algorithm SHA256).Hash)" }) -join '; ')
+            [void](& $put $at $config @([pscustomobject]@{ Name = 'TestApp'; Id = 42 }))
+            "$(@($script:saved.made).Count) $($script:saved.open -join ',')" | Should Be '0 TestApp(42)'
+            # a file that cannot be read, or not be written, is said and never taken for one that is not there
+            $held = [IO.File]::Open("$at\history.json", 'Open', 'Read', 'None')
+            try { [void](& $put $at $config @()) } finally { $held.Dispose() }
+            $script:saved.personal.error | Should Match 'history\.json'
+            [void](& $put "$at\settings.json\Test App" $config @())
+            "$(@($script:saved.made).Count) $([bool]$script:saved.error)" | Should Be '0 True'
+            Remove-Item -LiteralPath $at -Recurse -Force
+            . ([scriptblock]::Create((@($names | ForEach-Object { & $guestFn $_ }) -join "`n") + "`nfunction Get-PersonalFolder { `$at }"))
+            $gone = Get-Personal
+            "[$($gone.kind)] [$($gone.error)] $(@($gone.files | ForEach-Object { "$($_.name):$($_.kind)" }) -join ',')" |
+                Should Be '[] [] settings.json:,history.json:,windows.json:'
         }
         It 'reads the words and the services again right before the first press, and only then' {
             $button = { & $item @{ AutomationId = 'AAction'; Name = 'Start' } }
