@@ -32,9 +32,14 @@ internal static class Rights
     }
 
     /// <summary>Switches it off for this process.</summary>
-    internal static void SwitchDebugOff()
+    internal static void SwitchDebugOff() => SwitchDebug(0);
+
+    /// <summary>Switches it on for this process, as .NET does.</summary>
+    internal static void SwitchDebugOn() => SwitchDebug(On);
+
+    private static void SwitchDebug(uint attributes)
     {
-        Privilege debug = new() { Count = 1, Luid = DebugLuid(), Attributes = 0 };
+        Privilege debug = new() { Count = 1, Luid = DebugLuid(), Attributes = attributes };
         using SafeAccessTokenHandle token = OpenOwn();
         if (!AdjustTokenPrivileges(token, false, ref debug, 0, IntPtr.Zero, IntPtr.Zero)) { throw new Win32Exception(); }
     }

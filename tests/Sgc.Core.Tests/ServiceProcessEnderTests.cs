@@ -252,6 +252,31 @@ public sealed class ServiceProcessEnderTests
         Assert.False(Rights.DebugIsOn(ofThread: false));
     }
 
+    [ElevatedFact]
+    public async Task TheDebugRightIsOffAfterScExeAndCanStillBeTaken()
+    {
+        Rights.SwitchDebugOn();   // .NET may have had its first look in another test
+        Assert.True(Rights.DebugIsOn(ofThread: false));
+        Assert.NotEqual(-1, (await new ScExe().RunAsync(["query", "eventlog"], CancellationToken.None)).ExitCode);
+        Assert.False(Rights.DebugIsOn(ofThread: false));
+        using DebugRight right = new();
+        Assert.True(Rights.DebugIsOn(ofThread: true));
+    }
+
+    [Fact]
+    public async Task ScExeSwitchesTheDebugRightOffOnEveryWayOut()
+    {
+        int off = 0;
+        ScExe sc = new() { DebugOff = () => off++ };
+        Assert.Equal(0, (await sc.RunAsync(["query", "eventlog"], CancellationToken.None)).ExitCode);
+        Assert.Equal(1, off);
+        // out of time, unless sc.exe was quicker than the timer
+        _ = await new ScExe { DebugOff = () => off++, Wait = TimeSpan.Zero }.RunAsync(["query"], CancellationToken.None);
+        Assert.Equal(2, off);
+        _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => sc.RunAsync(["query"], new CancellationToken(canceled: true)));
+        Assert.Equal(3, off);
+    }
+
     [Fact]
     public void TheThreadGivesItsRightsUpAlsoAfterAFailure()
     {

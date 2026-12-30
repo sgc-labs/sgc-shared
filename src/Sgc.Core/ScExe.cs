@@ -82,7 +82,11 @@ public interface IScRunner
 /// </summary>
 public sealed class ScExe : IScRunner
 {
-    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(15);
+    /// <summary>The longest it may take.</summary>
+    internal TimeSpan Wait { get; init; } = TimeSpan.FromSeconds(15);
+
+    /// <summary>Called when sc.exe has been waited for, however that ended: .NET may have switched the debug right on meanwhile.</summary>
+    internal Action DebugOff { get; init; } = DebugRight.OffForTheProcess;
 
     public async Task<ScResult> RunAsync(IReadOnlyList<string> args, CancellationToken cancel)
     {
@@ -122,6 +126,7 @@ public sealed class ScExe : IScRunner
         {
             return new ScResult(-1, e.Message);
         }
+        finally { DebugOff(); }
     }
 
     /// <summary>

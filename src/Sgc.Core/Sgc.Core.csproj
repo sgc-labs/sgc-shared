@@ -9,6 +9,8 @@
   <ItemGroup>
     <!-- the setup reads the switch an app starts it with (Updates/SetupStart.cs); its .NET Framework build compiles that file itself -->
     <InternalsVisibleTo Include="Sgc.Setup" />
+    <!-- Chappa'ai's helper opens tor's transport with DebugRight -->
+    <InternalsVisibleTo Include="Chappaai.Tor" />
     <InternalsVisibleTo Include="Sgc.Core.Tests" />
     <!-- UpdateStandIn walks an update through its steps for the tests of the windows that show one -->
     <InternalsVisibleTo Include="Sgc.TestSupport" />

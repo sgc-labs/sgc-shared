@@ -34,19 +34,33 @@ internal sealed class DebugRight : IDisposable
         if (!_impersonating) { return; }
         IntPtr thread = NativeMethods.GetCurrentThread();
         if (!NativeMethods.OpenThreadToken(thread, TokenQuery | TokenAdjust, true, out SafeAccessTokenHandle token)) { return; }
-        using (token)
-        {
-            if (!NativeMethods.LookupPrivilegeValueW(null, "SeDebugPrivilege", out long luid)) { return; }
-            NativeMethods.TokenPrivilege debug = new() { Count = 1, LuidLow = (uint)luid, LuidHigh = (int)(luid >> 32), Attributes = Enabled };
-            // one that is not held is no failure here: what cannot be opened is seen as such
-            _ = NativeMethods.AdjustTokenPrivileges(token, false, ref debug, 0, IntPtr.Zero, IntPtr.Zero);
-        }
+        using (token) { Switch(token, Enabled); }
     }
 
     public void Dispose()
     {
         // a thread that cannot give it up must not go on
         if (_impersonating && !NativeMethods.RevertToSelf()) { Environment.FailFast("The debug right could not be given up."); }
+    }
+
+    /// <summary>
+    /// Switches it off for the whole process, where .NET has switched it on: its first look at any process does, waiting for a started one
+    /// included. A <see cref="DebugRight"/> works afterwards, as the right is still held.
+    /// </summary>
+    internal static void OffForTheProcess()
+    {
+        // tidiness, not a safeguard: whoever runs here could switch it on again, so a failure stops nothing
+        IntPtr own = NativeMethods.GetCurrentProcess();
+        if (!NativeMethods.OpenProcessToken(own, TokenQuery | TokenAdjust, out SafeAccessTokenHandle token)) { return; }
+        using (token) { Switch(token, 0); }
+    }
+
+    private static void Switch(SafeAccessTokenHandle token, uint attributes)
+    {
+        if (!NativeMethods.LookupPrivilegeValueW(null, "SeDebugPrivilege", out long luid)) { return; }
+        NativeMethods.TokenPrivilege debug = new() { Count = 1, LuidLow = (uint)luid, LuidHigh = (int)(luid >> 32), Attributes = attributes };
+        // one that is not held is no failure here: what cannot be opened is seen as such
+        _ = NativeMethods.AdjustTokenPrivileges(token, false, ref debug, 0, IntPtr.Zero, IntPtr.Zero);
     }
 
     private static class NativeMethods
@@ -72,6 +86,15 @@ internal sealed class DebugRight : IDisposable
         [DllImport("kernel32.dll", ExactSpelling = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         internal static extern IntPtr GetCurrentThread();
+
+        [DllImport("kernel32.dll", ExactSpelling = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        internal static extern IntPtr GetCurrentProcess();
+
+        [DllImport("advapi32.dll", ExactSpelling = true, SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool OpenProcessToken(IntPtr process, uint access, out SafeAccessTokenHandle token);
 
         [DllImport("advapi32.dll", ExactSpelling = true, SetLastError = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
