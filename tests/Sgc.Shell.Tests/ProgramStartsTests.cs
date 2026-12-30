@@ -37,6 +37,8 @@ public sealed class ProgramStartsTests
         ["src/Sgc.Core/ScExe.cs: new ProcessStartInfo"] = 1,
         // The setup window's Open buttons and links: the app, a Settings page or a web page, as the signed-in person.
         ["src/Sgc.Setup/SetupApplication.cs: UnelevatedShell"] = 1,
+        // After a removal with an administrator's rights: the setup file Windows keeps, as the signed-in person, for their own files.
+        ["src/Sgc.Setup/SetupApplication.AfterRemoval.cs: UnelevatedShell"] = 1,
         // The installed app, started unseen as the signed-in person to save a choice the setup may not save itself.
         ["src/Sgc.Setup/SetupChoice.cs: UnelevatedShell"] = 1,
         // The check for weakened tests (tools/Test-WeakenedTests.ps1), on a developer's PC and GitHub only:
