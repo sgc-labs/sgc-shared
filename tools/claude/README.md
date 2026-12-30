@@ -31,7 +31,7 @@ Everything is kept in `$HOME\.sgc-labs`, outside every repository: the key, the 
 - Check every finding against the code before you act on it. The review is a second pair of eyes, not a gate.
 - A batch is usually ready within the hour, and always within 24 hours.
 - `-DryRun` counts a batch's requests and sends none. It still needs the saved key.
-- `issues` reads the open issues of all four repositories. Your GitHub sign-in must have access to them, and their folders must be in or beside `-Repo`.
+- `issues` reads the open issues of `Chappaai`, `PuddleJumper`, `MALP` and `sgc-shared`. Your GitHub sign-in must have access to them, and their folders must be in or beside `-Repo`.
 - Each script prints an estimate of the cost. The Console shows what was charged.
 - The end of a report says when the prompt cache did not work, and why if the API says so.
 

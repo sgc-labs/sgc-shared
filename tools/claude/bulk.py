@@ -101,11 +101,11 @@ README_SYSTEM = (
 )
 
 ISSUES_SYSTEM = (
-    "You help a small team tidy its issue tracker. You get every open issue of four private "
-    "repositories (Chappaai, PuddleJumper, MALP, sgc-shared) as JSON. Propose, never decide: "
+    "You help a small team tidy its issue tracker. You get every open issue of the "
+    "repositories Chappaai, PuddleJumper, MALP and sgc-shared as JSON. Propose, never decide: "
     "likely duplicates (with the reason), issues that look done or stale (with the reason), issues "
     "whose 'done when' is missing or vague, the app and release each issue most likely belongs to "
-    "(release one of: 0.9.0 = function, usability and bugs; 1.0 = graphics and polish; Later), and "
+    "(release one of: Next = the app's next version; 1.0; Later), and "
     "a suggested order for the next ten. Quote issue numbers as repo#n."
 )
 
@@ -155,7 +155,7 @@ ISSUES_SCHEMA = {
             "why": {"type": "string"},
             "issue": {"type": "string"},
             "app": {"type": "string", "enum": ["Chappa'ai", "Puddle Jumper", "MALP", "Shared library"]},
-            "release": {"type": "string", "enum": ["0.9.0", "1.0", "Later"]}},
+            "release": {"type": "string", "enum": ["Next", "1.0", "Later"]}},
             "required": ["why", "issue", "app", "release"], "additionalProperties": False}},
         "next_ten": {"type": "array", "items": {"type": "object", "properties": {
             "why": {"type": "string"}, "issue": {"type": "string"}},
