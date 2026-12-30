@@ -98,6 +98,20 @@ public sealed class SettingRowTests
     });
 
     [Fact]
+    public void AClosedNoteTakesNoRoom() => Sta.Run(() =>
+    {
+        Row logs = new("Keep logs", null, "A note.");
+        using PartSheet sheet = new(Card(logs), BrandMode.Light, 456);
+        Looks.Settle(sheet.Window);
+        double closed = logs.Whole.ActualHeight;
+        Assert.False(logs.Note.IsVisible);
+        logs.Info.IsChecked = true;
+        Looks.Settle(sheet.Window);
+        Assert.True(logs.Note.IsVisible && logs.Note.ActualHeight > 0);
+        Assert.Equal(closed + logs.Note.ActualHeight + logs.Note.Margin.Bottom, logs.Whole.ActualHeight, 0.6);
+    });
+
+    [Fact]
     public void WithNoRoomTheWordsTakeALineOfTheirOwnAndNothingIsCutOff() => Sta.Run(() =>
     {
         using IDisposable size = TextScale.Force(225);
