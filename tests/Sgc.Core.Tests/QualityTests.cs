@@ -204,16 +204,6 @@ public sealed class QualityTests : IDisposable
         new IPAddress((new BigInteger(address, isUnsigned: true, isBigEndian: true)
             + step).ToByteArray(isUnsigned: true, isBigEndian: true)).ToString();
 
-    [Theory]
-    [InlineData("100.72.0.1", "cgnat")]
-    [InlineData("192.168.0.1", "private")]
-    [InlineData("10.1.2.3", "private")]
-    [InlineData("172.20.0.1", "private")]
-    [InlineData("203.0.113.1", "")]
-    [InlineData("10.1.2.03", "")]
-    [InlineData("x", "")]
-    public void TheNextRouter(string a, string kind) => Assert.Equal(kind, NetworkAddress.HopKind(a));
-
     [Fact]
     public void TheMeterReadsAdaptersThatReachTheInternet()
     {

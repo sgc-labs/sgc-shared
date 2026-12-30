@@ -67,7 +67,6 @@ public sealed partial class SetupApplication
         }
     }
 
-    /// <inheritdoc />
     protected override void OnPlanComplete(PlanCompleteEventArgs args)
     {
         ArgumentNullException.ThrowIfNull(args);
@@ -121,7 +120,6 @@ public sealed partial class SetupApplication
         OnWindow(w => w.TooLateToCancel(dropped));
     }
 
-    /// <inheritdoc />
     protected override void OnApplyBegin(ApplyBeginEventArgs args)
     {
         ArgumentNullException.ThrowIfNull(args);
@@ -156,14 +154,12 @@ public sealed partial class SetupApplication
         });
     }
 
-    /// <inheritdoc />
     protected override void OnCacheBegin(CacheBeginEventArgs args)
     {
         base.OnCacheBegin(args);
         OnWindow(w => w.Step(_facts.Words.Preparing));
     }
 
-    /// <inheritdoc />
     protected override void OnExecuteBegin(ExecuteBeginEventArgs args)
     {
         base.OnExecuteBegin(args);
@@ -194,7 +190,6 @@ public sealed partial class SetupApplication
         }
     }
 
-    /// <inheritdoc />
     protected override void OnExecutePackageComplete(ExecutePackageCompleteEventArgs args)
     {
         ArgumentNullException.ThrowIfNull(args);
@@ -259,7 +254,6 @@ public sealed partial class SetupApplication
         }
     }
 
-    /// <inheritdoc />
     protected override void OnCacheAcquireProgress(CacheAcquireProgressEventArgs args)
     {
         ArgumentNullException.ThrowIfNull(args);
@@ -267,7 +261,6 @@ public sealed partial class SetupApplication
         args.Cancel |= CancelsNow();
     }
 
-    /// <inheritdoc />
     protected override void OnProgress(ProgressEventArgs args)
     {
         ArgumentNullException.ThrowIfNull(args);
@@ -279,7 +272,6 @@ public sealed partial class SetupApplication
         args.Cancel |= CancelsNow();
     }
 
-    /// <inheritdoc />
     protected override void OnExecuteProgress(ExecuteProgressEventArgs args)
     {
         ArgumentNullException.ThrowIfNull(args);

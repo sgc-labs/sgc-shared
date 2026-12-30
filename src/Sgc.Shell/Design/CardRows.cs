@@ -19,18 +19,16 @@ using System.Windows.Media;
 namespace Sgc.Shell.Design;
 
 /// <summary>
-/// The rows of a card (<c>Brand.Style.Card</c> without its padding), one under another with a line between each two that are shown: a row
-/// that is hidden takes its line with it.
+/// The rows of a card (<c>Brand.Style.Card</c> without its padding), with a line between each two that are shown: a hidden row takes its
+/// line with it.
 /// </summary>
 public sealed class CardRows : Panel
 {
-    /// <summary>The colour of the lines.</summary>
     public static readonly DependencyProperty LineProperty = DependencyProperty.Register(nameof(Line), typeof(Brush), typeof(CardRows),
         new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsArrange));
 
     private readonly DrawingVisual _lines = new();
 
-    /// <summary>A card with no rows yet.</summary>
     public CardRows()
     {
         AddVisualChild(_lines);
@@ -44,12 +42,11 @@ public sealed class CardRows : Panel
         set => SetValue(LineProperty, value);
     }
 
-    /// <inheritdoc />
     protected override int VisualChildrenCount => base.VisualChildrenCount + 1;
 
     private UIElement[] Shown => [.. InternalChildren.Cast<UIElement>().Where(static row => row.Visibility != Visibility.Collapsed)];
 
-    // One of the screen's own pixels at 100%, and never part of one.
+    // one pixel at 100%, and always a whole number of them
     private double Thick
     {
         get
@@ -59,10 +56,8 @@ public sealed class CardRows : Panel
         }
     }
 
-    /// <inheritdoc />
     protected override Visual GetVisualChild(int index) => index == base.VisualChildrenCount ? _lines : base.GetVisualChild(index);
 
-    /// <inheritdoc />
     protected override Size MeasureOverride(Size availableSize)
     {
         foreach (UIElement row in InternalChildren) { row.Measure(new Size(availableSize.Width, double.PositiveInfinity)); }
@@ -72,7 +67,6 @@ public sealed class CardRows : Panel
                 shown.Sum(static row => row.DesiredSize.Height) + (Thick * (shown.Length - 1)));
     }
 
-    /// <inheritdoc />
     protected override Size ArrangeOverride(Size finalSize)
     {
         double thick = Thick, top = 0;

@@ -19,10 +19,7 @@ namespace Sgc.Shell;
 /// <summary>When a moving mark should stand still, and what tells an app that has changed.</summary>
 public static class MotionPreference
 {
-    /// <summary>
-    /// True when Windows animation effects are off, over Remote Desktop, or without hardware rendering: motion would then be sent over the
-    /// wire or drawn in software for nothing.
-    /// </summary>
+    /// <summary>Windows' animation effects are off, or motion would be sent over Remote Desktop or drawn in software for nothing.</summary>
     public static bool PrefersStill() =>
         s_forced
         ?? (s_held || !SystemParameters.ClientAreaAnimation || SystemParameters.IsRemoteSession || (RenderCapability.Tier >> 16) == 0);
@@ -33,14 +30,12 @@ public static class MotionPreference
     private static volatile bool s_held;
 
     /// <summary>
-    /// Call once before any test: everything in this process stands still, whatever the PC's animation setting. A test can still ask for
-    /// motion on its thread with <see cref="Force"/>.
+    /// Call once before any test: everything in this process stands still, whatever the PC's setting, unless a test uses
+    /// <see cref="Force"/>.
     /// </summary>
     internal static void HoldStill() => s_held = true;
 
-    /// <summary>
-    /// For tests: on this thread, answers as if Windows asked for stillness (or motion) until disposed, so results match on every PC.
-    /// </summary>
+    /// <summary>For tests: answers on this thread as if Windows asked for stillness, or for motion, until disposed.</summary>
     internal static IDisposable Force(bool still)
     {
         bool? before = s_forced;
@@ -53,7 +48,7 @@ public static class MotionPreference
         public void Dispose() => undo();
     }
 
-    /// <summary>True for the <see cref="SystemParameters"/> properties that <see cref="PrefersStill"/> reads.</summary>
+    /// <summary>True for the settings <see cref="PrefersStill"/> reads.</summary>
     public static bool IsMotionSetting(PropertyChangedEventArgs e)
     {
         ArgumentNullException.ThrowIfNull(e);

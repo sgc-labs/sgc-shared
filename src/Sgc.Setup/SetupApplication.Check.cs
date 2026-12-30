@@ -43,7 +43,6 @@ public sealed partial class SetupApplication
         }
     }
 
-    /// <inheritdoc />
     protected override void OnDetectBegin(DetectBeginEventArgs args)
     {
         ArgumentNullException.ThrowIfNull(args);
@@ -51,7 +50,6 @@ public sealed partial class SetupApplication
         _thisInstalled = args.RegistrationType == RegistrationType.Full;
     }
 
-    /// <inheritdoc />
     protected override void OnDetectRelatedBundle(DetectRelatedBundleEventArgs args)
     {
         ArgumentNullException.ThrowIfNull(args);
@@ -62,7 +60,6 @@ public sealed partial class SetupApplication
         Log($"found version {args.Version} installed ({(order < 0 ? "newer" : order > 0 ? "older" : "the same")})");
     }
 
-    /// <inheritdoc />
     protected override void OnDetectRelatedMsiPackage(DetectRelatedMsiPackageEventArgs args)
     {
         ArgumentNullException.ThrowIfNull(args);
@@ -73,7 +70,6 @@ public sealed partial class SetupApplication
             + $"{(earlier ? ": an earlier version this replaces" : "")}");
     }
 
-    /// <inheritdoc />
     protected override void OnDetectComplete(DetectCompleteEventArgs args)
     {
         ArgumentNullException.ThrowIfNull(args);
@@ -265,14 +261,12 @@ public sealed partial class SetupApplication
     {
         if (_job != SetupJob.Remove || _facts.Removal is not { } removal) { return null; }
         if (removal.Afterwards is not null && !_second && MoreThanThePerson()) { return null; }   // asked afterwards, as the person
-#pragma warning disable CA1031   // whatever the app's look does wrong
         try { return removal.KeptLine(); }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
             TryLog("could not look for what may go with the app, so it is not asked about and stays: " + e);
             return null;
         }
-#pragma warning restore CA1031
     }
 
     // Whatever becomes of the look, the page opens
@@ -285,7 +279,7 @@ public sealed partial class SetupApplication
     private SetupFacts? Looked(Action<SetupWords> use)
     {
         if (_facts.WordsNow is not { } look) { return null; }
-#pragma warning disable CA1031   // a look that fails must never stop a removal
+        // a look that fails must never stop a removal
         try
         {
             SetupFacts next = _facts with { Words = look() };
@@ -299,6 +293,5 @@ public sealed partial class SetupApplication
             TryLog("the words could not be asked for again, so the ones from the start stay: " + e);
             return null;
         }
-#pragma warning restore CA1031
     }
 }

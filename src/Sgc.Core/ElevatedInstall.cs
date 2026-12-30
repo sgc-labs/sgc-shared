@@ -17,54 +17,46 @@ using System.Text.RegularExpressions;
 namespace Sgc.Core;
 
 /// <summary>
-/// The one operation an app's helper runs with no pipe and no prompt, when Windows Installer has installed or updated the app
+/// The one operation an app's helper runs with no pipe and no prompt once Windows Installer has installed or updated the app
 /// (docs/elevated-helper.md, "Getting ready at the install"). The installer starts the helper with <see cref="Argument"/>, alone or
 /// followed by the SID of the account the setup program runs as (Windows Installer's <c>UserSID</c> property), as a commit action of its
 /// own account: after everything else in the install has succeeded, and never in a repair.
 /// </summary>
-/// <param name="operation">Makes the operation to run, from the folder the helper runs from (its own, already checked). The operation is
-/// given no argument, or the one named <see cref="AccountArgument"/>.</param>
-/// <param name="keepsSupportLog">True when the person has not turned the helper's support log off (read from the app's own settings, never
-/// from the command line).</param>
-/// <param name="lockWait">How long to wait for another helper to finish (60 seconds when left out).</param>
-/// <param name="givesUpAfter">How long the run may take before the helper ends whatever it is doing (5 minutes when left out).</param>
-/// <param name="delay">The wait between looks at the lock; <see cref="Task.Delay(TimeSpan, CancellationToken)"/> when left out (a test
-/// replaces it).</param>
-/// <param name="clock">Starts a clock and gives the time since; a stopwatch when left out (a test replaces it).</param>
+/// <param name="operation">Makes the operation from the folder the helper runs from, already checked. The operation is given no argument,
+/// or the one named <see cref="AccountArgument"/>.</param>
+/// <param name="keepsSupportLog">Read from the app's own settings, never from the command line.</param>
+/// <param name="lockWait">How long to wait for another helper to finish.</param>
+/// <param name="givesUpAfter">See <see cref="GivesUpAfter"/>.</param>
+/// <param name="delay">For a test: the wait between looks at the lock.</param>
+/// <param name="clock">For a test: starts a clock and gives the time since.</param>
 public sealed partial class ElevatedInstallJob(Func<string, IElevatedOperation> operation,
     Func<bool> keepsSupportLog, TimeSpan? lockWait = null,
     TimeSpan? givesUpAfter = null, Func<TimeSpan, CancellationToken, Task>? delay = null, Func<Func<TimeSpan>>? clock = null)
 {
-    /// <summary>The helper's first argument for this. It names no path.</summary>
+    /// <summary>The helper's first argument. It names no path.</summary>
     public const string Argument = "--ready-for-install";
 
     /// <summary>
-    /// The one argument the operation may be given: the SID of the account the setup program ran as, when it is a person's who is signed in
-    /// here (<see cref="NamesAPersonHere"/>).
+    /// The one argument the operation may be given: the SID of the account the setup program ran as, when <see cref="NamesAPersonHere"/>.
     /// </summary>
     public const string AccountArgument = "userSid";
 
-    /// <summary>How often the lock is looked at while another helper holds it.</summary>
     internal static readonly TimeSpan LockLook = TimeSpan.FromMilliseconds(500);
 
-    /// <summary>
-    /// How long the app's settings have to say whether a log is kept, in this mode and in the removal's; not known in time is no log.
-    /// </summary>
+    /// <summary>For the app's settings to say whether a log is kept, here and in the removal; not known in time is no log.</summary>
     internal static readonly TimeSpan LogChoiceWithin = TimeSpan.FromSeconds(5);
 
-    /// <summary>How long to wait for another helper to finish.</summary>
     public TimeSpan LockWait { get; } = lockWait ?? TimeSpan.FromSeconds(60);
 
     /// <summary>
-    /// How long the run may take, from when the lock is taken, before the helper ends whatever a step is doing, so an install can never
-    /// wait for ever. Minutes on purpose: a slow run is carried through, since putting back an update that had all but finished takes as
-    /// long as finishing it, and stops sharing twice.
+    /// From when the lock is taken until the helper ends whatever a step is doing, so an install can never wait for ever. Minutes on
+    /// purpose: putting back an update that had all but finished takes as long as finishing it, and stops sharing twice.
     /// </summary>
     public TimeSpan GivesUpAfter { get; } = givesUpAfter ?? TimeSpan.FromMinutes(5);
 
     /// <summary>
-    /// True when the command line is this mode's: <see cref="Argument"/> alone, or followed by one SID or by an empty argument, as Windows
-    /// Installer's <c>UserSID</c> is empty for some installs.
+    /// True for <see cref="Argument"/> alone, or followed by one SID or by an empty argument, as Windows Installer's <c>UserSID</c> is
+    /// empty for some installs.
     /// </summary>
     public static bool IsFor(string[] args)
     {
@@ -73,26 +65,21 @@ public sealed partial class ElevatedInstallJob(Func<string, IElevatedOperation> 
     }
 
     /// <summary>
-    /// True when the account on the command line may be passed to the operation. The helper asks Windows itself: it has a person's
-    /// account's shape (<see cref="AppPeerRule.HasUserSidShape"/>), spelt as Windows spells it; it is a user's account
-    /// (<see cref="AppPeerRule.IsRealUser(string?)"/>); and it is signed in at this PC now (<see cref="AppPeerRule.IsSignedIn(string?)"/>).
-    /// The last leaves out an account that only had its password typed into Windows' prompt at somebody else's desk, and the hidden account
-    /// that approves under administrator protection.
+    /// True when the account on the command line may be passed to the operation: it has the shape of a person's account, spelt as Windows
+    /// spells it, is a user's, and is signed in at this PC now. The last leaves out an account that only had its password typed into
+    /// Windows' prompt at somebody else's desk, and the hidden account that approves under administrator protection.
     /// </summary>
     internal static bool NamesAPersonHere(IElevatedEnvironment env, string sid) =>
         AppPeerRule.HasUserSidShape(sid) && AppPeerRule.IsSpeltAsWindowsSpellsIt(sid) && env.IsRealUser(sid) && env.IsSignedIn(sid);
 
-    /// <summary>Makes the operation.</summary>
     internal IElevatedOperation Operation(string folder) => operation(folder);
 
-    /// <summary>Whether the support log may be written.</summary>
     internal bool KeepsSupportLog()
     {
         try { return TimeLimit.TryRun(keepsSupportLog, LogChoiceWithin, CancellationToken.None, out bool keeps) && keeps; }
         catch (Exception) { return false; }   // not known: nothing is written on a guess
     }
 
-    /// <summary>A clock started now.</summary>
     internal Func<TimeSpan> StartClock()
     {
         if (clock is not null) { return clock(); }
@@ -101,15 +88,14 @@ public sealed partial class ElevatedInstallJob(Func<string, IElevatedOperation> 
     }
 
     /// <summary>
-    /// The one-helper-at-a-time lock, waited for up to <see cref="LockWait"/>: another helper is never interrupted. Null when it is still
-    /// held at the end of the wait.
+    /// The one-helper-at-a-time lock; null when it is still held after <see cref="LockWait"/>. Another helper is never interrupted.
     /// </summary>
     internal Task<IDisposable?> TakeLockAsync(IElevatedEnvironment env, string folder, CancellationToken cancel) =>
         WaitForLockAsync(env, folder, LockWait, StartClock(), delay ?? Task.Delay, cancel);
 
     /// <summary>
-    /// Takes the lock, looking every <see cref="LockLook"/> until <paramref name="wait"/> has passed on <paramref name="waited"/>; null
-    /// when it is still held then. The removal waits the same way.
+    /// Looks every <see cref="LockLook"/> until <paramref name="wait"/> has passed on <paramref name="waited"/>; null when the lock is
+    /// still held then. The removal waits the same way.
     /// </summary>
     internal static async Task<IDisposable?> WaitForLockAsync(IElevatedEnvironment env, string folder, TimeSpan wait, Func<TimeSpan> waited,
         Func<TimeSpan, CancellationToken, Task> delay, CancellationToken cancel)
@@ -122,9 +108,7 @@ public sealed partial class ElevatedInstallJob(Func<string, IElevatedOperation> 
         }
     }
 
-    /// <summary>
-    /// Any SID, as text. Which SIDs are a person's account is <see cref="AppPeerRule.HasUserSidShape"/>'s to say, not this shape's.
-    /// </summary>
+    /// <summary>Any SID, as text. Which SIDs are a person's is <see cref="AppPeerRule.HasUserSidShape"/>'s to say.</summary>
     [GeneratedRegex(@"^S-1-[0-9]{1,3}(-[0-9]{1,10}){1,14}\z", RegexOptions.CultureInvariant)]
     private static partial Regex SidShape();
 }
@@ -132,14 +116,14 @@ public sealed partial class ElevatedInstallJob(Func<string, IElevatedOperation> 
 public static partial class ElevatedEntry
 {
     /// <summary>
-    /// Runs the helper for a Windows Installer install or update (<see cref="ElevatedInstallJob.Argument"/>). It does nothing (exit code 2,
-    /// as for any refusal) unless it is the installed helper, checked as for any run, has administrator rights, and runs as LocalSystem,
-    /// the account Windows Installer's service runs its actions as. An administrator has the app's own button instead. After that it always
-    /// exits 0: it must never fail the app's install. What it could not do, the app's own button does.
+    /// Runs the helper for a Windows Installer install or update. It does nothing (exit code 2) unless it is the installed helper, checked
+    /// as for any run, has administrator rights, and runs as LocalSystem, the account Windows Installer's service runs its actions as. An
+    /// administrator is refused, unlike at the removal: they have the app's own button. After those checks it always exits 0: it must
+    /// never fail the app's install, and what it could not do that button does.
     /// <para>The account on the command line is passed on only when <see cref="ElevatedInstallJob.NamesAPersonHere"/>; any other is the
     /// same as none.</para>
-    /// <para>It waits for another helper to finish (<see cref="ElevatedInstallJob.LockWait"/>), then runs the operation to its end. Only a
-    /// run still going after <see cref="ElevatedInstallJob.GivesUpAfter"/> is left behind.</para>
+    /// <para>It waits for another helper to finish, then runs the operation to its end. Only a run still going after
+    /// <see cref="ElevatedInstallJob.GivesUpAfter"/> is left behind.</para>
     /// </summary>
     private static async Task<int> RunForInstallAsync(ElevatedInstallJob job, string[] args,
         IElevatedEnvironment env, CancellationToken cancel)
@@ -188,7 +172,7 @@ public static partial class ElevatedEntry
             IElevatedOperation operation = job.Operation(folder);
             ElevatedRequest request = new(operation.Name, given, Guid.NewGuid().ToString("D"));
             Func<TimeSpan> took = job.StartClock();
-            // The runner tells the app of each step before it begins it: here nobody listens, and nobody can stop the run part-way.
+            // the runner reports each step before it begins it: here nobody listens, and nobody can stop the run part-way
             Task<ElevatedResult> run = Task.Run(() => ElevatedRunner.RunAsync(operation, request, static _ => Task.CompletedTask,
                 CancellationToken.None, log), CancellationToken.None);
             ElevatedResult result;
@@ -196,8 +180,8 @@ public static partial class ElevatedEntry
             catch (TimeoutException) when (!run.IsCompleted)
             {
                 // Stuck for minutes: the helper ends and the install goes on; the app's own button puts right what is left. The lock and
-                // the log are not let go here: the run still has them until the process ends, a moment from now, and no other helper may
-                // start beside it.
+                // the log are not let go: the run has them until the process ends, a moment from now, and no other helper may start beside
+                // it.
                 leftBehind = true;
                 return ElevatedHost.Worked;
             }

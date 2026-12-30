@@ -19,80 +19,71 @@ using Sgc.Core;
 
 namespace Sgc.Shell.Design;
 
-/// <summary>One of today's figures on a <see cref="TrayCard"/>.</summary>
 /// <param name="Label">What it counts, such as "Connections".</param>
-/// <param name="Value">The figure as it is read, such as "1.2 GB".</param>
+/// <param name="Value">As it is read, such as "1.2 GB".</param>
 public sealed record TrayFigure(string Label, string Value)
 {
-    /// <summary>Whether the state is what it is because of this figure: a <see cref="StatusCard"/> makes it stand out.</summary>
+    /// <summary>The state is what it is because of this figure: a <see cref="StatusCard"/> makes it stand out.</summary>
     public bool IsCause { get; init; }
 }
 
 /// <summary>
-/// The card that shows while the pointer rests on the tray icon: the app's name, the state in the main window's words, and today's figures.
-/// It never takes the keyboard; everything on it is also in the main window.
+/// The card that shows while the pointer rests on the tray icon: the app's name, the state and today's figures. It never takes the
+/// keyboard; everything on it is also in the main window.
 /// </summary>
 public sealed class TrayCard : Control
 {
-    /// <summary>The app's name.</summary>
     public static readonly DependencyProperty AppNameProperty =
         DependencyProperty.Register(nameof(AppName), typeof(string), typeof(TrayCard),
             new PropertyMetadata(string.Empty, OnWords, BrandParts.Words));
 
-    /// <summary>Which shape stands before the state.</summary>
     public static readonly DependencyProperty LevelProperty =
         DependencyProperty.Register(nameof(Level), typeof(SummaryLevel), typeof(TrayCard), new PropertyMetadata(SummaryLevel.Paused));
 
-    /// <summary>No shape: the state is not known yet.</summary>
     public static readonly DependencyProperty CheckingProperty =
         DependencyProperty.Register(nameof(Checking), typeof(bool), typeof(TrayCard), new PropertyMetadata(false));
 
-    /// <summary>The state in the words of the main window.</summary>
     public static readonly DependencyProperty StateProperty =
         DependencyProperty.Register(nameof(State), typeof(string), typeof(TrayCard),
             new PropertyMetadata(string.Empty, OnWords, BrandParts.Words));
 
-    /// <summary>The app's name.</summary>
     public string AppName
     {
         get => (string)GetValue(AppNameProperty);
         set => SetValue(AppNameProperty, value);
     }
 
-    /// <summary>Which shape stands before the state.</summary>
     public SummaryLevel Level
     {
         get => (SummaryLevel)GetValue(LevelProperty);
         set => SetValue(LevelProperty, value);
     }
 
-    /// <summary>No shape: the state is not known yet.</summary>
+    /// <summary>The state is not known yet, so it has no shape.</summary>
     public bool Checking
     {
         get => (bool)GetValue(CheckingProperty);
         set => SetValue(CheckingProperty, value);
     }
 
-    /// <summary>The state in the words of the main window.</summary>
+    /// <summary>In the words of the main window.</summary>
     public string State
     {
         get => (string)GetValue(StateProperty);
         set => SetValue(StateProperty, value);
     }
 
-    /// <summary>What the state is about, where its words alone do not say it.</summary>
     public static readonly DependencyProperty ReasonProperty =
         DependencyProperty.Register(nameof(Reason), typeof(string), typeof(TrayCard),
             new PropertyMetadata(string.Empty, OnWords, BrandParts.Words));
 
-    /// <summary>What the state is about, under it: a sentence of the main window's; '' for none.</summary>
+    /// <summary>What the state is about, where its words alone do not say it: a sentence of the main window's, or ''.</summary>
     public string Reason
     {
         get => (string)GetValue(ReasonProperty);
         set => SetValue(ReasonProperty, value);
     }
 
-    /// <summary>The line over the figures.</summary>
     public static readonly DependencyProperty FiguresTitleProperty =
         DependencyProperty.Register(nameof(FiguresTitle), typeof(string), typeof(TrayCard),
             new PropertyMetadata("Today", OnWords, BrandParts.Words));
@@ -104,16 +95,14 @@ public sealed class TrayCard : Control
         set => SetValue(FiguresTitleProperty, value);
     }
 
-    /// <summary>Today's figures; none leaves out "Today" as well.</summary>
     public static readonly DependencyProperty FiguresProperty =
         DependencyProperty.Register(nameof(Figures), typeof(IReadOnlyList<TrayFigure>), typeof(TrayCard),
             new PropertyMetadata(null, OnWords));
 
-    /// <summary>The app's own picture across the top of the card; none draws no picture.</summary>
     public static readonly DependencyProperty PictureProperty =
         DependencyProperty.Register(nameof(Picture), typeof(FrameworkElement), typeof(TrayCard), new PropertyMetadata(null, OnPicture));
 
-    /// <summary>The app's own picture across the top of the card; none draws no picture.</summary>
+    /// <summary>The app's own, across the top of the card; null for none.</summary>
     public FrameworkElement? Picture
     {
         get => (FrameworkElement?)GetValue(PictureProperty);
@@ -122,21 +111,19 @@ public sealed class TrayCard : Control
 
     private const double Wide = 280, Bigger = 1.5;
 
-    /// <summary>Creates the card with its own look.</summary>
     public TrayCard()
     {
         Style = BrandParts.Style("TrayCard");
         TextScale.SetFontSize(this, 14);   // only to hear of a new text size
     }
 
-    /// <summary>Today's figures; none leaves out "Today" as well.</summary>
+    /// <summary>Today's; none leaves out "Today" as well.</summary>
     public IReadOnlyList<TrayFigure>? Figures
     {
         get => (IReadOnlyList<TrayFigure>?)GetValue(FiguresProperty);
         set => SetValue(FiguresProperty, value);
     }
 
-    /// <inheritdoc />
     protected override Size MeasureOverride(Size constraint)
     {
         double wide = Math.Min(Wide * (TextScale.Factor >= Bigger ? Bigger : 1), constraint.Width);
@@ -144,7 +131,6 @@ public sealed class TrayCard : Control
         return new Size(wide, asked.Height);
     }
 
-    /// <inheritdoc />
     protected override AutomationPeer OnCreateAutomationPeer() => new Peer(this);
 
     private static void OnWords(DependencyObject d, DependencyPropertyChangedEventArgs e)

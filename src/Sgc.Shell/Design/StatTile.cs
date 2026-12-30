@@ -19,12 +19,11 @@ using System.Windows.Threading;
 namespace Sgc.Shell.Design;
 
 /// <summary>
-/// A number with its label and one small detail (a total of data) under them. Style: <c>Brand.Stat</c>. The panel that holds a row of them
-/// sets <c>Grid.IsSharedSizeScope</c>, so that their figures stand level when one name takes two lines.
+/// A number with its label and one small detail (a total of data) under them. The panel that holds a row of them sets
+/// <c>Grid.IsSharedSizeScope</c>, so that the figures stand level when one name takes two lines.
 /// </summary>
 public sealed class StatTile : HeaderedContentControl
 {
-    /// <summary>The small line under the label.</summary>
     public static readonly DependencyProperty DetailProperty =
         DependencyProperty.Register(nameof(Detail), typeof(string), typeof(StatTile), new PropertyMetadata(string.Empty));
 
@@ -40,7 +39,6 @@ public sealed class StatTile : HeaderedContentControl
     private bool _consumerFocus;
     private bool _asked;
 
-    /// <summary>Creates the tile.</summary>
     public StatTile()
     {
         Loaded += (_, _) => ShowWholeFigure();
@@ -53,7 +51,6 @@ public sealed class StatTile : HeaderedContentControl
 #endif
     }
 
-    /// <inheritdoc />
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
@@ -61,7 +58,6 @@ public sealed class StatTile : HeaderedContentControl
         ShowWholeFigure();
     }
 
-    /// <inheritdoc />
     protected override void OnContentChanged(object oldContent, object newContent)
     {
         base.OnContentChanged(oldContent, newContent);
@@ -70,9 +66,9 @@ public sealed class StatTile : HeaderedContentControl
     }
 
     /// <summary>
-    /// While the figure is cut with an ellipsis ("123,45…" could read as a smaller number), shows the whole figure in a tooltip and makes
-    /// the tile a tab stop. When it is no longer cut, a tile that has the keyboard stays a stop until the person leaves it. A tooltip,
-    /// <see cref="UIElement.Focusable"/> or <see cref="Control.IsTabStop"/> the app set itself is left alone.
+    /// While the figure is cut with an ellipsis ("123,45…" could read as a smaller number), shows it whole in a tooltip and makes the tile
+    /// a tab stop, which it stays until a person who is on it leaves. A tooltip, <see cref="UIElement.Focusable"/> or
+    /// <see cref="Control.IsTabStop"/> the app set itself is left alone.
     /// </summary>
     private void ShowWholeFigure(bool losingFocus = false)
     {
@@ -99,7 +95,6 @@ public sealed class StatTile : HeaderedContentControl
         IsTabStop = reachable;
     }
 
-    /// <inheritdoc />
     protected override AutomationPeer OnCreateAutomationPeer() => new StatTilePeer(this);
 
     private sealed class StatTilePeer(StatTile owner) : FrameworkElementAutomationPeer(owner)
@@ -108,8 +103,7 @@ public sealed class StatTile : HeaderedContentControl
 
         protected override string GetClassNameCore() => nameof(StatTile);
 
-        // "3, Helping now, 350 KB": figure first. An app whose figure reads better as one phrase sets AutomationProperties.Name, which
-        // wins.
+        // "3, Helping now, 350 KB": figure first. An app whose figure reads better as one phrase sets AutomationProperties.Name.
         protected override string GetNameCore() =>
             AutomationProperties.GetName(owner) is { Length: > 0 } given
                 ? given

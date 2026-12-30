@@ -18,18 +18,13 @@ using System.Windows.Media;
 namespace Sgc.Shell.Design;
 
 /// <summary>
-/// One or two buttons over the whole width (<c>DESIGN_SYSTEM.md</c> section 5): two have half each, or the last has all that the other
-/// leaves (<see cref="LastLeads"/>). Where they do not fit side by side, as with large text, they stand under each other, each over the
-/// whole width.
+/// One or two buttons over the whole width (<c>DESIGN_SYSTEM.md</c> section 5): half each, or the last has all that the other leaves
+/// (<see cref="LastLeads"/>). Where they do not fit side by side they stand under each other.
 /// </summary>
 public sealed class ButtonPair : Panel
 {
     private const double Gap = 8;
 
-    /// <summary>
-    /// Whether the last button is the one the window is about: it has all the width the other leaves and, under each other, stands first,
-    /// for the Tab key too.
-    /// </summary>
     public static readonly DependencyProperty LastLeadsProperty = DependencyProperty.Register(nameof(LastLeads),
         typeof(bool), typeof(ButtonPair),
         new FrameworkPropertyMetadata(false,
@@ -37,12 +32,11 @@ public sealed class ButtonPair : Panel
 
     private bool _stacked;
 
-    /// <summary>No buttons yet.</summary>
     public ButtonPair() => BrandParts.PressOnce(this);
 
     /// <summary>
-    /// Whether the last button is the one the window is about: it has all the width the other leaves and, under each other, stands first,
-    /// for the Tab key too.
+    /// The last button is the one the window is about: it has all the width the other leaves and, under each other, stands first, for the
+    /// Tab key too.
     /// </summary>
     public bool LastLeads
     {
@@ -52,10 +46,9 @@ public sealed class ButtonPair : Panel
 
     private bool LastFirst => _stacked && LastLeads;
 
-    /// <summary>The buttons in the order they stand in, which the Tab key and a screen reader go by.</summary>
+    /// <summary>In the order they stand in, which the Tab key and a screen reader go by.</summary>
     protected override Visual GetVisualChild(int index) => base.GetVisualChild(LastFirst ? VisualChildrenCount - 1 - index : index);
 
-    /// <inheritdoc />
     protected override void OnVisualChildrenChanged(DependencyObject visualAdded, DependencyObject visualRemoved)
     {
         base.OnVisualChildrenChanged(visualAdded, visualRemoved);
@@ -82,7 +75,6 @@ public sealed class ButtonPair : Panel
         return seen;
     }
 
-    /// <inheritdoc />
     protected override Size MeasureOverride(Size availableSize)
     {
         _stacked = false;
@@ -98,7 +90,6 @@ public sealed class ButtonPair : Panel
         return new Size(Math.Min(widest, availableSize.Width), seen.Sum(c => c.DesiredSize.Height) + (Gap * (seen.Count - 1)));
     }
 
-    /// <inheritdoc />
     protected override Size ArrangeOverride(Size finalSize)
     {
         List<UIElement> seen = Seen();

@@ -17,23 +17,22 @@ namespace Sgc.Shell;
 
 /// <summary>
 /// What an app does around one run of its elevated helper: shows the progress window, passes the helper's progress to it on the window's
-/// thread, and ends it with what the run came to. A run the person declined at the approval prompt just closes it. Every window of the app
-/// is held (<see cref="ModalOwner.Hold"/>) while it is open, so nothing under it can start a second run, and it cannot be closed itself
-/// until the run has ended.
+/// thread, and ends it with the outcome. A run the person declined at the approval prompt just closes it. Every window of the app is held
+/// (<see cref="ModalOwner.Hold"/>) while it is open, so nothing under it can start a second run, and it cannot be closed itself until the
+/// run has ended.
 /// </summary>
 public static class ElevatedFlow
 {
     /// <summary>Runs <paramref name="run"/> with a progress window up. Call on the UI thread.</summary>
-    /// <param name="owner">The window it belongs to, or null.</param>
-    /// <param name="run">Does the run, calling the callback for each progress message (from any thread).</param>
+    /// <param name="run">Calls the callback for each progress message, from any thread.</param>
     /// <param name="cancel">Cancelled when the app is closing.</param>
-    /// <param name="appName">The app's name, which is the window's title; the plain "Working" when omitted.</param>
+    /// <param name="appName">The window's title; the plain "Working" when omitted.</param>
     /// <param name="onFix">What the button for a refusal's fix does (the window closes first); without it a refusal shows no
     /// button.</param>
-    /// <param name="headlines">What the window ends with, naming the job ("Sharing has started", "Sharing did not start"); the plain "Done"
-    /// and "It did not finish" when omitted.</param>
-    /// <param name="picture">Makes the app's own picture for the window (<see cref="ProgressWindow.Picture"/>); none when omitted.</param>
-    /// <returns>What the run came to, as soon as it has ended. The app's windows stay held until the person closes the progress
+    /// <param name="headlines">Name the job ("Sharing has started", "Sharing did not start"); the plain "Done" and "It did not finish" when
+    /// omitted.</param>
+    /// <param name="picture">Makes the app's own picture for the window (<see cref="ProgressWindow.Picture"/>).</param>
+    /// <returns>The outcome, as soon as the run has ended. The app's windows stay held until the person closes the progress
     /// window.</returns>
     public static async Task<ElevatedOutcome> RunAsync(Window? owner,
         Func<Action<ElevatedProgress>, CancellationToken, Task<ElevatedOutcome>> run, CancellationToken cancel, string? appName = null,
@@ -82,8 +81,7 @@ public static class ElevatedFlow
     }
 
     /// <summary>
-    /// Closes the window from here (a run cancelled, declined or never started, or a window that could not show how it ended), and gives
-    /// the app's windows back.
+    /// For a run cancelled, declined or never started, or a window that could not show how it ended. Gives the app's windows back.
     /// </summary>
     private static void CloseNow(ProgressWindow? window, IDisposable? held)
     {
@@ -100,7 +98,7 @@ public static class ElevatedFlow
     }
 
     /// <summary>
-    /// What a run that threw after the helper was asked says: not what was or was not changed, because that is not known.
+    /// For a run that threw after the helper was asked. It does not say what was or was not changed, because that is not known.
     /// </summary>
     public const string DidNotFinish = "It did not finish. Press the same button to try again; " + ElevatedRunner.TroubleshootingAdvice;
 
@@ -117,13 +115,13 @@ public static class ElevatedFlow
         }
     }
 
-    /// <summary>Shows how a run ended on the progress window; a test swaps it for one that fails.</summary>
+    /// <summary>A test swaps it for one that fails.</summary>
     internal static Action<ProgressWindow, ElevatedOutcome, Action<ElevatedFix>?> ShowEnd { get; set; } = (window, outcome, onFix) =>
     {
         if (outcome.Headline is { } own) { window.Headlines = new(own, own); }
         window.End(outcome.Result, outcome.Fix, onFix, outcome.Note);
     };
 
-    /// <summary>Makes the progress window; a test swaps it for one that fails.</summary>
+    /// <summary>A test swaps it for one that fails.</summary>
     internal static Func<string?, ProgressWindow> MakeWindow { get; set; } = name => string.IsNullOrWhiteSpace(name) ? new() : new(name);
 }

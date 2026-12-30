@@ -105,7 +105,9 @@ public sealed class HistoryStoreTests : IDisposable
         h.Load();
         Assert.Single(Directory.GetFiles(_dir, "history.json.damaged-*"));
         Assert.Equal(1500, h.Days[Today][0]);
-        Assert.False(h.LoadFailed);
+        Assert.Equal((false, true), (h.LoadFailed, h.WasDamaged));
+        Assert.StartsWith("loading history (damaged; a copy was kept): ", Assert.Single(_logged));
+        _logged.Clear();
 
         // another program holding the file: it could not be read, so it is never overwritten
         DateTime before;
@@ -120,7 +122,71 @@ public sealed class HistoryStoreTests : IDisposable
         Assert.True(h.LoadFailed);
         Assert.Equal(before, File.GetLastWriteTimeUtc(_path));
         Assert.Single(_logged);
-        Assert.StartsWith("loading history (not saving until restart): ", _logged[0]);
+        Assert.StartsWith("loading history (not saving): ", _logged[0]);
+    }
+
+    [Theory]
+    [InlineData("not json")]
+    [InlineData(null)]
+    public void ABackupThatCannotBeReadIsNotSavedOver(string? main)
+    {
+        HistoryStore h = NewStore();
+        h.Add(1000, 200, 0, 0, 0, 0, _t0);
+        string good = h.ToJson();
+        Directory.CreateDirectory(_dir);
+        File.WriteAllText(_path + ".bak", good);
+        if (main is not null) { File.WriteAllText(_path, main); }
+        h = NewStore();
+        h.Waits = false;
+        using (new FileStream(_path + ".bak", FileMode.Open, FileAccess.Read, FileShare.None)) { h.Load(); }
+        Assert.Equal((true, false), (h.LoadFailed, h.WasDamaged));
+        Assert.StartsWith("loading history (not saving): ", Assert.Single(_logged));
+        Assert.Contains("history.json.bak", _logged[0]);
+
+        h.Add(1, 1, 0, 0, 0, 0, _t0);
+        h.Save();
+        h.Save();                                            // with no file there, the second save would make the first one the .bak
+        Assert.Equal(good, File.ReadAllText(_path + ".bak"));
+        Assert.Equal(main, File.Exists(_path) ? File.ReadAllText(_path) : null);
+        Assert.Empty(Directory.GetFiles(_dir, "history.json.damaged-*"));
+
+        h = NewStore();
+        h.Load();                                            // the next start
+        Assert.Equal((false, main is not null), (h.LoadFailed, h.WasDamaged));
+        Assert.Equal(1000, h.Days[Today][0]);
+    }
+
+    [Fact]
+    public void SavingGoesOnFromTheBackup()
+    {
+        HistoryStore h = NewStore();
+        h.Add(1000, 200, 0, 0, 0, 0, _t0);
+        Directory.CreateDirectory(_dir);
+        File.WriteAllText(_path + ".bak", h.ToJson());
+        File.WriteAllText(_path, "not json");
+        h = NewStore();
+        h.Load();
+        Assert.Equal((false, true), (h.LoadFailed, h.WasDamaged));
+        Assert.Single(Directory.GetFiles(_dir, "history.json.damaged-*"));
+
+        h.Add(1, 1, 0, 0, 0, 0, _t0);
+        h.Save();
+        h = NewStore();
+        h.Load();
+        Assert.Equal((false, false), (h.LoadFailed, h.WasDamaged));
+        Assert.Equal(1001, h.Days[Today][0]);
+    }
+
+    [Fact]
+    public void WithoutACopyTheLogDoesNotSayThereIsOne()
+    {
+        Directory.CreateDirectory(_dir);
+        File.WriteAllText(_path, "not json");
+        HistoryStore h = NewStore();
+        h.Keep = static () => false;
+        h.Load();
+        Assert.Empty(Directory.GetFiles(_dir, "history.json.damaged-*"));
+        Assert.StartsWith("loading history (damaged): ", Assert.Single(_logged));
     }
 
     [Theory]
@@ -477,122 +543,39 @@ public sealed class HistoryStoreTests : IDisposable
         Assert.Equal(0, h.LastClient);
     }
 
-    private static DateTime Utc(int hour, int minute, int second = 0) => new(2026, 11, 30, hour, minute, second, DateTimeKind.Utc);
-
     [Fact]
-    public void AnHourKeepsItsSlowestReplyAndItsLatencyJitterAndLoss()
+    public void ASaveLeavesOutWhatIsTooOld()
     {
-        var now = new DateTime(2026, 11, 30, 23, 0, 0, DateTimeKind.Utc);
-        var h = new HistoryStore(_path, () => now);
-        // hour 10: 20, 50, unanswered, 30 ms (differences 30 and, across the gap, 20), then -2 (not measured)
-        foreach ((int m, double ms) in new[] { (0, 20.0), (1, 50), (2, -1), (3, 30), (4, -2) }) { h.AddProbe(Utc(10, m).Ticks, ms); }
-        // the next hour: its first probe has no pair (the one before is 57 minutes back)
-        h.AddProbe(Utc(11, 0).Ticks, 100);
-        h.AddProbe(Utc(11, 1).Ticks, 80);
-        IReadOnlyList<HourReading> r = h.ProbeHours(Utc(10, 0), Utc(11, 59));
-        Assert.Equal(2, r.Count);
-        HourReading a = r[0];
-        Assert.Equal(Utc(10, 0), a.StartUtc);
-        Assert.Equal(3, a.Answered);
-        Assert.Equal(4, a.Sent);                             // -2 is not counted
-        Assert.Equal(50, a.WorstMs);
-        Assert.Equal(100.0 / 3, a.AverageMs, 6);
-        Assert.Equal(25, a.LossPercent);
-        Assert.Equal(25, a.JitterMs);                        // (|50-20| + |30-50|) / 2: unanswered probes are skipped
-        HourReading b = r[1];
-        Assert.Equal(100, b.WorstMs);
-        Assert.Equal(20, b.JitterMs);
-        Assert.Equal(new ProbeSlot(100, 3, 4, 50), a.ToSlot());
-        Assert.Single(h.ProbeHours(Utc(11, 30), Utc(12, 0)));        // only the hours asked for
-        Assert.Empty(h.ProbeHours(Utc(12, 0), Utc(13, 0)));
-    }
-
-    [Fact]
-    public void AnHourWithNoAnswerHasNoSlowestReplyAndNoJitter()
-    {
-        var h = new HistoryStore(_path, () => Utc(12, 0));
-        h.AddProbe(Utc(10, 0).Ticks, -1);
-        h.AddProbe(Utc(10, 1).Ticks, -1);
-        HourReading a = Assert.Single(h.ProbeHours(Utc(10, 0), Utc(10, 0)));
-        Assert.Equal(2, a.Sent);
-        Assert.Equal(0, a.Answered);
-        Assert.Equal(-1, a.WorstMs);
-        Assert.Equal(-1, a.JitterMs);
-        Assert.Equal(-1, a.AverageMs);
-        Assert.Equal(100, a.LossPercent);
-        h.AddProbe(Utc(10, 2).Ticks, 40);                    // one answer alone has no jitter
-        Assert.Equal(-1, h.ProbeHours(Utc(10, 0), Utc(10, 0))[0].JitterMs);
-    }
-
-    [Fact]
-    public void ProbesFarApartAreNotAPairForTheJitter()
-    {
-        var h = new HistoryStore(_path, () => Utc(12, 0));
-        h.AddProbe(Utc(10, 0).Ticks, 20);
-        h.AddProbe(Utc(10, 30).Ticks, 200);                  // the PC slept: not the line's difference
-        h.AddProbe(Utc(10, 30, 5).Ticks, 210);
-        Assert.Equal(10, h.ProbeHours(Utc(10, 0), Utc(10, 0))[0].JitterMs);
-        h.AddProbe(Utc(10, 30, 1).Ticks, 5);                 // out of order: not a pair either
-        Assert.Equal(10, h.ProbeHours(Utc(10, 0), Utc(10, 0))[0].JitterMs);
-    }
-
-    [Fact]
-    public void HoursAreSavedReadBackAndKeptNinetyDays()
-    {
-        var now = new DateTime(2026, 11, 30, 12, 0, 0, DateTimeKind.Utc);
-        var h = new HistoryStore(_path, () => now);
-        h.AddProbe(Utc(10, 0).Ticks, 20);
-        h.AddProbe(Utc(10, 1).Ticks, 50.5);
-        h.AddProbe(now.AddDays(-91).Ticks, 10);
-        h.AddProbe(now.AddDays(-89).Ticks, 10);
+        HistoryStore h = NewStore();
+        h.Add(1, 1, 1, 1, 1, 1, _t0);
+        h.Add(2, 2, 2, 2, 2, 2, _t0.AddHours(-25));
+        h.Add(3, 3, 3, 3, 3, 3, _t0.AddDays(-401));
         h.Save();
-        string text = File.ReadAllText(_path);
-        Assert.Matches("\"hours\":\\{\"\\d+\":\\[[^\\]]*\\]", text);
-        Assert.DoesNotContain(",]", text);
-        Assert.Equal(2, h.Hours.Count);                      // Save drops the hour 91 days back
-        long hour10 = HistoryStore.UnixHour(Utc(10, 0));
-        Assert.Contains("\"" + hour10.ToString(Inv) + "\":[70.5,2,2,50.5,30.5,1]", text);
-
-        var g = new HistoryStore(_path, () => now);
-        g.Load();
-        Assert.Equal(h.Hours.Keys, g.Hours.Keys);
-        Assert.Equal(h.Hours[hour10], g.Hours[hour10]);
-        Assert.Equal(text, g.ToJson());                      // written back the same
-        Assert.Equal(30.5, g.ProbeHours(Utc(10, 0), Utc(10, 0))[0].JitterMs);
+        HistoryStore back = NewStore();
+        back.Import(File.ReadAllText(_path));                // Load would drop them too
+        Assert.Equal([HistoryStore.UnixMinute(_t0.ToUniversalTime())], back.Minutes.Keys);
+        Assert.Equal([_t0.AddHours(-25).ToString("yyyy-MM-dd", Inv), Today], back.Days.Keys.Order(StringComparer.Ordinal));
     }
 
-    [Fact]
-    public void AFileWithoutHoursLoadsAndIsWrittenAsBeforeAndOneWithAnOddHourKeepsTheRest()
+    [Theory]
+    [InlineData("{\"495000\":[40,2,3,25,6,2]}")]
+    [InlineData("{\"1\":[\"x\",1,1,1]}")]
+    [InlineData("[1,2]")]
+    public void AFileWithFiguresForEachHourKeepsTheRestAndIsWrittenWithoutThem(string hours)
     {
-        var now = new DateTime(2026, 11, 30, 12, 0, 0, DateTimeKind.Local);
-        HistoryStore h = NewStore();
-        h.Import("{\"v\":2,\"lastClient\":0,\"days\":{\"2026-11-01\":[1,2,3,4,5,6,7]},\"minutes\":{}}");
-        Assert.Empty(h.Hours);
-        Assert.DoesNotContain("hours", h.ToJson());          // an old file stays as it was written
-        h.Hours[5] = new double[HistoryStore.HourSlots];     // an hour with nothing sent is not written
-        Assert.DoesNotContain("hours", h.ToJson());
-
-        // short, text, negative and non-array hours are passed over; four figures (no jitter yet) are taken
-        h.Import("{\"v\":2,\"lastClient\":0,\"days\":{\"2026-11-01\":[1,2,3,4,5,6,7]},\"minutes\":{}," +
-                 "\"hours\":{\"x\":[1,2,3,4],\"10\":[1,2,3],\"11\":7,\"12\":[-5,1,1,9,0,0],\"13\":[40,2,3,25],\"14\":[40,2,3,25,6,2,99]}}");
-        Assert.Equal([13L, 14L], h.Hours.Keys);
-        Assert.Equal([40, 2, 3, 25, 0, 0], h.Hours[13]);
-        Assert.Equal([40, 2, 3, 25, 6, 2], h.Hours[14]);
-        Assert.Single(h.Days);
-
-        h.Import("{\"v\":2,\"lastClient\":0,\"days\":{},\"minutes\":{},\"hours\":[1,2]}");
-        Assert.Empty(h.Hours);                               // "hours" of the wrong shape is no hours, not an error
-    }
-
-    [Fact]
-    public void AFileThatCannotBeReadLeavesNoHours()
-    {
-        HistoryStore h = NewStore();
-        h.AddProbe(Utc(10, 0).Ticks, 20);
+        string minute = HistoryStore.UnixMinute(_t0.ToUniversalTime()).ToString(Inv);
+        string rest = "\"days\":{\"" + Today + "\":[1,2,3,4,5,6,7]},\"minutes\":{\"" + minute + "\":[1,2,3,4,0,0,0,0,0,0]}";
         Directory.CreateDirectory(_dir);
-        File.WriteAllText(_path, "not json");
+        File.WriteAllText(_path, "{\"v\":2,\"lastClient\":0," + rest + ",\"hours\":" + hours + "}");
+        HistoryStore h = NewStore();
         h.Load();
-        Assert.Empty(h.Hours);
+        Assert.False(h.WasDamaged);
+        h.Save();
+        Assert.Empty(_logged);
+        Assert.Empty(Directory.GetFiles(_dir, "history.json.damaged-*"));
+        string text = File.ReadAllText(_path);
+        Assert.EndsWith(rest + "}", text);
+        Assert.DoesNotContain("hours", text);
     }
 
     [Theory]

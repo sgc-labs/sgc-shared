@@ -21,17 +21,16 @@ using System.Windows.Input;
 namespace Sgc.Shell.Design;
 
 /// <summary>
-/// The header of a "Learn more": the only part the keyboard and a screen reader reach. A screen reader hears "expanded" or "collapsed" (the
-/// ExpandCollapse pattern, not "on" and "off") under the expander's name.
+/// The header of a "Learn more", and the only part of it that the keyboard and a screen reader reach. It is read as "expanded" or
+/// "collapsed", under the expander's name.
 /// <para>Enter never reaches the window's default button, or pressing it to read more could agree to something. A stock toggle button takes
 /// Enter only while <see cref="KeyboardNavigation.AcceptsReturnProperty"/> is true for it, so the header handles Enter and Space
 /// itself.</para>
-/// <para>Outside a <see cref="Disclosure"/> it opens the part <see cref="Opens"/> names. Those that stand in one row open one at a time,
-/// and what they open is under the row, so no heading moves.</para>
+/// <para>Outside a <see cref="Disclosure"/> it opens the part <see cref="Opens"/> names. Headers in one row open one at a time, and what
+/// they open is under the row, so no heading moves.</para>
 /// </summary>
 public sealed class DisclosureHeader : ToggleButton
 {
-    /// <summary>The part it shows and hides, where it is not in a <see cref="Disclosure"/>.</summary>
     public static readonly DependencyProperty OpensProperty = DependencyProperty.Register(nameof(Opens), typeof(FrameworkElement),
         typeof(DisclosureHeader), new PropertyMetadata(null, OnOpensChanged));
 
@@ -50,7 +49,7 @@ public sealed class DisclosureHeader : ToggleButton
         BrandMotion.SetUnfolded(part, open);
     }
 
-    /// <summary>How much of what it opened is brought into view with it: two lines.</summary>
+    /// <summary>How much of what it opened is brought into view with it.</summary>
     private const double FirstLines = 48;
 
     private void OpenPart(FrameworkElement part)
@@ -68,15 +67,13 @@ public sealed class DisclosureHeader : ToggleButton
         });
     }
 
-    /// <inheritdoc />
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
         ArgumentNullException.ThrowIfNull(e);
         if (e.Key is Key.Enter or Key.Space
             && (e.KeyboardDevice.Modifiers & (ModifierKeys.Control | ModifierKeys.Alt | ModifierKeys.Windows)) == ModifierKeys.None)
         {
-            // Handled in the tunnelling half: the window's default button is offered the key in the bubbling half, and not if it was
-            // handled.
+            // in the tunnelling half: the default button is offered the key in the bubbling half, and only if it was not handled
             e.Handled = true;
             if (!BrandParts.StillHeld(e)) { IsChecked = IsChecked != true; }
             return;
@@ -84,7 +81,6 @@ public sealed class DisclosureHeader : ToggleButton
         base.OnPreviewKeyDown(e);
     }
 
-    /// <inheritdoc />
     protected override void OnChecked(RoutedEventArgs e)
     {
         if (Opens is { } part) { OpenPart(part); }
@@ -92,7 +88,6 @@ public sealed class DisclosureHeader : ToggleButton
         Say(ExpandCollapseState.Collapsed, ExpandCollapseState.Expanded);
     }
 
-    /// <inheritdoc />
     protected override void OnUnchecked(RoutedEventArgs e)
     {
         if (Opens is { } part) { BrandMotion.SetUnfolded(part, false); }
@@ -100,14 +95,13 @@ public sealed class DisclosureHeader : ToggleButton
         Say(ExpandCollapseState.Expanded, ExpandCollapseState.Collapsed);
     }
 
-    /// <inheritdoc />
     protected override AutomationPeer OnCreateAutomationPeer() => new DisclosureHeaderPeer(this);
 
-    /// <summary>For the tests: told each change of state that is passed on to a screen reader, on this thread.</summary>
+    /// <summary>For the tests: each change of state passed on to a screen reader, on this thread.</summary>
     [ThreadStatic]
     private static List<(ExpandCollapseState Was, ExpandCollapseState Now)>? s_told;
 
-    /// <summary>Records what is passed on to a screen reader on this thread until the returned object is disposed.</summary>
+    /// <summary>Records them until disposed.</summary>
     internal static IDisposable Watch(List<(ExpandCollapseState Was, ExpandCollapseState Now)> into)
     {
         ArgumentNullException.ThrowIfNull(into);
@@ -123,7 +117,7 @@ public sealed class DisclosureHeader : ToggleButton
 
     private void Say(ExpandCollapseState was, ExpandCollapseState now)
     {
-        // only when something has asked for the control's peer: until then there is no one to tell
+        // only when something has asked for the peer: until then there is no one to tell
         if (UIElementAutomationPeer.FromElement(this) is not DisclosureHeaderPeer peer) { return; }
         s_told?.Add((was, now));
         peer.Raise(was, now);
@@ -133,8 +127,8 @@ public sealed class DisclosureHeader : ToggleButton
     {
         protected override string GetClassNameCore() => nameof(DisclosureHeader);
 
-        // The name the window gave the expander ("Legal, and what is shared") wins over the header's own text: the expander is not a stop,
-        // this is.
+        // The name given to the expander ("Legal, and what is shared") wins over the header's own text: the expander is not a stop, this
+        // is.
         protected override string GetNameCore() =>
             owner.TemplatedParent is Expander expander && AutomationProperties.GetName(expander) is { Length: > 0 } given
                 ? given
@@ -145,13 +139,13 @@ public sealed class DisclosureHeader : ToggleButton
                 ? given
                 : base.GetHelpTextCore();
 
-        // Expanded or collapsed, not on or off: the toggle pattern is left out, so a screen reader has one way to say it.
+        // Without the toggle pattern a screen reader has one way to say it.
         public override object? GetPattern(PatternInterface patternInterface) =>
             patternInterface == PatternInterface.ExpandCollapse ? this
                 : patternInterface == PatternInterface.Toggle ? null
                 : base.GetPattern(patternInterface);
 
-        // The words are the name: the text inside the header, listed under it, would be said again.
+        // The text inside is the name, and would be read again.
         protected override List<AutomationPeer>? GetChildrenCore() => null;
 
         public ExpandCollapseState ExpandCollapseState =>

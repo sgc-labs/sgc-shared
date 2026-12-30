@@ -15,9 +15,8 @@ using System.Runtime.InteropServices;
 namespace Sgc.Shell;
 
 /// <summary>
-/// One copy of an app at a time. The first copy holds a named lock and listens for a "show yourself" signal; a second copy sends the signal
-/// and gets no lock, so it can exit. If another account made the lock's name first, the app runs without the lock instead of failing. Names
-/// are session-local. The first copy may also listen for its setup's request to close (<see cref="Sgc.Core.AppCloseSignal"/>).
+/// One copy of an app in a session. The first holds a named lock and listens; a second asks it to show itself and gets no lock. If another
+/// account made the lock's name first, the app runs without the lock instead of failing.
 /// </summary>
 public sealed class SingleInstance : IDisposable
 {
@@ -36,17 +35,16 @@ public sealed class SingleInstance : IDisposable
         (_lock, _show, _wait, _close, _closeWait, _name) = (held, show, wait, close, closeWait, name);
     }
 
-    /// <summary>
-    /// Takes the lock for <paramref name="name"/> (letters and digits), or asks the copy holding it to show itself and returns null.
-    /// <paramref name="onShowRequested"/> runs on a pool thread; marshal to the UI thread.
-    /// </summary>
+    /// <summary>Null when another copy holds the lock, which is then asked to show itself.</summary>
+    /// <param name="name">Letters and digits.</param>
+    /// <param name="onShowRequested">Runs on a pool thread.</param>
     public static SingleInstance? TryAcquire(string name, Action onShowRequested) =>
         TryAcquire(name, onShowRequested, onCloseRequested: null, locked: null);
 
-    /// <summary>
-    /// The same, and the copy that takes the lock also listens for its setup's request to close (<see cref="Sgc.Core.AppCloseSignal"/>):
-    /// <paramref name="onCloseRequested"/> runs on a pool thread; marshal to the UI thread and close as Close in the tray menu does.
-    /// </summary>
+    /// <summary>The same, and listens for its setup's request to close (<see cref="Sgc.Core.AppCloseSignal"/>).</summary>
+    /// <param name="name">Letters and digits.</param>
+    /// <param name="onShowRequested">Runs on a pool thread.</param>
+    /// <param name="onCloseRequested">Runs on a pool thread; close as Close in the tray menu does.</param>
     public static SingleInstance? TryAcquire(string name, Action onShowRequested, Action onCloseRequested)
     {
         ArgumentNullException.ThrowIfNull(onCloseRequested);
@@ -60,8 +58,7 @@ public sealed class SingleInstance : IDisposable
         ArgumentNullException.ThrowIfNull(onShowRequested);
         string lockName = @"Local\" + name;
         string showName = lockName + ".Show";
-        // made (or opened) before the lock is tried: a second copy can then never find the lock held with nothing to signal, and a signal
-        // sent before the first copy listens waits for it
+        // made before the lock is tried, so that a second copy always has something to signal; a signal sent early waits
         EventWaitHandle? show = null;
         try { show = new EventWaitHandle(false, EventResetMode.AutoReset, showName); }
         catch (Exception e) when (e is UnauthorizedAccessException
@@ -74,8 +71,7 @@ public sealed class SingleInstance : IDisposable
             held = null;
             first = true;
         }
-        // it exists but nobody holds it (a copy let go while another still had it open): it is ours. Not when this program holds it
-        // already: a mutex lets the thread that owns it take it again, so the wait would say yes to a second copy in the same program
+        // it exists but nobody holds it: it is ours. Not when this program does: a mutex lets the thread that owns it take it again
         if (!first && held is not null && !HeldHere(lockName) && Take(held)) { first = true; }
         if (!first)
         {
@@ -98,15 +94,14 @@ public sealed class SingleInstance : IDisposable
     }
 
     /// <summary>
-    /// Passes on this copy's right to bring a window to the front. Windows gave it to the copy the person started, and the window of the
-    /// one already open would only flash in the taskbar (Microsoft Learn, AllowSetForegroundWindow). To any program, since the first copy's
-    /// process is not known here; Windows takes the right back at the person's next key or click.
+    /// Passes on the right to come to the front, which Windows gave to the copy the person started: the first one's window would only flash
+    /// in the taskbar. To any program, as the first copy's process is not known here; the person's next key or click ends it.
     /// </summary>
     private static void LetTheFirstComeForward() => _ = (AllowForTest ?? NativeMethods.AllowSetForegroundWindow)(AnyProcess);
 
     private const uint AnyProcess = 0xFFFFFFFF;   // ASFW_ANY
 
-    /// <summary>A test's stand-in for Windows' call, given the process the right is passed to.</summary>
+    /// <summary>A test's stand-in for Windows' call.</summary>
     [field: ThreadStatic]
     internal static Func<uint, bool>? AllowForTest { get; set; }
 
@@ -119,9 +114,8 @@ public sealed class SingleInstance : IDisposable
     }
 
     /// <summary>
-    /// Makes (or opens) the close signal and listens on it. Only the copy that holds the lock does, so a second copy never answers it. A
-    /// request left from before this copy listened is cleared first. If the signal cannot be made or opened (another account made the name
-    /// first), the app runs without it and its setup ends it instead.
+    /// Clears a request left from before this copy listened. If another account made the signal's name first, the app runs without it and
+    /// its setup ends it instead.
     /// </summary>
     private static (EventWaitHandle?, RegisteredWaitHandle?) ListenForClose(string name, Action onCloseRequested)
     {
@@ -149,10 +143,7 @@ public sealed class SingleInstance : IDisposable
         lock (s_heldHere) { return s_heldHere.Contains(lockName); }
     }
 
-    /// <summary>
-    /// Takes a lock that exists, if nobody holds it now. One a copy left without letting go (it ended) is taken too: Windows hands it over
-    /// as abandoned.
-    /// </summary>
+    /// <summary>Takes a lock nobody holds now, also one an ended copy never let go.</summary>
     private static bool Take(Mutex existing)
     {
         try { return existing.WaitOne(0); }
@@ -160,10 +151,8 @@ public sealed class SingleInstance : IDisposable
     }
 
     /// <summary>
-    /// Stops listening and releases the lock before closing its handle: closing alone does not release an owned mutex, so while a second
-    /// copy still has it open the next copy would find it held and exit. Call on the thread that took the lock; elsewhere only the handle
-    /// is closed and Windows releases the lock when that thread ends. It waits for a callback that is running, so never call it from one,
-    /// and let a callback post to the calling thread (<c>BeginInvoke</c>), not wait for it.
+    /// Releases the lock before closing its handle, or the next copy could find it held. Call on the thread that took it: elsewhere only
+    /// the handle is closed. It waits for a running callback, so never call it from one, and let a callback post to this thread, not wait.
     /// </summary>
     public void Dispose()
     {
@@ -181,10 +170,7 @@ public sealed class SingleInstance : IDisposable
         }
     }
 
-    /// <summary>
-    /// Ends a wait, and waits until a callback in progress is done, so its event can be closed: closing a handle that is still waited on is
-    /// undefined (Microsoft Learn, WaitForMultipleObjects).
-    /// </summary>
+    /// <summary>Waits until a callback in progress is done: closing a handle that is still waited on is undefined.</summary>
     private static void End(RegisteredWaitHandle? wait)
     {
         if (wait is null) { return; }

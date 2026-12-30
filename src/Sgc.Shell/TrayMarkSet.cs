@@ -15,8 +15,8 @@ using System.Windows.Media;
 namespace Sgc.Shell;
 
 /// <summary>
-/// One hand-drawn pixel map of a tray mark: a square grid of characters, one per pixel, '.' for nothing. The text may be framed with '|' at
-/// each end of a row, as the files beside an app's logo are.
+/// A hand-drawn map of a tray mark: a square grid of characters, one per pixel, '.' for nothing. A row may be framed with '|', as in the
+/// files beside an app's logo.
 /// </summary>
 public sealed class TrayPixelMap
 {
@@ -27,10 +27,9 @@ public sealed class TrayPixelMap
     /// <summary>The width and the height, in pixels.</summary>
     public int Size { get; }
 
-    /// <summary>The character at a pixel.</summary>
     public char At(int x, int y) => _rows[y][x];
 
-    /// <summary>Reads a map; it must be square, at least 8 and at most 256 pixels, and nothing else.</summary>
+    /// <summary>The map must be square, from 8 to 256 pixels, and nothing else.</summary>
     public static TrayPixelMap Parse(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -41,15 +40,13 @@ public sealed class TrayPixelMap
     }
 }
 
-/// <summary>
-/// The maps of one look of a tray mark (for a dark taskbar, a light one, or high contrast) and the colour of each character.
-/// </summary>
+/// <summary>The maps of a tray mark for one kind of taskbar, and the colour of each character.</summary>
 public sealed class TrayMarkLook
 {
     private readonly TrayPixelMap[] _maps;
     private readonly IReadOnlyDictionary<char, Color> _palette;
 
-    /// <summary>Makes a look from at least one map and a palette that has a colour for every character the maps use.</summary>
+    /// <summary>The palette must have a colour for every character the maps use.</summary>
     public TrayMarkLook(IEnumerable<TrayPixelMap> maps, IReadOnlyDictionary<char, Color> palette)
     {
         ArgumentNullException.ThrowIfNull(maps);
@@ -73,15 +70,14 @@ public sealed class TrayMarkLook
         }
     }
 
-    /// <summary>The sizes of the maps, smallest first.</summary>
+    /// <summary>Smallest first.</summary>
     public IEnumerable<int> Sizes => _maps.Select(m => m.Size);
 
-    /// <summary>The colour of a character (straight, not premultiplied: the surface of the gate is a tint with its own alpha).</summary>
+    /// <summary>Straight, not premultiplied: the surface of the gate is a tint with its own alpha.</summary>
     public Color ColourOf(char c) => _palette[c];
 
     /// <summary>
-    /// Picks the map for <paramref name="size"/> pixels: the largest that divides it evenly (48 uses 24 doubled, not 16 tripled), else the
-    /// nearest, the smaller on a tie.
+    /// The largest map that divides the size evenly (48 uses 24 doubled, not 16 tripled), else the nearest, the smaller on a tie.
     /// </summary>
     public TrayPixelMap MapFor(int size)
     {
@@ -94,6 +90,6 @@ public sealed class TrayMarkLook
     }
 }
 
-/// <summary>The three looks of an app's tray mark: dark taskbar (the default), light taskbar, and high contrast.</summary>
+/// <summary>The three looks of an app's tray mark.</summary>
 /// <param name="HighContrast">One colour, which the painter takes from the system's text colour.</param>
 public sealed record TrayMarkSet(TrayMarkLook Dark, TrayMarkLook Light, TrayMarkLook HighContrast);

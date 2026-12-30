@@ -17,8 +17,8 @@ using Microsoft.Win32;
 namespace Sgc.Shell;
 
 /// <summary>
-/// Reports possible changes to the Windows theme, high contrast or scaling so the tray icons can be redrawn. Calls back immediately and
-/// again a second later, because system colours settle after the change message.
+/// Reports possible changes of Windows' theme, high contrast or scaling, at once and again a second later: system colours settle only after
+/// the message.
 /// </summary>
 public sealed class LookWatcher : IDisposable
 {
@@ -32,9 +32,7 @@ public sealed class LookWatcher : IDisposable
     private readonly System.ComponentModel.PropertyChangedEventHandler _parameter;
     private bool _disposed;
 
-    /// <summary>Starts listening; <paramref name="changed"/> is called on <paramref name="dispatcher"/>'s thread.</summary>
-    /// <param name="dispatcher">The thread the call-back is made on.</param>
-    /// <param name="changed">What to do when the look may have changed.</param>
+    /// <summary><paramref name="changed"/> is called on <paramref name="dispatcher"/>'s thread.</summary>
     public LookWatcher(Dispatcher dispatcher, Action changed)
     {
         (_dispatcher, _changed) = (dispatcher, changed);
@@ -47,7 +45,6 @@ public sealed class LookWatcher : IDisposable
         SystemParameters.StaticPropertyChanged += _parameter;
     }
 
-    /// <summary>Stops listening.</summary>
     public void Dispose()
     {
         if (_disposed) { return; }

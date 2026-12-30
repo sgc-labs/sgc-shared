@@ -218,6 +218,142 @@ public sealed class SecondWindowTests : PlacementTestBase
         main.Close();
     });
 
+    [Fact]
+    public void AMainWindowThatCameOutOfTheTrayHasTheKeyboardWhenTheOpenOneCloses() => Sta.Run(() =>
+    {
+        using Desk desk = NewDesk();
+        Window main = desk.Open(MainWindow());
+        main.Hide();
+        IntPtr handle = new WindowInteropHelper(main).Handle;
+        Window second = Second();
+        bool ready = false, given = false;
+        IntPtr open = IntPtr.Zero, keyboard = IntPtr.Zero;
+        InDialog(second, () =>
+        {
+            main.Show();
+            open = new WindowInteropHelper(second).Handle;
+            HwndSource.FromHwnd(open)!.AddHook(OnGoing);
+            HwndSource.FromHwnd(handle)!.AddHook(OnUsed);
+            PlainWindow.Use(open);
+            Assert.Equal(open, NativeMethods.GetFocus());
+            second.Close();
+        });
+        _ = SecondWindow.Show(() => second, main);
+        Assert.True(ready);
+        Assert.True(given);
+        Assert.Equal(handle, keyboard);
+        main.Close();
+
+        IntPtr OnGoing(IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            // WM_DESTROY. Not after Show: on a desktop in use another program may have come to the front by then
+            if (message == 0x02) { (ready, keyboard) = (NativeMethods.IsWindowEnabled(handle), NativeMethods.GetFocus()); }
+            return IntPtr.Zero;
+        }
+
+        // WM_ACTIVATE while the open one is still on show. Once it is hidden Windows chooses, and on a desktop in use not this window
+        IntPtr OnUsed(IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            given |= message == 0x06 && wParam != IntPtr.Zero && NativeMethods.IsWindowVisible(open);
+            return IntPtr.Zero;
+        }
+    });
+
+    [Fact]
+    public void AMainWindowThatCameOutOfTheTrayDoesNotComeForwardWhenTheOpenOneClosesUnused() => Sta.Run(() =>
+    {
+        using Desk desk = NewDesk();
+        Window main = desk.Open(MainWindow());
+        main.Hide();
+        IntPtr handle = new WindowInteropHelper(main).Handle;
+        Window second = Second();
+        bool used = false;
+        PlainWindow? other = null;
+        InDialog(second, () =>
+        {
+            main.Show();
+            other = new();
+            other.Use();
+            HwndSource.FromHwnd(handle)!.AddHook(OnUsed);
+            second.Close();
+        });
+        _ = SecondWindow.Show(() => second, main);
+        Assert.True(NativeMethods.IsWindowEnabled(handle));
+        Assert.False(used);
+        other?.Dispose();
+        main.Close();
+
+        IntPtr OnUsed(IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            used |= message == 0x06 && wParam != IntPtr.Zero;   // WM_ACTIVATE
+            return IntPtr.Zero;
+        }
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AMainWindowOutOfSightDoesNotGetTheKeyboardWhenTheOpenOneCloses(bool minimized) => Sta.Run(() =>
+    {
+        using Desk desk = NewDesk();
+        Window main = desk.Open(MainWindow());
+        if (minimized) { main.WindowState = WindowState.Minimized; }
+        else { main.Hide(); }
+        Window second = Second();
+        bool used = false;
+        PlainWindow? other = null;
+        InDialog(second, () =>
+        {
+            other = new();
+            HwndSource.FromHwnd(new WindowInteropHelper(main).Handle)!.AddHook(OnUsed);
+            PlainWindow.Use(new WindowInteropHelper(second).Handle);
+            second.Close();
+        });
+        _ = SecondWindow.Show(() => second, main);
+        Assert.False(used);
+        other?.Dispose();
+        main.Close();
+
+        IntPtr OnUsed(IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            used |= message == 0x06 && wParam != IntPtr.Zero;   // WM_ACTIVATE
+            return IntPtr.Zero;
+        }
+    });
+
+    [Fact]
+    public void AMainWindowThatCameOutOfTheTrayStaysLockedWhileTheOpenOneRefusesToCloseOrIsMinimizedWithIt() => Sta.Run(() =>
+    {
+        using Desk desk = NewDesk();
+        Window main = desk.Open(MainWindow());
+        main.Hide();
+        IntPtr handle = new WindowInteropHelper(main).Handle;
+        Window second = Second();
+        bool refuses = true;
+        List<bool> enabled = [];
+        second.Closing += (_, e) => e.Cancel = refuses;
+        InDialog(second, () =>
+        {
+            main.Show();
+            second.Close();
+            enabled.Add(NativeMethods.IsWindowEnabled(handle));
+            main.WindowState = WindowState.Minimized;
+            Assert.False(NativeMethods.IsWindowVisible(new WindowInteropHelper(second).Handle));
+            enabled.Add(NativeMethods.IsWindowEnabled(handle));
+            main.WindowState = WindowState.Normal;
+            refuses = false;
+            second.Close();
+        });
+        _ = SecondWindow.Show(() => second, main);
+        Assert.Equal([false, false], enabled);
+        Assert.True(NativeMethods.IsWindowEnabled(handle));
+        main.Close();
+    });
+
+    // once the window is up in ShowDialog
+    private static void InDialog(Window window, Action act) =>
+        window.ContentRendered += (_, _) => _ = window.Dispatcher.BeginInvoke(act);
+
     [TwoScreensFact]
     public void OverAWindowOnARealSecondScreenItIsInTheMiddleOfItAtThatScreensScale() => Sta.RunOnNewThread(() =>
     {
@@ -252,5 +388,12 @@ public sealed class SecondWindowTests : PlacementTestBase
         [DllImport("user32.dll", ExactSpelling = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         internal static extern bool IsWindowEnabled(IntPtr window);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool IsWindowVisible(IntPtr window);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        internal static extern IntPtr GetFocus();
     }
 }

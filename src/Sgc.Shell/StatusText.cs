@@ -17,21 +17,18 @@ using System.Windows.Controls;
 namespace Sgc.Shell;
 
 /// <summary>
-/// A read-only status or error line (Settings, About) that a person can select and copy, such as About's address of a page it could not
-/// open. A plain read-only <see cref="TextBox"/> is an Edit to UI Automation, so readers list it as a field to type in. This one is Text,
-/// named by its text.
-/// <para>Cost: with no Text pattern, readers cannot review it by character or announce the selection, though it stays a tab stop and Ctrl+C
-/// copies.</para>
+/// A read-only status or error line that a person can select and copy. To UI Automation a plain read-only <see cref="TextBox"/> is an Edit,
+/// so screen readers list it as a field to type in; this one is Text, named by its text.
+/// <para>Cost: with no Text pattern, readers cannot review it by character or announce the selection.</para>
 /// </summary>
 public sealed class StatusText : TextBox
 {
     // without this a control of a new type has no template at all and draws nothing
     static StatusText() => DefaultStyleKeyProperty.OverrideMetadata(typeof(StatusText), new FrameworkPropertyMetadata(typeof(TextBox)));
 
-    /// <summary>Makes the box read-only; it is still a keyboard stop, so the keyboard can reach it to select and copy.</summary>
+    /// <summary>Still a tab stop, so that the keyboard can reach it to select and copy.</summary>
     public StatusText() => IsReadOnly = true;
 
-    /// <inheritdoc />
     protected override AutomationPeer OnCreateAutomationPeer() => new StatusTextPeer(this);
 
     private sealed class StatusTextPeer(StatusText owner) : FrameworkElementAutomationPeer(owner)

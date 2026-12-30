@@ -18,11 +18,10 @@ namespace Sgc.Shell.Design;
 
 /// <summary>
 /// A sentence and its links, centred together: side by side while they fit, else on more rows. Beside a sentence of several lines a link
-/// stands on the last of them. Under a row with a link there are 4, so the outlines of two links keep 8 between them.
+/// stands on the last of them.
 /// </summary>
 public sealed class CentredRow : Panel
 {
-    /// <summary>The space between two children on a row.</summary>
     public static readonly DependencyProperty GapProperty =
         DependencyProperty.Register(nameof(Gap), typeof(double), typeof(CentredRow),
             new FrameworkPropertyMetadata(16.0,
@@ -43,7 +42,7 @@ public sealed class CentredRow : Panel
 
     private readonly record struct Row(List<UIElement> Children, double Width, double Height)
     {
-        /// <summary>The space under the row where another follows.</summary>
+        /// <summary>The space under the row where another follows, so that the outlines of two links stay apart.</summary>
         public double Under => Children.Any(c => c is ButtonBase) ? ButtonRow.UnderLinks : 0;
     }
 
@@ -70,7 +69,6 @@ public sealed class CentredRow : Panel
         return rows;
     }
 
-    /// <inheritdoc />
     protected override Size MeasureOverride(Size availableSize)
     {
         foreach (UIElement child in InternalChildren) { child.Measure(new Size(availableSize.Width, double.PositiveInfinity)); }
@@ -81,7 +79,6 @@ public sealed class CentredRow : Panel
                 rows.Sum(r => r.Height + r.Under) - rows[rows.Count - 1].Under);
     }
 
-    /// <inheritdoc />
     protected override Size ArrangeOverride(Size finalSize)
     {
         double y = 0;

@@ -201,9 +201,64 @@ public sealed class QualityExportTests : IDisposable
     [Theory]
     [InlineData("local network", "router")]
     [InlineData("internet", "internet")]
+    [InlineData("not connected", "not connected")]
     [InlineData("other", "other")]
     [InlineData(null, "")]
     public void Kinds(string? stored, string written) => Assert.Equal(written, QualityExport.Kind(stored));
+
+    [Theory]
+    [InlineData(59, "under 1 min")]
+    [InlineData(60, "1 min")]
+    [InlineData(3599, "59 min")]
+    [InlineData(3600, "1 h")]
+    [InlineData((2 * 3600) + (5 * 60) + 40, "2 h 5 min")]
+    [InlineData(1500 * 3600, "1,500 h")]
+    public void ALengthInWords(double seconds, string words) => Assert.Equal(words, QualityExport.Length(seconds));
+
+    [Fact]
+    public void TimeWithoutANetworkIsInTheOutageListAndInNoTotalAndNoTextForAProvider()
+    {
+        List<Outage> outages = [.. Outages(), new(Utc(11, 20, 0, 0), Utc(11, 20, 2, 0), QualityExport.NotConnected)];
+        var day = new DateTime(2026, 11, 20);
+        Assert.Equal(QualityExport.OutagesOn(Outages(), day, Zone), QualityExport.OutagesOn(outages, day, Zone));
+        Assert.Equal(QualityExport.DayText(Outages(), day, Zone), QualityExport.DayText(outages, day, Zone));
+        Assert.Equal(QualityExport.DailyCsv(Days(), Outages(), false, NowUtc, Zone), QualityExport.DailyCsv(Days(), outages, false, NowUtc, Zone));
+        Assert.Equal(QualityExport.OutageLines(Outages(), NowUtc, Zone), QualityExport.OutageLines(outages, NowUtc, Zone));
+        Assert.Equal(QualityExport.ProviderSummary(Days(), Outages(), NowUtc, Zone), QualityExport.ProviderSummary(Days(), outages, NowUtc, Zone));
+        Assert.Contains(",120,not connected\r\n", QualityExport.OutagesCsv(outages, Zone), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WithWindowsMarksTheFilesAreTablesWhereACommaIsTheDecimalMark()
+    {
+        CsvFormat german = new(";", ",");
+        Assert.Equal(
+            "date;pc_download_bytes;pc_upload_bytes;average_latency_ms;loss_percent;outage_minutes\r\n" +
+            "2026-09-01;1;1;10;0;\r\n" +
+            "2026-11-18;0;0;;100;0\r\n" +
+            "2026-11-19;1000000000;0;;;\r\n" +
+            "2026-11-20;10000000000;2000000000;23;3,85;32\r\n", QualityExport.DailyCsv(Days(), Outages(), false, NowUtc, Zone, german));
+        string[] rows = QualityExport.OutagesCsv(Outages(), Zone, format: german).Split("\r\n");
+        Assert.Equal("start_utc;start_local;end_utc;end_local;minutes;kind", rows[0]);
+        Assert.Equal("2026-10-10T00:00:00Z;2026-10-10 10:00:00;2026-10-10T00:01:30Z;2026-10-10 10:01:30;1,5;internet", rows[1]);
+    }
+
+    [Theory]
+    [InlineData(",", ".", ",")]
+    [InlineData(";", ",", ";")]
+    [InlineData("; ", ",", ";")]
+    [InlineData("\t", ",", "\t")]
+    [InlineData(",", ",", ";")]     // both the same: no table at all
+    [InlineData("--", ".", ";")]
+    [InlineData("", ".", ";")]
+    public void WindowsMarksAreTakenAsTheyAreSetIfTheyMakeATable(string list, string mark, string separator)
+    {
+        var set = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+        set.TextInfo.ListSeparator = list;
+        set.NumberFormat.NumberDecimalSeparator = mark;
+        CultureInfo.CurrentCulture = set;
+        Assert.Equal(new CsvFormat(separator, mark), CsvFormat.Windows());
+    }
 
     [Fact]
     public void ADaysRowInCopyAsTextGainsItsOutages()
@@ -222,7 +277,7 @@ public sealed class QualityExportTests : IDisposable
         Assert.Equal(
             [
                 "Thu 19 Nov 23:50 to Fri 20 Nov 00:10 (20 min): the router did not answer",
-                "Fri 20 Nov 14:05 to 14:27 (22 min): the router answered, the internet did not",
+                "Fri 20 Nov 14:05 to 14:27 (22 min): the internet did not answer",
             ],
             QualityExport.OutageLines(Outages(), NowUtc, Zone));
 
@@ -230,7 +285,7 @@ public sealed class QualityExportTests : IDisposable
     public void AParagraphForTheProvidersSupportLine() =>
         Assert.Equal(
             "Connection quality over the last 30 days, measured from this PC: 2 outages, 42 min in all; " +
-            "1 on the internet side (the router answered, the internet did not), 1 at the router (it did not answer); " +
+            "1 on the internet side (the internet did not answer), 1 at the router (it did not answer); " +
             "the longest lasted 22 min, from 14:05 on Fri 20 Nov. " +
             "Internet latency averaged 23 ms with 35.1% loss over the 2 days measured; the worst day was Wed 18 Nov, "
                 + "with no answer and 100.0% loss.",
@@ -244,7 +299,7 @@ public sealed class QualityExportTests : IDisposable
             + "0.0% loss on the 1 day measured.",
             QualityExport.ProviderSummary(days, [], NowUtc, Zone));
         Assert.Equal("Connection quality over the last 30 days, measured from this PC: 1 outage, 22 min in all; " +
-                     "1 on the internet side (the router answered, the internet did not); it lasted 22 min, from 14:05 on Fri 20 Nov. " +
+                     "1 on the internet side (the internet did not answer); it lasted 22 min, from 14:05 on Fri 20 Nov. " +
                      "Internet latency averaged 10 ms with 0.0% loss on the 1 day measured.",
             QualityExport.ProviderSummary(days, [Outages()[0]], NowUtc, Zone));
     }

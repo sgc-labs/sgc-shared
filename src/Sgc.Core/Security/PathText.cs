@@ -15,8 +15,8 @@ using System.Runtime.InteropServices;
 namespace Sgc.Core;
 
 /// <summary>
-/// What can be said of a path from its text alone. Path.GetFullPath is not used for a path that has not been checked, because it looks a
-/// name with "~" in it up on disk to spell it in full.
+/// What a path's text alone says. Path.GetFullPath is not used for a path that has not been checked, because it looks a name with "~" in it
+/// up on disk to spell it in full.
 /// </summary>
 internal static class PathText
 {

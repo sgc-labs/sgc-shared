@@ -20,19 +20,13 @@ using Sgc.Core;
 namespace Sgc.Shell;
 
 /// <summary>
-/// Makes a window reopen where the person left it (DESIGN_SYSTEM.md section 5). Set <c>shell:Placement.Remembers="settings"</c> in XAML
+/// Makes a window reopen where the person left it (DESIGN_SYSTEM.md, section 5). Set <c>shell:Placement.Remembers="settings"</c> in XAML
 /// beside <c>TextScale.Grows</c>, and call <see cref="Use"/> once at startup.
 /// </summary>
 /// <remarks>
-/// Saved when the window is asked to close (going to the tray and the app ending raise the same event): its place in device pixels, whether
-/// it is maximised, and its size only if the person changed it, so a redesigned window opens at its new size. A minimised or maximised
-/// window is saved at its previous place; a snapped one is saved as snapped.
-/// <para>The place is written on a background thread, so a slow disk never holds a window as it hides; the newest places win, and the app
-/// waits for the last write as it ends.</para>
-/// <para>Restored before the window is shown, if its place is on a current screen. The size is kept in window units at 100% text and
-/// applied once the window is on its screen, so screen scale and text size do not skew it. <see cref="ScreenFollower"/> then keeps it on
-/// screen.</para>
-/// <para>A window opened over another (<see cref="SecondWindow"/>) keeps only its size: it stands over that window each time.</para>
+/// Saved when the window is asked to close, on a background thread, so that a slow disk never holds it. The size is kept only if the person
+/// changed it, so that a redesigned window opens at its new size, and at 100% text, so that screen scale and text size do not skew it.
+/// <para>A window opened over another (<see cref="SecondWindow"/>) keeps only its size.</para>
 /// </remarks>
 public static class Placement
 {
@@ -40,10 +34,7 @@ public static class Placement
     public static readonly DependencyProperty RemembersProperty = DependencyProperty.RegisterAttached(
         "Remembers", typeof(string), typeof(Placement), new PropertyMetadata(null, OnRemembersChanged));
 
-    /// <summary>
-    /// How long the app's end waits for the last places to be written: far longer than a small file takes, but a stuck disk does not hold
-    /// the app open.
-    /// </summary>
+    /// <summary>Far longer than a small file takes, but a stuck disk does not hold the app open.</summary>
     private static readonly TimeSpan EndWait = TimeSpan.FromSeconds(3);
 
     private static PlaceStore? s_store;
@@ -55,9 +46,6 @@ public static class Placement
     [ThreadStatic]
     private static Func<PixelRect, PixelRect?>? s_testScreens;
 
-    /// <summary>Sets the name the window is remembered under.</summary>
-    /// <param name="element">The window.</param>
-    /// <param name="value">The name.</param>
     public static void SetRemembers(DependencyObject element, string? value)
     {
         ArgumentNullException.ThrowIfNull(element);
@@ -65,19 +53,14 @@ public static class Placement
     }
 
     /// <summary>The name the window is remembered under, or null.</summary>
-    /// <param name="element">The window.</param>
     public static string? GetRemembers(DependencyObject element)
     {
         ArgumentNullException.ThrowIfNull(element);
         return (string?)element.GetValue(RemembersProperty);
     }
 
-    /// <summary>
-    /// Starts remembering, for the person running the app. Called once, before its first window is made. With no full path for the person's
-    /// local data folder nothing is remembered, so no file lands in the current folder.
-    /// </summary>
-    /// <param name="app">The app's name, the same one its setup is given (<c>SetupFacts.WindowPlacesApp</c>), which deletes the file when
-    /// the app is removed.</param>
+    /// <summary>Called once, before the app's first window is made. With no local data folder nothing is remembered.</summary>
+    /// <param name="app">The name its setup is given too (<c>SetupFacts.WindowPlacesApp</c>), which deletes the file on removal.</param>
     public static void Use(string app)
     {
         s_store = WindowPlacesFile.PathFor(app) is { } path ? new PlaceStore(path) : null;
@@ -87,9 +70,8 @@ public static class Placement
         AppDomain.CurrentDomain.ProcessExit += (_, _) => s_store?.Finish(EndWait);
     }
 
-    /// <summary>For tests and the gallery: saves to <paramref name="path"/> and uses fake screens on this thread until disposed.</summary>
-    /// <param name="screens">Maps a rectangle to its screen's usable area (or null for none), in device pixels; if omitted, Windows is
-    /// asked.</param>
+    /// <summary>For tests and the gallery: saves to <paramref name="path"/> on this thread until disposed.</summary>
+    /// <param name="screens">Stands in for <see cref="UsableAreaOf"/>.</param>
     internal static IDisposable UseFile(string path, Func<PixelRect, PixelRect?>? screens = null)
     {
         (PlaceStore? store, Func<PixelRect, PixelRect?>? before) = (s_testStore, s_testScreens);
@@ -106,10 +88,7 @@ public static class Placement
 
     private static PlaceStore? Store => s_testStore ?? s_store;
 
-    /// <summary>
-    /// Saves nothing more for the rest of this run (<see cref="AppShell{TWindow}"/>, when the app's setup asks it to close): a file written
-    /// as the app ends could land after a removal has taken it away. A write already under way is waited for.
-    /// </summary>
+    /// <summary>Saves nothing more in this run: a file written as the app ends could land after a removal has taken it away.</summary>
     internal static void StopSaving() => Store?.Stop(EndWait);
 
     /// <summary>For tests: whether a window that closes now saves its place.</summary>
@@ -129,8 +108,7 @@ public static class Placement
         IntPtr handle = new WindowInteropHelper(window).Handle;
         if (!NativeMethods.GetWindowRect(handle, out PixelRect made)) { return; }
         window.WindowStartupLocation = WindowStartupLocation.Manual;
-        // First into the middle of that screen, so that the window has its scale and its limits: near an edge it could be mostly on another
-        // screen. Then the size, then its own place.
+        // Into the middle of that screen first, for its scale and its limits: near an edge it could be mostly on another screen.
         MoveTo(handle, made.CentredIn(area));
         if (place.Size is { } size) { TextScale.Reopen(window, size); }
         ToItsPlace(handle, place, area);
@@ -148,9 +126,7 @@ public static class Placement
         }
     }
 
-    /// <summary>
-    /// Puts a window back again after its title bar made it lower: the higher one may have been pulled up from the screen's edge.
-    /// </summary>
+    /// <summary>After the title bar made a window lower: the higher one may have been pulled up from the screen's edge.</summary>
     internal static void PutBack(Window window)
     {
         if (SecondWindow.PutBack(window)) { return; }
@@ -167,21 +143,14 @@ public static class Placement
     /// <summary>The size the person gave a window, in its own units at 100% text, or null.</summary>
     internal static Size? SizeOf(Window window) => GetRemembers(window) is { } key ? Store?.Find(key)?.Size : null;
 
-    /// <summary>
-    /// The usable area of the screen a rectangle is on (a test's made-up one where it has one), or null when it is on none.
-    /// </summary>
+    /// <summary>The usable area of the screen a rectangle is on, or null when it is on none.</summary>
     internal static PixelRect? AreaOf(PixelRect place) => (s_testScreens ?? UsableAreaOf)(place);
 
-    /// <summary>
-    /// The area made larger by a window's invisible borders: where its own rectangle may be while all a person sees of it is in the area.
-    /// </summary>
+    /// <summary>Where a window's own rectangle may be while all a person sees of it is in the area.</summary>
     internal static PixelRect WithBorders(PixelRect area, HiddenBorder border) =>
         new(area.Left - border.Left, area.Top - border.Top, area.Right + border.Right, area.Bottom + border.Bottom);
 
-    /// <summary>
-    /// Saves the window and those it owns: Windows takes them away without their being asked to close first (Settings left open when the
-    /// app is quit).
-    /// </summary>
+    /// <summary>With the windows it owns: Windows takes them away without asking them to close.</summary>
     private static void SaveWithOwned(Window window)
     {
         Save(window);
@@ -197,9 +166,9 @@ public static class Placement
     }
 
     /// <summary>
-    /// Where the window is, or was before it was maximised or minimised, in device pixels. In the second case it is WPF's RestoreBounds,
-    /// which has taken out the taskbar's offset that Windows' own answer carries (Microsoft Learn, WINDOWPLACEMENT: workspace coordinates),
-    /// or a window would creep when the taskbar is at the top.
+    /// Where the window is (a snapped one as snapped), or was before it was maximised or minimised, in device pixels. In the second case
+    /// from RestoreBounds, not Windows' WINDOWPLACEMENT, whose workspace coordinates would make a window creep when the taskbar is at the
+    /// top.
     /// </summary>
     private static PixelRect? BoundsOf(Window window)
     {
@@ -218,7 +187,6 @@ public static class Placement
         return found.IsSane ? found : null;
     }
 
-    /// <summary>Puts a window's top left there, without sizing, raising or activating it.</summary>
     internal static void MoveTo(IntPtr handle, PixelRect place)
     {
         const uint NoSize = 0x1, NoZOrder = 0x4, NoActivate = 0x10;
@@ -226,9 +194,8 @@ public static class Placement
     }
 
     /// <summary>
-    /// The usable area of the screen that has the largest part of a rectangle, or null when no screen has enough of it to see: a window's
-    /// rectangle holds invisible borders (Microsoft Learn, GetWindowRect), which reach onto the next screen when the window is against an
-    /// edge.
+    /// The usable area of the screen that holds most of a rectangle, or null when too little of it can be seen: a window's invisible border
+    /// reaches onto the next screen when the window is against an edge.
     /// </summary>
     internal static PixelRect? UsableAreaOf(PixelRect place)
     {
@@ -249,10 +216,7 @@ public static class Placement
         return NativeMethods.GetMonitorInfo(NativeMethods.MonitorFromRect(ref place, 2), ref info) ? Free(info) : null;
     }
 
-    /// <summary>
-    /// A screen's usable area without the room a hidden taskbar needs (<see cref="HiddenTaskbar"/>): a window put flush with an edge must
-    /// not keep it from coming out.
-    /// </summary>
+    /// <summary>Leaves out the room a hidden taskbar needs: a window flush with that edge would keep it from coming out.</summary>
     private static PixelRect Free(MonitorInfo info)
     {
         HiddenTaskbar.Box free = HiddenTaskbar.Clear(info.Monitor, info.Work);
@@ -272,16 +236,12 @@ public static class Placement
 
         internal bool IsSane => Right > Left && Bottom > Top && Left > -Far && Top > -Far && Right < Far && Bottom < Far;
 
-        /// <summary>The same size with its top left there.</summary>
         internal PixelRect At(int left, int top) => new(left, top, left + (Right - Left), top + (Bottom - Top));
 
-        /// <summary>The same size with its middle at the middle of <paramref name="area"/>.</summary>
         internal PixelRect CentredIn(PixelRect area) =>
             At((area.Left + area.Right - (Right - Left)) / 2, (area.Top + area.Bottom - (Bottom - Top)) / 2);
 
-        /// <summary>
-        /// Moved so that all of it is in <paramref name="area"/>, or so that it begins at the area's top left when it is bigger.
-        /// </summary>
+        /// <summary>Moved wholly into the area, or to its top left when it is bigger.</summary>
         internal PixelRect PulledInto(PixelRect area)
         {
             int left = Math.Max(area.Left, Math.Min(Left, area.Right - (Right - Left)));
@@ -290,16 +250,12 @@ public static class Placement
         }
     }
 
-    /// <summary>
-    /// Where one window was left. <c>Bounds</c> is its normal rectangle in device pixels; <c>Size</c> is the size the person gave it, in
-    /// its own units at 100% text, or null.
-    /// </summary>
+    /// <summary>Where a window was left: its normal rectangle in device pixels, and the size the person gave it at 100% text.</summary>
     internal readonly record struct Place(PixelRect Bounds, Size? Size, bool Maximized);
 
     /// <summary>
-    /// The places of an app's windows, in its one small file. A file that is missing, damaged or of another version holds none, and the
-    /// next save replaces it. <see cref="Keep"/> hands the file's new text to one background writer, which skips any older text still
-    /// waiting, so two quick saves never leave the older place behind.
+    /// The places of an app's windows, in one small file; one that is missing, damaged or of another version holds none. A single
+    /// background writer takes only the newest text, so two quick saves never leave the older place behind.
     /// </summary>
     internal sealed class PlaceStore
     {
@@ -316,8 +272,7 @@ public static class Placement
         private bool _unsaved;                                 // the last write failed: the next close tries again, wherever the window is
         private bool _stopped;
 
-        /// <param name="path">The file.</param>
-        /// <param name="write">For tests: writes the text to the file in place of <see cref="WriteFile"/>, on the writer's thread.</param>
+        /// <param name="write">For tests: stands in for <see cref="WriteFile"/>, on the writer's thread.</param>
         internal PlaceStore(string path, Action<string, byte[]>? write = null)
         {
             _path = path;
@@ -325,7 +280,6 @@ public static class Placement
             _places = Read(path);
         }
 
-        /// <summary>True once the app's setup asked it to close: nothing more is saved (<see cref="StopSaving"/>).</summary>
         internal bool Stopped
         {
             get { lock (_gate) { return _stopped; } }
@@ -349,18 +303,14 @@ public static class Placement
             }
         }
 
-        /// <summary>
-        /// Saves nothing more, drops what is waiting and waits up to <paramref name="most"/> for a write already under way.
-        /// </summary>
+        /// <summary>Drops what is waiting, and waits up to <paramref name="most"/> for a write already under way.</summary>
         internal void Stop(TimeSpan most)
         {
             lock (_gate) { (_stopped, _next) = (true, null); }
             _ = Finish(most);
         }
 
-        /// <summary>
-        /// Waits up to <paramref name="most"/> for every place kept so far to be written, or to have failed. True when the writer is done.
-        /// </summary>
+        /// <summary>True when every place kept so far was written, or has failed, within <paramref name="most"/>.</summary>
         internal bool Finish(TimeSpan most)
         {
             Task writer;
@@ -390,7 +340,7 @@ public static class Placement
                 }
                 catch (Exception)
                 {
-                    // it opens at its designed place next time: nothing to bother a person with, and nothing to end the app for
+                    // the window opens at its designed place next time: nothing to end the app for
                     written = false;
                 }
                 lock (_gate) { _unsaved = !written; }

@@ -136,6 +136,9 @@ public sealed class ShellTrayIcon : ITrayIcon
     /// <summary>What puts the icon back, for the tests to give a clock.</summary>
     internal TrayIconKeeper Keeper => _keeper;
 
+    /// <summary>What makes one press one click, for the tests to give a clock.</summary>
+    internal TrayKeys Keys => _keys;
+
     /// <summary>Adds the icon; a test looks at it first.</summary>
     internal Action<TaskbarIcon> AddToTray { get; set; } = static icon => icon.ForceCreate(enablesEfficiencyMode: false);
 

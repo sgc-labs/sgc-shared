@@ -16,20 +16,17 @@ using Microsoft.Win32;
 
 namespace Sgc.Shell.Design;
 
-/// <summary>
-/// Whether a motion can be seen at all: not while the element is hidden, its window is minimised (WPF still counts that as shown), or the PC
-/// is locked or disconnected. A window covered by another still counts as seen: WPF does not report that.
-/// </summary>
+/// <summary>Whether anybody can see a motion. A window covered by another still counts as seen: WPF does not report that.</summary>
 public static partial class BrandMotion
 {
     private static readonly List<(WeakReference<FrameworkElement> Element, Action Changed)> s_seen = [];
 
     /// <summary>
-    /// Whether a motion on <paramref name="element"/> can be seen now: it is shown, its window is not minimised, and the PC is neither
-    /// locked nor disconnected. A motion an app draws of its own moves only while this is true and Windows' animation settings allow it
-    /// (<see cref="MotionPreference.PrefersStill"/>).
+    /// Whether a motion on <paramref name="element"/> can be seen now: it is shown, its window is not minimised (WPF still counts that as
+    /// shown), and the PC is neither locked nor disconnected. An app's own motion runs only while this is true and
+    /// <see cref="MotionPreference.PrefersStill"/> is not.
     /// </summary>
-    /// <param name="element">The element that moves, or its window.</param>
+    /// <param name="element">What moves, or its window.</param>
     public static bool IsSeen(FrameworkElement element)
     {
         ArgumentNullException.ThrowIfNull(element);
@@ -38,11 +35,11 @@ public static partial class BrandMotion
     }
 
     /// <summary>
-    /// Calls <paramref name="changed"/> on the element's thread whenever <see cref="IsSeen"/> may have changed, until the returned object
-    /// is disposed. The element must be in its window already.
+    /// Calls <paramref name="changed"/> on the element's thread whenever <see cref="IsSeen"/> may have changed, until disposed. The element
+    /// must be in its window already.
     /// </summary>
-    /// <param name="element">The element that moves, or its window.</param>
-    /// <param name="changed">What to do then: ask <see cref="IsSeen"/> and start or stop.</param>
+    /// <param name="element">What moves, or its window.</param>
+    /// <param name="changed">Asks <see cref="IsSeen"/> and starts or stops the motion.</param>
     public static IDisposable WatchSeen(FrameworkElement element, Action changed)
     {
         ArgumentNullException.ThrowIfNull(element);
@@ -75,24 +72,20 @@ public static partial class BrandMotion
     private static volatile bool s_locked;
     private static volatile bool s_disconnected;
 
-    /// <summary>Whether this session is locked and disconnected (no screen shows it); each null when Windows cannot say.</summary>
+    /// <summary>Each null when Windows cannot say.</summary>
     internal readonly record struct SessionNow(bool? Locked, bool? Disconnected);
 
-    /// <summary>
-    /// What reads the session's state from Windows. The tests swap it, so they never depend on whether this PC is locked.
-    /// </summary>
+    /// <summary>The tests swap it, so they do not depend on whether this PC is locked.</summary>
     internal static Func<SessionNow> SessionReader { get; set; } = ReadSession;
 
     /// <summary>
-    /// True while the session is locked or disconnected. One answer for the whole app, so a motion that starts while the PC is locked
-    /// stays still.
+    /// The session is locked or disconnected. One answer for the whole app, so a motion that starts while the PC is locked stays still.
     /// </summary>
     internal static bool Away => s_locked || s_disconnected;
 
     /// <summary>
-    /// Starts following the session, once for the life of the app, the first time anyone asks, so the answer is right when something starts
-    /// later. The elements it tells are held weakly. Windows is first asked whether the session is locked or
-    /// disconnected now; what it cannot say counts as there.
+    /// Follows the session from the first time anyone asks, for the life of the app. The elements it tells are held weakly. What Windows
+    /// cannot say counts as there.
     /// </summary>
     private static void WatchSession()
     {
@@ -100,8 +93,8 @@ public static partial class BrandMotion
         {
             if (s_watching) { return; }
             s_watching = true;
-            // Subscribing with no context makes SystemEvents call the handler on its own hidden-window thread, so a report never waits on,
-            // or is lost with, the first window's thread.
+            // with no context SystemEvents calls the handler on a thread of its own, so a report never waits on, or is lost with, the first
+            // window's
             SynchronizationContext? context = SynchronizationContext.Current;
             SynchronizationContext.SetSynchronizationContext(null);
             try { SystemEvents.SessionSwitch += OnSessionSwitch; }
@@ -113,8 +106,8 @@ public static partial class BrandMotion
 
     private static void OnSessionSwitch(object? sender, SessionSwitchEventArgs e)
     {
-        // On an unlock or reconnect, also ask Windows (outside the lock) about the other flag: if the end of a lock or disconnect was never
-        // reported, every motion would stay still until restart.
+        // On an unlock or reconnect Windows is also asked (outside the lock) about the other flag: if the end of a lock or disconnect was
+        // never reported, every motion would stay still until restart.
         SessionNow? now = e.Reason is SessionSwitchReason.SessionUnlock or SessionSwitchReason.ConsoleConnect
             or SessionSwitchReason.RemoteConnect
             ? SessionReader()
@@ -153,12 +146,10 @@ public static partial class BrandMotion
         }
     }
 
-    /// <summary>Asks Windows about this session now; both halves null when it cannot say.</summary>
     private static SessionNow ReadSession() => SessionRecord() is { } record ? FromRecord(record) : default;
 
     /// <summary>
-    /// This session's <c>WTSINFOEXW</c> record (<c>WTSQuerySessionInformation</c>, <c>WTSSessionInfoEx</c>), or null if unreadable.
-    /// Internal so the tests can check it against the session number.
+    /// This session's <c>WTSINFOEXW</c> (<c>WTSQuerySessionInformation</c>, <c>WTSSessionInfoEx</c>), or null if unreadable.
     /// </summary>
     internal static byte[]? SessionRecord()
     {
@@ -184,9 +175,8 @@ public static partial class BrandMotion
     }
 
     /// <summary>
-    /// Reads a <c>WTSINFOEXW</c> record: <c>Level</c> (only 1 exists), then <c>SessionId</c> at 8 (the union holds 8-byte numbers),
-    /// <c>SessionState</c> at 12 (4 is disconnected) and <c>SessionFlags</c> at 16 (0 locked, 1 unlocked, -1 unknown). Anything else means
-    /// "cannot say".
+    /// Reads a <c>WTSINFOEXW</c>: <c>Level</c> (only 1 exists), then <c>SessionId</c> at 8 (the union holds 8-byte numbers),
+    /// <c>SessionState</c> at 12 (4 is disconnected) and <c>SessionFlags</c> at 16 (0 locked, 1 unlocked, -1 unknown).
     /// </summary>
     internal static SessionNow FromRecord(byte[] record)
     {
@@ -203,14 +193,11 @@ public static partial class BrandMotion
         return new SessionNow(locked, disconnected);
     }
 
-    /// <summary>
-    /// The 32-bit number at <paramref name="at"/>, least significant byte first, as Windows writes it (the same on .NET 11 and .NET
-    /// Framework 4.8).
-    /// </summary>
+    /// <summary>Little-endian.</summary>
     private static int Int32At(byte[] record, int at) =>
         record[at] | (record[at + 1] << 8) | (record[at + 2] << 16) | (record[at + 3] << 24);
 
-    /// <summary>For the tests: lets go of the session and follows it again from the start, so what is read first can be tested.</summary>
+    /// <summary>For the tests: follows the session again from the start.</summary>
     internal static void WatchSessionAgain()
     {
         lock (s_session)

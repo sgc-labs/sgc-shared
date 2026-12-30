@@ -19,19 +19,19 @@ using System.Windows.Interop;
 namespace Sgc.Shell.Design;
 
 /// <summary>
-/// The styles of the small windows' parts, from <c>BrandParts.xaml</c> or a file of their own. A part sets its own when it is made; the
-/// colours and sizes inside are looked up in the window it stands in.
+/// The styles of the small windows' parts, from <c>BrandParts.xaml</c> or a file of their own. Colours and sizes are looked up in the
+/// window a part stands in.
 /// </summary>
 internal static class BrandParts
 {
     [ThreadStatic]
     private static Dictionary<string, ResourceDictionary>? t_files;
 
-    /// <summary>Set on an element whose window is waited for (<see cref="Give"/>), so it is waited for once.</summary>
+    /// <summary>Set on an element whose window is waited for (<see cref="Give"/>), so that it happens once.</summary>
     private static readonly DependencyProperty WaitsProperty = DependencyProperty.RegisterAttached("Waits", typeof(bool),
         typeof(BrandParts), new PropertyMetadata(false));
 
-    /// <summary>The style named <c>Brand.Style.</c><paramref name="name"/> in <paramref name="file"/>.</summary>
+    /// <summary>The style <c>Brand.Style.</c><paramref name="name"/>.</summary>
     internal static Style Style(string name, string file = "BrandParts.xaml")
     {
         _ = Application.Current;   // makes the pack: address work in a program with no Application of its own (a test)
@@ -45,12 +45,12 @@ internal static class BrandParts
         return (Style)styles["Brand.Style." + name];
     }
 
-    /// <summary>For a property of words: none given is the same as empty.</summary>
+    /// <summary>For a property of words: null is empty.</summary>
     internal static object Words(DependencyObject d, object? value) => value ?? string.Empty;
 
     /// <summary>
-    /// Shows each link that is on and takes the others away. The keyboard goes from a link that is gone to one still shown, else on to what
-    /// comes next in the window.
+    /// Shows the links that are on and hides the others. The keyboard goes from a hidden link to one still shown, else on to what comes
+    /// next in the window.
     /// </summary>
     internal static void Show(params (UIElement Link, bool On)[] links)
     {
@@ -72,12 +72,12 @@ internal static class BrandParts
     }
 
     /// <summary>
-    /// Gives the keyboard of something that goes to what stays, without bringing the window forward. By way of the scope, WPF leaves the
-    /// keyboard where it is while another window of the program has it; while none has it, WPF would make this window the active one, so
-    /// that waits until the person comes back to it.
+    /// Moves the keyboard from something that goes to what stays, without bringing the window forward. By way of the scope, WPF leaves the
+    /// keyboard alone while another window of the program has it. While none has it WPF would activate this window, so that waits until the
+    /// person comes back.
     /// </summary>
     /// <param name="gone">What has the window's keyboard.</param>
-    /// <param name="stays">What is to have it, asked for when it is given; null when there is none.</param>
+    /// <param name="stays">Asked when the keyboard is given; null for nothing.</param>
     internal static void Give(UIElement gone, Func<UIElement?> stays)
     {
         if ((bool)gone.GetValue(WaitsProperty)) { return; }
@@ -99,7 +99,7 @@ internal static class BrandParts
 
     /// <summary>
     /// A key held down presses once: what it pressed may go, or open or close a window, and what has the keyboard next must not be pressed
-    /// by it too. That is every key that presses a button (Enter, Space, Esc, and Alt with a letter) and, in a menu, a letter alone.
+    /// by it too. That is Enter, Space, Esc, Alt with a letter and, in a menu, a letter alone.
     /// </summary>
     internal static void PressOnce(UIElement part) => part.PreviewKeyDown += static (_, e) => e.Handled |= Presses(e) && StillHeld(e);
 
@@ -114,9 +114,9 @@ internal static class BrandParts
     };
 
     /// <summary>
-    /// Whether a key was down already. WPF's <see cref="KeyEventArgs.IsRepeat"/> says so also when the key was let go in another program's
-    /// window, and the next press would be lost. Windows knows: it is bit 30 of the message (WM_KEYDOWN, WM_SYSKEYDOWN). A key with no
-    /// message of its own has WPF's word only.
+    /// Whether a key was down already. WPF's <see cref="KeyEventArgs.IsRepeat"/> is also true when the key was let go in another program's
+    /// window, and the next press would be lost. Windows knows: bit 30 of the message (WM_KEYDOWN, WM_SYSKEYDOWN). A key with no message of
+    /// its own has only WPF's word.
     /// </summary>
     internal static bool StillHeld(KeyEventArgs e)
     {
@@ -127,7 +127,7 @@ internal static class BrandParts
     }
 
     /// <summary>
-    /// Takes the keyboard off something about to go: on to what comes next or, in a window behind another or with nothing else to stop at,
+    /// Moves the keyboard off something about to go: on to what comes next or, in a window behind another or with nothing else to stop at,
     /// to the window itself.
     /// </summary>
     internal static void PassOn(UIElement gone)

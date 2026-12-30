@@ -36,7 +36,7 @@ public enum SafeAccess : uint
 
 /// <summary>A name inside a folder, as <see cref="SafeFs.ListChildren"/> lists it.</summary>
 /// <param name="Name">The name alone, never a path.</param>
-/// <param name="IsDirectory">A folder (a junction or a link to a folder is a folder too).</param>
+/// <param name="IsDirectory">Also for a junction or a link to a folder.</param>
 /// <param name="IsLink">A reparse point: a junction, a symbolic link or a mount point. Never to be followed.</param>
 public readonly record struct SafeEntry(string Name, bool IsDirectory, bool IsLink);
 
@@ -51,10 +51,9 @@ public sealed class SafeNode : IDisposable
         FileId = fileId;
     }
 
-    /// <summary>A folder; false for a file.</summary>
     public bool IsDirectory { get; }
 
-    /// <summary>How many names the node has (always 1 for a file that was accepted; 1 or more for a folder).</summary>
+    /// <summary>Always 1 for a file that was accepted; 1 or more for a folder.</summary>
     public uint LinkCount { get; }
 
     /// <summary>Volume and file index in hex: the same node has the same id however it is reached.</summary>
@@ -62,6 +61,5 @@ public sealed class SafeNode : IDisposable
 
     internal SafeFileHandle Handle { get; }
 
-    /// <summary>Closes the handle.</summary>
     public void Dispose() => Handle.Dispose();
 }

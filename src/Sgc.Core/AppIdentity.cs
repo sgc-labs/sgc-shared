@@ -13,19 +13,16 @@
 namespace Sgc.Core;
 
 /// <summary>
-/// The name of the app the library runs in. Library sentences use <see cref="Placeholder"/> where the name goes, and the app (and the
-/// elevated helper) sets <see cref="Name"/> once at start-up. <see cref="SpeedLimitName"/> works the same way.
+/// The app the library runs in. Library sentences use <see cref="Placeholder"/> where its name goes, and the app and its elevated helper
+/// set <see cref="Name"/> once at start-up. <see cref="SpeedLimitName"/> works the same way.
 /// </summary>
 public static class AppIdentity
 {
-    /// <summary>What stands for the app's name in a sentence the library holds.</summary>
     public const string Placeholder = "{app}";
 
     private static string _name = "This app";
 
-    /// <summary>
-    /// The app's name as a person knows it. Set once at start-up; never blank. Until it is set, sentences say "This app".
-    /// </summary>
+    /// <summary>As a person knows it, never blank. "This app" until it is set.</summary>
     public static string Name
     {
         get => _name;
@@ -36,14 +33,14 @@ public static class AppIdentity
         }
     }
 
-    /// <summary>Stands for the name of the Windows speed limit the app's proxy is held to; always written "named {limit}".</summary>
+    /// <summary>Always written "named {limit}" in a sentence.</summary>
     public const string SpeedLimitPlaceholder = "{limit}";
 
     private static string _speedLimitName = string.Empty;
 
     /// <summary>
-    /// The name of the Windows speed limit (a QoS policy) the app's proxy is held to. Set once at start-up by an app that has one; until
-    /// then, a sentence that would name it says "with the name {app} uses" instead.
+    /// The Windows speed limit (a QoS policy) the app's proxy is held to. Until an app sets it, a sentence that would name it says "with
+    /// the name {app} uses" instead.
     /// </summary>
     public static string SpeedLimitName
     {
@@ -55,20 +52,10 @@ public static class AppIdentity
         }
     }
 
-    /// <summary>
-    /// The sentence with the app's name where <see cref="Placeholder"/> stands and the speed limit's where
-    /// <see cref="SpeedLimitPlaceholder"/> does.
-    /// </summary>
-    /// <param name="template">A sentence that holds <see cref="Placeholder"/> where the name goes.</param>
+    /// <summary>The sentence with the names in place of <see cref="Placeholder"/> and <see cref="SpeedLimitPlaceholder"/>.</summary>
     public static string Fill(string template) => Fill(template, _name, _speedLimitName);
 
-    /// <summary>
-    /// The sentence filled with the names given: <see cref="Fill(string)"/> with no shared state, so a test can try a speed limit that is
-    /// not set.
-    /// </summary>
-    /// <param name="template">A sentence that may hold <see cref="Placeholder"/> and "named " <see cref="SpeedLimitPlaceholder"/>.</param>
-    /// <param name="name">The app's name.</param>
-    /// <param name="speedLimitName">The speed limit's name; empty when the app has none set.</param>
+    /// <summary>The same with no shared state, so a test can try a speed limit that is not set (empty).</summary>
     internal static string Fill(string template, string name, string speedLimitName)
     {
         ArgumentNullException.ThrowIfNull(template);
@@ -79,10 +66,8 @@ public static class AppIdentity
     }
 
     /// <summary>
-    /// The sentence with the app's name turned back into <see cref="Placeholder"/>: the same sentence whatever the app is called, so it can
-    /// be looked up.
+    /// The sentence with the app's name turned back into <see cref="Placeholder"/>, so it can be looked up whatever the app is called.
     /// </summary>
-    /// <param name="sentence">A sentence that may hold the app's name.</param>
     public static string Neutral(string sentence)
     {
         ArgumentNullException.ThrowIfNull(sentence);

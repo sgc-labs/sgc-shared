@@ -20,7 +20,6 @@ namespace Sgc.Shell;
 /// </summary>
 public sealed class EdgeRowList : StackPanel
 {
-    /// <inheritdoc />
     protected override Size MeasureOverride(Size constraint)
     {
         EdgeRow[] rows = [.. InternalChildren.OfType<EdgeRow>()];

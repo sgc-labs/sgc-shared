@@ -18,9 +18,8 @@ using System.Windows.Input;
 namespace Sgc.Shell;
 
 /// <summary>
-/// Switches off the WPF content of every open app window while a question (or another window shown over it and waited for) is up. Windows
-/// disables those windows, but UI Automation (screen readers, voice control) still reports their buttons as enabled and can press them,
-/// e.g. Settings' Cancel under its own question. A window can check <see cref="IsHeld"/> so it does not close beneath a question.
+/// Switches off the content of every open app window while a question is up over one. Windows disables those windows, but UI Automation
+/// (screen readers, voice control) still reports their buttons as enabled and can press them.
 /// </summary>
 public static class ModalOwner
 {
@@ -37,15 +36,12 @@ public static class ModalOwner
     private static readonly ConditionalWeakTable<Window, State> Held = new();
 
     /// <summary>Whether a question, or a window waited for, is up over <paramref name="window"/> now.</summary>
-    /// <param name="window">The window.</param>
     public static bool IsHeld(Window? window) => window is not null && Held.TryGetValue(window, out State? state) && state.Holds > 0;
 
     /// <summary>
-    /// Switches off the content of <paramref name="owner"/> and every other visible app window until the result is disposed, then puts it
-    /// back, with keyboard focus back in the owner where it still can be. The window about to be shown is not visible yet, so it is never
-    /// held. A null owner does nothing. Holds nest per window: a window comes back when its last hold is disposed, in any order. If putting
-    /// one window back throws, the others are still put back before the first error is rethrown; if a hold fails part-way, the windows
-    /// already held are released.
+    /// Switches off every visible app window until disposed, then puts them back, with the keyboard back in <paramref name="owner"/>. Call
+    /// it before the new window is shown, or that one is switched off too. Holds nest per window and end in any order. If one window cannot
+    /// be put back the others still are, and the first error is rethrown.
     /// </summary>
     public static IDisposable Hold(Window? owner)
     {
@@ -67,10 +63,7 @@ public static class ModalOwner
         return new Everything(holds);
     }
 
-    /// <summary>
-    /// Puts a window that is about to show over its owner, or in the middle of the screen when that is not on show (it is in the tray).
-    /// Once the window has a handle it is too late: WPF has chosen the place by then.
-    /// </summary>
+    /// <summary>Over its owner, or in the middle of the screen when that is in the tray. Too late once the window has a handle.</summary>
     internal static void StandOver(Window window, Window? owner)
     {
         if (owner is { IsVisible: true }) { window.Owner = owner; }
@@ -81,10 +74,7 @@ public static class ModalOwner
 #endif
     }
 
-    /// <summary>
-    /// The owner, every visible window under the window at the top of its owners (the main window, usually), and any other visible window
-    /// of the application.
-    /// </summary>
+    /// <summary>The owner first, then every other visible window of the app.</summary>
     internal static List<Window> Family(Window owner)
     {
         Window top = owner;
@@ -124,7 +114,7 @@ public static class ModalOwner
         try { content.IsEnabled = false; }
         catch
         {
-            // a handler of the window's own threw: what was done is undone, and the count with it
+            // a handler of the window's own threw: undone, and the count with it
             Everything.DisposeAll([release], quietly: true);
             throw;
         }
@@ -157,8 +147,7 @@ public static class ModalOwner
             }
             finally
             {
-                // Only the window the question came from gets the keyboard back: Focus() brings its window forward, which would flash the
-                // main window to the front on every close.
+                // Only the window the question came from: Focus() brings its window forward and would flash the main window.
                 if (restore && focus is UIElement { IsVisible: true, IsEnabled: true } element && window.IsVisible)
                 {
                     if (window.IsActive) { _ = element.Focus(); } else { FocusManager.SetFocusedElement(window, element); }
@@ -172,19 +161,15 @@ public static class ModalOwner
     {
         public void Dispose() => DisposeAll(releases, quietly: false);
 
-        /// <summary>
-        /// Gives every hold back, each one tried whatever became of the others; then the first failure is passed on (or dropped, when
-        /// <paramref name="quietly"/>).
-        /// </summary>
+        /// <summary>Tries every hold, then passes on the first failure unless <paramref name="quietly"/>.</summary>
         internal static void DisposeAll(List<Release> releases, bool quietly)
         {
             ExceptionDispatchInfo? first = null;
             for (int i = releases.Count - 1; i >= 0; i--)
             {
-#pragma warning disable CA1031 // every release is attempted, and the first failure is passed on after the last
+                // every release is attempted, and the first failure is passed on after the last
                 try { releases[i].Dispose(); }
                 catch (Exception e) { first ??= ExceptionDispatchInfo.Capture(e); }
-#pragma warning restore CA1031
             }
             if (!quietly) { first?.Throw(); }
         }

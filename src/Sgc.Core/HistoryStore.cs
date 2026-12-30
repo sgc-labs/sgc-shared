@@ -19,29 +19,15 @@ namespace Sgc.Core;
 
 /// <summary>
 /// Usage history in history.json ("v":2; version 1 still loads): a row per local day for up to 400 days, and per UTC minute for 24 hours.
-/// <para>Days: 0 PC download, 1 PC upload, 2 and 3 service in and out (bytes); 4 most clients, 5 most peers; 6 service uptime (s); only on
-/// days with probes, 7 latency sum (ms), 8 probes answered, 9 probes sent.</para>
-/// <para>Minutes: 0-3 the same bytes; 4-6 clients sum, peak, samples; 7-9 the same for peers, counting only readings where the figure was
-/// known; 10 latency sum (ms), 11 answered, 12 sent, 13 worst latency.</para>
-/// <para>Hours: per UTC hour that had internet probes, kept <see cref="HourDays"/> days for Statistics: 0 latency sum (ms), 1 answered, 2
-/// sent, 3 slowest reply (ms), 4 sum of differences (ms) between each answered probe and the one before, 5 their count (jitter is 4 over
-/// 5). "hours" is written only when there are some.</para>
+/// <para>Days: 0 PC download, 1 PC upload, 2 and 3 service in and out (bytes); 4 most clients, 5 most peers; 6 service uptime (s); only
+/// with probes, 7 latency sum (ms), 8 answered, 9 sent.</para>
+/// <para>Minutes: 0-3 the same bytes; 4-6 clients sum, peak, samples; 7-9 the same for peers, counting only known readings; 10 latency sum
+/// (ms), 11 answered, 12 sent, 13 worst latency.</para>
 /// </summary>
 public sealed partial class HistoryStore
 {
-    /// <summary>Ports $script:HistMinSlots: the figures kept for each minute.</summary>
+    /// <summary>The figures kept for each minute.</summary>
     public const int MinuteSlots = 14;
-
-    /// <summary>The figures kept for each hour of probes.</summary>
-    public const int HourSlots = 6;
-
-    /// <summary>How many days of hours are kept: 90, about a quarter of a year.</summary>
-    public const int HourDays = 90;
-
-    /// <summary>
-    /// Answered probes further apart than this (PC asleep, meter gap) are not paired for jitter: the difference would measure the gap.
-    /// </summary>
-    public static readonly TimeSpan JitterGap = TimeSpan.FromMinutes(10);
 
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
     private static readonly DateTime Epoch = new(1970, 1, 1);
@@ -50,13 +36,11 @@ public sealed partial class HistoryStore
     private readonly Action<string, Exception>? _logError;
     private readonly HistoryWriteState _state = new();
     private long _generation;
-    private long _lastAnsweredTicks;    // the answered probe before, for the jitter; not kept in the file
-    private double _lastAnsweredMs;
     private Task? _saveJob;
 
     /// <param name="path">Full path of history.json.</param>
     /// <param name="now">The local time; the system clock when left out.</param>
-    /// <param name="logError">Told where and why when loading or saving goes wrong.</param>
+    /// <param name="logError">Told where and why loading or saving went wrong.</param>
     public HistoryStore(string path, Func<DateTime>? now = null, Action<string, Exception>? logError = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
@@ -65,48 +49,49 @@ public sealed partial class HistoryStore
         _logError = logError;
     }
 
-    /// <summary>Full path of history.json.</summary>
     public string Path { get; }
 
     /// <summary>
-    /// Asked before any disk write. While false the history stays in memory and a damaged file is not copied aside, but <see cref="Load"/>
-    /// still reads the file. Null means always keep.
+    /// Asked before any disk write; null is always. While false the history stays in memory and a damaged file is not copied aside, but
+    /// <see cref="Load"/> still reads the file.
     /// </summary>
     public Func<bool>? Keep { get; set; }
 
+    /// <summary>Whether <see cref="Load"/> waits up to a second for a file that another program holds.</summary>
+    public bool Waits { get; set; } = true;
+
     private bool Keeping => Keep?.Invoke() ?? true;
 
-    /// <summary>Ports $script:HistDays: local day 'yyyy-MM-dd' to its figures (7 of them, or 10 with probes).</summary>
+    /// <summary>By local day, 'yyyy-MM-dd'.</summary>
     public Dictionary<string, double[]> Days { get; private set; } = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Ports $script:HistMinutes: unix minute (UTC) to its 14 figures.</summary>
+    /// <summary>By unix minute (UTC).</summary>
     public SortedDictionary<long, double[]> Minutes { get; private set; } = [];
 
-    /// <summary>Unix hour (UTC) to its 6 figures of internet probes (<see cref="HourSlots"/>).</summary>
-    public SortedDictionary<long, double[]> Hours { get; private set; } = [];
-
-    /// <summary>Ports $script:HistLastClient: unix seconds a client was last connected; 0 when never recorded.</summary>
+    /// <summary>Unix seconds a client was last connected; 0 when never recorded.</summary>
     public long LastClient { get; set; }
 
-    /// <summary>Ports $script:HistDirty: true when there is something not yet saved, or a save failed.</summary>
+    /// <summary>Something is not yet saved, or a save failed.</summary>
     public bool Dirty { get; set; }
 
     /// <summary>
-    /// True when the file was there but could not be read (locked, no permission). <see cref="Save"/> then never overwrites it.
+    /// The file could not be read (locked, no permission), or it was damaged or gone and the .bak could not be read. <see cref="Save"/>
+    /// then writes neither.
     /// </summary>
     public bool LoadFailed { get; set; }
+
+    /// <summary>
+    /// True when the file was damaged: the figures are those of the save before, or none. False while <see cref="LoadFailed"/>.
+    /// </summary>
+    public bool WasDamaged { get; set; }
 
     /// <summary>True while a background save has been started and not yet collected by <see cref="CompleteSave"/>.</summary>
     public bool SaveRunning => _saveJob is not null;
 
-    /// <summary>Whole minutes since 1970 for a UTC time.</summary>
     public static long UnixMinute(DateTime utc) => (long)Math.Floor((utc - Epoch).TotalMinutes);
 
-    /// <summary>Whole hours since 1970 for a UTC time.</summary>
-    public static long UnixHour(DateTime utc) => (long)Math.Floor((utc - Epoch).TotalHours);
-
     /// <summary>
-    /// Adds one reading to its minute and its day. Clients and peers are -1 when not known, and then left out of the minute's samples.
+    /// Adds one reading to its minute and its day. Clients and peers are -1 when not known, and then left out of the samples.
     /// </summary>
     public void Add(double pcDown, double pcUp, double serviceIn, double serviceOut, int clients, int peers,
         DateTime? at = null, double upSeconds = 0)
@@ -153,7 +138,7 @@ public sealed partial class HistoryStore
     }
 
     /// <summary>
-    /// One latency probe (UTC ticks; milliseconds, or -1 unanswered). -2 or less, NaN and infinity mean not measured and are not counted.
+    /// Adds one latency probe: milliseconds, or -1 for unanswered. -2 or less, NaN and infinity mean not measured, and are not counted.
     /// </summary>
     public void AddProbe(long utcTicks, double ms)
     {
@@ -186,54 +171,10 @@ public sealed partial class HistoryStore
             d[7] += ms;
             d[8]++;
         }
-        AddToHour(utc, ms);
         Dirty = true;
     }
 
-    private void AddToHour(DateTime utc, double ms)
-    {
-        long h = UnixHour(utc);
-        if (!Hours.TryGetValue(h, out double[]? b))
-        {
-            b = new double[HourSlots];
-            Hours[h] = b;
-        }
-        b[2]++;
-        if (ms < 0) { return; }
-        b[0] += ms;
-        b[1]++;
-        if (ms > b[3]) { b[3] = ms; }
-        long t = utc.Ticks;
-        if (_lastAnsweredTicks > 0 && t >= _lastAnsweredTicks && t - _lastAnsweredTicks <= JitterGap.Ticks)
-        {
-            b[4] += Math.Abs(ms - _lastAnsweredMs);
-            b[5]++;
-        }
-        _lastAnsweredTicks = t;
-        _lastAnsweredMs = ms;
-    }
-
-    /// <summary>
-    /// The hours of probes from the one holding <paramref name="fromUtc"/> to the one holding <paramref name="toUtc"/>, oldest first,
-    /// without empty hours.
-    /// </summary>
-    public IReadOnlyList<HourReading> ProbeHours(DateTime fromUtc, DateTime toUtc)
-    {
-        long from = UnixHour(fromUtc), to = UnixHour(toUtc);
-        var list = new List<HourReading>();
-        foreach (KeyValuePair<long, double[]> kv in Hours)
-        {
-            if (kv.Key < from || kv.Key > to || kv.Value[2] <= 0) { continue; }
-            double[] b = kv.Value;
-            list.Add(new HourReading(Epoch.AddHours(kv.Key), b[0], (int)b[1], (int)b[2], b[1] > 0 ? b[3] : -1,
-                b[5] > 0 ? b[4] / b[5] : -1));
-        }
-        return list;
-    }
-
-    /// <summary>
-    /// Drops minutes older than 24 hours, days older than 400 and hours of probes older than 90 days.
-    /// </summary>
+    /// <summary>Drops minutes older than 24 hours and days older than 400.</summary>
     public void Limit(DateTime? now = null)
     {
         DateTime n = now ?? _now();
@@ -241,8 +182,6 @@ public sealed partial class HistoryStore
         foreach (long k in Minutes.Keys.Where(k => k < oldest).ToArray()) { Minutes.Remove(k); }
         string cut = n.AddDays(-400).ToString("yyyy-MM-dd", Inv);
         foreach (string k in Days.Keys.Where(k => string.CompareOrdinal(k, cut) < 0).ToArray()) { Days.Remove(k); }
-        long oldestHour = UnixHour(n.ToUniversalTime()) - HourDays * 24;
-        foreach (long k in Hours.Keys.Where(k => k < oldestHour).ToArray()) { Hours.Remove(k); }
     }
 
     /// <summary>
@@ -322,7 +261,7 @@ public sealed partial class HistoryStore
         }
     }
 
-    /// <summary>The file's text: version 2, days in order, then minutes in order.</summary>
+    /// <summary>Version 2, days in order, then minutes in order.</summary>
     public string ToJson()
     {
         var sb = new StringBuilder(65536);
@@ -363,29 +302,12 @@ public sealed partial class HistoryStore
             }
             sb.Append(']');
         }
-        sb.Append('}');
-        if (Hours.Values.Any(b => b[2] > 0))
-        {
-            sb.Append(",\"hours\":{");
-            first = true;
-            foreach (KeyValuePair<long, double[]> kv in Hours)
-            {
-                if (kv.Value[2] <= 0) { continue; }     // nothing was sent that hour: nothing to keep
-                if (!first) { sb.Append(','); }
-                first = false;
-                double[] b = kv.Value;
-                sb.Append('"').Append(kv.Key.ToString(Inv)).Append("\":[").Append(F(b[0], "0.#")).Append(',').Append(F(b[1], "0"))
-                  .Append(',').Append(F(b[2], "0"))
-                  .Append(',').Append(F(b[3], "0.#")).Append(',').Append(F(b[4], "0.#")).Append(',').Append(F(b[5], "0")).Append(']');
-            }
-            sb.Append('}');
-        }
-        return sb.Append('}').ToString();
+        return sb.Append("}}").ToString();
     }
 
     /// <summary>
-    /// Fills the days and minutes from one file's text. Throws, with nothing changed, when it is not a version 1 or 2 history. Version 1,
-    /// with bytes only per minute, loads with the other slots empty.
+    /// Fills the history from one file's text. Throws, with nothing changed, when it is not version 1 or 2. Version 1, with bytes only per
+    /// minute, loads with the other slots empty.
     /// </summary>
     public void Import(string text)
     {
@@ -434,36 +356,19 @@ public sealed partial class HistoryStore
                 mins[k] = b;
             }
         }
-        var hours = new SortedDictionary<long, double[]>();
-        if (root.TryGetValue("hours", out JsonElement jh) && jh.ValueKind == JsonValueKind.Object)
-        {
-            foreach (JsonProperty p in jh.EnumerateObject())
-            {
-                if (!long.TryParse(p.Name, NumberStyles.Integer, Inv, out long k) || k < 0) { continue; }
-                if (p.Value.ValueKind != JsonValueKind.Array) { continue; }
-                JsonElement a = p.Value;
-                int count = a.GetArrayLength();
-                if (count < 4) { continue; }
-                var b = new double[HourSlots];
-                for (int i = 0; i < Math.Min(count, HourSlots); i++) { b[i] = PsJson.ToPsDouble(a[i]); }
-                if (!b.All(IsFigure)) { continue; }     // a damaged hour is dropped, not made into a figure
-                hours[k] = b;
-            }
-        }
         Days = days;
         Minutes = mins;
-        Hours = hours;
         LastClient = last;
-        _lastAnsweredTicks = 0;
     }
 
     /// <summary>
-    /// Reads the file, if there is one. One that cannot be read is left alone, and <see cref="LoadFailed"/> stops any save over it. A
-    /// damaged one is copied to a dated '.damaged-' name and the .bak is tried; failing that the history starts empty.
+    /// A file that cannot be read is left alone, and <see cref="LoadFailed"/> stops any save over it. For one that is damaged or gone the
+    /// .bak is read, and a .bak that cannot be read stops the saves too; the figures held then stay as they are. Else a damaged file is
+    /// copied to a dated '.damaged-' name, and the history is that of the .bak, or empty when that is damaged or not there.
     /// </summary>
     public void Load()
     {
-        LoadFailed = false;
+        LoadFailed = WasDamaged = false;
         string main = Path, bak = Path + ".bak";
         if (!File.Exists(main) && !File.Exists(bak)) { return; }
         string? text = null;
@@ -475,7 +380,7 @@ public sealed partial class HistoryStore
         {
             // could not READ it: keep it untouched and do not save over it
             LoadFailed = true;
-            _logError?.Invoke("loading history (not saving until restart)", ex);
+            _logError?.Invoke("loading history (not saving)", ex);
             return;
         }
         try
@@ -486,31 +391,47 @@ public sealed partial class HistoryStore
             return;
         }
         catch (Exception) { /* damaged, or not there: the backup is next */ }
-        // the main file is damaged: keep a dated copy, then try the backup from the save before
+        string? before = null;
+        try
+        {
+            if (File.Exists(bak)) { before = ReadTextRetry(bak); }
+        }
+        catch (Exception ex)
+        {
+            // the next saves would replace it. No copy yet: an app may load again and again until it can be read
+            LoadFailed = true;
+            _logError?.Invoke("loading history (not saving)", ex);
+            return;
+        }
+        WasDamaged = text is not null;
+        bool copied = false;
         try
         {
             if (Keeping && File.Exists(main))
             {
                 File.Copy(main, main + ".damaged-" + _now().ToString("yyyyMMdd-HHmmss", Inv), overwrite: true);
+                copied = true;
             }
         }
         catch (Exception) { /* the copy is a courtesy; loading goes on without it */ }
         try
         {
-            Import(ReadTextRetry(bak));
+            Import(before ?? throw new InvalidDataException("no save before"));
             Limit();
+            if (WasDamaged) { _logError?.Invoke(Damaged(), new InvalidDataException("the save before is in use")); }
         }
         catch (Exception ex)
         {
             Days = new(StringComparer.OrdinalIgnoreCase);
             Minutes = [];
-            Hours = [];
             LastClient = 0;   // the PowerShell kept LastClient
-            _logError?.Invoke("loading history (damaged; a copy was kept)", ex);
+            _logError?.Invoke(Damaged(), ex);
         }
+
+        string Damaged() => copied ? "loading history (damaged; a copy was kept)" : "loading history (damaged)";
     }
 
-    /// <summary>Deletes temp files older than a day, left by a save that was cut off.</summary>
+    /// <summary>Older than a day, left by a save that was cut off.</summary>
     public void DeleteStaleTempFiles()
     {
         try
@@ -540,8 +461,7 @@ public sealed partial class HistoryStore
     }
 
     /// <summary>
-    /// Day slots 0 to 5 over days whose key starts with the prefix ('2026-11' for a month, '2026-11-29' for a day). Bytes are summed; the
-    /// peaks take the most.
+    /// Day slots 0 to 5 over the days whose key starts with the prefix ('2026-11' for a month). Bytes are summed; the peaks take the most.
     /// </summary>
     public double[] Sum(string prefix)
     {
@@ -645,14 +565,14 @@ public sealed partial class HistoryStore
             + FrameworkNumber.Format(loss, "N1", c) + "%";
     }
 
-    /// <summary>'yyyy-MM-dd' in ASCII digits only.</summary>
+    /// <summary>ASCII digits only.</summary>
     [GeneratedRegex(@"\A[0-9]{4}-[0-9]{2}-[0-9]{2}\z", RegexOptions.CultureInvariant)]
     private static partial Regex DayKey();
 
-    /// <summary>A figure the history can hold: a finite number, not below zero.</summary>
+    /// <summary>Finite and not below zero.</summary>
     private static bool IsFigure(double x) => double.IsFinite(x) && x >= 0;
 
-    /// <summary>A reading as it is added to a total, 0 when it is not a figure: one NaN would spoil the total for good.</summary>
+    /// <summary>0 when it is not a figure: one NaN would spoil a total for good.</summary>
     internal static double Figure(double x) => IsFigure(x) ? x : 0;
 
     // NaN and Infinity are not JSON, and a file holding one can't be read back: 0 is written in their place
@@ -694,7 +614,7 @@ public sealed partial class HistoryStore
     }
 
     /// <summary>Another program (a scanner, a sync client) may hold the file for a moment.</summary>
-    private static string ReadTextRetry(string path)
+    private string ReadTextRetry(string path)
     {
         for (int i = 0; ; i++)
         {
@@ -702,7 +622,7 @@ public sealed partial class HistoryStore
             {
                 return File.ReadAllText(path);
             }
-            catch (IOException) when (i < 4)
+            catch (IOException) when (Waits && i < 4)
             {
                 Thread.Sleep(200);
             }

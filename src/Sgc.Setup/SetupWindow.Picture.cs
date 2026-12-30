@@ -26,18 +26,14 @@ public sealed partial class SetupWindow
     // an app's drawing that fails leaves the ring alone, and never costs a person the window
     private static Func<CraftLook, Drawing>? Safe(Func<CraftLook, Drawing>? craft) => craft is null ? null : look =>
     {
-#pragma warning disable CA1031   // whatever the drawing does wrong
         try { return craft(look) ?? new DrawingGroup(); }
         catch (Exception e) when (e is not OutOfMemoryException) { return new DrawingGroup(); }
-#pragma warning restore CA1031
     };
 
     private static FrameworkElement? Made(Func<FrameworkElement>? picture)
     {
-#pragma warning disable CA1031   // as above
         try { return picture?.Invoke(); }
         catch (Exception e) when (e is not OutOfMemoryException) { return null; }
-#pragma warning restore CA1031
     }
 
     /// <summary>The ring fills as the bar does, and is lit once the app is installed; a removal fills nothing.</summary>
@@ -50,20 +46,16 @@ public sealed partial class SetupWindow
         if (_screen is not { } screen || RingOf(screen) != RingState.Filling) { return; }
         APicture.Fill = part;
         if (_picture is null) { return; }
-#pragma warning disable CA1031   // as above
         try { _facts.PictureProgress?.Invoke(_picture, part); }
         catch (Exception e) when (e is not OutOfMemoryException) { /* it stays as it was */ }
-#pragma warning restore CA1031
     }
 
     private void TellPicture(bool installed)
     {
         if (_picture is null || _pictureInstalled == installed) { return; }
         _pictureInstalled = installed;
-#pragma warning disable CA1031   // as above
         try { _facts.PictureInstalled?.Invoke(_picture, installed); }
         catch (Exception e) when (e is not OutOfMemoryException) { /* it stays as it was */ }
-#pragma warning restore CA1031
     }
 
     // Over the words and not among them, so that no page scrolls it out of view in part.

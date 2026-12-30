@@ -16,22 +16,20 @@ using System.Windows.Controls;
 namespace Sgc.Shell.Design;
 
 /// <summary>
-/// The places of <see cref="TrafficChart"/>'s list: each as wide as one bar. Fewer than there is room for stand at the right.
+/// The places of <see cref="TrafficChart"/>'s list, each as wide as one bar. Fewer than there is room for stand at the right.
 /// </summary>
 internal sealed class TimeStrip : Panel
 {
-    /// <summary>How many there is room for. Set on the list, and heard here.</summary>
+    /// <summary>How many there is room for. Set on the list, and inherited here.</summary>
     internal static readonly DependencyProperty RoomProperty = DependencyProperty.RegisterAttached("Room", typeof(int), typeof(TimeStrip),
         new FrameworkPropertyMetadata(1, FrameworkPropertyMetadataOptions.Inherits | FrameworkPropertyMetadataOptions.AffectsArrange));
 
-    /// <inheritdoc />
     protected override Size MeasureOverride(Size availableSize)
     {
         foreach (UIElement child in InternalChildren) { child.Measure(availableSize); }
         return default;
     }
 
-    /// <inheritdoc />
     protected override Size ArrangeOverride(Size finalSize)
     {
         int room = (int)GetValue(RoomProperty), before = room - InternalChildren.Count;

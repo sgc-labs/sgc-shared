@@ -20,30 +20,26 @@ namespace Sgc.Core;
 /// </summary>
 public sealed class ReleaseSource
 {
-    /// <summary>The host releases are asked of.</summary>
     internal const string Host = "github.com";
 
-    /// <summary>The host of GitHub's API.</summary>
     internal const string ApiHost = "api.github.com";
 
     /// <summary>The file in each release that lists its files' SHA-256.</summary>
     internal const string SumsName = "SHA256SUMS.txt";
 
     /// <summary>
-    /// What the hosts that hold GitHub's files end with (today release-assets.githubusercontent.com; GitHub has changed the first part
-    /// before).
+    /// What the hosts that hold GitHub's files end with (seen December 2026: release-assets.githubusercontent.com; GitHub has changed the
+    /// first part before).
     /// </summary>
     internal const string FilesHostEnd = ".githubusercontent.com";
 
     private readonly Regex _name = new("^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\\z", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
 
-    /// <summary>An app's releases.</summary>
-    /// <param name="owner">The repository's owner on GitHub.</param>
-    /// <param name="repository">The repository's name.</param>
+    /// <param name="owner">On GitHub.</param>
     /// <param name="tagPrefix">What each release tag has before the version ("puddle-jumper-v").</param>
     /// <param name="setupPrefix">What the setup file has before the version ("PuddleJumperSetup-").</param>
-    /// <param name="userAgent">What a request names itself: the program's name and nothing more.</param>
-    /// <param name="folder">The app's folder for downloads, under "SGC Labs" in the person's own AppData\Local.</param>
+    /// <param name="userAgent">The program's name and nothing more.</param>
+    /// <param name="folder">For downloads, under "SGC Labs" in the person's own AppData\Local.</param>
     /// <exception cref="ArgumentException">One of them is not a plain name.</exception>
     public ReleaseSource(string owner, string repository, string tagPrefix, string setupPrefix, string userAgent, string folder)
     {
@@ -57,38 +53,29 @@ public sealed class ReleaseSource
         Folder = folder == folder.TrimEnd(' ', '.') ? folder : throw new ArgumentException($"Not a plain name: {folder}", nameof(folder));
     }
 
-    /// <summary>The repository's owner on GitHub.</summary>
     public string Owner { get; }
 
-    /// <summary>The repository's name.</summary>
     public string Repository { get; }
 
-    /// <summary>What each release tag has before the version.</summary>
     public string TagPrefix { get; }
 
-    /// <summary>What the setup file has before the version.</summary>
     public string SetupPrefix { get; }
 
-    /// <summary>What a request names itself.</summary>
     public string UserAgent { get; }
 
-    /// <summary>The app's folder for downloads, under "SGC Labs".</summary>
     public string Folder { get; }
 
-    /// <summary>The list of releases (GitHub's Atom feed).</summary>
+    /// <summary>GitHub's Atom feed of the releases.</summary>
     public Uri Feed => new($"https://{Host}/{Owner}/{Repository}/releases.atom");
 
-    /// <summary>The setup file's name for a version.</summary>
     public string SetupName(ReleaseVersion version)
     {
         ArgumentNullException.ThrowIfNull(version);
         return SetupPrefix + version.Text + ".exe";
     }
 
-    /// <summary>Where a version's setup file is downloaded from.</summary>
     public Uri SetupAddress(ReleaseVersion version) => FileAddress(version, SetupName(version));
 
-    /// <summary>A version's release tag.</summary>
     internal string Tag(ReleaseVersion version)
     {
         ArgumentNullException.ThrowIfNull(version);
@@ -99,10 +86,8 @@ public sealed class ReleaseSource
     internal Uri ReleaseAddress(ReleaseVersion version) =>
         new($"https://{ApiHost}/repos/{Owner}/{Repository}/releases/tags/{Tag(version)}");
 
-    /// <summary>Where a version's <see cref="SumsName"/> is downloaded from.</summary>
     internal Uri SumsAddress(ReleaseVersion version) => FileAddress(version, SumsName);
 
-    /// <summary>True when <paramref name="name"/> is a setup file this source would name.</summary>
     internal bool IsSetupName(string name) =>
         name.StartsWith(SetupPrefix, StringComparison.Ordinal)
         && name.EndsWith(".exe", StringComparison.Ordinal)

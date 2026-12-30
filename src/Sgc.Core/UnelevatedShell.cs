@@ -23,93 +23,76 @@ using System.Threading.Tasks;
 
 namespace Sgc.Core;
 
-/// <summary>What became of a start asked of <see cref="UnelevatedShell"/>.</summary>
 public enum ShellStartOutcome
 {
     /// <summary>Windows was asked to start it, as the person signed in, and did not refuse.</summary>
     Started,
 
     /// <summary>
-    /// The process has administrator rights and there is no desktop shell to ask (Explorer is not running in this session): nothing was
-    /// started.
+    /// The process has administrator rights and Explorer is not running in this session, so there was no shell to ask. Nothing was started.
     /// </summary>
     NoDesktopShell,
 
     /// <summary>The shell, or Windows, refused or failed: nothing was started.</summary>
     Refused,
 
-    /// <summary>
-    /// Nothing had been handed over when <see cref="UnelevatedShell.Wait"/> ended, and nothing will be: nothing was started.
-    /// </summary>
+    /// <summary>Nothing had been handed over when <see cref="UnelevatedShell.Wait"/> ended, and nothing will be.</summary>
     NoAnswer,
 
-    /// <summary>
-    /// The start had been handed over when <see cref="UnelevatedShell.Wait"/> ended: it is not known whether it worked, and it may still
-    /// happen.
-    /// </summary>
+    /// <summary>The start had been handed over when <see cref="UnelevatedShell.Wait"/> ended, and may still happen.</summary>
     TimedOut,
 }
 
-/// <summary>What became of a start asked of <see cref="UnelevatedShell"/>.</summary>
-/// <param name="Outcome">What became of it.</param>
 /// <param name="Detail">For a log: what was started, or why not. Never shown to a person.</param>
 public sealed record ShellStartResult(ShellStartOutcome Outcome, string Detail)
 {
-    /// <summary>True when Windows was asked to start it and did not refuse.</summary>
     public bool Started => Outcome == ShellStartOutcome.Started;
 }
 
 /// <summary>
 /// Starts a program, web page or Settings page as the signed-in user, never with this process's admin rights. Compiled as source into the
 /// setup's .NET Framework 4.8 build, so it uses no tuples.
-/// <para>Not elevated (<see cref="ProcessToken"/>): an ordinary shell start. Elevated, or Windows will not say: Explorer starts it through
-/// the desktop's <c>Shell.Application</c>. This follows Raymond Chen's "How can I launch an unelevated process from my elevated process and
-/// vice versa?" and WiX's <c>ShelExecUnelevated</c> (dutil, shelutil.cpp). If this route fails, nothing starts.</para>
-/// <para>Both ways run on their own single-threaded worker, as the shell objects and ShellExecuteEx expect; the caller waits at most
-/// <see cref="Wait"/>. A program given by full path starts in its own folder.</para>
-/// <para>Neither way names a verb, so both do what a double-click in Explorer would (sgc-labs/sgc-shared#244).</para>
+/// <para>Not elevated: an ordinary shell start. Elevated, or when Windows will not say: Explorer starts it through the desktop's
+/// <c>Shell.Application</c>, after Raymond Chen's "How can I launch an unelevated process from my elevated process and vice versa?" and
+/// WiX's <c>ShelExecUnelevated</c> (dutil, shelutil.cpp). If this route fails, nothing starts.</para>
+/// <para>Both run on their own single-threaded worker, as the shell objects and ShellExecuteEx expect. Neither names a verb, so both do
+/// what a double-click in Explorer would (sgc-labs/sgc-shared#244).</para>
 /// </summary>
 public static class UnelevatedShell
 {
-    /// <summary>
-    /// How long a caller waits for a start before it goes on without knowing (<see cref="ShellStartOutcome.TimedOut"/>,
-    /// <see cref="ShellStartOutcome.NoAnswer"/>).
-    /// </summary>
+    /// <summary>How long a caller waits for a start before it goes on without knowing.</summary>
     public static readonly TimeSpan Wait = TimeSpan.FromSeconds(10);
 
     /// <summary>
-    /// Starts <paramref name="target"/> (a program by full path, a web address or a Settings page) as the signed-in user. It can block for
-    /// up to <see cref="Wait"/>, so a window calls it from another thread. Never throws for a failed start; the result says so.
+    /// Starts a program by full path (in its own folder), a web address or a Settings page as the signed-in user. It can block for up to
+    /// <see cref="Wait"/>, so a window calls it from another thread. Never throws for a failed start; the result says so.
     /// </summary>
     /// <param name="arguments">For a program, its command line after its name, already quoted.</param>
     public static ShellStartResult Open(string target, string arguments = "") =>
         Start(target, arguments, null, MustUseDesktop(ProcessToken.OfThisProcess()), DesktopShell.Instance, PlainStart, Wait);
 
     /// <summary>
-    /// Starts <paramref name="program"/> (full path) through the desktop's shell whatever this process's token is, for a caller that has
-    /// already checked its token. Blocks for up to <see cref="Wait"/>.
+    /// Starts a program through the desktop's shell whatever this process's token is, for a caller that has already checked it. Blocks for
+    /// up to <see cref="Wait"/>.
     /// </summary>
-    /// <param name="arguments">Its command line after its name, already quoted.</param>
+    /// <param name="program">Full path.</param>
+    /// <param name="arguments">Already quoted.</param>
     /// <param name="directory">Empty for the program's own folder.</param>
     public static ShellStartResult ThroughDesktop(string program, string arguments, string directory) =>
         Start(program, arguments, directory, true, DesktopShell.Instance, PlainStart, Wait);
 
     /// <summary>
-    /// As <see cref="ThroughDesktop"/>, for a program that is to show nothing. This process keeps its right to be in front, so the window
-    /// that asked stays there.
+    /// The same for a program that is to show nothing. This process keeps its right to be in front, so the window that asked stays there.
     /// </summary>
-    /// <param name="program">Full path.</param>
-    /// <param name="arguments">Already quoted.</param>
     public static ShellStartResult ThroughDesktopUnseen(string program, string arguments) =>
         Start(program, arguments, null, true, DesktopShell.Instance, PlainStart, Wait, unseen: true);
 
     /// <summary>
-    /// The arguments as one command line after the program's name, quoted so that the program reads back exactly what was given, by the
-    /// rules Microsoft Learn gives for <c>CommandLineToArgvW</c> and the C runtime ("Parsing C command-line arguments"), as .NET's
-    /// <c>ProcessStartInfo.ArgumentList</c> does. A null character is refused: Windows would end the command line there.
-    /// <para>A batch file, <c>cmd.exe</c> and the script hosts do not read a line by those rules (<c>cmd.exe</c> gives <c>&amp; | ^ % &lt;
-    /// &gt;</c> a meaning), and nothing here stops a caller giving one of them arguments. Give such a program none that is not the app's
-    /// own.</para>
+    /// The arguments as one command line after the program's name, quoted by the rules Microsoft Learn gives for <c>CommandLineToArgvW</c>
+    /// and the C runtime ("Parsing C command-line arguments"), as .NET's <c>ProcessStartInfo.ArgumentList</c> does. A null character is
+    /// refused: Windows would end the command line there.
+    /// <para>Never give a batch file, <c>cmd.exe</c> or a script host an argument that is not the app's own: they do not read a line by
+    /// those rules (<c>cmd.exe</c> gives <c>&amp; | ^ % &lt; &gt;</c> a meaning), and nothing here stops a caller.</para>
     /// </summary>
     /// <exception cref="ArgumentException">An argument is null or has a null character in it.</exception>
     public static string CommandLine(IEnumerable<string> arguments)
@@ -139,12 +122,12 @@ public static class UnelevatedShell
         return quoted.Append('\\', backslashes * 2).Append('"').ToString();
     }
 
-    /// <summary>The rule: the desktop's shell is used unless the token is known not to be elevated.</summary>
+    /// <summary>The desktop's shell is used unless the token is known not to be elevated.</summary>
     internal static bool MustUseDesktop(ProcessToken? token) => token is not { Elevated: false };
 
     /// <summary>
-    /// The start folder: <paramref name="directory"/> if given, else a full-path program's own folder, else empty (web addresses and
-    /// Settings pages have none).
+    /// A program by full path starts in its own folder unless <paramref name="directory"/> is given; a web address or Settings page has
+    /// none.
     /// </summary>
     internal static string DirectoryFor(string target, string? directory)
     {
@@ -154,7 +137,7 @@ public static class UnelevatedShell
         catch (ArgumentException) { return string.Empty; }   // .NET Framework refuses some characters in a path
     }
 
-    /// <summary>The start itself, with its parts given, for the tests.</summary>
+    /// <summary>For the tests: the start with its parts given.</summary>
     internal static ShellStartResult Start(string target, string arguments, string? directory, bool elevated, IDesktopShell desktop,
         Action<string, string, string> plain, TimeSpan wait, bool unseen = false, Action<Thread>? begin = null)
     {
@@ -177,7 +160,7 @@ public static class UnelevatedShell
         try { if (begin is null) { worker.Start(); } else { begin(worker); } }
         catch (Exception e) when (e is OutOfMemoryException or ThreadStartException)
         {
-            // Windows could not make the thread (Microsoft Learn, "Thread.Start": OutOfMemoryException), so nothing was started
+            // Windows could not make the thread (Microsoft Learn, "Thread.Start")
             _ = request.Abandon();
             return new ShellStartResult(ShellStartOutcome.Refused,
                 $"did not start {target}: no thread to start it on: {e.GetType().Name}: {e.Message}");
@@ -217,30 +200,26 @@ public static class UnelevatedShell
             }
             finally { desktop.Release(shell); }
         }
-#pragma warning disable CA1031   // on a thread of its own, an exception nobody catches would end the process: every no becomes the result
         catch (Exception e)
         {
-            // OutOfMemoryException too: .NET turns COM's E_OUTOFMEMORY into it, so it can be the shell's answer. Whatever form a no takes,
-            // nothing was started
+            // on a thread of its own, an exception nobody catches would end the process: every no becomes the result
+            // OutOfMemoryException too: .NET turns COM's E_OUTOFMEMORY into it, so it can be the shell's answer
             return new ShellStartResult(ShellStartOutcome.Refused, $"did not start {target}: {e.GetType().Name}: {e.Message}");
         }
-#pragma warning restore CA1031
     }
 
     private static ShellStartResult Late(string target) =>
         new(ShellStartOutcome.NoAnswer, $"did not start {target}: the caller had stopped waiting");
 
-    // an ordinary shell start, with this process's own token: only when that token is not elevated
+    // with this process's own token: only when that token is not elevated
     private static void PlainStart(string target, string arguments, string folder) =>
         Process.Start(PlainInfo(target, arguments, folder))?.Dispose();
 
-    /// <summary>
-    /// The ordinary start. It names no verb, so it is the file type's default one, as in <see cref="DesktopShell.Execute"/>.
-    /// </summary>
+    /// <summary>It names no verb, so it is the file type's default one, as in <see cref="DesktopShell.Execute"/>.</summary>
     internal static ProcessStartInfo PlainInfo(string target, string arguments, string folder) =>
         new ProcessStartInfo(target, arguments) { UseShellExecute = true, WorkingDirectory = folder };
 
-    // shared by the caller and the worker: whether the start was handed over (and so may happen), or the caller stopped waiting first
+    // shared by the caller and the worker: was the start handed over (and so may happen), or did the caller stop waiting first
     private sealed class Request
     {
         private const int Waiting = 0, HandedOver = 1, Abandoned = 2;
@@ -251,8 +230,7 @@ public static class UnelevatedShell
 
         public void Finish(ShellStartResult result) => _ = _done.TrySetResult(result);
 
-        // the worker, just before the start: false when the caller has stopped waiting, so nothing is started after it was told nothing
-        // would be
+        // the worker, just before the start: false when the caller has stopped waiting and was told that nothing was started
         public bool HandOver() => Interlocked.CompareExchange(ref _state, HandedOver, Waiting) == Waiting;
 
         // the caller, when the wait ends: true when nothing had been handed over, and now never will be
@@ -260,36 +238,28 @@ public static class UnelevatedShell
     }
 }
 
-/// <summary>
-/// The desktop's shell, as <see cref="UnelevatedShell"/> uses it; every call is made on its single-threaded worker. For the tests, a
-/// stand-in.
-/// </summary>
+/// <summary>The desktop's shell; every call is made on <see cref="UnelevatedShell"/>'s single-threaded worker.</summary>
 internal interface IDesktopShell
 {
     /// <summary>The desktop shell's <c>Shell.Application</c> object, or null when there is no desktop shell.</summary>
     object? Find();
 
-    /// <summary>Lets the shell bring the window it starts to the front. Its answer is not needed.</summary>
+    /// <summary>Lets the shell bring the window it starts to the front.</summary>
     void AllowForeground(object shell);
 
-    /// <summary>
-    /// Asks the shell to start <paramref name="file"/>, with no window when <paramref name="unseen"/>. Throws when it refuses.
-    /// </summary>
+    /// <summary>With no window when <paramref name="unseen"/>. Throws when the shell refuses.</summary>
     void Execute(object shell, string file, string arguments, string directory, bool unseen);
 
-    /// <summary>Lets go of the shell object.</summary>
     void Release(object shell);
 }
 
-/// <summary>The real <see cref="IDesktopShell"/>: Explorer's, found from the desktop window.</summary>
+/// <summary>Explorer's, found from the desktop window.</summary>
 internal sealed class DesktopShell : IDesktopShell
 {
-    /// <summary>The one instance.</summary>
     public static readonly DesktopShell Instance = new();
 
     private const int ShowNormal = 1, Hidden = 0;   // SW_SHOWNORMAL, SW_HIDE
 
-    /// <inheritdoc />
     public object? Find()
     {
         Type? type = Type.GetTypeFromCLSID(ShellWindowsClsid, throwOnError: false);
@@ -317,19 +287,13 @@ internal sealed class DesktopShell : IDesktopShell
         }
     }
 
-    /// <inheritdoc />
     public void AllowForeground(object shell) => _ = CoAllowSetForegroundWindow(shell, IntPtr.Zero);
 
-    /// <inheritdoc />
     public void Execute(object shell, string file, string arguments, string directory, bool unseen) =>
-        // Bound early so that its HRESULT is seen. The operation is left out: "If this parameter is not specified, the default operation is
-        // performed" (Microsoft Learn, "Shell.ShellExecute method"), as in the ordinary start
+        // Bound early so that its HRESULT is seen. No operation is the default one (Microsoft Learn, "Shell.ShellExecute method").
         ThrowUnlessStarted(((IShellDispatch2)shell).ShellExecute(file, arguments, directory, Type.Missing, unseen ? Hidden : ShowNormal));
 
-    /// <summary>
-    /// Throws unless the shell's answer is <c>S_OK</c>. It answers <c>S_FALSE</c> for a start it did not make, which a late-bound call
-    /// would take for success.
-    /// </summary>
+    /// <summary>The shell answers <c>S_FALSE</c> for a start it did not make, which a late-bound call would take for success.</summary>
     internal static void ThrowUnlessStarted(int hresult)
     {
         if (hresult != 0)
@@ -339,7 +303,6 @@ internal sealed class DesktopShell : IDesktopShell
         }
     }
 
-    /// <inheritdoc />
     public void Release(object shell) => ReleaseIfCom(shell);
 
     private static void ReleaseIfCom(object? o)

@@ -24,40 +24,31 @@ public enum RateFamily
     Bytes,
 }
 
-/// <summary>One figure as shown: the digits in the current culture ("12.3"), the unit beside them ("Mbps"),
-/// and the unit in words for a screen reader ("megabits a second").</summary>
+/// <summary>One figure as shown: "12.3", "Mbps", and "megabits a second" for a screen reader.</summary>
 public sealed record RateShow(string Text, string Unit, string Words)
 {
-    /// <summary>The figure as a screen reader says it: "12.3 megabits a second".</summary>
     public string Spoken => Text + " " + Words;
 }
 
 /// <summary>A graph's ceiling in Automatic, in the unit that suits the ceiling itself.</summary>
-/// <param name="Max">The ceiling in bytes a second.</param>
-/// <param name="Value">The ceiling in <paramref name="Unit"/>: 1, 2 or 5 times a power of ten, 1 to 500 (more in the top unit).</param>
-/// <param name="Divisor">Bytes a second in one <paramref name="Unit"/>, for the graph's own labels.</param>
-/// <param name="Label">The ceiling as written by <see cref="Formats.FormatScale"/>: "50 Mbps", "2.0 Mbps".</param>
+/// <param name="Max">In bytes a second.</param>
+/// <param name="Value">In <paramref name="Unit"/>: 1, 2 or 5 times a power of ten.</param>
+/// <param name="Divisor">Bytes a second in one <paramref name="Unit"/>.</param>
 public sealed record RateScale(double Max, double Value, string Unit, string Words, double Divisor, string Label);
 
 /// <summary>
-/// The Automatic speed unit. A Units setting is a fixed unit (Mbps, MB/s, KB/s) or Automatic in bits or bytes, where each figure steps on
-/// its own (<see cref="AutoRateUnit"/>, <see cref="RateFigure"/>). Levels 0-2 are kilo, mega, giga. Units are decimal (1 kbps = 1,000
-/// bits/s), as Task Manager counts them.
+/// The units of a speed. The Units setting is a fixed one (Mbps, MB/s, KB/s) or Automatic in bits or bytes, where each figure steps on its
+/// own (<see cref="RateFigure"/>). Levels 0 to 2 are kilo, mega and giga: decimal, as in Task Manager.
 /// </summary>
 public static class RateUnits
 {
-    /// <summary>The Units setting for Automatic in bits: kbps to Gbps.</summary>
     public const string AutoBits = "Auto-bits";
 
-    /// <summary>The Units setting for Automatic in bytes: KB/s to GB/s.</summary>
     public const string AutoBytes = "Auto-bytes";
 
-    /// <summary>The highest level: giga.</summary>
     public const int TopLevel = 2;
 
-    /// <summary>
-    /// The most a figure shows. Below the top unit a larger reading picks its unit outright, so only top-unit figures are ever held at it.
-    /// </summary>
+    /// <summary>The most a figure shows. Only the top unit is held at it: below that, a larger reading picks its unit outright.</summary>
     public const double MostShown = 9999;
 
     // The edges of what a figure prints, compared on the 15-digit decimal that is printed (FrameworkNumber.ToDecimal):
@@ -68,9 +59,7 @@ public static class RateUnits
     private static readonly string[] BitLabels = ["kbps", "Mbps", "Gbps"];
     private static readonly string[] ByteLabels = ["KB/s", "MB/s", "GB/s"];
 
-    /// <summary>
-    /// The family an Automatic setting steps through; null for a fixed unit. Matched without regard to case, as the fixed units are.
-    /// </summary>
+    /// <summary>Null for a fixed unit.</summary>
     public static RateFamily? FamilyOf(string? unit)
     {
         if (string.Equals(unit, AutoBits, StringComparison.OrdinalIgnoreCase)) { return RateFamily.Bits; }
@@ -78,25 +67,22 @@ public static class RateUnits
         return null;
     }
 
-    /// <summary>Whether the setting is one of the two Automatic ones.</summary>
     public static bool IsAutomatic(string? unit) => FamilyOf(unit) is not null;
 
-    /// <summary>Bytes a second in one of the unit: 125 for a kbps, 1,000 for a KB/s, then a thousand times that a level.</summary>
+    /// <summary>Bytes a second in one of the unit.</summary>
     public static double Divisor(RateFamily family, int level)
     {
         double b = family == RateFamily.Bits ? 125.0 : 1000.0;
         return b * Math.Pow(1000, Math.Clamp(level, 0, TopLevel));
     }
 
-    /// <summary>The label of a level: kbps, Mbps, Gbps or KB/s, MB/s, GB/s.</summary>
     public static string Label(RateFamily family, int level)
         => (family == RateFamily.Bits ? BitLabels : ByteLabels)[Math.Clamp(level, 0, TopLevel)];
 
-    /// <summary>The three labels of a family, smallest first: measure each in the box's own type and size it to the widest.</summary>
+    /// <summary>Smallest first. Size the unit's box to the widest, in the box's own type.</summary>
     public static IReadOnlyList<string> Labels(RateFamily family) => Array.AsReadOnly(family == RateFamily.Bits ? BitLabels : ByteLabels);
 
-    // Reads a non-Automatic setting as Formats.ConvertRate does: MB/s, KB/s, or Mbps for anything else,
-    // including empty or unknown. LabelNow is the public form.
+    // As Formats.ConvertRate reads it: anything unknown is Mbps.
     private static string FixedLabel(string? unit)
     {
         if (string.Equals(unit, "MB/s", StringComparison.OrdinalIgnoreCase)) { return "MB/s"; }
@@ -105,8 +91,8 @@ public static class RateUnits
     }
 
     /// <summary>
-    /// The unit beside a figure that has no stepping of its own (an alert level, say): the fixed unit, or the family's middle one (Mbps or
-    /// MB/s) in Automatic, which is what <see cref="Formats.ConvertRate"/> converts to.
+    /// The unit of a figure that does not step, such as an alert level: Mbps or MB/s in Automatic, as <see cref="Formats.ConvertRate"/>
+    /// converts.
     /// </summary>
     public static string LabelNow(string? unit)
     {
@@ -114,9 +100,7 @@ public static class RateUnits
         return f is RateFamily family ? Label(family, 1) : FixedLabel(unit);
     }
 
-    /// <summary>
-    /// The unit as a screen reader says it; an unknown label is returned as written. Any case, so Task Manager's "Kbps" is kilobits too.
-    /// </summary>
+    /// <summary>The unit as a screen reader says it; an unknown label is returned as written.</summary>
     public static string Words(string? label) => label?.ToUpperInvariant() switch
     {
         "KBPS" => "kilobits a second",
@@ -129,9 +113,8 @@ public static class RateUnits
     };
 
     /// <summary>
-    /// A figure to three significant figures (1.23, 12.3, 123), whole from 1,000 and capped at 9,999 so its box never grows. Edges are
-    /// judged on the printed 15-digit decimal, so 9.996 is "10.0" and 999.6 is "1,000". Above zero but under 0.005 is "0.00"; zero,
-    /// negatives and NaN are "0".
+    /// Three significant figures (1.23, 12.3, 123), whole from 1,000 and at most 9,999, so that its box never grows. Judged on the printed
+    /// decimal: 9.996 is "10.0" and 999.6 is "1,000". Zero, negatives and NaN are "0".
     /// </summary>
     public static string FormatFigure(double value)
     {
@@ -143,16 +126,10 @@ public static class RateUnits
         return D(d, "N2");
     }
 
-    /// <summary>
-    /// The widest figure a box must hold in the current culture: measured once with this and the widest of <see cref="Labels"/>, it never
-    /// changes width. In Automatic only; <see cref="Formats.FormatRateFine"/> writes a fixed unit, and can be wider.
-    /// </summary>
+    /// <summary>The widest figure in Automatic. A fixed unit's (<see cref="Formats.FormatRateFine"/>) can be wider.</summary>
     public static string WidestFigure => N(MostShown, "N0");
 
-    /// <summary>
-    /// The level a reading picks outright: the largest unit in which it prints as 1 or more (0.9995 Mbps prints "1.00", so Mbps), else the
-    /// smallest.
-    /// </summary>
+    /// <summary>The largest unit in which a reading prints as 1 or more (0.9995 Mbps prints "1.00"), else the smallest.</summary>
     public static int PickLevel(double bytesPerSec, RateFamily family)
     {
         for (int lv = TopLevel; lv > 0; lv--)
@@ -163,8 +140,7 @@ public static class RateUnits
     }
 
     /// <summary>
-    /// A graph's ceiling in Automatic: <see cref="Formats.NiceMax"/> a little above the peak, at least 1 of the smallest unit so an idle
-    /// graph does not magnify a few bytes a second. The unit depends on the ceiling alone, so it changes only when the scale is recomputed.
+    /// A graph's ceiling: a little above the peak, and at least 1 of the smallest unit, so an idle graph magnifies nothing.
     /// </summary>
     public static RateScale Scale(double peakBytesPerSec, RateFamily family)
     {
@@ -177,7 +153,7 @@ public static class RateUnits
         return new RateScale(nice * d0, value, u, Words(u), Divisor(family, lv), Formats.FormatScale(value) + " " + u);
     }
 
-    /// <summary>A figure as the 15-digit decimal that is printed; 0 for anything not above zero, and held at 1e15 above it.</summary>
+    /// <summary>The 15-digit decimal that is printed; 0 for anything not above zero, and held at 1e15.</summary>
     internal static decimal Printed(double value) => value >= 1e15 ? 1e15m : value > 0 ? FrameworkNumber.ToDecimal(value) : 0m;
 
     private static string N(double value, string format) => FrameworkNumber.Format(value, format, CultureInfo.CurrentCulture);
@@ -186,10 +162,9 @@ public static class RateUnits
 }
 
 /// <summary>
-/// Steps one figure's unit in Automatic: up after printing 1,000 or more for <see cref="UpSeconds"/> in a row, down after reading below 0.9
-/// for <see cref="DownSeconds"/> in a row. The gap and the longer hold down keep a speed at a boundary in one unit. A figure that would
-/// print past 9,999, or as 0.00 above zero, picks its unit outright (<see cref="RateUnits.PickLevel"/>). Time is counted, not readings, so
-/// the rule holds at any sample rate.
+/// Steps one figure's unit in Automatic. The gap between the two edges and the longer hold down keep a speed at a boundary in one unit. A
+/// figure that would print past 9,999, or as 0.00 above zero, picks its unit outright. Time is counted, not readings, so the rule holds at
+/// any sample rate.
 /// </summary>
 public sealed class AutoRateUnit
 {
@@ -202,19 +177,14 @@ public sealed class AutoRateUnit
     /// <summary>The figure, in its own unit, below which it counts towards a step down.</summary>
     public const double DownBelow = 0.9;
 
-    /// <summary>The figure, as printed in its own unit, from which it counts towards a step up (999.5 prints as 1,000).</summary>
-    public const double UpFrom = 1000;
-
     private const double Slack = 1e-6;   // so ten readings of 0.1 s make 10 s, whatever the sum's last bit says
 
     private double _up;
     private double _down;
     private double _zeros;   // how long the zeros in a row have lasted
 
-    /// <summary>A figure's stepping in one family, with no unit picked yet.</summary>
     public AutoRateUnit(RateFamily family) => Family = family;
 
-    /// <summary>The family it steps through.</summary>
     public RateFamily Family { get; }
 
     /// <summary>The level now: 0, 1 or 2; -1 until the first reading above zero picks one.</summary>
@@ -223,12 +193,10 @@ public sealed class AutoRateUnit
     /// <summary>Whether any reading has come, zero or not.</summary>
     public bool HasRead { get; private set; }
 
-    /// <summary>
-    /// The unit beside the figure now: its level's, or the smallest until a unit is picked, as an idle figure ends there anyway.
-    /// </summary>
+    /// <summary>The smallest until a unit is picked, as an idle figure ends there anyway.</summary>
     public string Unit => RateUnits.Label(Family, Math.Max(Level, 0));
 
-    /// <summary>Forgets the unit, so the next reading above zero picks one outright (after a unit change, say).</summary>
+    /// <summary>The next reading above zero picks its unit outright.</summary>
     public void Reset()
     {
         Level = -1;
@@ -239,10 +207,8 @@ public sealed class AutoRateUnit
     }
 
     /// <summary>
-    /// Takes one reading of <paramref name="seconds"/> (the time since the last one) and returns the level it leaves. The first reading
-    /// above zero picks the level outright; until then a zero picks nothing. A zero counts towards a step down, and resets the time towards
-    /// a step up once the zeros in a row have lasted <see cref="UpSeconds"/> (a pause, not a dropped sample). A reading that is not a
-    /// finite number, or below zero, is a zero.
+    /// Takes one reading, <paramref name="seconds"/> after the last, and returns the level. Zeros end the time towards a step up only once
+    /// they have lasted <see cref="UpSeconds"/>: a pause, not a dropped sample. Anything below zero or not finite is a zero.
     /// </summary>
     public int Read(double bytesPerSec, double seconds = 1.0)
     {
@@ -303,20 +269,14 @@ public sealed class AutoRateUnit
     }
 }
 
-/// <summary>
-/// One speed figure on screen, each stepped separately so a fast download never forces upload into 0.02 Mbps.
-/// <see cref="Formats.FormatRateFine"/> writes fixed units. Moving into Automatic or to the other family restarts the stepping.
-/// </summary>
+/// <summary>One speed figure on screen. Each steps on its own, so a fast download never forces upload into 0.02 Mbps.</summary>
 public sealed class RateFigure
 {
     private AutoRateUnit? _auto;
     private RateShow? _last;
     private string? _lastKey;
 
-    /// <summary>
-    /// The figure for one reading of <paramref name="seconds"/>, under the Units setting <paramref name="unit"/>. A reading that is not a
-    /// finite number, or below zero, is a zero.
-    /// </summary>
+    /// <summary>The figure for one reading under a Units setting. Anything below zero or not finite is a zero.</summary>
     public RateShow Read(double bytesPerSec, string? unit, double seconds = 1.0)
     {
         double bps = double.IsFinite(bytesPerSec) && bytesPerSec > 0 ? bytesPerSec : 0;
@@ -339,10 +299,7 @@ public sealed class RateFigure
         return show;
     }
 
-    /// <summary>
-    /// Steps through a batch of readings, oldest first, each <paramref name="seconds"/> long, and returns the newest figure. An empty batch
-    /// returns the last figure under this setting unstepped, or zero if none.
-    /// </summary>
+    /// <summary>Steps through readings, oldest first, to the newest figure. With none it is the last under this setting, or zero.</summary>
     public RateShow ReadAll(IReadOnlyList<double> bytesPerSec, string? unit, double seconds = 1.0)
     {
         ArgumentNullException.ThrowIfNull(bytesPerSec);
@@ -357,14 +314,14 @@ public sealed class RateFigure
         return Read(bytesPerSec[^1], unit, seconds);
     }
 
-    /// <summary>The unit beside the figure now: in Automatic, the smallest until a reading above zero picks one.</summary>
+    /// <summary>In Automatic, the smallest until a reading above zero picks one.</summary>
     public string UnitNow(string? unit)
     {
         if (RateUnits.FamilyOf(unit) is not RateFamily family) { return RateUnits.LabelNow(unit); }
         return _auto is { } a && a.Family == family ? a.Unit : RateUnits.Label(family, 0);
     }
 
-    /// <summary>Forgets the stepping, so the next reading picks its unit outright.</summary>
+    /// <summary>The next reading picks its unit outright.</summary>
     public void Reset()
     {
         _auto = null;
@@ -378,7 +335,7 @@ public sealed class RateFigure
         return new RateShow(Formats.FormatRateFine(bytesPerSec, unit), u, RateUnits.Words(u));
     }
 
-    // Which setting a figure was shown under: the Automatic family, or the fixed unit's label.
+    // Which setting a figure was shown under.
     private static string Key(string? unit) => RateUnits.FamilyOf(unit) is RateFamily f ? "auto " + f : RateUnits.LabelNow(unit);
 
     private AutoRateUnit Stepping(RateFamily family)

@@ -18,7 +18,6 @@ namespace Sgc.Setup;
 /// </summary>
 public sealed record SetupRemoval
 {
-    /// <summary>The tick box's words.</summary>
     public required string Label { get; init; }
 
     /// <summary>What goes with it, under the words while the box is ticked.</summary>

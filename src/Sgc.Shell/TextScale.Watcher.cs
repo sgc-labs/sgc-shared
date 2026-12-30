@@ -35,8 +35,8 @@ public static partial class TextScale
         private readonly Thread _thread;
 
         /// <summary>
-        /// Watches <paramref name="keyPath"/> under the current user; the key may not exist until the person first changes an Accessibility
-        /// setting, and is then looked for about every <paramref name="retry"/>. <paramref name="changed"/> runs on a worker thread.
+        /// The key may not exist until the person first changes an Accessibility setting, so it is looked for about every
+        /// <paramref name="retry"/>. <paramref name="changed"/> runs on a worker thread.
         /// </summary>
         internal Watcher(string keyPath, Action changed, TimeSpan retry)
         {
@@ -55,7 +55,7 @@ public static partial class TextScale
             }
         }
 
-        /// <summary>Stops watching and waits for the worker to end.</summary>
+        /// <summary>Waits for the worker to end.</summary>
         public void Dispose()
         {
             _ = _stop.Set();

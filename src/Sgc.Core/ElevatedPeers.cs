@@ -20,62 +20,50 @@ using Microsoft.Win32.SafeHandles;
 namespace Sgc.Core;
 
 /// <summary>The program at the other end of the elevated helper's pipe, as Windows knows it.</summary>
-/// <param name="UserSid">The account the program runs as (a SID).</param>
-/// <param name="ImagePath">The full path of the program's file.</param>
+/// <param name="UserSid">The account it runs as; may be empty from <see cref="IPipePeers.ClientOf"/>.</param>
+/// <param name="ImagePath">The full path of its file.</param>
 public sealed record ElevatedPeer(string UserSid, string ImagePath);
 
-/// <summary>Who is at the other end of a pipe. The real one asks Windows; a test says what it likes.</summary>
+/// <summary>Who is at the other end of a pipe; a test answers as it likes.</summary>
 public interface IPipePeers
 {
     /// <summary>The program that made the pipe (the app), seen from the helper's end; null when it cannot be told.</summary>
     ElevatedPeer? ServerOf(NamedPipeClientStream client);
 
-    /// <summary>
-    /// The program that connected to the pipe, seen from the app's end; null when it cannot be told. The account is empty when Windows
-    /// would not say.
-    /// </summary>
+    /// <summary>The program that connected to the pipe, seen from the app's end; null when it cannot be told.</summary>
     ElevatedPeer? ClientOf(NamedPipeServerStream server);
 
-    /// <summary>
-    /// The process id of the program that connected to the pipe, seen from the app's end; null when Windows will not say (and by default).
-    /// </summary>
+    /// <summary>The process id of the program that connected to the pipe; null when Windows will not say.</summary>
     int? ClientProcessId(NamedPipeServerStream server) => null;
 
     /// <summary>
-    /// True when Windows says the process <paramref name="processId"/> was started by <paramref name="parentId"/>, which is still the same
-    /// process (it began first). False when Windows will not say.
+    /// True when Windows says <paramref name="parentId"/> started <paramref name="processId"/> and is still the same process (it began
+    /// first). False when Windows will not say.
     /// </summary>
     bool IsStartedBy(int processId, int parentId) => false;
 }
 
-/// <summary>
-/// What the helper requires of the program that made its pipe, and of the account a request names (docs/elevated-helper.md).
-/// </summary>
+/// <summary>What the helper requires of the program that made its pipe (docs/elevated-helper.md).</summary>
 public interface IElevatedPeerRule
 {
-    /// <summary>
-    /// The only account a request's <c>userSid</c> may name: the one the app runs as, which is the one that started the helper.
-    /// </summary>
+    /// <summary>The only account a request's <c>userSid</c> may name: the one that started the helper.</summary>
     string UserSid { get; }
 
-    /// <summary>Null when the program at the other end of the pipe is the app; otherwise why not.</summary>
+    /// <summary>Null when the program at the other end is the app; otherwise why not.</summary>
     string? Problem(NamedPipeClientStream pipe);
 }
 
 /// <summary>
-/// Accepts a pipe only when it was made by the app itself (<c>appExeName</c> in the helper's administrator-only folder) running as the
-/// helper's account. Anything else is refused before a request is read, so no other program of the person's, and no other in that folder,
-/// can ask the helper for anything.
+/// Accepts a pipe only when the app itself made it: <c>appExeName</c> in the helper's administrator-only folder, running as the helper's
+/// account. Anything else is refused before a request is read, so no other program of the person's, and no other in that folder, can ask
+/// the helper for anything.
 /// </summary>
 /// <param name="appFolder">The helper's own folder, already checked to be administrator-only.</param>
-/// <param name="appExeName">The app's file name, for example <c>Sample.App.exe</c>.</param>
 /// <param name="userSid">The account the helper runs as.</param>
 public sealed partial class AppPeerRule(string appFolder, string appExeName, string userSid, IPipePeers peers) : IElevatedPeerRule
 {
-    /// <inheritdoc />
     public string UserSid => userSid;
 
-    /// <inheritdoc />
     public string? Problem(NamedPipeClientStream pipe)
     {
         ArgumentNullException.ThrowIfNull(pipe);
@@ -95,20 +83,19 @@ public sealed partial class AppPeerRule(string appFolder, string appExeName, str
         return null;
     }
 
-    /// <summary>True when the name is a plain file name ending in .exe (no folder, no stream, no wildcard).</summary>
+    /// <summary>A plain file name ending in .exe: no folder, no stream, no wildcard.</summary>
     public static bool IsPlainExeName(string? name) =>
         name is { Length: > 4 and <= 100 } && name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
         && name.AsSpan().IndexOfAny(NotInAFileName) < 0 && !name.Any(char.IsControl) && name.Trim() == name;
 
     private static readonly System.Buffers.SearchValues<char> NotInAFileName = System.Buffers.SearchValues.Create("\\/:*?\"<>|");
 
-    /// <summary>How long Windows has to say whether an account is known by name: a domain controller can be slow or away.</summary>
+    /// <summary>A domain controller can be slow or away.</summary>
     internal static readonly TimeSpan LookupWithin = TimeSpan.FromSeconds(5);
 
     /// <summary>
-    /// The account is a real person's: a local, Microsoft or domain account (S-1-5-21 and four numbers) that Windows knows as a user's. A
-    /// group, an alias or a computer can have a SID of that shape too. The lookup can ask a domain controller, so after five seconds it
-    /// counts as not known.
+    /// True for a local, Microsoft or domain account (S-1-5-21 and four numbers) that Windows knows as a user's: a group, an alias or a
+    /// computer can have a SID of that shape too. The lookup can ask a domain controller, so after five seconds it counts as not known.
     /// </summary>
     public static bool IsRealUser(string? sid) => IsRealUser(sid, Translates, LookupWithin);
 
@@ -135,8 +122,7 @@ public sealed partial class AppPeerRule(string appFolder, string appExeName, str
         catch (Exception e) when (e is ArgumentException or SystemException) { return false; }
         char[] name = new char[MostName], domain = new char[MostName];
         uint nameLength = MostName, domainLength = MostName;
-        // false for a SID Windows has no account for (ERROR_NONE_MAPPED), and for a group's, an alias's, a computer's or a deleted
-        // account's
+        // false for a SID Windows has no account for (ERROR_NONE_MAPPED), and for a group, an alias, a computer or a deleted account
         return AccountLookup.LookupAccountSidW(null, binary, name, ref nameLength, domain, ref domainLength, out int use)
             && use == SidTypeUser;
     }
@@ -155,8 +141,8 @@ public sealed partial class AppPeerRule(string appFolder, string appExeName, str
     /// <summary>
     /// True when the account has a session at this PC now (at the screen, by remote desktop, or switched away from). An account whose
     /// password was only typed into Windows' approval prompt has none, nor has the hidden account that approves under administrator
-    /// protection. Windows is asked (Microsoft Learn, "WTSEnumerateSessionsW function" and "WTSQuerySessionInformationW function"), for at
-    /// most five seconds; not known is false.
+    /// protection. Windows is asked (Microsoft Learn, "WTSEnumerateSessionsW function" and "WTSQuerySessionInformationW function"); not
+    /// known within five seconds is false.
     /// </summary>
     public static bool IsSignedIn(string? sid) => IsSignedIn(sid, SessionAccounts, LookupWithin);
 
@@ -177,8 +163,7 @@ public sealed partial class AppPeerRule(string appFolder, string appExeName, str
     private const int SessionUserName = 5, SessionDomainName = 7;
 
     /// <summary>
-    /// The SID of the account of every session a person is signed in to. One nobody is signed in to (the services' own, a sign-in screen)
-    /// has no user name.
+    /// The SID of every account a person is signed in with. The services' own session and a sign-in screen have no user name.
     /// </summary>
     internal static List<string> SessionAccounts()
     {
@@ -245,9 +230,8 @@ public sealed partial class AppPeerRule(string appFolder, string appExeName, str
     }
 
     /// <summary>
-    /// True when the account has the shape the helper acts for (S-1-5-21 and four numbers), the first half of
-    /// <see cref="IsRealUser(string?)"/>. The app asks it of its own account before Windows' approval prompt, so an account the helper
-    /// would refuse is told so without a prompt for nothing.
+    /// The first half of <see cref="IsRealUser(string?)"/>: S-1-5-21 and four numbers. The app asks it of its own account before Windows'
+    /// approval prompt, so nobody gets a prompt for an account the helper would refuse.
     /// </summary>
     public static bool HasUserSidShape([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? sid) =>
         sid is not null && UserSidShape().IsMatch(sid);
@@ -256,34 +240,29 @@ public sealed partial class AppPeerRule(string appFolder, string appExeName, str
     private static partial Regex UserSidShape();
 }
 
-/// <summary>Asks Windows who is at the other end of a pipe (its process, the program's file and the account it runs as).</summary>
 public sealed class WindowsPipePeers : IPipePeers
 {
     private const uint QueryLimitedInformation = 0x1000, TokenQuery = 0x8;
     private const int MostPath = 32768;
 
-    /// <inheritdoc />
     public ElevatedPeer? ServerOf(NamedPipeClientStream client)
     {
         ArgumentNullException.ThrowIfNull(client);
         return NativeMethods.GetNamedPipeServerProcessId(client.SafePipeHandle, out uint pid) ? Describe(pid, needUser: true) : null;
     }
 
-    /// <inheritdoc />
     public ElevatedPeer? ClientOf(NamedPipeServerStream server)
     {
         ArgumentNullException.ThrowIfNull(server);
         return NativeMethods.GetNamedPipeClientProcessId(server.SafePipeHandle, out uint pid) ? Describe(pid, needUser: false) : null;
     }
 
-    /// <inheritdoc />
     public int? ClientProcessId(NamedPipeServerStream server)
     {
         ArgumentNullException.ThrowIfNull(server);
         return NativeMethods.GetNamedPipeClientProcessId(server.SafePipeHandle, out uint pid) && pid <= int.MaxValue ? (int)pid : null;
     }
 
-    /// <inheritdoc />
     public bool IsStartedBy(int processId, int parentId)
     {
         using SafeProcessHandle process = NativeMethods.OpenProcess(QueryLimitedInformation, false, (uint)processId);
@@ -299,8 +278,7 @@ public sealed class WindowsPipePeers : IPipePeers
     }
 
     /// <summary>
-    /// True when <paramref name="namedParent"/> is <paramref name="parentId"/> and the parent began no later. Windows keeps only the
-    /// parent's id and reuses ids once a process is gone, so the parent must also be the older process.
+    /// Windows keeps only the parent's id and reuses ids once a process is gone, so the parent must also be the older process.
     /// </summary>
     internal static bool IsChild(long namedParent, long began, int parentId, long parentBegan) =>
         namedParent == parentId && parentBegan <= began;
@@ -322,8 +300,8 @@ public sealed class WindowsPipePeers : IPipePeers
     }
 
     /// <summary>
-    /// The account a process runs as, from its token. The app runs as the helper's own account, whose token the helper can always read; a
-    /// token that cannot be read gives null, and the peer check fails closed.
+    /// Read from its token. The app runs as the helper's own account, whose token the helper can always read; one that cannot be read gives
+    /// null, and the peer check fails closed.
     /// </summary>
     private static string? UserOf(SafeProcessHandle process) => TokenUser(process);
 

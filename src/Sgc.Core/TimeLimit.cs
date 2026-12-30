@@ -15,17 +15,15 @@ using System.Runtime.ExceptionServices;
 namespace Sgc.Core;
 
 /// <summary>
-/// Runs a blocking call that cannot be cancelled (a Windows lookup, a service manager that does not answer) with a time limit. On timeout
-/// the call keeps running on its own thread and is watched, so a later error is still observed.
+/// Puts a time limit on a blocking call that cannot be cancelled (a Windows lookup, a service manager that does not answer). After it the
+/// call keeps running on its own thread, and a later error is still observed.
 /// </summary>
 public static class TimeLimit
 {
-    /// <summary>
-    /// Runs <paramref name="work"/> and waits up to <paramref name="within"/> for it. An exception it throws in time is rethrown unwrapped.
-    /// </summary>
+    /// <summary>An exception thrown in time is rethrown unwrapped.</summary>
     /// <param name="cancel">Stops the wait, not the call.</param>
     /// <returns>True, with <paramref name="result"/> set, when the call finished in time.</returns>
-    /// <exception cref="OperationCanceledException">The wait was cancelled; the call keeps running, watched.</exception>
+    /// <exception cref="OperationCanceledException">The wait was cancelled; the call keeps running.</exception>
     public static bool TryRun<T>(Func<T> work, TimeSpan within, CancellationToken cancel, out T result)
     {
         ArgumentNullException.ThrowIfNull(work);

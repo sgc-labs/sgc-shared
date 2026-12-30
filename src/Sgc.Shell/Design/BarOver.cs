@@ -16,7 +16,6 @@ namespace Sgc.Shell.Design;
 /// <summary>What a window's title bar stands over: the bar takes its colour.</summary>
 public enum BarOver
 {
-    /// <summary>The page.</summary>
     Page,
 
     /// <summary>The picture (<see cref="RingPicture"/>), in a main window and in setup.</summary>

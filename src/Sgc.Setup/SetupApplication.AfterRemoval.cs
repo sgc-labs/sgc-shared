@@ -56,10 +56,9 @@ public sealed partial class SetupApplication
         ArgumentNullException.ThrowIfNull(args);
         base.OnUnregisterBegin(args);
         bool entryGoes = args.RegistrationType == RegistrationType.None;
-#pragma warning disable CA1031   // whatever goes wrong here: the removal itself goes on
+        // whatever goes wrong here: the removal itself goes on
         try { AskForTheSecond(entryGoes); }
         catch (Exception e) when (e is not OutOfMemoryException) { TryLog("the setup could not be started again: " + e); }
-#pragma warning restore CA1031
     }
 
     private void AskForTheSecond(bool entryGoes)
@@ -189,14 +188,13 @@ public sealed partial class SetupApplication
     // null when the app could not look: that proves nothing
     private bool? SomeAreLeft()
     {
-#pragma warning disable CA1031   // whatever the app's look does wrong
+        // whatever the app's look does wrong
         try { return _facts.Removal?.KeptLine() is not null; }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
             TryLog("could not look for what is left of the person's files: " + e);
             return null;
         }
-#pragma warning restore CA1031
     }
 
     private void PressedInSecond(SetupButton button)

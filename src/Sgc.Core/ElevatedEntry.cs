@@ -14,89 +14,76 @@ using System.Security.Principal;
 
 namespace Sgc.Core;
 
-/// <summary>What the elevated helper asks of the process it runs in. The real one asks Windows; a test says what it likes.</summary>
+/// <summary>The process the elevated helper runs in; a test answers as it likes.</summary>
 public interface IElevatedEnvironment
 {
     /// <summary>The helper's own program file, or null when Windows does not say.</summary>
     string? SelfPath { get; }
 
-    /// <summary>
-    /// Why this folder or file may not be run as administrator from (it can be changed by others, or holds a link), or null.
-    /// </summary>
+    /// <summary>Why this folder or file may not be run from as administrator (others can change it, or it holds a link), or null.</summary>
     string? CheckFolder(string path);
 
-    /// <summary>Whether a file beside the helper is in use (<see cref="AdminOnly.AnyInUse"/>).</summary>
+    /// <summary><see cref="AdminOnly.AnyInUse"/></summary>
     bool AnyInUse(string path) => false;
 
-    /// <summary>True when the process has administrator rights.</summary>
     bool IsAdministrator { get; }
 
-    /// <summary>The account the process runs as (a SID), or null.</summary>
+    /// <summary>The account the process runs as, or null.</summary>
     string? UserSid { get; }
 
-    /// <summary>True when this is a real person's account on this PC (see <see cref="AppPeerRule.IsRealUser"/>).</summary>
+    /// <summary><see cref="AppPeerRule.IsRealUser(string?)"/></summary>
     bool IsRealUser(string sid);
 
-    /// <summary>
-    /// True when the account is signed in at this PC now (<see cref="AppPeerRule.IsSignedIn(string?)"/>). Not known is false.
-    /// </summary>
+    /// <summary><see cref="AppPeerRule.IsSignedIn(string?)"/>; not known is false.</summary>
     bool IsSignedIn(string sid) => false;
 
-    /// <summary>Who is at the other end of a pipe.</summary>
     IPipePeers Peers { get; }
 
-    /// <summary>Makes this folder the process's current folder, so nothing is looked for in the one the app started it from.</summary>
+    /// <summary>Leaves the folder the app started the helper from, so nothing is looked for there.</summary>
     void SetCurrentFolder(string folder);
 
     /// <summary>
-    /// The helper's support log in this already-checked folder; none by default. The real one keeps a log only if administrators and SYSTEM
-    /// alone can change this folder and every folder above it, and never throws.
+    /// The support log in this already checked folder. The real one keeps a log only if administrators and SYSTEM alone can change this
+    /// folder and every folder above it, and never throws.
     /// </summary>
     ISupportLog OpenSupportLog(string folder) => NoSupportLog.Instance;
 
-    /// <summary>
-    /// The support log of this folder when one is already there, for a removal by the installer, which never makes one. None by default.
-    /// The real one never throws.
-    /// </summary>
+    /// <summary>The support log only if one is already there, for a removal by the installer. The real one never throws.</summary>
     ISupportLog OpenExistingSupportLog(string folder) => NoSupportLog.Instance;
 
     /// <summary>
-    /// Takes the one-helper-at-a-time lock (<see cref="HelperLock"/>) for this folder; null when another helper, or another program, holds
-    /// it. The real one throws when the lock cannot be made or opened for any other reason.
+    /// The one-helper-at-a-time lock (<see cref="HelperLock"/>); null when another program holds it. The real one throws when the lock
+    /// cannot be made or opened for any other reason.
     /// </summary>
     IDisposable? TakeLock(string folder) => NoLock.Instance;
 
     /// <summary>
-    /// At the app's removal, after this helper has let go of its lock and closed the log: deletes both, and the support folder when nothing
-    /// else is in it (<see cref="HelperLock.RemoveFiles(string)"/>). The real one never throws.
+    /// At the app's removal, once this helper has let go of its lock and closed the log: deletes both, and the support folder when nothing
+    /// else is in it. The real one never throws.
     /// </summary>
     void RemoveLockFiles(string folder)
     {
     }
 }
 
-/// <summary>A lock that holds nothing (for an environment that has no files to lock).</summary>
+/// <summary>For an environment that has no files to lock.</summary>
 public sealed class NoLock : IDisposable
 {
-    /// <summary>Shared by every caller, since it holds nothing.</summary>
     public static readonly NoLock Instance = new();
 
     private NoLock()
     {
     }
 
-    /// <inheritdoc />
     public void Dispose()
     {
     }
 }
 
-/// <summary>The real process.</summary>
 public sealed class WindowsElevatedEnvironment : IElevatedEnvironment
 {
     private readonly Func<string, string?> _lockFolderCheck;
 
-    /// <summary>The real process, with the real check of the helper's folder.</summary>
     public WindowsElevatedEnvironment()
         : this(AdminOnly.CheckChain)
     {
@@ -105,16 +92,12 @@ public sealed class WindowsElevatedEnvironment : IElevatedEnvironment
     /// <summary>For tests: the check <see cref="RemoveLockFiles"/> makes of the helper's folder.</summary>
     internal WindowsElevatedEnvironment(Func<string, string?> lockFolderCheck) => _lockFolderCheck = lockFolderCheck;
 
-    /// <inheritdoc />
     public string? SelfPath => Environment.ProcessPath;
 
-    /// <inheritdoc />
     public string? CheckFolder(string path) => AdminOnly.CheckInstall(path);
 
-    /// <inheritdoc />
     public bool AnyInUse(string path) => AdminOnly.AnyInUse(path);
 
-    /// <inheritdoc />
     public bool IsAdministrator
     {
         get
@@ -124,7 +107,6 @@ public sealed class WindowsElevatedEnvironment : IElevatedEnvironment
         }
     }
 
-    /// <inheritdoc />
     public string? UserSid
     {
         get
@@ -134,37 +116,29 @@ public sealed class WindowsElevatedEnvironment : IElevatedEnvironment
         }
     }
 
-    /// <inheritdoc />
     public bool IsRealUser(string sid) => AppPeerRule.IsRealUser(sid);
 
-    /// <inheritdoc />
     public bool IsSignedIn(string sid) => AppPeerRule.IsSignedIn(sid);
 
-    /// <inheritdoc />
     public IPipePeers Peers { get; } = new WindowsPipePeers();
 
-    /// <inheritdoc />
     public void SetCurrentFolder(string folder) => Directory.SetCurrentDirectory(folder);
 
-    /// <inheritdoc />
     public ISupportLog OpenSupportLog(string folder) =>
         SupportLogStore.OpenForWrite(folder) is { } store ? new SupportLogFile(store) : NoSupportLog.Instance;
 
-    /// <inheritdoc />
     public ISupportLog OpenExistingSupportLog(string folder) =>
         SupportLogStore.OpenForWrite(folder, create: false) is { } store ? new SupportLogFile(store) : NoSupportLog.Instance;
 
-    /// <inheritdoc />
     public IDisposable? TakeLock(string folder) => HelperLock.TryTake(folder);
 
-    /// <inheritdoc />
     public void RemoveLockFiles(string folder) => HelperLock.RemoveFiles(folder, _lockFolderCheck);
 }
 
 /// <summary>
-/// The whole of an elevated helper's <c>Main</c> (docs/elevated-helper.md): each app supplies only its allowlist of operations. The helper
-/// checks itself before it opens the pipe (not run from a folder others can change; administrator rights; a real account), reads nothing
-/// from the environment, and never ends with an unhandled error, so Windows shows no crash window on top of the administrator prompt.
+/// The whole of an elevated helper's <c>Main</c> (docs/elevated-helper.md); an app supplies only its allowlist of operations. The helper
+/// checks itself before it opens the pipe (a folder others cannot change, administrator rights, a real account), reads nothing from the
+/// environment, and never ends with an unhandled error, so Windows shows no crash window on top of the administrator prompt.
 /// </summary>
 public static partial class ElevatedEntry
 {
@@ -172,32 +146,26 @@ public static partial class ElevatedEntry
     /// <param name="args"><c>--pipe &lt;name&gt; --op &lt;operation&gt;</c>.</param>
     /// <param name="allowlist">The operations for the helper's folder. If it throws <see cref="InvalidOperationException"/> (odd Windows
     /// records), nothing is done.</param>
-    /// <param name="appExeName">File name of the only program trusted to call this helper (for example <c>Sample.App.exe</c>); it must be
-    /// in the helper's folder.</param>
-    /// <param name="environment">Defaults to the real process.</param>
+    /// <param name="appExeName">The only program trusted to call this helper, by its file name in the helper's folder.</param>
+    /// <param name="environment">The real process when left out.</param>
     public static Task<int> RunAsync(string[] args, Func<string, IReadOnlyDictionary<string, IElevatedOperation>> allowlist,
         string appExeName, IElevatedEnvironment? environment = null, CancellationToken cancel = default) =>
         RunAsync(args, allowlist, appExeName, null, environment, cancel);
 
-    /// <summary>Runs the helper for its command line, or for the single argument Windows Installer passes at removal.</summary>
-    /// <param name="args"><c>--pipe &lt;name&gt; --op &lt;operation&gt;</c>, or <see cref="ElevatedUninstallJob.Argument"/> alone.</param>
-    /// <param name="uninstall">What to do when Windows Installer removes the app; null if the helper has no such job, and then that
-    /// argument is refused.</param>
-    /// <param name="environment">Defaults to the real process.</param>
+    /// <summary>The same, or the run Windows Installer asks for at removal.</summary>
+    /// <param name="args">As above, or <see cref="ElevatedUninstallJob.Argument"/> alone.</param>
+    /// <param name="uninstall">Null when the helper has no such job: that argument is then refused.</param>
     public static Task<int> RunAsync(string[] args, Func<string, IReadOnlyDictionary<string, IElevatedOperation>> allowlist,
         string appExeName, ElevatedUninstallJob? uninstall, IElevatedEnvironment? environment = null, CancellationToken cancel = default) =>
         RunAsync(args, allowlist, appExeName, uninstall, null, environment, cancel);
 
     /// <summary>
-    /// Runs the helper for its command line, or for one of the two Windows Installer passes: at removal, and once the app is installed or
-    /// updated.
+    /// The same, or one of the two runs Windows Installer asks for: at removal, and once the app is installed or updated.
     /// </summary>
-    /// <param name="args"><c>--pipe &lt;name&gt; --op &lt;operation&gt;</c>, or <see cref="ElevatedUninstallJob.Argument"/> alone or
-    /// followed by the name of one of its steps, or <see cref="ElevatedInstallJob.Argument"/> alone or followed by one SID.</param>
-    /// <param name="uninstall">What to do when Windows Installer removes the app; null if the helper has no such job, and then that
-    /// argument is refused.</param>
-    /// <param name="install">What to do when it has installed or updated the app; null in the same way.</param>
-    /// <param name="environment">Defaults to the real process.</param>
+    /// <param name="args">As above, or <see cref="ElevatedUninstallJob.Argument"/> alone or followed by the name of one of its steps, or
+    /// <see cref="ElevatedInstallJob.Argument"/> alone or followed by one SID.</param>
+    /// <param name="uninstall">Null when the helper has no such job: that argument is then refused.</param>
+    /// <param name="install">Null in the same way.</param>
     public static async Task<int> RunAsync(string[] args, Func<string, IReadOnlyDictionary<string, IElevatedOperation>> allowlist,
         string appExeName, ElevatedUninstallJob? uninstall, ElevatedInstallJob? install, IElevatedEnvironment? environment = null,
         CancellationToken cancel = default)
@@ -226,21 +194,20 @@ public static partial class ElevatedEntry
         ISupportLog log = NoSupportLog.Instance;
         try
         {
-            // Until these pass nothing is written anywhere: a helper started by anything but its app, from a folder others can change, or
-            // without administrator rights leaves no trace, because it could not be trusted with a log.
+            // Until these pass nothing is written anywhere: a helper with a wrong command line, in a folder others can change, or without
+            // administrator rights could not be trusted with a log.
             if (!ElevatedHost.TryParseArgs(args, out string pipe, out string operation, out bool keepSupportLog))
             {
                 return ElevatedHost.Refused;
             }
             string? self = env.SelfPath;
-            // never run from a folder others can change
             if (self is null || !Path.IsPathFullyQualified(self) || env.CheckFolder(self) is not null) { return ElevatedHost.Refused; }
             if (!env.IsAdministrator) { return ElevatedHost.Refused; }   // only ever with administrator rights
             string folder = Path.GetDirectoryName(self)!;
-            // --support-log off, from the person's choice to keep no logs: an existing log is left as it is
+            // the person chose to keep no logs: an existing one is left as it is
             log = keepSupportLog ? env.OpenSupportLog(folder) : NoSupportLog.Instance;
             string? user = env.UserSid;
-            // acts for a person's account, not for a service or an account Windows does not know
+            // a person's account, not a service's or one Windows does not know
             if (user is null || !env.IsRealUser(user))
             {
                 log.Refused(SupportRefusal.NotARealAccount);

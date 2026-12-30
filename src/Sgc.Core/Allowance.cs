@@ -17,10 +17,10 @@ namespace Sgc.Core;
 /// <summary>
 /// Where a monthly data allowance stands. <paramref name="Correction"/> is the provider's figure the count was matched to, when one applies
 /// to this period; <see cref="Used"/> already includes it. <paramref name="Network"/> is the name of the one network the allowance counts,
-/// or null when it counts them all.
+/// or null when it counts them all. <paramref name="CountedFrom"/> is the first day there is a count for, or null when that is not known.
 /// </summary>
 public sealed record AllowanceStatus(double Used, double Limit, long Percent, DateTime Start, DateTime End,
-    UsageCorrection? Correction = null, string? Network = null)
+    UsageCorrection? Correction = null, string? Network = null, DateTime? CountedFrom = null)
 {
     /// <summary>
     /// The line both apps show: 'Data allowance: 12.3 GB of 50 GB used (24%), starts again 1 Dec'. For one network, 'Data allowance on
@@ -35,7 +35,8 @@ public sealed record AllowanceStatus(double Used, double Limit, long Percent, Da
     }
 
     /// <summary>
-    /// Where the period is heading, from day 3 (before that it is noise), and what is left a day; over the limit, by how much.
+    /// Where the period is heading, from the third day counted (before that it is noise), and what is left a day; over the limit, by how
+    /// much.
     /// </summary>
     public string Pace(DateTime now)
     {
@@ -47,7 +48,9 @@ public sealed record AllowanceStatus(double Used, double Limit, long Percent, Da
         if (Used >= Limit) { return "About " + Gb(Used - Limit) + " GB over the allowance"; }
         double daysLeft = Math.Max(1.0, Math.Ceiling((End - now).TotalDays));
         string left = "about " + Gb((Limit - Used) / daysLeft) + " GB a day left";
-        double elapsed = (now - Start).TotalDays;
+        // the provider's figure is for the whole period, whenever the counting began
+        DateTime from = Correction is null && CountedFrom is DateTime first && first > Start ? first : Start;
+        double elapsed = (now - from).TotalDays;
         if (elapsed < 2) { return "A" + left[1..]; }
         double pace = Used / elapsed * (End - Start).TotalDays;
         return "On pace for about " + Gb(pace) + " of " + Formats.FormatAmount(Limit / 1e9) + " GB  ·  " + left;
@@ -60,22 +63,23 @@ public sealed record AllowanceStatus(double Used, double Limit, long Percent, Da
 public static class Allowance
 {
     /// <summary>
-    /// The period that <paramref name="now"/> falls in: from the reset day (clamped to 1 to 28) to the same day a month later. The reset
-    /// day itself starts a new period.
+    /// The period that <paramref name="now"/> falls in: from the reset day (1 to 31) to the same day a month later, or the last day of a month
+    /// that has no such day. The reset day itself starts a new period.
     /// </summary>
     public static (DateTime Start, DateTime End) Period(DateTime now, int resetDay)
     {
-        int day = Math.Clamp(resetDay, 1, 28);
-        var start = new DateTime(now.Year, now.Month, day, 0, 0, 0, now.Kind);
-        if (now.Date < start) { start = start.AddMonths(-1); }
-        return (start, start.AddMonths(1));
+        var month = new DateTime(now.Year, now.Month, 1, 0, 0, 0, now.Kind);
+        DateTime start = ResetIn(month, resetDay);
+        return now.Date < start ? (ResetIn(month.AddMonths(-1), resetDay), start) : (start, ResetIn(month.AddMonths(1), resetDay));
     }
+
+    private static DateTime ResetIn(DateTime month, int day) =>
+        month.AddDays(Math.Clamp(day, 1, DateTime.DaysInMonth(month.Year, month.Month)) - 1);
 
     /// <summary>
     /// The allowance across all networks, or null when no limit is set (0 or less, NaN or infinite). Each day counts the PC's bytes both
     /// ways, less the service's when <paramref name="countService"/> is false, never below zero for a day. A <paramref name="correction"/>
-    /// counts only if made this period, for all networks, with the same service setting. For one network use
-    /// <see cref="NetworkUsage.Status"/>.
+    /// counts only if made this period, for all networks, with the same service setting.
     /// </summary>
     public static AllowanceStatus? Status(IReadOnlyDictionary<string, double[]> days, double limitGB, int resetDay, bool countService,
         DateTime now, UsageCorrection? correction = null) =>
@@ -95,7 +99,26 @@ public static class Allowance
         if (correction is not null && correction.AppliesTo(start, networkKey, countService)) { used = correction.Apply(used); }
         else { correction = null; }
         double limit = limitGB * 1e9;
-        return new AllowanceStatus(used, limit, PercentOf(used, limit), start, end, correction);
+        // one network may only have been joined late in the period, and then nothing was used on it before
+        DateTime? from = networkKey.Length == 0 ? FirstRecorded(days) : null;
+        return new AllowanceStatus(used, limit, PercentOf(used, limit), start, end, correction, CountedFrom: from);
+    }
+
+    /// <summary>The first day the history holds a record for (as the allowance counts one: 4 slots or more), or null for none.</summary>
+    public static DateTime? FirstRecorded(IReadOnlyDictionary<string, double[]> days)
+    {
+        ArgumentNullException.ThrowIfNull(days);
+        DateTime? first = null;
+        foreach (KeyValuePair<string, double[]> kv in days)
+        {
+            if (kv.Value is not { Length: >= 4 }
+                || !DateTime.TryParseExact(kv.Key, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime d))
+            {
+                continue;
+            }
+            if (first is null || d < first) { first = d; }
+        }
+        return first;
     }
 
     /// <summary>

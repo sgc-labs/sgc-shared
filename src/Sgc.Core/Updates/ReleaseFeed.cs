@@ -24,22 +24,19 @@ internal sealed record ReleaseList(IReadOnlyList<ReleaseVersion> Versions, IRead
 
 /// <summary>
 /// Reads a repository's GitHub Atom feed to find an app's versions. The feed lists pre-releases, which GitHub's "latest release" leaves
-/// out, and is not under the API's request limit. The request goes only to github.com and takes at most 1 MB and 20 seconds. The feed holds
-/// the ten newest releases (seen December 2026). A bad release is no longer offered once its title carries <see cref="Withdrawn"/>; that
-/// mark can only hide a version.
+/// out, and is not under the API's request limit. It holds the ten newest releases (seen December 2026). A bad release is no longer offered
+/// once its title carries <see cref="Withdrawn"/>; that mark can only hide a version.
 /// </summary>
 internal sealed class ReleaseFeed(ReleaseSource source)
 {
-    /// <summary>What the title of a release carries when it is no longer to be offered.</summary>
+    /// <summary>In the title of a release that is no longer to be offered.</summary>
     internal const string Withdrawn = "(withdrawn)";
 
-    /// <summary>The most the feed may be.</summary>
     internal const int MaxBytes = 1 << 20;
 
-    /// <summary>The most entries read.</summary>
     internal const int MaxEntries = 200;
 
-    /// <summary>The longest the whole request, redirects and body, may take.</summary>
+    /// <summary>For the whole request, redirects and body.</summary>
     internal static readonly TimeSpan Limit = TimeSpan.FromSeconds(20);
 
     private const string Atom = "http://www.w3.org/2005/Atom";
@@ -56,17 +53,13 @@ internal sealed class ReleaseFeed(ReleaseSource source)
     private static Regex Shape(string pattern) =>
         new(pattern, RegexOptions.CultureInvariant | RegexOptions.ExplicitCapture | RegexOptions.NonBacktracking);
 
-    /// <summary>The versions the feed lists, or null if it cannot be read or lists none.</summary>
-    /// <remarks>
-    /// Runs on its own thread: the first request looks up this PC's proxy settings, which can take seconds and would freeze the window.
-    /// </remarks>
-    /// <param name="cancel">Ends the request. A requested cancel is thrown, not returned as null.</param>
+    /// <summary>The versions the feed lists, or null if it cannot be read or lists none. A requested cancel is thrown.</summary>
+    /// <remarks>Runs on its own thread: the first request looks up this PC's proxy settings, which can take seconds and would freeze the
+    /// window.</remarks>
     internal Task<ReleaseList?> ReadAsync(CancellationToken cancel = default) =>
         Task.Run(() => ReadAsync(ReleaseWeb.Http, Limit, cancel), cancel);
 
-    /// <summary>
-    /// The rule of <see cref="ReadAsync(CancellationToken)"/>, with what sends the requests and the time limit given (for the tests).
-    /// </summary>
+    /// <summary>For the tests: with what sends the requests and the time limit given.</summary>
     internal async Task<ReleaseList?> ReadAsync(HttpMessageInvoker http, TimeSpan limit, CancellationToken cancel)
     {
         (byte[]? page, _) = await ReleaseWeb.GetSmallAsync(http, _source.Feed, _source.UserAgent, files: false, MaxBytes, limit, cancel)
@@ -119,7 +112,7 @@ internal sealed class ReleaseFeed(ReleaseSource source)
     }
 
     /// <summary>The version one entry names, or null; leaves the reader at the entry's end.</summary>
-    /// <param name="gone">Whether its title says that it was withdrawn.</param>
+    /// <param name="gone">Its title says that it was withdrawn.</param>
     private ReleaseVersion? ReadEntry(XmlReader xml, out bool gone)
     {
         gone = false;

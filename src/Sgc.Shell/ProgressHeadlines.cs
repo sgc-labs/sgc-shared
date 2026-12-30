@@ -15,15 +15,12 @@ using Sgc.Core;
 namespace Sgc.Shell;
 
 /// <summary>
-/// The two statements a <see cref="ProgressWindow"/> can end with: what is now done ("Sharing has started"), or what was not ("Sharing did
-/// not start"). Each is also the window's title after the app's name, so a screen reader names the job too. <see cref="Plain"/> is for a
-/// run that names none.
+/// The two statements a <see cref="ProgressWindow"/> can end with, such as "Sharing has started" and "Sharing did not start". Each is also
+/// the window's title after the app's name, so a screen reader names the job too.
 /// </summary>
 public sealed record ProgressHeadlines
 {
-    /// <summary>Makes the pair.</summary>
-    /// <param name="done">What is now true when the run did everything, a few words with no full stop.</param>
-    /// <param name="failed">What was not done when the run did not finish, a few words with no full stop.</param>
+    /// <summary>A few words each, with no full stop.</summary>
     public ProgressHeadlines(string done, string failed)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(done);
@@ -32,18 +29,16 @@ public sealed record ProgressHeadlines
         Failed = failed;
     }
 
-    /// <summary>What is now true when the run did everything.</summary>
     public string Done { get; }
 
-    /// <summary>What was not done when the run did not finish.</summary>
     public string Failed { get; }
 
-    /// <summary>The shape beside <see cref="Done"/>: another than the good one where what is done stops something.</summary>
+    /// <summary>Another shape than the good one where what is done stops something.</summary>
     public SummaryLevel DoneLevel { get; init; } = SummaryLevel.Good;
 
     /// <summary>One line under <see cref="Done"/>; '' for none. A run's note takes its place.</summary>
     public string DoneLine { get; init; } = string.Empty;
 
-    /// <summary>The plain pair for a run that names no job: "Done" and "It did not finish".</summary>
+    /// <summary>For a run that names no job.</summary>
     public static ProgressHeadlines Plain { get; } = new(ProgressWindow.DoneTitle, ProgressWindow.FailedTitle);
 }

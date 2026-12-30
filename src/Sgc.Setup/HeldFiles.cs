@@ -22,9 +22,8 @@ internal static class HeldFiles
     private static readonly TimeSpan BetweenLooks = TimeSpan.FromMilliseconds(200);
 
     /// <summary>Waits until no file in <paramref name="folder"/> is held, or the time is up.</summary>
-    /// <param name="folder">The full path of the app's own folder. One that is not there holds nothing.</param>
-    /// <param name="limit">The longest wait.</param>
-    /// <param name="found">Told once, before a wait, which files are held.</param>
+    /// <param name="folder">The app's own, full path. One that is not there holds nothing.</param>
+    /// <param name="found">Given once, before a wait, the files that are held.</param>
     /// <returns>The files that are still held.</returns>
     public static IReadOnlyList<string> Wait(string folder, TimeSpan limit, Action<IReadOnlyList<string>> found)
     {

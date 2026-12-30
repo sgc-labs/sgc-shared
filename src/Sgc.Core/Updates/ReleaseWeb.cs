@@ -17,19 +17,16 @@ namespace Sgc.Core;
 /// <summary>
 /// The requests an update makes. Each sends only a plain User-Agent: no cookies, no sign-in, nothing that tells one PC from another.
 /// Redirects are followed by hand, at most <see cref="MaxRedirects"/>, by https on the usual port and only to GitHub; GitHub's API may not
-/// redirect at all. Where a redirect led is never logged: GitHub's addresses for files carry a pass.
+/// redirect at all. Where a redirect led is never logged: GitHub's file addresses carry a pass.
 /// </summary>
 internal static class ReleaseWeb
 {
-    /// <summary>The most redirects followed.</summary>
     internal const int MaxRedirects = 3;
 
-    /// <summary>How long one address may take to connect.</summary>
+    /// <summary>For one address.</summary>
     internal static readonly TimeSpan ConnectLimit = TimeSpan.FromSeconds(20);
 
-    /// <summary>
-    /// What sends the requests. It has no time limit of its own: every caller gives one, over the redirects and the body too.
-    /// </summary>
+    /// <summary>It has no time limit of its own: every caller gives one, over the redirects and the body too.</summary>
     internal static readonly HttpClient Http = new(Handler(), disposeHandler: true) { Timeout = Timeout.InfiniteTimeSpan };
 
     internal static SocketsHttpHandler Handler() => new()
@@ -49,9 +46,8 @@ internal static class ReleaseWeb
     internal const string GitHubsOwn = "X-GitHub-Request-Id";
 
     /// <summary>
-    /// The answer at <paramref name="address"/> after its redirects, with only its headers read; null when it is not 200, or a redirect
-    /// leads anywhere it may not. The caller disposes it. <c>Missing</c> is true only when GitHub itself said that there is nothing at that
-    /// very address.
+    /// The answer after its redirects, with only its headers read; null when it is not 200, or a redirect leads anywhere it may not. The
+    /// caller disposes it. <c>Missing</c> is true only when GitHub itself said that there is nothing at that very address.
     /// </summary>
     /// <param name="files">True where a redirect may also lead to GitHub's hosts for files.</param>
     internal static async Task<(HttpResponseMessage? Response, bool Missing)> GetAsync(HttpMessageInvoker http, Uri address,
@@ -62,7 +58,7 @@ internal static class ReleaseWeb
         {
             using HttpRequestMessage request = new(HttpMethod.Get, at);
             request.Headers.TryAddWithoutValidation("User-Agent", userAgent);
-            // Only the headers here: HttpClient would otherwise buffer the whole body before any limit could stop it.
+            // only the headers: HttpClient would otherwise buffer the whole body before any limit could stop it
             HttpResponseMessage response = await (http is HttpClient client
                 ? client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancel)
                 : http.SendAsync(request, cancel)).ConfigureAwait(false);

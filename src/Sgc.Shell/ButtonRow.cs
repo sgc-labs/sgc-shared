@@ -17,12 +17,11 @@ using System.Windows.Controls.Primitives;
 namespace Sgc.Shell;
 
 /// <summary>
-/// Lays out a footer's buttons (DESIGN_SYSTEM section 5) in order at the row's end, the last (primary) one rightmost. If they do not fit on
-/// one line, they wrap onto more end-aligned lines; nothing is cut off. The row supplies the gap, so buttons need no margins.
+/// A footer's buttons (DESIGN_SYSTEM.md, section 5), in order at the row's end. Those that do not fit wrap onto more lines, so nothing is
+/// cut off. The row supplies the gap: buttons need no margins.
 /// </summary>
 public sealed class ButtonRow : Panel
 {
-    /// <summary>The space between the buttons, across and down.</summary>
     public static readonly DependencyProperty GapProperty =
         DependencyProperty.Register(nameof(Gap), typeof(double), typeof(ButtonRow),
             new FrameworkPropertyMetadata(8.0,
@@ -36,7 +35,6 @@ public sealed class ButtonRow : Panel
         set => SetValue(GapProperty, value);
     }
 
-    /// <summary>Each line in the middle instead of at the end, as in a notice.</summary>
     public static readonly DependencyProperty CentredProperty =
         DependencyProperty.Register(nameof(Centred), typeof(bool), typeof(ButtonRow),
             new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsArrange));
@@ -48,17 +46,12 @@ public sealed class ButtonRow : Panel
         set => SetValue(CentredProperty, value);
     }
 
-    /// <summary>
-    /// Lines right under each other, for words and links; under a line of links there are 4, so their outlines keep 8 between them.
-    /// </summary>
     public static readonly DependencyProperty ClosedUpProperty =
         DependencyProperty.Register(nameof(ClosedUp), typeof(bool), typeof(ButtonRow),
             new FrameworkPropertyMetadata(false,
                 FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsArrange));
 
-    /// <summary>
-    /// Lines right under each other, for words and links; under a line of links there are 4, so their outlines keep 8 between them.
-    /// </summary>
+    /// <summary>Lines right under each other, for words and links; under a line with a link, <see cref="UnderLinks"/> apart.</summary>
     public bool ClosedUp
     {
         get => (bool)GetValue(ClosedUpProperty);
@@ -66,8 +59,8 @@ public sealed class ButtonRow : Panel
     }
 
     /// <summary>
-    /// The space under a line of links: an outline stands 2 inside a link's height, so with 4 more two of them keep 8
-    /// (<c>DESIGN_SYSTEM.md</c> section 5).
+    /// The space under a line of links. An outline stands 2 inside a link's height, so with 4 more two of them keep 8 apart
+    /// (DESIGN_SYSTEM.md, section 5).
     /// </summary>
     internal const double UnderLinks = 4;
 
@@ -75,7 +68,6 @@ public sealed class ButtonRow : Panel
 
     private List<List<UIElement>> _lines = [];
 
-    /// <inheritdoc />
     protected override Size MeasureOverride(Size availableSize)
     {
         double gap = Gap, width = 0, height = 0, used = 0;
@@ -107,7 +99,6 @@ public sealed class ButtonRow : Panel
         return new Size(double.IsInfinity(availableSize.Width) ? width : Math.Min(width, availableSize.Width), height);
     }
 
-    /// <inheritdoc />
     protected override Size ArrangeOverride(Size finalSize)
     {
         foreach (UIElement child in InternalChildren)

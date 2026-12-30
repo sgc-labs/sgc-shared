@@ -16,7 +16,7 @@ using System.Runtime.InteropServices;
 
 namespace Sgc.Core;
 
-/// <summary>Where an update stands: what an app shows of it.</summary>
+/// <summary>Where an update stands, as an app shows it.</summary>
 public enum UpdateStep
 {
     /// <summary>No newer version is known.</summary>
@@ -33,12 +33,10 @@ public enum UpdateStep
     /// <summary>It is being downloaded and checked.</summary>
     Downloading,
 
-    /// <summary>It is downloaded and checked, and waits for the person because the app's window was not in front.</summary>
+    /// <summary>Downloaded and checked; waits for the person because the app's window was not in front.</summary>
     Ready,
 
-    /// <summary>
-    /// The setup is about to be started: a last look that it is still the version to install. Nothing can be called off any more.
-    /// </summary>
+    /// <summary>A last look that it is still the version to install, then the setup starts. Nothing can be called off any more.</summary>
     SetupStarting,
 
     /// <summary>The setup was started and has not ended.</summary>
@@ -50,7 +48,6 @@ public enum UpdateStep
     /// <summary>What was downloaded is not the published file; it was deleted.</summary>
     FailedCheck,
 
-    /// <summary>The disk is full.</summary>
     NoSpace,
 
     /// <summary>The setup could not be started, or the folder for it cannot be used.</summary>
@@ -63,7 +60,6 @@ public enum UpdateAnswer
     /// <summary>Nothing for certain, as with no answer. Never to be shown as "you have the newest".</summary>
     Unknown,
 
-    /// <summary>This copy is the newest version.</summary>
     UpToDate,
 
     /// <summary>A newer version is out: <see cref="AppUpdate.Version"/>.</summary>
@@ -85,7 +81,7 @@ public enum UpdateAnswer
 /// </summary>
 public sealed class AppUpdate : IDisposable
 {
-    /// <summary>The most versions of a list that GitHub is asked about in one look. Past that nothing is certain.</summary>
+    /// <summary>Versions GitHub is asked about in one look. Past that nothing is certain.</summary>
     internal const int MostAsked = 3;
 
     private readonly ReleaseSource _source;
@@ -102,16 +98,14 @@ public sealed class AppUpdate : IDisposable
     private bool _busy, _disposed;
     private int _begun;   // how many times the person's click began something
 
-    /// <summary>The update of the app that is running.</summary>
-    /// <param name="source">Where its releases are.</param>
-    /// <param name="running">The version that is running; null when it is not a release, and then nothing is ever newer.</param>
+    /// <param name="running">Null when it is not a release, and then nothing is ever newer.</param>
     /// <param name="canInstall">Whether this copy is one a setup would replace (the installed one, not a copy elsewhere).</param>
     public AppUpdate(ReleaseSource source, ReleaseVersion? running, Func<bool> canInstall)
         : this(source, running, UpdateParts.Real(source, canInstall))
     {
     }
 
-    /// <summary>The same with each part given (for the tests).</summary>
+    /// <summary>For the tests: with each part given.</summary>
     internal AppUpdate(ReleaseSource source, ReleaseVersion? running, UpdateParts parts)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -121,22 +115,20 @@ public sealed class AppUpdate : IDisposable
         _parts = parts;
     }
 
-    /// <summary>Raised when anything here changes.</summary>
     public event EventHandler? Changed;
 
-    /// <summary>Where the update stands.</summary>
     public UpdateStep Step { get; private set; }
 
     /// <summary>The newer version; null when none is known.</summary>
     public ReleaseVersion? Version => _newer;
 
-    /// <summary>The size of its setup file, in bytes; 0 while nothing vouches for one.</summary>
+    /// <summary>The setup file's bytes; 0 while nothing vouches for one.</summary>
     public long Size => _setup?.Size ?? 0;
 
-    /// <summary>How much of it has been downloaded, from 0 to 100.</summary>
+    /// <summary>How much of the setup has been downloaded.</summary>
     public int Percent { get; private set; }
 
-    /// <summary>Whether there is something to show that the person did not put away.</summary>
+    /// <summary>There is something to show that the person did not put away.</summary>
     public bool Wanted =>
         Step != UpdateStep.None
         && !(Step is UpdateStep.Found or UpdateStep.PageOnly && _putAway is { } away && Version is { } version && version <= away);
@@ -188,7 +180,7 @@ public sealed class AppUpdate : IDisposable
                 Set(UpdateStep.Stopped);
                 return;
             }
-            // Withdrawn, or another is out, and the person says yes to that one first; or nothing vouches for the file now.
+            // withdrawn, or another is out, and the person says yes to that one first; or nothing vouches for the file now
             if (now.Setup is not { } setup || !setup.Version.Equals(_newer))
             {
                 Take(now.Newer, now.Setup);
@@ -288,7 +280,7 @@ public sealed class AppUpdate : IDisposable
     }
 
     /// <summary>
-    /// As the app ends: a download is ended and deleted. A file whose setup is open or being started is let go of, not deleted, since the
+    /// As the app ends, a download is ended and deleted. A file whose setup is open or being started is let go of, not deleted, since the
     /// setup runs from it; <see cref="UpdateFolder.RemoveLeftovers"/> takes it away later.
     /// </summary>
     public void Dispose()
@@ -314,10 +306,8 @@ public sealed class AppUpdate : IDisposable
     }
 
     /// <summary>What a look for the newest version found.</summary>
-    /// <param name="Answer">What to tell a person who asked.</param>
     /// <param name="Heard">Whether there was an answer at all; if not, what was known stays.</param>
-    /// <param name="Newer">The newer version, if one is out.</param>
-    /// <param name="Setup">Its setup file, if this copy could install it and it is vouched for.</param>
+    /// <param name="Setup">Only when this copy could install it and it is vouched for.</param>
     private sealed record Looked(UpdateAnswer Answer, bool Heard, ReleaseVersion? Newer = null, ProvenSetup? Setup = null);
 
     private async Task<Looked> LookAsync(CancellationToken cancel)
@@ -353,7 +343,7 @@ public sealed class AppUpdate : IDisposable
         return list.Versions.Count == 0 ? new(UpdateAnswer.Unknown, Heard: false) : new(UpdateAnswer.UpToDate, Heard: true);
     }
 
-    /// <summary>The same with a limit, for a look that nobody can call off. No answer in time is no answer.</summary>
+    /// <summary>For a look that nobody can call off. No answer in time is no answer.</summary>
     private async Task<Looked> LookInTimeAsync()
     {
         using CancellationTokenSource look = CancellationTokenSource.CreateLinkedTokenSource(_closing.Token);
@@ -419,9 +409,7 @@ public sealed class AppUpdate : IDisposable
         && waiting.Version.Equals(now.Newer)
         && (now.Setup is not { } setup || (setup.Size == waiting.Size && setup.Sha256.SequenceEqual(waiting.Sha256)));
 
-    /// <summary>
-    /// After something nobody foresaw: the notice says that it did not work and offers a way on, and the app keeps running.
-    /// </summary>
+    /// <summary>After something nobody foresaw: the notice offers a way on, and the app keeps running.</summary>
     private void Fail()
     {
         if (_disposed) { return; }
@@ -457,37 +445,34 @@ public sealed class AppUpdate : IDisposable
     }
 }
 
-/// <summary>What an <see cref="AppUpdate"/> does its work with.</summary>
 internal sealed record UpdateParts
 {
-    /// <summary>The versions the list of releases names; null when it could not be read.</summary>
+    /// <summary>Null when the list could not be read.</summary>
     internal required Func<CancellationToken, Task<ReleaseList?>> Releases { get; init; }
 
-    /// <summary>What says whether a version is out, and vouches for its setup file.</summary>
     internal required IReleaseProofs Proofs { get; init; }
 
     /// <summary>Downloads and proves a setup file, never on the window's thread.</summary>
     internal required Func<ProvenSetup, Action<long>, CancellationToken, Task<(DownloadEnd End, UpdateFile? File)>> Download { get; init; }
 
-    /// <summary>Starts the setup at a path. A task that ends when it does, or null when Windows did not start it.</summary>
+    /// <summary>Starts the setup at a path. The task inside ends when the setup does; null when Windows did not start it.</summary>
     internal required Func<string, Task<Task?>> Start { get; init; }
 
-    /// <summary>The version installed now; null when it cannot be told.</summary>
+    /// <summary>Null when it cannot be told.</summary>
     internal required Func<ReleaseVersion?> Installed { get; init; }
 
-    /// <summary>Whether this copy may install an update.</summary>
     internal required Func<bool> CanInstall { get; init; }
 
-    /// <summary>Whether a window of this app is the one in front, so that Windows' prompt comes to somebody who is looking.</summary>
+    /// <summary>Whether a window of this app is in front, so that Windows' prompt comes to somebody who is looking.</summary>
     internal required Func<bool> InFront { get; init; }
 
-    /// <summary>The longest the last look before Install may take.</summary>
+    /// <summary>For the last look before Install.</summary>
     internal TimeSpan InstallLook { get; init; } = TimeSpan.FromSeconds(20);
 
     internal static UpdateParts Real(ReleaseSource source, Func<bool> canInstall) =>
         Real(source, canInstall, VelopackLeftovers.IsMoreThanThePerson, NativeMethods.GetForegroundWindow);
 
-    /// <summary>The same, told whether this copy has more than the person's rights, and which window is in front (for the tests).</summary>
+    /// <summary>For the tests: told whether this copy has more than the person's rights, and which window is in front.</summary>
     internal static UpdateParts Real(ReleaseSource source, Func<bool> canInstall, Func<bool> elevated, Func<IntPtr> front)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -518,8 +503,8 @@ internal sealed record UpdateParts
         && NativeMethods.IsWindowVisible(window);
 
     /// <summary>
-    /// Starts it through the shell, and so as the person. Never with "runas": the setup asks for administrator rights itself when it needs
-    /// them. Its folder is System32, so it does not keep the download's folder in use.
+    /// Through the shell, and so as the person. Never with "runas": the setup asks for administrator rights itself. Its folder is System32,
+    /// so the download's folder is not kept in use.
     /// </summary>
     internal static Task? StartSetup(string path)
     {
@@ -539,7 +524,7 @@ internal sealed record UpdateParts
         using (setup) { await setup.WaitForExitAsync().ConfigureAwait(false); }
     }
 
-    /// <summary>The version of this program's file on the disk now, which a setup may have replaced since this copy started.</summary>
+    /// <summary>From this program's file on the disk now, which a setup may have replaced since this copy started.</summary>
     private static ReleaseVersion? InstalledVersion()
     {
         try

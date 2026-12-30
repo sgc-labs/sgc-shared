@@ -18,18 +18,15 @@ namespace Sgc.Core;
 /// </summary>
 public class RenameNotConfirmedException : IOException
 {
-    /// <summary>Creates the exception with no message.</summary>
     public RenameNotConfirmedException()
     {
     }
 
-    /// <summary>Creates the exception with a message.</summary>
     public RenameNotConfirmedException(string message)
         : base(message)
     {
     }
 
-    /// <summary>Creates the exception with a message and the failure that caused it.</summary>
     public RenameNotConfirmedException(string message, Exception innerException)
         : base(message, innerException)
     {

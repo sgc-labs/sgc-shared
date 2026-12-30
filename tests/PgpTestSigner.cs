@@ -5,7 +5,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -159,41 +158,5 @@ public static class PgpTestSigner {
         s.Append("=" + Convert.ToBase64String(new byte[] { (byte)(crc >> 16), (byte)(crc >> 8), (byte)crc }) + "\n");
         s.Append("-----END PGP " + kind + "-----\n");
         return s.ToString();
-    }
-
-    // a tar.gz holding the given files (name -> bytes); 'L' long-name entries when a name is long
-    public static byte[] TarGz(string[] names, byte[][] files) {
-        MemoryStream raw = new MemoryStream();
-        for (int i = 0; i < names.Length; i++) {
-            byte[] nb = Encoding.UTF8.GetBytes(names[i]);
-            if (nb.Length > 99)
-            {
-                WriteEntry(raw, "././@LongLink", 'L', Concat(nb, new byte[] { 0 }));
-                WriteEntry(raw, names[i].Substring(0, 99), '0', files[i]);
-            }
-            else WriteEntry(raw, names[i], '0', files[i]);
-        }
-        raw.Write(new byte[1024], 0, 1024);
-        MemoryStream gz = new MemoryStream();
-        using (GZipStream z = new GZipStream(gz, CompressionMode.Compress, true))
-        {
-            byte[] r = raw.ToArray();
-            z.Write(r, 0, r.Length);
-        }
-        return gz.ToArray();
-    }
-    static void WriteEntry(Stream s, string name, char type, byte[] data) {
-        byte[] h = new byte[512];
-        byte[] n = Encoding.UTF8.GetBytes(name);
-        Buffer.BlockCopy(n, 0, h, 0, Math.Min(n.Length, 100));
-        byte[] size = Encoding.ASCII.GetBytes(Convert.ToString(data.Length, 8).PadLeft(11, '0') + "\0");
-        Buffer.BlockCopy(size, 0, h, 124, 12);
-        h[156] = (byte)type;
-        byte[] magic = Encoding.ASCII.GetBytes("ustar\0");
-        Buffer.BlockCopy(magic, 0, h, 257, 6);
-        s.Write(h, 0, 512);
-        s.Write(data, 0, data.Length);
-        int pad = (512 - data.Length % 512) % 512;
-        s.Write(new byte[pad], 0, pad);
     }
 }

@@ -16,22 +16,20 @@ using Microsoft.Win32.SafeHandles;
 namespace Sgc.Core;
 
 /// <summary>
-/// A process token's TokenElevationType and TokenElevation (Microsoft Learn, TOKEN_INFORMATION_CLASS), which say whether it has
-/// administrator rights. No tuples: the setup's .NET Framework 4.8 build compiles this as source, and System.ValueTuple is not in .NET
-/// Framework 4.6.2's mscorlib.
+/// Whether a process has administrator rights (Microsoft Learn, TOKEN_INFORMATION_CLASS). No tuples: the setup's .NET Framework 4.8 build
+/// compiles this as source, and System.ValueTuple is not in .NET Framework 4.6.2's mscorlib.
 /// </summary>
-/// <param name="ElevationType">1 default (not split: User Account Control off, the built-in Administrator, or a standard account), 2 full
-/// (an administrator's elevated half), 3 limited (the other half).</param>
+/// <param name="ElevationType">One of the three types below.</param>
 /// <param name="Elevated">The token has administrator rights now.</param>
 public readonly record struct ProcessToken(int ElevationType, bool Elevated)
 {
-    /// <summary>TokenElevationTypeDefault: the token is not split.</summary>
+    /// <summary>Not split: User Account Control off, the built-in Administrator, or a standard account.</summary>
     public const int TypeDefault = 1;
 
-    /// <summary>TokenElevationTypeFull: an administrator's elevated half.</summary>
+    /// <summary>An administrator's elevated half.</summary>
     public const int TypeFull = 2;
 
-    /// <summary>TokenElevationTypeLimited: the person's own, unelevated half.</summary>
+    /// <summary>An administrator's other half, without the rights.</summary>
     public const int TypeLimited = 3;
 
     private const int TokenElevationTypeClass = 18, TokenElevationClass = 20;
@@ -43,7 +41,7 @@ public readonly record struct ProcessToken(int ElevationType, bool Elevated)
     /// </summary>
     public bool CanApproveItself => ElevationType != TypeDefault || Elevated;
 
-    /// <summary>This process's token, or null when Windows would not say. Never throws.</summary>
+    /// <summary>Null when Windows would not say. Never throws.</summary>
     public static ProcessToken? OfThisProcess()
     {
         if (!OpenProcessToken(GetCurrentProcess(), TokenQuery, out SafeAccessTokenHandle token)) { return null; }

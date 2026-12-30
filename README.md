@@ -21,7 +21,7 @@ None of them is made by the Tor Project.
 
 | Part | What it is |
 |---|---|
-| `src/Sgc.Core` | Settings, logs, safe file handling, the elevated helper and connection checks |
+| `src/Sgc.Core` | Settings, logs, safe file handling and the elevated helper |
 | `src/Sgc.Shell` | The design as WPF styles, controls and dialogs, with motion, contrast, text size and the tray |
 | `src/Sgc.Tray` | An icon by the clock that an app can take up |
 | `src/Sgc.Setup` | The setup window, on WiX |

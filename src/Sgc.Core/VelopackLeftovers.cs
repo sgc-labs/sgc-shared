@@ -19,15 +19,14 @@ namespace Sgc.Core;
 
 /// <summary>
 /// What an earlier release made with Velopack left in the profile of a person who opened it. The setup window calls it after a finished
-/// job, for the person who ran it, and the installed app at each start, so every person on the PC is covered with their own rights. The
-/// setup window's .NET Framework 4.8 build compiles this file from source (Sgc.Setup.csproj).
+/// job, and the installed app at each start, so every person on the PC is covered with their own rights. The setup window's .NET Framework
+/// 4.8 build compiles this file from source.
 /// <para>A per-machine Velopack install starts its app through <c>Update.exe start</c>, which finds its own folder in Program Files
 /// read-only and falls back to <c>%LOCALAPPDATA%\&lt;app id&gt;</c>: it copies <c>Update.exe</c> there, makes an empty <c>packages</c>
 /// folder, and writes <c>%LOCALAPPDATA%\velopack\velopack_&lt;app id&gt;.log</c>. Removing the MSI leaves all three.</para>
-/// <para>Only that exact layout is removed, or what an earlier run left of it: Velopack's own <c>Update.exe</c> (by its version
-/// information), an empty <c>packages</c> folder, that one log, and the <c>velopack</c> folder only if nothing else is in it, since other
-/// Velopack apps share it. With anything else there, or a link on the way, the folder is left. Nothing is removed with a recursive
-/// delete.</para>
+/// <para>Only that exact layout is removed, or what an earlier run left of it: an <c>Update.exe</c> that is Velopack's own, the empty
+/// folder and the one log, and the <c>velopack</c> folder only if nothing else is in it, since other Velopack apps share it. With anything
+/// else there, or a link on the way, the folder is left. No delete is recursive.</para>
 /// <para>It never runs as SYSTEM or elevated, so it never deletes in a folder a less trusted program could have pointed somewhere else
 /// (Microsoft Learn, "Symbolic link and junction attacks").</para>
 /// </summary>
@@ -37,9 +36,9 @@ public static class VelopackLeftovers
     private const string Packages = "packages";
     private const string VelopackProduct = "Velopack";
 
-    /// <summary>Removes the leftovers from the profile of the person running this process, when it is not elevated. Never throws.</summary>
-    /// <param name="appId">The earlier release's Velopack app id (its folder's name), such as <c>PuddleJumper</c>.</param>
-    /// <param name="log">Where each thing done or left, and why, is written.</param>
+    /// <summary>For the person running this process, when it is not elevated. Never throws.</summary>
+    /// <param name="appId">The earlier release's Velopack app id, which is its folder's name.</param>
+    /// <param name="log">Told each thing done or left, and why.</param>
     /// <returns>The paths removed.</returns>
     public static IReadOnlyList<string> RemoveForThisPerson(string appId, Action<string> log)
     {
@@ -61,15 +60,12 @@ public static class VelopackLeftovers
         }
     }
 
-    /// <summary>
-    /// Removes the leftovers under <paramref name="localAppData"/> when their layout is exactly Velopack's, and returns the removed paths.
-    /// What cannot be removed is logged and left.
-    /// </summary>
+    /// <summary>Returns the removed paths. What cannot be removed is logged and left.</summary>
     /// <param name="appId">Letters, digits, dot, hyphen and underscore only; not starting with a dot.</param>
     public static IReadOnlyList<string> RemoveFrom(string localAppData, string appId, Action<string> log) =>
         RemoveFrom(localAppData, appId, log, IsVelopack);
 
-    /// <summary>Takes the Update.exe version check as <paramref name="isVelopack"/>, since the tests carry no Velopack binary.</summary>
+    /// <summary>With the check of Update.exe given, since the tests carry no Velopack binary.</summary>
     internal static IReadOnlyList<string> RemoveFrom(string localAppData, string appId, Action<string> log, Func<string, bool> isVelopack)
     {
         ArgumentNullException.ThrowIfNull(log);
@@ -96,10 +92,8 @@ public static class VelopackLeftovers
     }
 
     /// <summary>
-    /// Whether <paramref name="appId"/> can only name one folder in the profile folder: no separators, no dots alone, nothing Windows reads
-    /// specially.
+    /// The id can only name one folder in the profile folder: no separators, no dots alone, nothing Windows reads specially.
     /// </summary>
-    /// <param name="appId">The app id.</param>
     internal static bool IsPlainName(string? appId) =>
         appId is { Length: > 0 and <= 100 } && Regex.IsMatch(appId, @"^[A-Za-z0-9_-][A-Za-z0-9._-]*\z") && appId[appId.Length - 1] != '.';
 
@@ -172,9 +166,7 @@ public static class VelopackLeftovers
         }
     }
 
-    /// <summary>
-    /// Whether this process has more than the person's own day-to-day rights: it is SYSTEM, or an administrator's elevated process.
-    /// </summary>
+    /// <summary>This process is SYSTEM, or an administrator's elevated process.</summary>
     public static bool IsMoreThanThePerson()
     {
         using WindowsIdentity me = WindowsIdentity.GetCurrent();
@@ -193,10 +185,7 @@ public static class VelopackLeftovers
         return f.Exists && (f.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Directory)) == 0;
     }
 
-    /// <summary>
-    /// Whether a file's version information names Velopack as its product, as Velopack's Update.exe does (1.2.161: product "Velopack").
-    /// </summary>
-    /// <param name="path">The file.</param>
+    /// <summary>By the product name in the file's version information, which Velopack's Update.exe has (1.2.161: "Velopack").</summary>
     internal static bool IsVelopack(string path)
     {
         try { return string.Equals(FileVersionInfo.GetVersionInfo(path).ProductName, VelopackProduct, StringComparison.Ordinal); }

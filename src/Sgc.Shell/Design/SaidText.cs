@@ -15,12 +15,9 @@ using System.Windows.Controls;
 
 namespace Sgc.Shell.Design;
 
-/// <summary>
-/// Words inside a part's template that a screen reader must meet while they are shown: WPF leaves out a template's plain TextBlock.
-/// </summary>
+/// <summary>Words in a template that a screen reader must meet while they are shown: WPF leaves out a template's plain TextBlock.</summary>
 internal sealed class SaidText : TextBlock
 {
-    /// <inheritdoc />
     protected override AutomationPeer OnCreateAutomationPeer() => new Peer(this);
 
     private sealed class Peer(SaidText owner) : TextBlockAutomationPeer(owner)

@@ -19,8 +19,8 @@ namespace Sgc.Shell.Design;
 
 /// <summary>
 /// A small drawing in a title bar button, in the colour of the words beside it. Its line is whole pixels wide at every scale, so it is
-/// sharp. It grows with the text up to <see cref="WindowBar.MostGrowth"/>. It says nothing to a screen reader: the button or the menu row
-/// it is in has the words.
+/// sharp. It grows with the text up to <see cref="WindowBar.MostGrowth"/>. A screen reader does not meet it: its button or menu row has the
+/// words.
 /// </summary>
 internal abstract class PixelSign : FrameworkElement
 {
@@ -44,15 +44,13 @@ internal abstract class PixelSign : FrameworkElement
 
     private double Dpi => VisualTreeHelper.GetDpi(this).DpiScaleX;
 
-    /// <summary>A length of the drawing in whole pixels, one at least.</summary>
+    /// <summary>In whole pixels, one at least.</summary>
     protected double Pixels(double length) =>
         Math.Max(1,
             Math.Round(length * Dpi * Math.Min((double)GetValue(GrowthProperty), WindowBar.MostGrowth), MidpointRounding.AwayFromZero));
 
-    /// <inheritdoc />
     protected override AutomationPeer? OnCreateAutomationPeer() => null;
 
-    /// <inheritdoc />
     protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
     {
         base.OnDpiChanged(oldDpi, newDpi);
@@ -60,10 +58,8 @@ internal abstract class PixelSign : FrameworkElement
         InvalidateVisual();
     }
 
-    /// <inheritdoc />
     protected override Size MeasureOverride(Size availableSize) => new(Pixels(_width) / Dpi, Pixels(_height) / Dpi);
 
-    /// <inheritdoc />
     protected override void OnRender(DrawingContext drawingContext)
     {
         ArgumentNullException.ThrowIfNull(drawingContext);
@@ -75,6 +71,6 @@ internal abstract class PixelSign : FrameworkElement
         drawingContext.Pop();
     }
 
-    /// <summary>Draws it, in pixels.</summary>
+    /// <summary>In pixels.</summary>
     protected abstract void Draw(DrawingContext on, Brush ink, double width, double height, double line);
 }

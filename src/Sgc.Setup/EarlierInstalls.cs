@@ -16,19 +16,15 @@ namespace Sgc.Setup;
 
 /// <summary>
 /// Whether an earlier install of the app, made by another installer (<see cref="SetupFacts.EarlierUpgradeCodes"/>), is still on the PC. Its
-/// files would share this setup's folder while Windows counts two programs, so the setup asks for it to be removed first
-/// (<see cref="SetupRefusal.RemoveEarlier"/>). Windows Installer is asked by upgrade code (<c>MsiEnumRelatedProducts</c>), which finds
-/// installed and advertised products.
+/// files would share this setup's folder while Windows counts two programs, so it has to be removed first. Windows Installer is asked by
+/// upgrade code (<c>MsiEnumRelatedProducts</c>), which finds installed and advertised products.
 /// </summary>
 public static class EarlierInstalls
 {
     private const int Success = 0;
 
-    /// <summary>
-    /// Whether any of <paramref name="upgradeCodes"/> has a product installed. What cannot be read is not refused: a setup is never blocked
-    /// on a guess.
-    /// </summary>
-    /// <param name="upgradeCodes">The earlier installers' upgrade codes, in braces.</param>
+    /// <summary>What cannot be read is not refused: a setup is never blocked on a guess.</summary>
+    /// <param name="upgradeCodes">In braces.</param>
     public static bool AnyOnThisPc(IEnumerable<string> upgradeCodes) => Any(upgradeCodes, Installed);
 
     /// <summary>The rule of <see cref="AnyOnThisPc"/>.</summary>

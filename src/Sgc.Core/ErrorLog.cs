@@ -16,13 +16,12 @@ using System.Text;
 namespace Sgc.Core;
 
 /// <summary>
-/// Logs failures from timers and handlers to errors.log, so they neither take the window down nor vanish. Each goes to
-/// <see cref="LastError"/> (for a tooltip); each place is logged at most once a minute. Over 256 KB the log is renamed errors.log.old
-/// before the next line. Nothing is masked: callers keep addresses out. Writing the log never throws.
+/// Logs failures from timers and handlers to errors.log, so they neither take the window down nor vanish. Each place is logged at most once
+/// a minute. Over 256 KB the log is renamed errors.log.old before the next line. Nothing is masked: callers keep addresses out. Writing the
+/// log never throws.
 /// </summary>
 public sealed class ErrorLog
 {
-    /// <summary>The size errors.log may pass before it is moved to errors.log.old: 256 KB.</summary>
     public const long SizeLimit = 256 * 1024;
 
     /// <summary>How long after logging a place the same place is logged again.</summary>
@@ -34,10 +33,10 @@ public sealed class ErrorLog
     private readonly Func<bool>? _keep;
     private string _lastError = "";
 
-    /// <param name="appDir">Folder for errors.log, created on the first write. Must be a full path; otherwise no file is written, so the
-    /// log never lands in the process's start folder.</param>
-    /// <param name="now">Local time source; the system clock when left out.</param>
-    /// <param name="keep">Checked before each write; while false, failures go only to <see cref="LastError"/>.</param>
+    /// <param name="appDir">Created on the first write. Must be a full path; otherwise no file is written, so the log never lands in the
+    /// process's start folder.</param>
+    /// <param name="now">Local time; the system clock when left out.</param>
+    /// <param name="keep">Asked before each write; while false, failures go only to <see cref="LastError"/>.</param>
     public ErrorLog(string appDir, Func<DateTime>? now = null, Func<bool>? keep = null)
     {
         ArgumentNullException.ThrowIfNull(appDir);
@@ -47,17 +46,14 @@ public sealed class ErrorLog
     }
 
     /// <summary>
-    /// The app's folder under %APPDATA%, else under Windows' Roaming folder. Empty when neither is a full path, and then no log is written.
+    /// The app's folder under %APPDATA%, or under Windows' Roaming folder when that is not set. Empty when the one used is not a full path,
+    /// and then no log is written.
     /// </summary>
     /// <param name="folderName">One plain folder name, never a path.</param>
     public static string AppDirFor(string folderName) =>
         AppDirFrom(Environment.GetEnvironmentVariable("APPDATA"),
                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), folderName);
 
-    /// <summary>
-    /// The app's folder under <paramref name="appData"/>, or under <paramref name="roaming"/> when that is empty; empty when the folder
-    /// chosen is not a full path.
-    /// </summary>
     internal static string AppDirFrom(string? appData, string? roaming, string folderName)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(folderName);
@@ -69,7 +65,7 @@ public sealed class ErrorLog
         return !string.IsNullOrEmpty(folder) && Path.IsPathFullyQualified(folder) ? Path.Join(folder, folderName) : "";
     }
 
-    /// <summary>The folder errors.log goes in; nothing is written unless it is a full path.</summary>
+    /// <summary>Nothing is written unless it is a full path.</summary>
     public string AppDir { get; }
 
     public string FilePath => Path.Join(AppDir, "errors.log");
@@ -82,10 +78,8 @@ public sealed class ErrorLog
         get { lock (_gate) { return _lastError; } }
     }
 
-    /// <summary>Logs <paramref name="error"/>'s message under <paramref name="where"/>.</summary>
     public void Write(string where, Exception error) => Write(where, error?.Message ?? "");
 
-    /// <summary>Logs a plain <paramref name="message"/> under <paramref name="where"/>.</summary>
     public void Write(string where, string message)
     {
         try
@@ -98,7 +92,7 @@ public sealed class ErrorLog
                 _lastError = now.ToString("HH:mm:ss", CultureInfo.InvariantCulture) + " " + msg;
                 if (!Path.IsPathFullyQualified(AppDir)) { return; }       // never a file in the current folder
                 if (_keep is not null && !_keep()) { return; }            // the privacy switch is off: memory only
-                if (_loggedAt.TryGetValue(where, out DateTime at) && now - at < Interval) { return; }
+                if (_loggedAt.TryGetValue(where, out DateTime at) && now >= at && now - at < Interval) { return; }   // a clock put back starts anew
                 _loggedAt[where] = now;
                 Directory.CreateDirectory(AppDir);
                 string log = FilePath;

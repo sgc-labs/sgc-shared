@@ -29,27 +29,6 @@ public sealed class GeneratedInputTests : IDisposable
     }
 
     [Fact]
-    public void NetworkUsageIsReadBackAsSaved() => ForSeeds(Many, r => SavesAndReadsBack(Usage(r, Ordinary)));
-
-    [Fact]
-    public void NetworkUsageSavesWhateverTheReadings() => ForSeeds(Many, r => SavesAndReadsBack(Usage(r, Any)));
-
-    [Fact]
-    public void NetworkUsageFromDamagedFilesIsRefusedOrStillSaves() => ForSeeds(Many, r =>
-    {
-        NetworkUsage u = Usage(r, Ordinary);
-        string before = u.ToJson();
-        try { u.Import(Damage(r, before)); }
-        // as Import's comment says; anything else fails the test
-        catch (InvalidDataException)
-        {
-            Assert.Equal(before, u.ToJson());
-            return;
-        }
-        SavesAndReadsBack(u);
-    });
-
-    [Fact]
     public void HistoryIsReadBackAsSaved() => ForSeeds(Many, r =>
     {
         string saved = History(r, Ordinary).ToJson();
@@ -60,7 +39,7 @@ public sealed class GeneratedInputTests : IDisposable
     public void HistorySavesWhateverTheReadings() => ForSeeds(Many, r =>
     {
         HistoryStore h = History(r, Any);
-        Assert.All(h.Days.Values.Concat(h.Minutes.Values).Concat(h.Hours.Values).SelectMany(row => row),
+        Assert.All(h.Days.Values.Concat(h.Minutes.Values).SelectMany(row => row),
             x => Assert.InRange(x, 0, double.MaxValue));
         HistoryStore back = ReadHistory(h.ToJson());
         Assert.Equal(h.Days.Keys.Order(StringComparer.Ordinal), back.Days.Keys.Order(StringComparer.Ordinal));
@@ -94,7 +73,9 @@ public sealed class GeneratedInputTests : IDisposable
     {
         if (UsageCorrection.FromJson(Damage(r, Correction(r).ToJson())) is { } c)
         {
-            Assert.Equal(c.PeriodStart, Allowance.Period(c.SetAt, c.PeriodStart.Day).Start);
+            // on a month's last day the reset day may be a later one
+            int day = c.PeriodStart.Day;
+            Assert.Contains(Enumerable.Range(day, 32 - day), d => Allowance.Period(c.SetAt, d).Start == c.PeriodStart);
             Assert.True(double.IsFinite(c.Apply(0)));
         }
     });
@@ -105,22 +86,6 @@ public sealed class GeneratedInputTests : IDisposable
         DateTime now = When(r);
         (DateTime start, DateTime end) = Allowance.Period(now, r.Next(-2, 34));
         Assert.True(start <= now && now < end, $"{now:o} is not in {start:o} to {end:o}");
-    });
-
-    [Fact]
-    public void TheMonthChartStaysInsideItsFrame() => ForSeeds(Many, r =>
-    {
-        DateTime now = When(r);
-        double limitGB = r.Next(3) == 0 ? Any(r) : Ordinary(r);
-        MonthChart m = MonthChart.Build(Days(r, now), r.Next(2) == 0, now, limitGB, r.Next(-2, 34));
-        Assert.Equal(12, m.Bars.Count);
-        Assert.All(m.Bars, b => Assert.InRange(m.Fraction(b), 0, 1));
-        if (m.LimitFraction is double line) { Assert.InRange(line, 0, 1); }
-        Assert.All(m.Bars.Select(b => b.Tip).Append(m.Summary).Append(m.ScaleText), words =>
-        {
-            Assert.DoesNotContain("NaN", words, StringComparison.Ordinal);
-            Assert.DoesNotContain("∞", words, StringComparison.Ordinal);
-        });
     });
 
     [Fact]
@@ -146,14 +111,6 @@ public sealed class GeneratedInputTests : IDisposable
             try { test(new Random(seed)); }
             catch (Exception ex) { throw new Xunit.Sdk.XunitException($"Seed {seed}: {ex.GetType().Name}: {ex.Message}", ex); }
         }
-    }
-
-    private static void SavesAndReadsBack(NetworkUsage u)
-    {
-        string saved = u.ToJson();
-        var back = new NetworkUsage();
-        back.Import(saved);
-        Assert.Equal(saved, back.ToJson());
     }
 
     private static HistoryStore ReadHistory(string text)
@@ -195,17 +152,6 @@ public sealed class GeneratedInputTests : IDisposable
         return string.Concat(Enumerable.Range(0, r.Next(1, 4)).Select(_ => pieces[r.Next(pieces.Length)]));
     }
 
-    private static NetworkUsage Usage(Random r, Func<Random, double> figure)
-    {
-        var u = new NetworkUsage();
-        for (int i = r.Next(1, 12); i > 0; i--)
-        {
-            string? gateway = r.Next(3) == 0 ? null : "aa:bb:cc:dd:ee:0" + r.Next(3).ToString(Inv);
-            u.Add(new NetworkIdentity(Name(r), gateway), figure(r), figure(r), figure(r), figure(r), When(r));
-        }
-        return u;
-    }
-
     private static HistoryStore History(Random r, Func<Random, double> figure)
     {
         var h = new HistoryStore("not-written.json");
@@ -233,7 +179,7 @@ public sealed class GeneratedInputTests : IDisposable
     {
         DateTime now = When(r);
         return UsageCorrection.Create(Days(r, now), Ordinary(r) / 1e9, r.Next(-2, 34), r.Next(2) == 0, now,
-            r.Next(3) == 0 ? null : new NetworkIdentity(Name(r), null).Key);
+            r.Next(3) == 0 ? null : Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(Name(r))));    // a file cannot hold half an emoji
     }
 
     /// <summary>

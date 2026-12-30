@@ -18,18 +18,17 @@ using System.Windows.Controls;
 namespace Sgc.Shell.Design;
 
 /// <summary>
-/// A switch that acts as it is turned (<c>Brand.Style.Switch</c>). A stock check box turned by a screen reader changes its look and raises no
-/// <see cref="System.Windows.Controls.Primitives.ButtonBase.Click"/>, so nothing would come of it; this one is clicked.
+/// A switch that acts as it is turned (<c>Brand.Style.Switch</c>). A stock check box turned by a screen reader changes its look but raises
+/// no <see cref="System.Windows.Controls.Primitives.ButtonBase.Click"/>, so nothing would come of it; this one is clicked.
 /// </summary>
 public sealed class Switch : CheckBox
 {
-    /// <summary>Turns it as a click does; nothing while it cannot be used.</summary>
+    /// <summary>Turns it as a click does; nothing while it is disabled.</summary>
     public void Press()
     {
         if (IsEnabled) { OnClick(); }
     }
 
-    /// <inheritdoc />
     protected override AutomationPeer OnCreateAutomationPeer() => new SwitchPeer(this);
 
     private sealed class SwitchPeer(Switch owner) : CheckBoxAutomationPeer(owner), IToggleProvider

@@ -16,31 +16,26 @@ using System.Text.RegularExpressions;
 namespace Sgc.Core;
 
 /// <summary>
-/// The "Keep history and logs" switch, on by default. It is <see cref="SettingName"/> in the app folder's settings.json. While off,
-/// history.json, outages.json and errors.log are not written; figures stay in memory and are lost when the app closes. tor's own logs are
-/// not touched or copied. settings.json stays, since it holds this and the person's other choices.
+/// The "Keep history and logs" switch, on by default. While off, history.json, outages.json and errors.log are not written; figures stay in
+/// memory and are lost when the app closes. tor's own logs are not touched or copied. settings.json stays, since it holds this and the
+/// person's other choices.
 /// </summary>
 public static class PrivacySwitch
 {
-    /// <summary>The name of the setting in settings.json.</summary>
     public const string SettingName = "KeepHistoryAndLogs";
 
-    /// <summary>The setting's default: on.</summary>
     public const bool Default = true;
 
-    // Only the app's own files in the app folder, with their .bak, .tmp, .old and damaged copies. ~RF is what Windows leaves of a
-    // replacement that was cut short.
+    // The app's own files with their .bak, .tmp, .old and damaged copies. ~RF is what Windows leaves of a replacement that was cut short.
     private static readonly Regex Own = new(
         @"^(history\.json(\.bak|~RF[0-9a-f]+\.tmp|\.damaged-[^\\/]*|\.[^\\/]*\.tmp)?|outages\.json(\.tmp|\.damaged-[^\\/]*)?|data-today\.json|errors\.log(\.old)?)\z",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    /// <summary>The settings file in an app folder.</summary>
     public static string SettingsPath(string appDir) => Path.Join(appDir, "settings.json");
 
     /// <summary>
-    /// True when history and logs are kept: the setting is on or not there, or there is no file. False when the file says so, and when it
-    /// cannot be read or is damaged: the person may have turned the switch off. Reads the file each time, so a change made by another app
-    /// is seen.
+    /// False when the file says so, and when it cannot be read or is damaged: the person may have turned the switch off. True when the
+    /// setting or the file is not there. Reads the file each time, so a change made by another app is seen.
     /// </summary>
     public static bool IsKeeping(string settingsPath)
     {
@@ -68,8 +63,8 @@ public static class PrivacySwitch
     }
 
     /// <summary>
-    /// The app's own history and log files in <paramref name="appDir"/>, no folder under it: full paths, none of them settings.json and
-    /// none of tor's. Empty when the folder is not a full path or not there.
+    /// Full paths of the app's own history and log files in <paramref name="appDir"/>, no folder under it: never settings.json, and none of
+    /// tor's. Empty when the folder is not a full path or not there.
     /// </summary>
     public static IReadOnlyList<string> KeptFiles(string appDir)
     {
@@ -87,8 +82,8 @@ public static class PrivacySwitch
     }
 
     /// <summary>
-    /// Deletes what <see cref="KeptFiles"/> lists, clearing read-only first. A link is removed itself, never its target.
-    /// Never throws. Call only after the person has said yes.
+    /// Deletes what <see cref="KeptFiles"/> lists, read-only files too. A link is removed itself, never its target. Never throws. Call only
+    /// after the person has said yes.
     /// </summary>
     public static PrivacyCleanup DeleteKept(string appDir)
     {
@@ -110,5 +105,6 @@ public static class PrivacySwitch
     }
 }
 
-/// <summary>How many of the app's own files were removed, and how many could not be (in use, or no permission).</summary>
+/// <param name="Removed">How many of the app's own files were removed.</param>
+/// <param name="Left">How many could not be: in use, or no permission.</param>
 public sealed record PrivacyCleanup(int Removed, int Left);

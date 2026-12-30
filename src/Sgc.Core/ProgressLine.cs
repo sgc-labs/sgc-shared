@@ -20,11 +20,9 @@ using System;
 /// </summary>
 public static class ProgressLine
 {
-    /// <summary>The ellipsis a line about what is happening now ends in.</summary>
     public const string Ellipsis = "…";
 
-    /// <summary>The words as a line about what is happening now: with one ellipsis at the end, whether or not they came with one.</summary>
-    /// <param name="words">What is happening, as "Installing files".</param>
+    /// <summary>The words with one ellipsis at the end, whether or not they came with one.</summary>
     public static string Ongoing(string words)
     {
         ArgumentNullException.ThrowIfNull(words);

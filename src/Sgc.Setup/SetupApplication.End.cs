@@ -154,7 +154,7 @@ public sealed partial class SetupApplication
 
     private bool AfterRemoval(Action<bool, Action<string>> after, bool goes)
     {
-#pragma warning disable CA1031   // whatever the app's own work does wrong: the removal itself went well
+        // whatever the app's own work does wrong: the removal itself went well
         try
         {
             after(goes, TryLog);
@@ -165,19 +165,17 @@ public sealed partial class SetupApplication
             TryLog("could not finish what follows the removal: " + e);
             return false;
         }
-#pragma warning restore CA1031
     }
 
     private SetupLeft? Left()
     {
-#pragma warning disable CA1031   // whatever the app's look does wrong: the removal itself went well
+        // whatever the app's look does wrong: the removal itself went well
         try { return _facts.LeftByRemoval?.Invoke(); }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
             TryLog("could not look for what the removal left: " + e);
             return null;
         }
-#pragma warning restore CA1031
     }
 
     private sealed record ChoiceToSave(SetupChoice Choice, bool On);
@@ -222,7 +220,7 @@ public sealed partial class SetupApplication
     // never throws
     private void LogPage(Func<SetupScreen> screen)
     {
-#pragma warning disable CA1031   // the job is over: a log line that cannot be made changes nothing
+        // the job is over: a log line that cannot be made changes nothing
         try
         {
             SetupPage page = screen().Page;
@@ -233,6 +231,5 @@ public sealed partial class SetupApplication
         {
             TryLog("the last page's words could not be written here: " + e.GetType().Name);
         }
-#pragma warning restore CA1031
     }
 }

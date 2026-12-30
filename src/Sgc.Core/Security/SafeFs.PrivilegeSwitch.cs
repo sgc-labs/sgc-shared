@@ -15,7 +15,7 @@ namespace Sgc.Core;
 
 public static partial class SafeFs
 {
-    /// <summary>The rule for the three privileges, apart from Windows so a test can follow it: held off while any scope is open.</summary>
+    /// <summary>The three privileges are held off while any scope is open. Apart from Windows, so a test can follow it.</summary>
     /// <param name="set">Switches them on (true) or off.</param>
     internal sealed class PrivilegeSwitch(Action<bool> set)
     {

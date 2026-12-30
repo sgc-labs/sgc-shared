@@ -34,13 +34,11 @@ public static class ElevatedArgs
         }
     }
 
-    /// <summary>A whole number.</summary>
     public static int Number(IReadOnlyDictionary<string, JsonElement> args, string key) =>
         args.TryGetValue(key, out JsonElement e) && e.ValueKind == JsonValueKind.Number && e.TryGetInt32(out int v)
             ? v
             : throw new ArgumentException($"{key} is not a whole number.");
 
-    /// <summary>True or false.</summary>
     public static bool Bool(IReadOnlyDictionary<string, JsonElement> args, string key) =>
         args.TryGetValue(key, out JsonElement e) && e.ValueKind is JsonValueKind.True or JsonValueKind.False
             ? e.GetBoolean()

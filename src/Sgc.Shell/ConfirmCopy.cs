@@ -12,34 +12,22 @@
 // as well as that of the covered work.
 namespace Sgc.Shell;
 
-/// <summary>
-/// The words of one confirmation (<c>DESIGN_SYSTEM.md</c> section 5, "Question / progress"): the question, one line that says what happens,
-/// "Learn more" for the rest, and two buttons that say what they do. Nothing a person must know before agreeing is behind Learn more alone.
-/// The words belong to the app that asks.
-/// </summary>
-/// <param name="Question">The question, in the one title.</param>
+/// <summary>The words of one question (DESIGN_SYSTEM.md, section 5). Nothing a person must know first is behind Learn more alone.</summary>
 /// <param name="Line">What happens, in a sentence or two; empty for none.</param>
 /// <param name="More">What is behind Learn more; empty for no Learn more.</param>
-/// <param name="Yes">What the button that goes ahead says it does.</param>
-/// <param name="No">What the button that changes nothing says.</param>
-/// <param name="NoHelp">What a screen reader says the "no" button does, when that is not "Changes nothing." (a button that keeps something
-/// while the rest still goes ahead).</param>
-/// <param name="Removes">True when going ahead removes or deletes something: its button is then the quiet-danger one.</param>
-/// <param name="GoesAheadIsMain"> True for a question whose "yes" is the safe, expected action (an update, a put-back, a save): the action
-/// is then the main button, with the keyboard, and Esc presses the way out. Never with <paramref name="Removes"/>. </param>
-/// <param name="AsksForPermission"> True when going ahead always ends in Windows' permission prompt: its button then wears the UAC shield
-/// (<see cref="UacShield"/>). Not for a question whose permission prompt comes only sometimes. </param>
-/// <param name="EscapeGoesBack">True when both buttons do something: Esc and the title bar's Close then press neither and leave things as they
-/// were (<see cref="ConfirmWindow.Declined"/> tells "no" from them).</param>
+/// <param name="NoHelp">What a screen reader says the "no" button does, when that is not "Changes nothing."</param>
+/// <param name="Removes">Going ahead removes or deletes something: its button is the quiet-danger one.</param>
+/// <param name="GoesAheadIsMain">Going ahead is the safe, expected action: it is the main button, with the keyboard, and Esc presses the
+/// way out. Never with <paramref name="Removes"/>.</param>
+/// <param name="AsksForPermission">Going ahead always, not only sometimes, ends in Windows' permission prompt: its button wears the UAC
+/// shield.</param>
+/// <param name="EscapeGoesBack">Both buttons do something: Esc and Close press neither (<see cref="ConfirmWindow.Declined"/>).</param>
 public sealed record ConfirmCopy(string Question, string Line, string More, string Yes, string No, string? NoHelp = null,
     bool Removes = false, bool GoesAheadIsMain = false, bool AsksForPermission = false, bool EscapeGoesBack = false)
 {
     /// <summary>An address under the line, which a person can select and copy; empty for none.</summary>
     public string Address { get; init; } = string.Empty;
 
-    /// <summary>
-    /// The window's description and the question's name for a screen reader: the question, its line and its address, so that all are heard
-    /// before a button is pressed.
-    /// </summary>
+    /// <summary>For a screen reader: all of it is heard before a button is pressed.</summary>
     public string Spoken => string.Join(" ", new[] { Question, Line, Address }.Where(part => !string.IsNullOrWhiteSpace(part)));
 }

@@ -16,9 +16,7 @@ using Sgc.Core;
 
 namespace Sgc.Shell;
 
-/// <summary>
-/// An app's main window as <see cref="AppShell{TWindow}"/> uses it, so the app's start and end can be tested with no real window.
-/// </summary>
+/// <summary>An app's main window as <see cref="AppShell{TWindow}"/> uses it, so a test needs no real one.</summary>
 public interface IShellWindow
 {
     /// <summary>Raised when the person closes the window; setting Cancel keeps it.</summary>
@@ -27,10 +25,8 @@ public interface IShellWindow
     /// <summary>True while the window is on screen (not hidden to the tray).</summary>
     bool IsVisible { get; }
 
-    /// <summary>True while it is minimised.</summary>
     bool IsMinimised { get; }
 
-    /// <summary>Shows it.</summary>
     void Show();
 
     /// <summary>Hides it (it stays alive, in the tray).</summary>
@@ -39,7 +35,6 @@ public interface IShellWindow
     /// <summary>Brings it back from minimised.</summary>
     void Restore();
 
-    /// <summary>Brings it to the front.</summary>
     void Activate();
 }
 
@@ -59,18 +54,12 @@ public interface IShellTray : IDisposable
     void RefreshLook();
 }
 
-/// <summary>What <see cref="AppShell{TWindow}"/> reaches the outside through. The app passes the real ones; a test swaps each.</summary>
-/// <typeparam name="TWindow">The app's main window, as the shell and the app's tray entries use it.</typeparam>
-/// <param name="AcquireSingleInstance"> Takes the one-copy lock, or null when another copy has it
-/// (<see cref="SingleInstance.TryAcquire(string, Action, Action)"/>). Its callbacks are to be called on the UI thread: the first when a
-/// second copy asks this one to show itself, the second when the app's setup asks it to close. </param>
-/// <param name="CreateWindow">Makes the main window (not shown).</param>
-/// <param name="CreateTray">Makes the tray icon; its entries reach the window through the shell it is given.</param>
-/// <param name="WatchLook">Calls back, on the UI thread, when Windows' theme, high contrast or scaling may have changed; dispose it to
-/// stop.</param>
+/// <summary>What <see cref="AppShell{TWindow}"/> reaches the outside through, so that a test can swap each.</summary>
+/// <param name="AcquireSingleInstance">Returns null when another copy has the lock. Must call back on the UI thread: the first when a
+/// second copy asks this one to show itself, the second when the app's setup asks it to close.</param>
+/// <param name="WatchLook">Must call back on the UI thread, when Windows' theme, high contrast or scaling may have changed.</param>
 /// <param name="RefreshStartup">Points the start-with-Windows choice, if it is on, at this program.</param>
-/// <param name="Shutdown">Ends the app.</param>
-/// <param name="ClosedToTrayNote">What the person is told, in the app's own words, the first time the window is closed to the tray.</param>
+/// <param name="ClosedToTrayNote">Shown the first time the window is closed to the tray.</param>
 public sealed record ShellParts<TWindow>(
     Func<Action, Action, IDisposable?> AcquireSingleInstance,
     Func<TWindow> CreateWindow,
@@ -81,21 +70,17 @@ public sealed record ShellParts<TWindow>(
     string ClosedToTrayNote)
     where TWindow : class, IShellWindow;
 
-/// <summary>
-/// What <see cref="AppShell{TWindow}"/> decides that needs no shell: how the program was started, and whether a window counts as open.
-/// </summary>
+/// <summary>How the program was started, and whether a window counts as open.</summary>
 public static class AppShell
 {
-    /// <summary>True when the program was started with the argument Windows' sign-in uses: only the tray icon, no window.</summary>
-    /// <param name="args">The program's arguments.</param>
+    /// <summary>Whether Windows' sign-in started the program: then only the tray icon shows.</summary>
     public static bool StartsInTray(IEnumerable<string> args)
     {
         ArgumentNullException.ThrowIfNull(args);
         return args.Contains(StartWithWindows.TrayArgument, StringComparer.OrdinalIgnoreCase);
     }
 
-    /// <summary>Whether <paramref name="window"/> is on screen and not minimised (<see cref="AppShell{TWindow}.WindowOpen"/>).</summary>
-    /// <param name="window">The window.</param>
+    /// <summary>Whether <paramref name="window"/> is on screen and not minimised.</summary>
     public static bool IsOpen(IShellWindow window)
     {
         ArgumentNullException.ThrowIfNull(window);
@@ -104,9 +89,8 @@ public static class AppShell
 }
 
 /// <summary>
-/// Startup and shutdown for a family tray app, separate from its WPF application. Only one copy runs; a second shows the first one's
-/// window. The window shows unless started at sign-in with <see cref="StartWithWindows.TrayArgument"/>. Closing it hides it to the tray
-/// (the person is told once). Close in the tray menu, or Windows logging off, ends the app.
+/// The start and end of a family tray app. Only one copy runs; a second shows the first one's window. Closing the window hides it to the
+/// tray; Close in the tray menu, or Windows logging off, ends the app.
 /// </summary>
 public sealed class AppShell<TWindow> : IDisposable
     where TWindow : class, IShellWindow
@@ -119,8 +103,7 @@ public sealed class AppShell<TWindow> : IDisposable
     private bool _exiting;
     private bool _toldAboutTray;
 
-    /// <summary>Makes the shell; nothing starts until <see cref="Start"/>.</summary>
-    /// <param name="parts">What it reaches the outside through.</param>
+    /// <summary>Nothing starts until <see cref="Start"/>.</summary>
     public AppShell(ShellParts<TWindow> parts)
     {
         ArgumentNullException.ThrowIfNull(parts);
@@ -128,15 +111,10 @@ public sealed class AppShell<TWindow> : IDisposable
         _parts = parts;
     }
 
-    /// <summary>
-    /// True once the app is ending (closed from the tray, or Windows is logging off): closing the window then really closes it.
-    /// </summary>
+    /// <summary>Once true, closing the window really closes it.</summary>
     public bool IsExiting => _exiting;
 
-    /// <summary>
-    /// Starts this copy. Returns false, having made nothing, when another copy is running (it is asked to show its window).
-    /// </summary>
-    /// <param name="args">The program's arguments.</param>
+    /// <summary>False, with nothing made, when another copy is running: that one is asked to show its window.</summary>
     public bool Start(IEnumerable<string> args)
     {
         ArgumentNullException.ThrowIfNull(args);
@@ -159,13 +137,13 @@ public sealed class AppShell<TWindow> : IDisposable
         return true;
     }
 
-    /// <summary>
-    /// True when the window asks for the state itself, so the tray need not. A minimised window stops its timer and does not count, so the
-    /// tray keeps asking and its badge and tooltip stay true.
-    /// </summary>
+    /// <summary>True when the window asks for the state itself. A minimised one has stopped its timer, so the tray keeps asking.</summary>
     public bool WindowOpen => _window is { } window && AppShell.IsOpen(window);
 
-    /// <summary>Windows is logging off or shutting down: never hold it up, so closing the window closes it.</summary>
+    /// <summary>
+    /// The session ends (<see cref="SessionEnd"/>): never hold it up, so closing the window closes it. Not at Windows' question, which may
+    /// come to nothing.
+    /// </summary>
     public void OnSessionEnding() => _exiting = true;
 
     /// <summary>Shows the window, restored and in front, or what is open over it (<see cref="SecondWindow"/>).</summary>
@@ -177,10 +155,7 @@ public sealed class AppShell<TWindow> : IDisposable
         if (!SecondWindow.BringForward()) { _window.Activate(); }
     }
 
-    /// <summary>
-    /// Shows the window, restored and in front, then runs <paramref name="then"/> on it, so a tray entry opens things over the window
-    /// rather than over nothing.
-    /// </summary>
+    /// <summary>Shows the window first, so that a tray entry opens things over it rather than over nothing.</summary>
     public void ShowWindowThen(Action<TWindow> then)
     {
         ArgumentNullException.ThrowIfNull(then);
@@ -189,20 +164,16 @@ public sealed class AppShell<TWindow> : IDisposable
     }
 
     /// <summary>Says something in a notification next to the tray icon, if there is one yet.</summary>
-    /// <param name="text">What to say.</param>
     public void Say(string text) => _tray?.Say(text);
 
-    /// <summary>Ends the app (Close in the tray menu): closing the window then really closes it.</summary>
+    /// <summary>Ends the app, as Close in the tray menu does.</summary>
     public void CloseApp()
     {
         _exiting = true;
         _parts.Shutdown();
     }
 
-    /// <summary>
-    /// The app's setup asked it to close: ends it as <see cref="CloseApp"/> does, but the windows' places are not saved
-    /// (<see cref="Placement.StopSaving"/>), so no file is written after a removal has taken it away.
-    /// </summary>
+    /// <summary>Saves no windows' places: a file written now could land after a removal has taken it away.</summary>
     private void CloseForSetup()
     {
         Placement.StopSaving();
@@ -210,12 +181,10 @@ public sealed class AppShell<TWindow> : IDisposable
     }
 
     /// <summary>
-    /// Hands over to another copy of the app and ends this one. Releases the one-copy lock first, or the other copy would find it held, ask
-    /// this copy to show itself and end. If the other copy fails to start, retakes the lock and carries on. If a third copy took the lock
-    /// meanwhile, this copy ends too, so no copy runs without the lock.
+    /// Hands over to another copy; true when this one is ending. The lock goes first, or the other copy would find it held and end. If that
+    /// copy fails to start, this one takes the lock back, or ends too when a third copy has it by then.
     /// </summary>
-    /// <param name="startOther">Starts the other copy; returns true if it started.</param>
-    /// <returns>True when this copy is ending: the other copy started, or another copy now holds the lock and shows the window.</returns>
+    /// <param name="startOther">Returns true if the other copy started.</param>
     public bool HandOver(Func<bool> startOther)
     {
         ArgumentNullException.ThrowIfNull(startOther);
@@ -230,7 +199,6 @@ public sealed class AppShell<TWindow> : IDisposable
         return true;
     }
 
-    /// <summary>Removes the tray icon, stops watching Windows' settings and lets go of the one-copy lock.</summary>
     public void Dispose()
     {
         _watch?.Dispose();

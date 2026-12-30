@@ -18,19 +18,17 @@ namespace Sgc.Setup;
 /// <summary>What a button of the setup window does.</summary>
 public enum SetupButton
 {
-    /// <summary>No button.</summary>
     None,
 
     /// <summary>Starts the job the page offers.</summary>
     Go,
 
-    /// <summary>Stops: closes the window before a job, or cancels the job while it runs.</summary>
+    /// <summary>Closes the window before a job, or cancels the job while it runs.</summary>
     Cancel,
 
-    /// <summary>Closes the window.</summary>
     Close,
 
-    /// <summary>Runs the job again without the window closing. After a failed removal it is the quiet removal button.</summary>
+    /// <summary>Without the window closing. After a failed removal it is the quiet removal button.</summary>
     TryAgain,
 
     /// <summary>
@@ -43,11 +41,11 @@ public enum SetupButton
     AskRemove,
 
     /// <summary>
-    /// Opens Windows' list of installed apps, where an earlier install is removed, and closes the window as <see cref="Open"/> does.
+    /// Windows' list of installed apps, where an earlier install is removed. Closes the window as <see cref="Open"/> does.
     /// </summary>
     OpenAppsList,
 
-    /// <summary>Opens Windows Update in Windows' Settings, and closes the window as <see cref="Open"/> does.</summary>
+    /// <summary>Windows Update in Windows' Settings. Closes the window as <see cref="Open"/> does.</summary>
     OpenWindowsUpdate,
 
     /// <summary>After a removal: leaves the person's files, and closes the window.</summary>
@@ -57,13 +55,11 @@ public enum SetupButton
     Delete,
 }
 
-/// <summary>A link of the setup window that opens a page in the person's browser.</summary>
+/// <summary>A link that opens a page in the person's browser.</summary>
 public enum SetupLink
 {
-    /// <summary>The app's licence (<see cref="SetupFacts.LicencePage"/>).</summary>
     Licence,
 
-    /// <summary>The app's privacy policy (<see cref="SetupFacts.PrivacyPage"/>).</summary>
     Privacy,
 }
 
@@ -71,8 +67,8 @@ public enum SetupLink
 /// One screen of the setup window, worked out from the step, the job and the app's words: the window draws it and nothing else
 /// (DESIGN_SYSTEM.md section 10).
 /// </summary>
-/// <param name="Level"> Good when done, Warning when something is left to do or to look at, Problem when it failed, Paused when nothing
-/// happened. A page <see cref="WithoutShape"/> keeps it but does not draw it. </param>
+/// <param name="Level">Good when done, Warning when something is left to do or to look at, Problem when it failed, Paused when nothing
+/// happened. A page <see cref="WithoutShape"/> keeps it but does not draw it.</param>
 /// <param name="ShowsProgress">The job's step is on show in the line's place, with the progress bar under it.</param>
 /// <param name="Danger">The quiet removal button at the left of the footer, or none.</param>
 /// <param name="Status">What a screen reader hears as the state: the level's own words are about an app at work, not its setup.</param>
@@ -85,15 +81,11 @@ public sealed record SetupScreen(SetupStep Step, SetupJob Job, SummaryLevel Leve
     /// <summary>Not after a removal or a failure, nor while Windows still has to restart.</summary>
     public bool IsInstalled => Step == SetupStep.Done && Job != SetupJob.Remove && Level == SummaryLevel.Good;
 
-    /// <summary>Whether the page has the links to the licence and the privacy policy.</summary>
+    /// <summary>To the licence and the privacy policy.</summary>
     public bool HasLinks => Step == SetupStep.Ready && Job != SetupJob.Remove;
 
-    /// <summary>The words of <see cref="SetupButton.Delete"/>.</summary>
     public string DeleteLabel { get; init; } = string.Empty;
 
-    /// <summary>The words on a button.</summary>
-    /// <param name="button">The button.</param>
-    /// <param name="words">The app's words.</param>
     public string Label(SetupButton button, SetupWords words)
     {
         ArgumentNullException.ThrowIfNull(words);
@@ -125,25 +117,22 @@ public static class SetupScreens
             false, SetupButton.Close, someLeft ? SetupButton.TryAgain : SetupButton.None, SetupButton.None,
             someLeft ? NotFinishedStatus : FinishedStatus);
 
-    /// <summary>What a screen reader hears as the state of a page that offers a job.</summary>
+    /// <summary>A screen reader hears this and the ones below as the page's state.</summary>
     public const string ReadyStatus = "Ready";
 
-    /// <summary>The state while a job runs.</summary>
     public const string WorkingStatus = "In progress";
 
-    /// <summary>The state of a job that ended well.</summary>
     public const string FinishedStatus = "Finished";
 
-    /// <summary>The state of a job that Windows finishes only with a restart.</summary>
+    /// <summary>Windows finishes the job only with a restart.</summary>
     public const string RestartStatus = "Restart needed";
 
-    /// <summary>The state of a job the person stopped.</summary>
     public const string StoppedStatus = "Stopped";
 
-    /// <summary>The state of a job that failed, or that Windows refused its permission.</summary>
+    /// <summary>The job failed, or Windows refused its permission.</summary>
     public const string NotFinishedStatus = "Not finished";
 
-    /// <summary>The state of a run the setup will not do on this PC.</summary>
+    /// <summary>The setup will not do this run on this PC.</summary>
     public const string RefusedStatus = "Cannot continue";
 
     /// <summary>Refuses as the setup is built, not on a PC that has the earlier app, where the window would have nothing to show.</summary>
@@ -233,19 +222,18 @@ public static class SetupScreens
     }
 
     /// <summary>
-    /// Whether this PC's settings refused the job, so its page is <see cref="SetupWords.Blocked"/>. A removal that Windows Installer
-    /// refused keeps the failed removal's page, as the app's own removal steps may have run before.
+    /// This PC's settings refused the job, so its page is <see cref="SetupWords.Blocked"/>. A removal that Windows Installer refused keeps
+    /// the failed removal's page, as the app's own removal steps may have run before.
     /// </summary>
-    /// <param name="errorCode">The run's Windows error code (<see cref="SetupFlow.ExitCodeFor"/>).</param>
-    /// <param name="begun">Whether a package began to run.</param>
+    /// <param name="errorCode">From <see cref="SetupFlow.ExitCodeFor"/>.</param>
+    /// <param name="begun">A package began to run.</param>
     public static bool RefusedByPolicy(int errorCode, SetupJob job, bool begun) =>
         errorCode == SetupFlow.PermissionBlocked && !begun || errorCode == SetupFlow.PolicyForbidden && job != SetupJob.Remove;
 
-    /// <summary>The screen for a step.</summary>
-    /// <param name="refusal">Why it will not run, for <see cref="SetupStep.Refused"/>.</param>
-    /// <param name="errorCode">The error's number, for <see cref="SetupStep.Failed"/>.</param>
-    /// <param name="begun">Whether a package began to run before the run was stopped or failed: the app may have been closed then.</param>
-    /// <param name="programThere">Whether the app's program is there, so that a page can offer Open.</param>
+    /// <param name="refusal">For <see cref="SetupStep.Refused"/>.</param>
+    /// <param name="errorCode">For <see cref="SetupStep.Failed"/>.</param>
+    /// <param name="begun">A package began to run before the run was stopped or failed: the app may have been closed then.</param>
+    /// <param name="programThere">The app's program is there, so that a page can offer Open.</param>
     /// <param name="restartRequired">Windows must restart the PC to finish a <see cref="SetupStep.Done"/> job.</param>
     /// <param name="filesLost">The restart would take away files the job put in place, so the job did not finish.</param>
     public static SetupScreen For(SetupStep step, SetupJob job, SetupRefusal refusal, SetupWords words, int errorCode = 0,
@@ -292,7 +280,7 @@ public static class SetupScreens
                 failed ? NotFinishedStatus : StoppedStatus);
         }
         // The app is still there, closed perhaps. Without its program the page never asks for it to be opened. A failed removal can be
-        // tried again, unless policy refused it, on the quiet removal button: removal is never the primary one (DESIGN_SYSTEM.md section 5)
+        // tried again, unless policy refused it, on the quiet removal button.
         if (job == SetupJob.Remove && step is (SetupStep.Cancelled or SetupStep.Failed))
         {
             bool failed = step == SetupStep.Failed;
@@ -390,7 +378,6 @@ public static class SetupScreens
     }
 
     /// <summary>The same page with <see cref="SetupWords.NotOpenedAgain"/> as its line; its facts say why the job ended.</summary>
-    /// <param name="name">The app's name.</param>
     public static SetupScreen NotOpenedAgain(SetupScreen screen, string name, SetupWords words)
     {
         ArgumentNullException.ThrowIfNull(screen);

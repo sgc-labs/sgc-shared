@@ -17,9 +17,8 @@ using System.Windows.Interop;
 namespace Sgc.Shell.Design;
 
 /// <summary>
-/// Colours a window's title bar as what is under it, so the two read as one (Windows 11, build 22000 and later). Windows 10 version 2004
-/// (build 19041) and later gets Windows' own title bar instead, dark in the dark theme. Older Windows is left
-/// alone, and high contrast keeps Windows' own title bar.
+/// Colours a window's title bar as what is under it (Windows 11, build 22000 and later). Windows 10 version 2004 and later gets Windows'
+/// own title bar, dark in the dark theme. Older Windows is left alone; in high contrast the colours are set back to Windows' own.
 /// </summary>
 public static class BrandTitleBar
 {
@@ -35,33 +34,32 @@ public static class BrandTitleBar
     // Windows 10 version 2004: attribute 20 (earlier builds used 19, and are long out of support)
     private const int FirstBuildWithDarkTitleBar = 19041;
 
-    /// <summary>Brand surface <c>#1E2227</c> in the order Windows wants (blue, green, red).</summary>
+    /// <summary>Brand surface <c>#1E2227</c>, in the order Windows wants: blue, green, red.</summary>
     internal const int Surface = 0x27221E;
 
-    /// <summary>The title text's colour, <c>#F2F4F6</c>.</summary>
+    /// <summary><c>#F2F4F6</c></summary>
     internal const int Text = 0xF6F4F2;
 
     /// <summary>The window's edge, <c>#2B3037</c>.</summary>
     internal const int Edge = 0x37302B;
 
-    /// <summary>The page in the light set, <c>#F3F5F8</c>.</summary>
+    /// <summary><c>#F3F5F8</c></summary>
     internal const int LightPage = 0xF8F5F3;
 
-    /// <summary>The picture's sky and About's band in the light set, <c>#E1E9F3</c>.</summary>
+    /// <summary>The picture's sky and About's band, <c>#E1E9F3</c>.</summary>
     internal const int LightSky = 0xF3E9E1;
 
-    /// <summary>The title text's colour on both, <c>#14181D</c>.</summary>
+    /// <summary><c>#14181D</c>, on both.</summary>
     internal const int LightText = 0x1D1814;
 
-    /// <summary>Whether this Windows can colour a title bar.</summary>
     public static bool IsSupported => Build >= FirstBuildWithCaptionColours;
 
-    /// <summary>Whether this Windows can at least give a window its own dark title bar (Windows 10 version 2004 and later).</summary>
+    /// <summary>Whether this Windows has a dark title bar of its own.</summary>
     internal static bool CanDarken => Build >= FirstBuildWithDarkTitleBar;
 
     private static int Build => s_build ?? Environment.OSVersion.Version.Build;
 
-    /// <summary>For the tests: the Windows build this thread is taken to run on, whatever the real one.</summary>
+    /// <summary>For the tests: the build this thread is taken to run on.</summary>
     [ThreadStatic]
     private static int? s_build;
 
@@ -69,23 +67,16 @@ public static class BrandTitleBar
     private static List<(IntPtr Window, int Attribute, int Value, int Result)>? s_set;
 
     /// <summary>
-    /// Records every title bar attribute set on this thread, and takes the title bar as colourable on any build, until the returned object
-    /// is disposed.
+    /// For the tests: records every title bar attribute set on this thread, on a Windows that can colour, until disposed.
     /// </summary>
     internal static IDisposable Watch(List<(IntPtr Window, int Attribute, int Value, int Result)> into) =>
         Pretend(FirstBuildWithCaptionColours, into);
 
-    /// <summary>
-    /// For tests: acts as Windows 10 22H2 (build 19045), which can darken but not colour a title bar, on this thread until the result is
-    /// disposed.
-    /// </summary>
+    /// <summary>The same as on Windows 10 22H2, which can darken a title bar but not colour it.</summary>
     internal static IDisposable PretendOlderWindows(List<(IntPtr Window, int Attribute, int Value, int Result)>? into = null) =>
         Pretend(19045, into);
 
-    /// <summary>
-    /// For the tests: takes this Windows as the given build, and records what is set into <paramref name="into"/>, on this thread, until
-    /// the returned object is disposed.
-    /// </summary>
+    /// <summary>The same as on the given build.</summary>
     internal static IDisposable Pretend(int build, List<(IntPtr Window, int Attribute, int Value, int Result)>? into = null)
     {
         (int? was, List<(IntPtr, int, int, int)>? set) = (s_build, s_set);
@@ -102,15 +93,14 @@ public static class BrandTitleBar
     internal const int AttributeTextColor = TextColor;
 
     /// <summary>
-    /// Not a DWM attribute: how the tests' record names the theme's non-client flags (<c>SetWindowThemeAttribute</c>,
-    /// <c>WTA_NONCLIENT</c>), whose value is the flags set.
+    /// Not a DWM attribute: in the tests' record, the theme's non-client flags (<c>SetWindowThemeAttribute</c>, <c>WTA_NONCLIENT</c>).
     /// </summary>
     internal const int AttributeNonClientFlags = -1;
 
-    /// <summary>The non-client flags that leave out the caption's text and icon (<c>WTNCA_NODRAWCAPTION | WTNCA_NODRAWICON</c>).</summary>
+    /// <summary>Leaves out the caption's text and icon.</summary>
     internal const int NoCaptionNoIcon = NoDrawCaption | NoDrawIcon;
 
-    /// <summary>The colour Windows is told to use for "its own" (high contrast).</summary>
+    /// <summary>Windows' own colour, for high contrast.</summary>
     internal const int Default = ColorDefault;
 
     private sealed class Undo(Action undo) : IDisposable
@@ -119,21 +109,17 @@ public static class BrandTitleBar
     }
 
     /// <summary>
-    /// Colours the window's title bar now, or once it has a handle. It runs once, so a window that stays open across a high contrast switch
-    /// calls it again.
+    /// Colours the title bar once: now, or when the window has a handle. A window that stays open across a high contrast switch calls it
+    /// again.
     /// </summary>
-    /// <param name="mode">The window's set; high contrast gets Windows' own title bar.</param>
-    /// <param name="hideTitle"> True when the window's <see cref="BrandHeader"/> shows the name and mark: the title bar then draws neither,
-    /// on every Windows and in high contrast. The window keeps its Title and icon for the taskbar, Alt+Tab, the system menu and screen
-    /// readers. </param>
+    /// <param name="mode">High contrast gets Windows' own title bar.</param>
+    /// <param name="hideTitle">The window's <see cref="BrandHeader"/> shows the name and mark, so the title bar draws neither, in high
+    /// contrast too. The window keeps its Title and icon for the taskbar, Alt+Tab, the system menu and screen readers.</param>
     public static void Apply(Window window, BrandMode mode, bool hideTitle = false) => Apply(window, () => mode, hideTitle);
 
     /// <summary>
-    /// Colours the window's title bar in the set <paramref name="mode"/> returns at colouring time: now, or when the window gets its
-    /// handle. A window shown after high contrast was switched so gets the current set, not the one it was made in.
+    /// The same, with <paramref name="mode"/> asked at colouring time, so a window shown after a high contrast switch gets the current set.
     /// </summary>
-    /// <param name="mode">Gives the window's set; high contrast gets Windows' own title bar.</param>
-    /// <param name="hideTitle">As in the other overload.</param>
     public static void Apply(Window window, Func<BrandMode> mode, bool hideTitle = false) =>
         Apply(window, mode, hideTitle, hideTitle ? BarOver.Band : BarOver.Page);
 
@@ -160,8 +146,7 @@ public static class BrandTitleBar
                 _ = Dwm(handle, BorderColor, dark ? Edge : ColorDefault);
             }
 
-            // on Windows 10 and in high contrast too; the window keeps its Title and icon for the taskbar, Alt+Tab, the system menu and
-            // screen readers
+            // on Windows 10 and in high contrast too
             if (hideTitle) { _ = NoCaption(handle, NoCaptionNoIcon); }
         }
         if (new WindowInteropHelper(window).Handle != IntPtr.Zero) { Set(); }

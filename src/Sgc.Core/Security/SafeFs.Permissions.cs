@@ -34,9 +34,7 @@ public static partial class SafeFs
     /// <summary>One GetKernelObjectSecurity call on a handle (replaceable in tests).</summary>
     internal delegate bool SecurityRead(byte[]? buffer, uint length, out uint needed);
 
-    /// <summary>
-    /// How many times the read is tried while the permissions keep growing between sizing the buffer and reading into it.
-    /// </summary>
+    /// <summary>For permissions that keep growing between sizing the buffer and reading into it.</summary>
     internal const int SecurityReadTries = 3;
 
     /// <summary>
@@ -63,8 +61,7 @@ public static partial class SafeFs
     {
         ArgumentNullException.ThrowIfNull(descriptor);
         if (descriptor.Length < 4) { throw new ArgumentException("Not a security descriptor.", nameof(descriptor)); }
-        // Windows keeps a DACL's "auto-inherited" flag (0x0400) only when the write asks for it (0x0100); without this an undo is not
-        // byte-exact.
+        // Windows keeps a DACL's "auto-inherited" flag (0x0400) only when the write asks for it (0x0100); an undo has to be byte-exact
         byte[] copy = (byte[])descriptor.Clone();
         ushort control = BitConverter.ToUInt16(copy, 2);
         if ((control & 0x0400) != 0)
@@ -85,7 +82,6 @@ public static partial class SafeFs
     /// Sets permissions on a node and everything inside it, parent first, so a folder is locked before anything inside it is opened. A link
     /// inside is refused. The root must have been opened with <see cref="SafeAccess.SetSecurity"/>.
     /// </summary>
-    /// <param name="root">The node to start from.</param>
     /// <param name="rootName">The root's path, for messages only.</param>
     /// <param name="sddlFor">The SDDL for (path relative to the root, "" for the root; is a folder).</param>
     /// <exception cref="IOException">The tree is more than 64 folders deep.</exception>
@@ -110,7 +106,6 @@ public static partial class SafeFs
         }
     }
 
-    /// <summary>A binary security descriptor from SDDL text.</summary>
     public static byte[] FromSddl(string sddl)
     {
         ArgumentException.ThrowIfNullOrEmpty(sddl);
@@ -130,7 +125,6 @@ public static partial class SafeFs
         }
     }
 
-    /// <summary>SDDL text for a binary security descriptor (owner, group and permissions).</summary>
     public static string ToSddl(byte[] descriptor)
     {
         ArgumentNullException.ThrowIfNull(descriptor);

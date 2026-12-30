@@ -9,19 +9,17 @@ using Microsoft.Build.Framework;
 using Microsoft.Build.Utilities;
 
 /// <summary>
-/// Replaces a program's resources (file properties, manifest, icon) with another program's. The launcher is built
-/// with none, identical for every app and version. It sits in front of the helper under the helper's name, so it
-/// must match the helper in Windows' approval prompt, Task Manager and Properties.
+/// Replaces a program's resources (file properties, manifest, icon) with another program's. The launcher is built with none, identical for
+/// every app and version. It sits in front of the helper under the helper's name, so it must match the helper in Windows' approval prompt,
+/// Task Manager and Properties.
 /// </summary>
 public sealed class CopyProgramResources : Task
 {
     private const uint AsDataFile = 0x2, AsImageResource = 0x20;
 
-    /// <summary>The program whose resources are read.</summary>
     [Required]
     public string From { get; set; } = "";
 
-    /// <summary>The program that gets them.</summary>
     [Required]
     public string To { get; set; } = "";
 

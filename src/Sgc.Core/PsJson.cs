@@ -24,8 +24,8 @@ internal static class PsJson
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
     /// <summary>
-    /// Null for blank text or JSON null. Throws on invalid JSON, keys in one object that differ only by case, or a number too large to
-    /// hold, like ConvertFrom-Json.
+    /// Null for blank text or JSON null. Throws, like ConvertFrom-Json, on invalid JSON, keys in one object that differ only by case, or a
+    /// number too large to hold.
     /// </summary>
     public static JsonDocument? Parse(string? text)
     {
@@ -76,9 +76,7 @@ internal static class PsJson
         }
     }
 
-    /// <summary>
-    /// An object's properties by name, in any case; the last of two with the same name wins. Empty when the element is not an object.
-    /// </summary>
+    /// <summary>By name, in any case; the last of two with the same name wins. Empty when the element is not an object.</summary>
     public static Dictionary<string, JsonElement> Properties(JsonElement e)
     {
         var d = new Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase);
@@ -89,7 +87,7 @@ internal static class PsJson
         return d;
     }
 
-    /// <summary>A JSON number as the type ConvertFrom-Json gives it: int, long, decimal, then double.</summary>
+    /// <summary>The type ConvertFrom-Json gives a number: int, long, decimal, then double.</summary>
     public static object Number(JsonElement e)
     {
         string raw = e.GetRawText();
@@ -99,7 +97,7 @@ internal static class PsJson
         return e.GetDouble();
     }
 
-    /// <summary>PowerShell's [string] of a value read from JSON.</summary>
+    /// <summary>PowerShell's [string].</summary>
     public static string ToPsString(JsonElement e) => ToPsString(e, inArray: false);
 
     private static string ToPsString(JsonElement e, bool inArray)
@@ -132,10 +130,7 @@ internal static class PsJson
         }
     }
 
-    /// <summary>
-    /// PowerShell's [double] of a value read from JSON: null is 0, true is 1, '' is 0, other text must be a number. Throws for anything
-    /// else.
-    /// </summary>
+    /// <summary>PowerShell's [double]: null is 0, true is 1, '' is 0, other text must be a number. Throws for anything else.</summary>
     public static double ToPsDouble(JsonElement e)
     {
         switch (e.ValueKind)
