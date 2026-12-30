@@ -79,8 +79,7 @@ public static class Allowance
     /// <summary>
     /// The allowance across all networks, or null when no limit is set (0 or less, NaN or infinite). Each day counts the PC's bytes both
     /// ways, less the service's when <paramref name="countService"/> is false, never below zero for a day. A <paramref name="correction"/>
-    /// counts only if made this period, for all networks, with the same service setting. For one network use
-    /// <see cref="NetworkUsage.Status"/>.
+    /// counts only if made this period, for all networks, with the same service setting.
     /// </summary>
     public static AllowanceStatus? Status(IReadOnlyDictionary<string, double[]> days, double limitGB, int resetDay, bool countService,
         DateTime now, UsageCorrection? correction = null) =>

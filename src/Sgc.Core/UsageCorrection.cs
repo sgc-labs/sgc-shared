@@ -30,8 +30,7 @@ namespace Sgc.Core;
 /// <param name="SetAt">The local time it was made.</param>
 /// <param name="ProviderBytes">The provider's figure for the period so far, in bytes.</param>
 /// <param name="CountedBytes">What the meter had counted for the period when it was made, in bytes.</param>
-/// <param name="NetworkKey">The key of the one network the allowance counted (<see cref="NetworkIdentity.Key"/>), or '' when it counted all
-/// networks; kept trimmed.</param>
+/// <param name="NetworkKey">The key of the one network the allowance counted, or '' when it counted all networks; kept trimmed.</param>
 /// <param name="CountService">Whether the allowance counted the service's own bytes when it was made.</param>
 public sealed record UsageCorrection(DateTime PeriodStart, DateTime SetAt, double ProviderBytes, double CountedBytes,
     string NetworkKey, bool CountService)
@@ -58,8 +57,7 @@ public sealed record UsageCorrection(DateTime PeriodStart, DateTime SetAt, doubl
     /// falls in. It is made to the whole second and the whole byte, as <see cref="ToJson"/> keeps it, so one saved and read back equals the
     /// one made.
     /// </summary>
-    /// <param name="days">The days the allowance counts: the history's for all networks, or one network's
-    /// (<see cref="NetworkUsage.Days"/>).</param>
+    /// <param name="days">The days the allowance counts: the history's for all networks, or one network's.</param>
     /// <param name="providerGB">The provider's figure, in GB. <see cref="Text"/> shows two decimals of it from 1 GB up and more below that,
     /// cut and not rounded.</param>
     /// <param name="resetDay">The allowance's reset day.</param>

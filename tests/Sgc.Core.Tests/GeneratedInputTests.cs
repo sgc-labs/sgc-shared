@@ -29,27 +29,6 @@ public sealed class GeneratedInputTests : IDisposable
     }
 
     [Fact]
-    public void NetworkUsageIsReadBackAsSaved() => ForSeeds(Many, r => SavesAndReadsBack(Usage(r, Ordinary)));
-
-    [Fact]
-    public void NetworkUsageSavesWhateverTheReadings() => ForSeeds(Many, r => SavesAndReadsBack(Usage(r, Any)));
-
-    [Fact]
-    public void NetworkUsageFromDamagedFilesIsRefusedOrStillSaves() => ForSeeds(Many, r =>
-    {
-        NetworkUsage u = Usage(r, Ordinary);
-        string before = u.ToJson();
-        try { u.Import(Damage(r, before)); }
-        // as Import's comment says; anything else fails the test
-        catch (InvalidDataException)
-        {
-            Assert.Equal(before, u.ToJson());
-            return;
-        }
-        SavesAndReadsBack(u);
-    });
-
-    [Fact]
     public void HistoryIsReadBackAsSaved() => ForSeeds(Many, r =>
     {
         string saved = History(r, Ordinary).ToJson();
@@ -150,14 +129,6 @@ public sealed class GeneratedInputTests : IDisposable
         }
     }
 
-    private static void SavesAndReadsBack(NetworkUsage u)
-    {
-        string saved = u.ToJson();
-        var back = new NetworkUsage();
-        back.Import(saved);
-        Assert.Equal(saved, back.ToJson());
-    }
-
     private static HistoryStore ReadHistory(string text)
     {
         var h = new HistoryStore("not-written.json");
@@ -197,17 +168,6 @@ public sealed class GeneratedInputTests : IDisposable
         return string.Concat(Enumerable.Range(0, r.Next(1, 4)).Select(_ => pieces[r.Next(pieces.Length)]));
     }
 
-    private static NetworkUsage Usage(Random r, Func<Random, double> figure)
-    {
-        var u = new NetworkUsage();
-        for (int i = r.Next(1, 12); i > 0; i--)
-        {
-            string? gateway = r.Next(3) == 0 ? null : "aa:bb:cc:dd:ee:0" + r.Next(3).ToString(Inv);
-            u.Add(new NetworkIdentity(Name(r), gateway), figure(r), figure(r), figure(r), figure(r), When(r));
-        }
-        return u;
-    }
-
     private static HistoryStore History(Random r, Func<Random, double> figure)
     {
         var h = new HistoryStore("not-written.json");
@@ -235,7 +195,7 @@ public sealed class GeneratedInputTests : IDisposable
     {
         DateTime now = When(r);
         return UsageCorrection.Create(Days(r, now), Ordinary(r) / 1e9, r.Next(-2, 34), r.Next(2) == 0, now,
-            r.Next(3) == 0 ? null : new NetworkIdentity(Name(r), null).Key);
+            r.Next(3) == 0 ? null : Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(Name(r))));    // a file cannot hold half an emoji
     }
 
     /// <summary>
