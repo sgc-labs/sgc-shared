@@ -134,6 +134,9 @@ internal sealed class EdgeLines(Window window)
             {
                 RootVisual = Paint,
             };
+            // On a screen of another scale WPF would set the size Windows suggests, and activate the line (HwndTarget.OnDpiChanged). Its
+            // place is in device pixels already.
+            _source.DpiChanged += (_, e) => e.Handled = true;
         }
 
         internal WindowSnap.Meeting Met { get; }

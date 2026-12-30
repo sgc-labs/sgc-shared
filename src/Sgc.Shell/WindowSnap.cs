@@ -322,6 +322,10 @@ public static class WindowSnap
             _lines = new EdgeLines(window);
             window.SourceInitialized += (_, _) => Attach();
             window.Closed += (_, _) => Detach();
+            window.IsVisibleChanged += (_, _) =>
+            {
+                if (!window.IsVisible) { _lines.End(); }
+            };
             ScreenFollower.Of(window).Dropped += OnDropped;
             Attach();
         }
@@ -376,7 +380,7 @@ public static class WindowSnap
         private void ShowLines(PixelRect outer)
         {
             PixelRect seen = Seen(outer, HiddenBorder.Of(_handle));
-            if (!_on || OffKeyHeld() || _window.WindowState != WindowState.Normal || PlacedByOthers(_handle)
+            if (!_on || !_window.IsVisible || OffKeyHeld() || _window.WindowState != WindowState.Normal || PlacedByOthers(_handle)
                 || (s_testArea ?? AreaOf)(_handle) is not { } area)
             {
                 _lines.LetGo(seen);
