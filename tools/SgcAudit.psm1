@@ -415,6 +415,7 @@ function Test-AuditSignOff($Record) {
 # in sgc-shared and in an app's lib/sgc-shared.
 $script:FamilyBoundary = @(
     'src/Sgc.Core/Security/', 'src/Sgc.Core/Elevated*', 'src/Sgc.Core/WindowsElevation.cs', 'src/Sgc.Core/UnelevatedShell.cs',
+    'src/Sgc.Core/AsThePerson.cs',
     'src/Sgc.Core/ProcessToken.cs', 'src/Sgc.Core/HelperLock.cs', 'src/Sgc.Core/ScExe.cs', 'src/Sgc.Core/InstalledAppEnder.cs',
     'src/Sgc.Core/VelopackLeftovers.cs', 'src/Sgc.Core/WindowPlacesFile.cs', 'src/Sgc.Core/SupportLogStore.cs',
     'src/Sgc.Core/StartWithWindows.cs', 'src/Sgc.Core/PersonalValues.cs', 'src/Elevated.manifest', 'src/Sgc.Elevated.props',

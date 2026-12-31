@@ -723,7 +723,7 @@ Describe 'Get-SensitivePaths' {
     It 'names every file and folder of the family''s list that is in this repository, and in an app''s lib/sgc-shared' {
         $a = New-ScopeRepo
         $list = @(Get-SensitivePaths $ScopeRepo @($a))
-        foreach ($p in 'src/Sgc.Core/Security/SafeFs.cs', 'src/Sgc.Core/ElevatedPipe.cs', 'src/Sgc.Core/UnelevatedShell.cs', 'src/Sgc.Core/ProcessToken.cs', 'src/Sgc.Core/InstalledAppEnder.cs', 'src/Sgc.Core/VelopackLeftovers.cs', 'src/Sgc.Core/WindowPlacesFile.cs', 'src/Sgc.Core/SupportLogStore.cs', 'src/Sgc.Core/StartWithWindows.cs', 'src/Sgc.Core/PersonalValues.cs', 'docs/audit/release-gate.json', 'docs/audit/agy-verify-prompt.md', 'tools/SgcAudit.psm1', 'tests/check.ps1', 'tests/Sgc-CheckGate.ps1', '.githooks/pre-push', '.github/workflows/build.yml', '.claude/commands/release-gate.md', 'AGENTS.md') {
+        foreach ($p in 'src/Sgc.Core/Security/SafeFs.cs', 'src/Sgc.Core/ElevatedPipe.cs', 'src/Sgc.Core/UnelevatedShell.cs', 'src/Sgc.Core/AsThePerson.cs', 'src/Sgc.Core/ProcessToken.cs', 'src/Sgc.Core/InstalledAppEnder.cs', 'src/Sgc.Core/VelopackLeftovers.cs', 'src/Sgc.Core/WindowPlacesFile.cs', 'src/Sgc.Core/SupportLogStore.cs', 'src/Sgc.Core/StartWithWindows.cs', 'src/Sgc.Core/PersonalValues.cs', 'docs/audit/release-gate.json', 'docs/audit/agy-verify-prompt.md', 'tools/SgcAudit.psm1', 'tests/check.ps1', 'tests/Sgc-CheckGate.ps1', '.githooks/pre-push', '.github/workflows/build.yml', '.claude/commands/release-gate.md', 'AGENTS.md') {
             foreach ($q in $p, "lib/sgc-shared/$p") { "$q $(@($list | Where-Object { Test-PathMatch $q $_ }).Count -gt 0)" | Should Be "$q True" }
         }
         @($list | Where-Object { Test-PathMatch 'src/Sgc.Core/Formats.cs' $_ }).Count | Should Be 0
