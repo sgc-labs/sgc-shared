@@ -23,4 +23,7 @@ public enum BarOver
 
     /// <summary>About's band, which has the picture's colour.</summary>
     Band,
+
+    /// <summary>The strip with a notice (<see cref="NoticeStrip"/>), at the top of a main window.</summary>
+    Notice,
 }

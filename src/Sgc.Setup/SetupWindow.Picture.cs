@@ -67,6 +67,7 @@ public sealed partial class SetupWindow
         page.Children.Remove(AScroll);
         PictureRoom room = new() { Stays = true, Most = Math.Min(APictureRow.MaxHeight, picture.MaxHeight) };
         if (picture.MinHeight > 0) { room.Least = picture.MinHeight; }
+        if (WindowBar.GetUnder(picture) == BarOver.Page) { WindowBar.SetUnder(picture, BarOver.Picture); }
         _ = room.Children.Add(picture);
         _ = room.Children.Add(AScroll);
         page.Children.Insert(0, room);

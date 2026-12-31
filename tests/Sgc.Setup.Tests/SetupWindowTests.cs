@@ -174,6 +174,37 @@ public sealed class SetupWindowTests
         }
     });
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheTitleBarHasThePicturesColourUntilThePictureIsScrolledOff(bool own) => Sta.Run(() =>
+    {
+        SetupWindow w = new(Facts with { Picture = own ? static () => new Border { MinHeight = 56, MaxHeight = 160 } : null });
+        w.Present(SetupScreens.For(SetupStep.Ready, SetupJob.Install, SetupRefusal.None, Words));
+        Looks.ShowOutOfSight(w);
+        try
+        {
+            WindowBar bar = WindowBar.GetBar(w)!;
+            bool Has(string token) => ((SolidColorBrush)w.FindResource("Brand." + token)).Color == ((SolidColorBrush)bar.Background).Color;
+            w.Height = 300;
+            w.AMore.IsOpen = true;
+            Looks.Settle(w);
+            Assert.InRange(w.AScroll.ScrollableHeight, own ? 1 : 50, 1000);
+            Assert.Equal((true, false), (Has("TitleBarSky"), Has("TitleBar")));
+            w.AScroll.ScrollToBottom();
+            Looks.Settle(w);
+            Assert.Equal((own, !own, !own), (Has("TitleBarSky"), Has("TitleBar"), WindowBar.GetScrolled(w)));
+            w.AScroll.ScrollToTop();
+            Looks.Settle(w);
+            Assert.Equal((true, false), (Has("TitleBarSky"), WindowBar.GetScrolled(w)));
+        }
+        finally
+        {
+            w.MayClose = true;
+            w.Close();
+        }
+    });
+
     [Fact]
     public void AnAppsOwnPictureIsNeverScrolledOutOfViewInPart() => Sta.Run(() =>
     {

@@ -32,6 +32,7 @@
     <!-- the title bar: the colour of what is under it, so the page or the picture runs up to the window's edge -->
     <SolidColorBrush x:Key="Brand.TitleBar" Color="#F3F5F8" />
     <SolidColorBrush x:Key="Brand.TitleBarSky" Color="#E1E9F3" />   <!-- over the picture -->
+    <SolidColorBrush x:Key="Brand.TitleBarNotice" Color="#FFFFFF" />   <!-- over a notice -->
     <SolidColorBrush x:Key="Brand.TitleBarText" Color="#14181D" />
     <SolidColorBrush x:Key="Brand.TitleBarMuted" Color="#5B6675" />   <!-- the name while another window is in use -->
     <SolidColorBrush x:Key="Brand.TitleBarInactive" Color="#5B6675" />   <!-- the buttons' signs then -->

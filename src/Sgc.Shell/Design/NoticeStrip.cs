@@ -44,6 +44,7 @@ public sealed class NoticeStrip : Decorator
 
     public NoticeStrip()
     {
+        WindowBar.SetUnder(this, BarOver.Notice);
         ClipToBounds = true;
         Visibility = Visibility.Collapsed;
         Grid words = new();

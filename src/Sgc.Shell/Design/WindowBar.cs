@@ -51,6 +51,13 @@ public sealed class WindowBar : Grid
     public static readonly DependencyProperty ScrolledProperty =
         DependencyProperty.RegisterAttached("Scrolled", typeof(bool), typeof(WindowBar), new PropertyMetadata(false));
 
+    /// <summary>
+    /// What a part of the window is to the title bar while the two touch. The family's picture, About's band and the notice strip say it
+    /// themselves.
+    /// </summary>
+    public static readonly DependencyProperty UnderProperty =
+        DependencyProperty.RegisterAttached("Under", typeof(BarOver), typeof(WindowBar), new PropertyMetadata(BarOver.Page, Marked));
+
     /// <summary>The colour of a title bar button's sign.</summary>
     public static readonly DependencyProperty InkProperty = Colour("Ink");
 
@@ -65,6 +72,10 @@ public sealed class WindowBar : Grid
 
     private static DependencyProperty Colour(string name) =>
         DependencyProperty.RegisterAttached(name, typeof(Brush), typeof(WindowBar), new PropertyMetadata(null));
+
+    // the bar that a part has told
+    private static readonly DependencyProperty ToldProperty =
+        DependencyProperty.RegisterAttached("Told", typeof(WindowBar), typeof(WindowBar), new PropertyMetadata(null));
 
     private static readonly DependencyProperty GrowthProperty =
         DependencyProperty.Register("Growth", typeof(double), typeof(WindowBar),
@@ -85,7 +96,10 @@ public sealed class WindowBar : Grid
 
     private readonly Func<ImageSource> _draw;
 
-    private BarOver _over;
+    // the parts of the window that say what they are to the bar
+    private readonly List<FrameworkElement> _parts = [];
+    private ScrollViewer? _page;
+    private BarOver _given, _over;
 
     private WindowBar(Window window, Func<ImageSource> mark, bool moves, BarOver over, string? name)
     {
@@ -159,7 +173,7 @@ public sealed class WindowBar : Grid
     /// <param name="mark">The app's mark, for a dark surface.</param>
     /// <param name="moves">Whether the bar has the button that sends the window to a corner: not in a question, the progress window or
     /// setup.</param>
-    /// <param name="over">What the bar stands over.</param>
+    /// <param name="over">What the bar stands over while no part of the window says it (<see cref="UnderProperty"/>).</param>
     /// <param name="name">What the bar says when that is not the title.</param>
     public static void Give(Window window, ImageSource mark, bool moves = true, BarOver over = BarOver.Page, string? name = null)
     {
@@ -172,7 +186,7 @@ public sealed class WindowBar : Grid
     /// <param name="mark">Makes the app's mark for the colours now, on the window's thread.</param>
     /// <param name="moves">Whether the bar has the button that sends the window to a corner: not in a question, the progress window or
     /// setup.</param>
-    /// <param name="over">What the bar stands over.</param>
+    /// <param name="over">What the bar stands over while no part of the window says it (<see cref="UnderProperty"/>).</param>
     /// <param name="name">What the bar says when that is not the title.</param>
     public static void Give(Window window, Func<ImageSource> mark, bool moves = true, BarOver over = BarOver.Page, string? name = null)
     {
@@ -195,12 +209,94 @@ public sealed class WindowBar : Grid
         window.SourceInitialized += (_, _) => bar.Begin(before);
     }
 
-    /// <summary>Takes the colour for what the bar stands over. Only before the window is shown: Windows' edge is coloured then.</summary>
+    /// <summary>What the bar stands over while no part of the window says it.</summary>
     internal void StandOver(BarOver over)
     {
-        _over = over;
-        SetResourceReference(BackgroundProperty, over == BarOver.Page ? "Brand.TitleBar" : "Brand.TitleBarSky");
+        _given = over;
+        if (_parts.Count == 0) { Take(over); }
     }
+
+    private void Take(BarOver over)
+    {
+        _over = over;
+        SetResourceReference(BackgroundProperty, over switch
+        {
+            BarOver.Page => "Brand.TitleBar",
+            BarOver.Notice => "Brand.TitleBarNotice",
+            _ => "Brand.TitleBarSky",
+        });
+        if (new WindowInteropHelper(_window).Handle != IntPtr.Zero) { Colour(); }
+    }
+
+    /// <summary>What Windows itself draws of the window has the bar's colour.</summary>
+    private void Colour() => BrandTitleBar.Apply(_window, () => BrandWindow.Mode, hideTitle: false, _over);
+
+    private static void Marked(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not FrameworkElement part) { return; }
+        part.Loaded -= Comes;
+        part.Unloaded -= Goes;
+        if ((BarOver)e.NewValue == BarOver.Page)
+        {
+            Goes(part, e: null);
+            return;
+        }
+        part.Loaded += Comes;
+        part.Unloaded += Goes;
+        if (part.IsLoaded) { Comes(part, e: null); }
+    }
+
+    private static void Comes(object part, RoutedEventArgs? e)
+    {
+        Goes(part, e);
+        if (Window.GetWindow((DependencyObject)part) is not { } window || GetBar(window) is not { } bar) { return; }
+        ((DependencyObject)part).SetValue(ToldProperty, bar);
+        if (bar._parts.Count == 0) { bar.LayoutUpdated += bar.LaidOut; }
+        bar._parts.Add((FrameworkElement)part);
+        bar.Look();
+    }
+
+    private static void Goes(object part, RoutedEventArgs? e)
+    {
+        if (((DependencyObject)part).GetValue(ToldProperty) is not WindowBar bar) { return; }
+        ((DependencyObject)part).ClearValue(ToldProperty);
+        _ = bar._parts.Remove((FrameworkElement)part);
+        if (bar._parts.Count == 0) { bar.LayoutUpdated -= bar.LaidOut; }
+        bar.Look();
+    }
+
+    private void LaidOut(object? sender, EventArgs e) => Look();
+
+    /// <summary>
+    /// The bar takes the colour of what touches it now. A line marks it off while a scrolled page does: the two are one colour in the
+    /// light set.
+    /// </summary>
+    private void Look()
+    {
+        BarOver over = _parts.Count == 0 ? _given : BarOver.Page;
+        foreach (FrameworkElement part in _parts)
+        {
+            if (Touches(part)) { over = GetUnder(part); }
+        }
+        if (over != _over) { Take(over); }
+        bool scrolled = over == BarOver.Page && _page is { VerticalOffset: > 0 } page && Touches(page);
+        if (scrolled != GetScrolled(_window)) { _window.SetValue(ScrolledProperty, scrolled); }
+    }
+
+    private bool Touches(FrameworkElement part)
+    {
+        if (!part.IsVisible || !_window.IsAncestorOf(part)) { return false; }
+        double top = part.TranslatePoint(default, this).Y, foot = part.TranslatePoint(new Point(0, part.ActualHeight), this).Y;
+        return top < ActualHeight + 1.5 && foot > ActualHeight + 0.5;
+    }
+
+    /// <summary>What a part of the window is to the title bar while the two touch.</summary>
+    public static BarOver GetUnder(DependencyObject part) =>
+        (BarOver)(part ?? throw new ArgumentNullException(nameof(part))).GetValue(UnderProperty);
+
+    /// <summary>What a part of the window is to the title bar while the two touch.</summary>
+    public static void SetUnder(DependencyObject part, BarOver value) =>
+        (part ?? throw new ArgumentNullException(nameof(part))).SetValue(UnderProperty, value);
 
     /// <summary>
     /// What needs the window's handle. Without Windows' edge in the brand's colour a dark window is white for a moment before its first
@@ -209,7 +305,6 @@ public sealed class WindowBar : Grid
     /// <param name="before">The window's size before the chrome, or null for one that was on screen already.</param>
     private void Begin(Size? before)
     {
-        void Colour() => BrandTitleBar.Apply(_window, () => BrandWindow.Mode, hideTitle: false, _over);
         Colour();
         // Windows' own colour in high contrast, also when it is switched while the window is open
         IDisposable following = BrandTheme.FollowWhile(null, _ =>
@@ -217,7 +312,11 @@ public sealed class WindowBar : Grid
             Colour();
             _mark.Source = _draw();
         });
-        _window.Closed += (_, _) => following.Dispose();
+        _window.Closed += (_, _) =>
+        {
+            following.Dispose();
+            LayoutUpdated -= LaidOut;
+        };
         HwndSource.FromHwnd(new WindowInteropHelper(_window).Handle).AddHook(Watch);   // after the chrome's own, so it is asked first
         if (before is { } size) { PlaceAgain(size); }
     }
@@ -300,14 +399,11 @@ public sealed class WindowBar : Grid
         _ = into.Children.Add(button);
     }
 
-    /// <summary>
-    /// A line marks the bar off while the page that touches it is scrolled: they are one colour in the light set. A list further down, or a
-    /// menu's, is no such page.
-    /// </summary>
+    // a list further down, or a menu's, is no page that touches the bar
     private void Scroll(ScrollViewer? area)
     {
-        if (area is null || !_window.IsAncestorOf(area) || Math.Abs(area.TranslatePoint(default, this).Y - ActualHeight) > 1.5) { return; }
-        _window.SetValue(ScrolledProperty, area.VerticalOffset > 0);
+        if (area is not null && Touches(area)) { _page = area; }
+        Look();
     }
 
     private void Grow()

@@ -139,6 +139,7 @@ public sealed class RingPicture : FrameworkElement
     /// <summary>Creates the picture, dark until told.</summary>
     public RingPicture()
     {
+        WindowBar.SetUnder(this, BarOver.Picture);
         SetResourceReference(PageProperty, "Brand.Window");
         SetResourceReference(InkProperty, "Brand.Text");
         TextScale.SetFontSize(this, 14);   // nothing is written here: it is how the picture hears that the text size changed

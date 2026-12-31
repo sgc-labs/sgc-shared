@@ -177,6 +177,7 @@ public sealed class WindowBarLookTests
     [InlineData(BarOver.Page, "TitleBar")]
     [InlineData(BarOver.Picture, "TitleBarSky")]
     [InlineData(BarOver.Band, "Header")]
+    [InlineData(BarOver.Notice, "TitleBarNotice")]
     public void TheBarTakesTheColourOfWhatIsUnderIt(BarOver over, string surface) => Sta.Run(() =>
     {
         foreach (BrandMode mode in (BrandMode[])[BrandMode.Light, BrandMode.Dark, BrandMode.HighContrast])
@@ -229,6 +230,7 @@ public sealed class WindowBarLookTests
     [InlineData(BarOver.Page, BrandTitleBar.LightPage)]
     [InlineData(BarOver.Picture, BrandTitleBar.LightSky)]
     [InlineData(BarOver.Band, BrandTitleBar.LightSky)]
+    [InlineData(BarOver.Notice, BrandTitleBar.LightNotice)]
     public void AnOpenWindowFollowsLightAndDark(BarOver over, int light) => Sta.Run(() =>
     {
         foreach (bool older in (bool[])[false, true])
@@ -314,6 +316,95 @@ public sealed class WindowBarLookTests
         finally { window.Close(); }
     });
 
+    private static Color Of(WindowBar bar) => ((SolidColorBrush)bar.Background).Color;
+
+    private static Border Part(BarOver over, double height)
+    {
+        Border part = new() { Height = height };
+        WindowBar.SetUnder(part, over);
+        DockPanel.SetDock(part, Dock.Top);
+        return part;
+    }
+
+    /// <summary>A notice comes over the picture and goes, and the picture leaves its room to the words: the bar and what Windows draws of
+    /// the window change with what touches the bar, and only then.</summary>
+    [Fact]
+    public void TheBarFollowsWhatTouchesIt() => Sta.Run(() =>
+    {
+        foreach (BrandMode mode in (BrandMode[])[BrandMode.Light, BrandMode.Dark, BrandMode.HighContrast])
+        {
+            List<(IntPtr Window, int Attribute, int Value, int Result)> set = [];
+            using IDisposable watch = BrandTitleBar.Watch(set), high = Contrast.Force(mode == BrandMode.HighContrast),
+                now = BrandTheme.Force(mode);
+            Window window = Open(mode: mode, over: BarOver.Picture);
+            try
+            {
+                Border notice = Part(BarOver.Notice, 40), picture = Part(BarOver.Picture, 100);
+                notice.Visibility = Visibility.Collapsed;
+                DockPanel all = new();
+                foreach (UIElement one in (UIElement[])[notice, picture, new Border()]) { _ = all.Children.Add(one); }
+                window.Content = all;
+                Is("TitleBarSky", BrandTitleBar.LightSky);
+                notice.Visibility = Visibility.Visible;
+                Is("TitleBarNotice", BrandTitleBar.LightNotice);
+                picture.Height = 0;
+                Is("TitleBarNotice", BrandTitleBar.LightNotice);
+                notice.Visibility = Visibility.Collapsed;
+                Is("TitleBar", BrandTitleBar.LightPage);
+                picture.Height = 100;
+                Is("TitleBarSky", BrandTitleBar.LightSky);
+                int asked = set.Count;
+                all.Children[2].InvalidateMeasure();
+                Looks.Settle(window);
+                Assert.Equal(asked, set.Count);
+                all.Children.Remove(picture);
+                Is("TitleBar", BrandTitleBar.LightPage);
+            }
+            finally { window.Close(); }
+
+            void Is(string token, int light)
+            {
+                Looks.Settle(window);
+                Assert.Equal(Token(window, token), Of(WindowBar.GetBar(window)!));
+                int asked = set.Last(s => s.Window == Handle(window) && s.Attribute == BrandTitleBar.AttributeCaptionColor).Value;
+                Assert.Equal(mode switch { BrandMode.Light => light, BrandMode.Dark => BrandTitleBar.Surface, _ => BrandTitleBar.Default }, asked);
+            }
+        }
+    });
+
+    /// <summary>About's band scrolls off: the bar has its colour, and no line, until the page itself is under it.</summary>
+    [Fact]
+    public void TheLineWaitsUntilTheBandHasScrolledOff() => Sta.Run(() =>
+    {
+        Window window = Open(over: BarOver.Band);
+        try
+        {
+            StackPanel page = new();
+            _ = page.Children.Add(Part(BarOver.Band, 100));
+            _ = page.Children.Add(new Border { Height = 900 });
+            ScrollViewer area = new() { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+            window.Content = area;
+            foreach ((double to, bool off) in ((double, bool)[])[(0, false), (1, false), (99, false), (100, true), (300, true), (50, false), (0, false)])
+            {
+                area.ScrollToVerticalOffset(to);
+                Looks.Settle(window);
+                Assert.Equal((to, Token(window, off ? "TitleBar" : "TitleBarSky"), off),
+                    (to, Of(WindowBar.GetBar(window)!), WindowBar.GetScrolled(window)));
+            }
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
+    public void TheFamilysPartsSayWhatTheyAre() => Sta.Run(() =>
+    {
+        BrandHeader band = new();
+        BrandTheme.Use(band, BrandMode.Light);
+        band.SetResourceReference(FrameworkElement.StyleProperty, "Brand.Style.Banner");
+        Assert.Equal((BarOver.Picture, BarOver.Notice, BarOver.Band),
+            (WindowBar.GetUnder(new RingPicture()), WindowBar.GetUnder(new NoticeStrip()), WindowBar.GetUnder(band)));
+    });
+
     [Fact]
     public void ItsPictures() => Sta.Run(() =>
     {
@@ -326,6 +417,7 @@ public sealed class WindowBarLookTests
                 foreach ((ResizeMode sizes,
                     BarOver over) in ((ResizeMode, BarOver)[])[(ResizeMode.CanMinimize, BarOver.Page),
                         (ResizeMode.CanMinimize, BarOver.Picture), (ResizeMode.CanMinimize, BarOver.Band),
+                        (ResizeMode.CanMinimize, BarOver.Notice),
                         (ResizeMode.CanResize, BarOver.Page)])
                 {
                     Window window = Open(sizes, mode, title: "Puddle Jumper settings", over: over);

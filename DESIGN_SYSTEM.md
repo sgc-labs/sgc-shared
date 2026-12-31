@@ -71,6 +71,7 @@ All colour comes from tokens (`Brand.<Name>`), referenced as `DynamicResource`. 
 | `Header` | #E1E9F3 | #1E2227 | Window | About's band, as light as the picture's sky in light |
 | `TitleBar` | #F3F5F8 | #1E2227 | Window | the title bar over a page |
 | `TitleBarSky` | #E1E9F3 | #1E2227 | Window | the title bar over the picture and over About's band |
+| `TitleBarNotice` | #FFFFFF | #1E2227 | Window | the title bar over the strip with a notice |
 | `TitleBarText` | #14181D | #F2F4F6 | WindowText | the window's name and the buttons' icons in it |
 | `TitleBarMuted` | #5B6675 | #A3A9AF | WindowText | the name while another window is in use |
 | `TitleBarInactive` | #5B6675 | #8B9299 | WindowText | the icons then |
@@ -190,8 +191,8 @@ Every top-level window of every app is one of six kinds. Nothing else.
 
 ### The title bar
 
-- **The family's own:** `WindowBar.Give(window, mark)`, one call for each window, the same on Windows 10 and 11. It is 32 high, in the colour of what is under it (a page, the picture, or About's band). It has the app's mark (16, on a dark tile in light mode) and the window's name in `Caption`, then Move window (§6), Minimise and Close, each 46 × 32, in Windows' signs and sizes with its red Close. The family draws them because Windows cannot show Minimise and Close without a grey Maximise. Maximise is there only where the window can be resized.
-- **Its line:** none, but a 1 px `TitleBarLine` in light while the page that touches it is scrolled, and in high contrast a 1 px line in window text always.
+- **The family's own:** `WindowBar.Give(window, mark)`, one call for each window, the same on Windows 10 and 11. It is 32 high, in the colour of what touches it now (a page, the picture, About's band or the notice strip), so it changes when the picture gives way or the band scrolls off. It has the app's mark (16, on a dark tile in light mode) and the window's name in `Caption`, then Move window (§6), Minimise and Close, each 46 × 32, in Windows' signs and sizes with its red Close. The family draws them because Windows cannot show Minimise and Close without a grey Maximise. Maximise is there only where the window can be resized.
+- **Its line:** none, but a 1 px `TitleBarLine` in light while the page that touches it is scrolled, not while the picture or the band still does, and in high contrast a 1 px line in window text always.
 - **Its size:** the bar grows with the text; its mark and buttons stop at one and a half times. While another window is in use the name and icons are quieter and the mark is at 60%.
 - **Keyboard:** Minimise, Maximise and Close are not Tab stops and have those names for a screen reader. Move window is the window's last Tab stop. A question, a progress window and setup have no Move window. Moving the window, a right click, Alt+Space, Alt+F4 and Windows with the arrows stay Windows' own work.
 - **A window with no button in the taskbar** (Settings, About, Connections) is minimised with its owner and comes back with it. MALP's have one, since its meter has none.

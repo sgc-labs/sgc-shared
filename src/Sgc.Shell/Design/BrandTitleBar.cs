@@ -49,7 +49,10 @@ public static class BrandTitleBar
     /// <summary>The picture's sky and About's band, <c>#E1E9F3</c>.</summary>
     internal const int LightSky = 0xF3E9E1;
 
-    /// <summary><c>#14181D</c>, on both.</summary>
+    /// <summary>The notice strip, white.</summary>
+    internal const int LightNotice = 0xFFFFFF;
+
+    /// <summary><c>#14181D</c>, on all three.</summary>
     internal const int LightText = 0x1D1814;
 
     public static bool IsSupported => Build >= FirstBuildWithCaptionColours;
@@ -137,7 +140,12 @@ public static class BrandTitleBar
             if (handle == IntPtr.Zero) { return; }
             BrandMode now = mode();
             bool brand = now != BrandMode.HighContrast, dark = now == BrandMode.Dark;
-            int surface = dark ? Surface : over == BarOver.Page ? LightPage : LightSky;
+            int surface = dark ? Surface : over switch
+            {
+                BarOver.Page => LightPage,
+                BarOver.Notice => LightNotice,
+                _ => LightSky,
+            };
             if (darken) { _ = Dwm(handle, UseImmersiveDarkMode, dark ? 1 : 0); }
             if (colours)
             {

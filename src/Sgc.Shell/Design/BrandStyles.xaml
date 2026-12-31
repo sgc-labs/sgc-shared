@@ -617,6 +617,7 @@
 
     <!-- ===== About's banner ===== -->
     <Style x:Key="Brand.Style.Banner" TargetType="d:BrandHeader">
+        <Setter Property="d:WindowBar.Under" Value="Band" />
         <Setter Property="IsTabStop" Value="False" />
         <Setter Property="Focusable" Value="False" />
         <Setter Property="Template">
