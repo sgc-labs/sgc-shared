@@ -395,6 +395,62 @@ public sealed class WindowBarLookTests
         finally { window.Close(); }
     });
 
+    /// <summary>
+    /// The colour comes in the same layout as what touches the bar, so no picture is drawn with the last one, and it changes once for each
+    /// time the band goes or comes: neither a quick scroll nor a window that is moved or resized makes it go to and fro.
+    /// </summary>
+    [Fact]
+    public void TheColourComesWithTheLayoutAndOnlyOnce() => Sta.Run(() =>
+    {
+        List<(IntPtr Window, int Attribute, int Value, int Result)> set = [];
+        using IDisposable watch = BrandTitleBar.Watch(set);
+        Window window = Open(over: BarOver.Band);
+        try
+        {
+            StackPanel all = new() { Children = { Part(BarOver.Band, 100), new Border { Height = 900 } } };
+            ScrollViewer page = new() { Content = all };
+            window.Content = page;
+            Looks.Settle(window);
+            int Asked() => set.Count(s => s.Attribute == BrandTitleBar.AttributeCaptionColor);
+            int before = Asked();
+            foreach (int to in Enumerable.Range(0, 60).Concat(Enumerable.Range(0, 60).Reverse()))
+            {
+                page.ScrollToVerticalOffset(to * 5);
+                window.UpdateLayout();
+                Assert.Equal((to, Token(window, to >= 20 ? "TitleBar" : "TitleBarSky"), to >= 20),
+                    (to, Of(WindowBar.GetBar(window)!), WindowBar.GetScrolled(window)));
+            }
+            Assert.Equal(before + 2, Asked());
+            for (int step = 1; step <= 20; step++)
+            {
+                (window.Left, window.Width, window.Height) = (window.Left + step, window.Width + step, window.Height + step);
+                window.UpdateLayout();
+                Assert.Equal(Token(window, "TitleBarSky"), Of(WindowBar.GetBar(window)!));
+            }
+            Assert.Equal(before + 2, Asked());
+        }
+        finally { window.Close(); }
+    });
+
+    /// <summary>WPF raises Loaded before it draws: when the first drawing is done the bar has the colour of what is under it.</summary>
+    [Fact]
+    public void TheFirstPictureHasTheRightColour() => Sta.Run(() =>
+    {
+        using IDisposable now = BrandTheme.Force(BrandMode.Light);
+        Window window = new() { Width = 400, Height = 300, Content = new DockPanel { Children = { Part(BarOver.Notice, 40), new Border() } } };
+        BrandWindow.Prepare(window);
+        WindowBar.Give(window, new DrawingImage(), over: BarOver.Picture);
+        Color? first = null;
+        _ = window.Dispatcher.InvokeAsync(() => first = Of(WindowBar.GetBar(window)!), System.Windows.Threading.DispatcherPriority.Loaded);
+        Looks.ShowOutOfSight(window);
+        try
+        {
+            Assert.True(Sta.Until(() => first is not null));
+            Assert.Equal(Token(window, "TitleBarNotice"), first);
+        }
+        finally { window.Close(); }
+    });
+
     /// <summary>A text box scrolls inside itself while it passes under the bar: the page is still scrolled.</summary>
     [Fact]
     public void WhatScrollsInsideThePageLeavesTheLine() => Sta.Run(() =>
