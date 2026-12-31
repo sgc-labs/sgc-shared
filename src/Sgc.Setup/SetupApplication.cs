@@ -66,7 +66,7 @@ public sealed partial class SetupApplication : BootstrapperApplication
     private volatile SetupJob _job;
     private IReadOnlyList<bool>? _shown;   // the choices as the Options showed them
     private bool? _removeToo;   // SetupFacts.Removal: what the person decided on the Remove page; null when nobody was asked
-    private SetupPicks? _wanted;   // SetupFacts.Choice: as the page showed it, and as it stood when the person said go
+    private SetupPicks? _wanted;   // SetupFacts.Options: as the page showed it, and as it stood when the person said go
     private SetupJob _decidedJob;   // the job detection decided on, before any button changed it
     private volatile int _exit = Undecided;
     private volatile bool _retrying;   // the person has said go already, so Decide starts the same job by itself

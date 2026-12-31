@@ -28,8 +28,7 @@
     <Thickness x:Key="Brand.HeaderLine">0</Thickness>   <!-- the line under the title bar: only high contrast needs one -->
     <sys:Double x:Key="Brand.HeaderMarkInactive">0.6</sys:Double>   <!-- the mark in the title bar while another window is in use -->
 
-    <!-- the title bar: the colour of what is under it, so the page or the picture runs up to the window's edge; over About's band it takes
-         the Header set -->
+    <!-- the title bar: the colour of what is under it, so the page or the picture runs up to the window's edge -->
     <SolidColorBrush x:Key="Brand.TitleBar" Color="#1E2227" />
     <SolidColorBrush x:Key="Brand.TitleBarSky" Color="#1E2227" />   <!-- over the picture -->
     <SolidColorBrush x:Key="Brand.TitleBarText" Color="#F2F4F6" />

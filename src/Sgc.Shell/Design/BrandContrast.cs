@@ -21,7 +21,7 @@ namespace Sgc.Shell.Design;
 public sealed record BrandPairing(string Foreground, string Background, double Minimum, string Use, string? Under = null);
 
 /// <summary>
-/// The design's colour pairings and their contrast check, in one place so the tests and the design document's generated table agree. High
+/// The design's colour pairings and their contrast check, in one place so the tests and the table they print agree. High
 /// contrast has no colours of its own, so the same pairings are tested on Windows' four contrast themes.
 /// </summary>
 public static class BrandContrast

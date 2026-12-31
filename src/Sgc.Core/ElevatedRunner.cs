@@ -78,7 +78,6 @@ public static class ElevatedRunner
     /// </summary>
     public const string NotUnderstood = "That request was not understood, so nothing was changed.",
         // under the heading "It did not finish"; the window offers only Close, so the line names the button to press
-        // the window offers only Close, so the line names the button to press
         PutBack = "The changes were undone. Press the same button to try\u00A0again.",
         // a step kept what it repaired (ElevatedStep.Kept)
         PutBackButRepairs = "Everything but repairs was undone. Press the same button to try\u00A0again.",

@@ -42,10 +42,10 @@ public static class BrandTheme
     // WPF paints the selection over the words without this switch. It reads it once, at the first text box (AppContextSwitchOverrides).
     static BrandTheme() => AppContext.SetSwitch("Switch.System.Windows.Controls.Text.UseAdornerForTextboxSelectionRendering", false);
 
-    /// <summary>Reads Windows' choice; the tests swap it.</summary>
+    /// <summary>Reads Windows' choice; AppLook puts the person's own before it, and the tests swap it.</summary>
     internal static Func<BrandMode> Reader { get; set; } = ReadWindows;
 
-    /// <summary>The set Windows asks for now, or the one a test has forced on this thread.</summary>
+    /// <summary>The set to draw in now: Windows' or the person's choice, or the one a test has forced on this thread.</summary>
     public static BrandMode Current => s_forced ?? (Contrast.IsHigh ? BrandMode.HighContrast : Reader());
 
     public static string TokenFile(BrandMode mode) => mode switch

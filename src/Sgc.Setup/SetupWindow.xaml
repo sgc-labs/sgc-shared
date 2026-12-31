@@ -11,8 +11,8 @@
      such a combination shall include the source code for the parts of those libraries used
      as well as that of the covered work.
 
-     The family's setup window (DESIGN_SYSTEM.md sections 5 and 10): a Setup window, one height for every page. The family's title bar, a still picture (the ring dark and the
-     app's craft beside it: setup never knows whether the app is at work, so it does not look as if), one headline, one line under it, the bar while a job runs, the
+     The family's setup window (DESIGN_SYSTEM.md sections 5 and 10): a Setup window, one height for every page. The family's title bar, a picture (the ring fills as the
+     bar does, and is lit once the app is installed), one headline, one line under it, the bar while a job runs, the
      facts, and one row of links. What a link opens stands under the row, with a link that puts it away again; a single choice stands
          above the row and needs no link. The buttons are in the footer, always in view. Where the
      room is short the picture gives way first, then the page scrolls. Every style is a dynamic resource of the family's look. -->

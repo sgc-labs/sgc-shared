@@ -381,8 +381,7 @@ public static class ElevatedReasons
 
     /// <summary>
     /// Refusals that only reinstalling fixes (a file shipped with the app is missing or changed). Their sentences name the "Open the
-    /// download page" button, which <see cref="ElevatedLauncher"/> offers when the app gives it one. The one case reinstalling does not fix
-    /// is a Tor relay's lists going away in between, on a build that ships no lists of its own.
+    /// download page" button, which <see cref="ElevatedLauncher"/> offers when the app gives it one.
     /// </summary>
     public static bool FixedByInstallingAgain(ElevatedWhy why) => why is ElevatedWhy.ProgramNotAsBuilt or ElevatedWhy.ListsMissing;
 

@@ -416,7 +416,7 @@
         <Setter Property="Padding" Value="0" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="Background" Value="Transparent" />
-        <!-- its sign's colours: the bar gives a button others over About's band, and Close its own on the red -->
+        <!-- its sign's colours: Close has its own on the red -->
         <Setter Property="d:WindowBar.Ink" Value="{DynamicResource Brand.TitleBarText}" />
         <Setter Property="d:WindowBar.QuietInk" Value="{DynamicResource Brand.TitleBarInactive}" />
         <Setter Property="d:WindowBar.LitInk" Value="{DynamicResource Brand.OnTitleBarButton}" />

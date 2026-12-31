@@ -58,8 +58,7 @@ public sealed record UsageCorrection(DateTime PeriodStart, DateTime SetAt, doubl
     /// one made.
     /// </summary>
     /// <param name="days">The days the allowance counts: the history's for all networks, or one network's.</param>
-    /// <param name="providerGB">The provider's figure, in GB. <see cref="Text"/> shows two decimals of it from 1 GB up and more below that,
-    /// cut and not rounded.</param>
+    /// <param name="providerGB">The provider's figure, in GB.</param>
     /// <param name="resetDay">The allowance's reset day.</param>
     /// <param name="countService">Whether the allowance counts the service's own bytes.</param>
     /// <param name="now">The local time now.</param>
