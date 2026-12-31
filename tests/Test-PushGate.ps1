@@ -1160,22 +1160,28 @@ try {
         Assert ($never.notStartedHere -eq $why -and (Get-RepoNeeds $d).NeedPublish) 'Chappaai.App may give one, and still needs -Publish'
 
         # The stand-in program has no window and no console. mode.txt beside it: stay, end (at once, with 3) or two (a second copy
-        # stays too). As a helper it ends with the number in helper.txt. It notes the data folder it was given, and makes the one
-        # folder.txt names under the Local AppData that Windows gives it, or roaming.txt under the Roaming one
+        # stays too). As a helper it ends with the number in helper.txt, or with 9 when the check starts it in another way than it
+        # has to. It notes the data folder it was given, and makes the one folder.txt names under the Local AppData that Windows
+        # gives it, or roaming.txt under the Roaming one
         $source = @'
 using System; using System.IO; using System.Runtime.InteropServices; using System.Threading;
 static class StandIn {
     [DllImport("kernel32", CharSet = CharSet.Unicode)] static extern IntPtr LoadLibrary(string path);
     static int Main(string[] args) {
         string here = AppDomain.CurrentDomain.BaseDirectory;
-        if (args.Length > 0 && args[0] == "--pipe") { return int.Parse(File.ReadAllText(Path.Combine(here, "helper.txt"))); }
+        string line = string.Join(" ", args);
+        string root = Environment.GetEnvironmentVariable("DOTNET_ROOT") ?? "";
+        if (line.StartsWith("--pipe")) {
+            if (line != "--pipe check --op check" || !root.EndsWith("no-dotnet-here")) { return 9; }
+            return int.Parse(File.ReadAllText(Path.Combine(here, "helper.txt")));
+        }
         string mode = File.ReadAllText(Path.Combine(here, "mode.txt"));
         string data = Environment.GetEnvironmentVariable("APPDATA");
-        File.AppendAllText(Path.Combine(here, "started.txt"), data + "|" + string.Join(" ", args) + "\n");
+        File.AppendAllText(Path.Combine(here, "started.txt"), data + "|" + line + "\n");
         MakeFolder(Path.Combine(here, "folder.txt"), Environment.SpecialFolder.LocalApplicationData);
         MakeFolder(Path.Combine(here, "roaming.txt"), Environment.SpecialFolder.ApplicationData);
         string trace = Path.Combine(here, "trace.txt");
-        if (File.Exists(trace)) { File.WriteAllText(File.ReadAllText(trace), "started"); }
+        if (File.Exists(trace)) { File.WriteAllText(File.ReadAllText(trace), line + "|" + root); }
         LoadLibrary(Path.Combine(here, "beside.dll"));
         LoadLibrary(Path.Combine(here, "coreclr.dll"));
         if (mode == "end") { return 3; }
@@ -1413,18 +1419,25 @@ exit 0
             '^PASS  smoke published Stand\.App --tray: it kept its files',
             '^PASS  smoke published Stand\.App --tray: the person''s own files are',
             '^PASS  published Stand\.Helper\.exe .*exit code 2 ') 'a published app that is right passes every step'
-        # the app the solution built gets folders of its own too
+        # the app the solution built gets folders of its own too, and the .NET the solution was built with
+        $said = @(Test-BuiltApp $app $d $dotnet)
+        & $saidIs '^FAIL  smoke Stand\.App: no exe at ' 'an app that was not built is a FAIL'
         $bin = Join-Path $d 'src\Stand.App\bin\Release\net11.0-windows'
         New-Item -ItemType Directory -Force -Path (Split-Path -Parent $bin) | Out-Null
         Copy-Item -LiteralPath $made -Destination $bin -Recurse
         Copy-Item -LiteralPath (Join-Path $made 'beside.dll') -Destination (Join-Path $bin 'coreclr.dll')
+        $trace = Join-Path $d 'traces.txt'
+        [IO.File]::WriteAllText((Join-Path $bin 'trace.txt'), $trace)
+        $rootBefore = $env:DOTNET_ROOT
         $said = @(Test-BuiltApp $app $d $dotnet)
+        Assert ($env:DOTNET_ROOT -eq $rootBefore) 'the built app leaves DOTNET_ROOT as it was'
         & $saidIs ($stays + $kept + $asWere) 'the built app keeps its files in the check''s folder'
         & $noStray 'and made nothing in the person''s'
+        Assert ([IO.File]::ReadAllText($trace) -eq "|$d") 'and it was started plainly, on the .NET of the build'
+        Remove-Item -LiteralPath $trace
         # one that is never started here is published, looked at and its helper run; the program itself is not touched
         Copy-Item -LiteralPath $exe -Destination (Join-Path $made 'Chappaai.App.exe')
         & $mode 'stay'
-        $trace = Join-Path $d 'traces.txt'
         [IO.File]::WriteAllText((Join-Path $made 'trace.txt'), $trace)
         $said = @(Test-BuiltApp $never $d $dotnet) + @(Test-PublishedApp $never $d $dotnet)
         & $saidIs @("^SKIP  smoke Chappaai\.App: not started here: $why$", '^PASS  publish: made', '^PASS  publish layout: the 3 files',
@@ -1433,7 +1446,7 @@ exit 0
         Assert (-not (Test-Path -LiteralPath $trace)) 'and was not started'
         & $mode 'stay'
         $null = @(Test-PublishedApp $app $d $dotnet)
-        Assert (Test-Path -LiteralPath $trace) 'where one that is started leaves its trace'
+        Assert ([IO.File]::ReadAllText($trace) -clike '--tray|*') 'where one that is started leaves its trace, and starts in the tray'
         Remove-Item -LiteralPath (Join-Path $made 'trace.txt'), (Join-Path $made 'Chappaai.App.exe')
         # two faults at once: each is a FAIL of its own
         [IO.File]::WriteAllText((Join-Path $made 'helper.txt'), '3')
@@ -1477,6 +1490,15 @@ exit 0
         $app.prebuilt = @('src/Tool/other.exe', 'src/None/none.exe')
         $said = @(Initialize-Prebuilt $app $d $ps)
         & $saidIs '^FAIL  built src/Tool/other', '^FAIL  built src/None/none' 'one its script does not make, and one with no script'
+        # the app's own script goes before the library's, and one that ends in an error is a FAIL whatever it made
+        $own = Join-Path $d 'src\Tool'
+        New-Item -ItemType Directory -Force -Path $own | Out-Null
+        $endsWith1 = "[IO.File]::WriteAllText((Join-Path `$PSScriptRoot 'own.exe'), 'made'); exit 1"
+        [IO.File]::WriteAllText((Join-Path $own 'build.ps1'), $endsWith1)
+        $app.prebuilt = @('src/Tool/own.exe')
+        $said = @(Initialize-Prebuilt $app $d $ps)
+        & $saidIs '^FAIL  built src/Tool/own' 'one whose script ends in an error'
+        Assert (Test-Path -LiteralPath (Join-Path $own 'own.exe')) 'though it was made, by the app''s own script'
     }
     }
 
