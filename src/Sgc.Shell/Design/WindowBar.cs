@@ -161,7 +161,10 @@ public sealed class WindowBar : Grid
         window.Activated += (_, _) => Lit();
         window.Deactivated += (_, _) => Lit();
         window.StateChanged += (_, _) => Fit();
-        window.IsVisibleChanged += (_, _) => InvalidateArrange();   // the bar looks again before the window is drawn
+        window.IsVisibleChanged += (_, _) =>
+        {
+            if (window.IsVisible) { LookOnceLaidOut(); }
+        };
         window.DpiChanged += (_, _) => Fit();
         _ = SetBinding(EdgeProperty, new Binding(nameof(Control.BorderThickness)) { Source = window });   // high contrast has a wider one
         Lit();
@@ -252,9 +255,8 @@ public sealed class WindowBar : Grid
         Goes(part, e);
         if (Window.GetWindow((DependencyObject)part) is not { } window || GetBar(window) is not { } bar) { return; }
         ((DependencyObject)part).SetValue(ToldProperty, bar);
-        if (bar._parts.Count == 0) { bar.LayoutUpdated += bar.LaidOut; }
         bar._parts.Add((FrameworkElement)part);
-        bar.InvalidateArrange();   // the bar looks once all of them have come, still before they are drawn
+        bar.LookOnceLaidOut();
     }
 
     private static void Goes(object part, RoutedEventArgs? e)
@@ -266,7 +268,22 @@ public sealed class WindowBar : Grid
         bar.Look();
     }
 
-    private void LaidOut(object? sender, EventArgs e) => Look();
+    /// <summary>
+    /// By then all parts have come and each knows that it is visible, and nothing is drawn yet. While there are parts the bar goes on
+    /// looking at each layout.
+    /// </summary>
+    private void LookOnceLaidOut()
+    {
+        LayoutUpdated -= LaidOut;
+        LayoutUpdated += LaidOut;
+        InvalidateArrange();
+    }
+
+    private void LaidOut(object? sender, EventArgs e)
+    {
+        if (_parts.Count == 0) { LayoutUpdated -= LaidOut; }
+        Look();
+    }
 
     /// <summary>
     /// The bar takes the colour of what touches it now. A line marks it off while a scrolled page does: the two are one colour in the

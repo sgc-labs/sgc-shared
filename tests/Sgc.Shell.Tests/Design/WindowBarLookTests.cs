@@ -497,9 +497,63 @@ public sealed class WindowBarLookTests
             Looks.Settle(window);
             Assert.Equal(Token(window, "TitleBarSky"), Of(WindowBar.GetBar(window)!));
             picture.Height = 0;
+            Assert.Equal(Token(window, "TitleBar"), FirstBack(window));
+        }
+        finally { window.Close(); }
+    });
+
+    /// <summary>The bar's colour once the window is drawn again: WPF draws before it runs what waits at Loaded.</summary>
+    private static Color FirstBack(Window window)
+    {
+        Color? first = null;
+        _ = window.Dispatcher.InvokeAsync(() => first = Of(WindowBar.GetBar(window)!), System.Windows.Threading.DispatcherPriority.Loaded);
+        window.Show();
+        Assert.True(Sta.Until(() => first is not null));
+        return first!.Value;
+    }
+
+    /// <summary>A page that got shorter while its window was away is no longer scrolled. One that did not still is.</summary>
+    [Theory]
+    [InlineData(900, true)]
+    [InlineData(50, false)]
+    public void AWindowWithoutPartsLooksAtItsPageWhenItComesBack(double height, bool scrolled) => Sta.Run(() =>
+    {
+        Window window = Open();
+        try
+        {
+            Border words = new() { Height = 900 };
+            ScrollViewer page = new() { Content = words };
+            window.Content = page;
+            Looks.Settle(window);
+            page.ScrollToVerticalOffset(50);
+            Looks.Settle(window);
+            Assert.True(WindowBar.GetScrolled(window));
+            window.Hide();
+            words.Height = height;
+            window.UpdateLayout();
+            Looks.Settle(window);
+            Assert.Equal(scrolled ? 50 : 0, page.VerticalOffset);
             window.Show();
             Looks.Settle(window);
-            Assert.Equal(Token(window, "TitleBar"), Of(WindowBar.GetBar(window)!));
+            Assert.Equal(scrolled, WindowBar.GetScrolled(window));
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
+    public void ThePartThatWentWhileTheWindowWasAwayTakesItsColourWithIt() => Sta.Run(() =>
+    {
+        Window window = Open(over: BarOver.Page);
+        try
+        {
+            DockPanel all = new() { Children = { Part(BarOver.Picture, 100), new Border() } };
+            window.Content = all;
+            Looks.Settle(window);
+            Assert.Equal(Token(window, "TitleBarSky"), Of(WindowBar.GetBar(window)!));
+            window.Hide();
+            all.Children.RemoveAt(0);
+            Looks.Settle(window);
+            Assert.Equal(Token(window, "TitleBar"), FirstBack(window));
         }
         finally { window.Close(); }
     });
