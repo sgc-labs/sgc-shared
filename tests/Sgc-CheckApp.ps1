@@ -47,11 +47,9 @@ function Start-AppCopy([string]$Exe, [string[]]$Arguments, [string]$Data, [bool]
 
 # waits until it is gone: the next step takes one that is still ending for a copy of the person's
 function Stop-AppCopy($Process) {
-    try {
-        if (-not $Process.HasExited) { $Process.Kill() }
-        $null = $Process.WaitForExit(10000)
-    }
-    catch { }   # it ended by itself meanwhile
+    try { if (-not $Process.HasExited) { $Process.Kill() } }
+    catch { Write-Verbose "it ended by itself meanwhile: $_" }
+    $null = $Process.WaitForExit(10000)
 }
 
 $AskWindows = @'
@@ -131,12 +129,11 @@ function Get-PersonState([string]$Folder) {
 function Get-StayProblem($Process, [string]$Exe, [datetime]$Since, [string]$Runtime, [string]$Beside) {
     if ($Process.HasExited) { return 'it ended within 6 s (exit code 0x{0:X})' -f $Process.ExitCode }
     if (Test-CrashedSince $Exe $Since) { return "it crashed (Windows' Application log)" }
-    $loaded = ''
     try {
         $Process.Refresh()
         $loaded = [string]@($Process.Modules | Where-Object { $_.ModuleName -eq $Runtime } | ForEach-Object { $_.FileName })[0]
     }
-    catch { }   # not readable is not loaded
+    catch { $loaded = '' }   # not readable is not loaded
     if (-not $loaded) { return ".NET did not start in it ($Runtime is not loaded)" }
     if ($Beside -and [IO.Path]::GetDirectoryName($loaded) -ne [IO.Path]::GetFullPath($Beside).TrimEnd('\', '/')) {
         return "it is not on the .NET beside it ($loaded)"

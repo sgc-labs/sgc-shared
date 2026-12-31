@@ -1077,9 +1077,9 @@ try {
         }
 
         # the lines a step said, one pattern each and no other line
-        $saidIs = { param([string[]]$Want, [string]$Text)
-            $off = @(for ($i = 0; $i -lt $Want.Count; $i++) { if ([string]$said[$i] -cnotmatch $Want[$i]) { $i } })
-            Assert ($said.Count -eq $Want.Count -and -not $off.Count) "$Text ($($said -join ' | '))"
+        $saidIs = { param([string[]]$Want, [string]$Text, [object[]]$Lines = $said)
+            $off = @(for ($i = 0; $i -lt $Want.Count; $i++) { if ([string]$Lines[$i] -cnotmatch $Want[$i]) { $i } })
+            Assert ($Lines.Count -eq $Want.Count -and -not $off.Count) "$Text ($($Lines -join ' | '))"
         }
         $needsPublish = { (Get-RepoNeeds $d).NeedPublish }
 
@@ -1327,8 +1327,7 @@ public static class StandInTaskbar {
         $notRun = { param([string]$Why, [string]$Text)
             & $mode 'stay'
             $script:NotRun = ''
-            $said = @(Test-AppStaysUp 'Stand.App' $exe @() 'clr.dll' '' $folder)
-            & $saidIs "^SKIP  smoke Stand\.App: not run: $Why" $Text
+            & $saidIs "^SKIP  smoke Stand\.App: not run: $Why" $Text @(Test-AppStaysUp 'Stand.App' $exe @() 'clr.dll' '' $folder)
             Assert ($script:NotRun -match "^$Why") 'and the check is told, so it writes no stamp'
             Assert (-not @(& $startedLines).Count) 'and nothing was started'
         }
@@ -1376,11 +1375,11 @@ public static class StandInTaskbar {
             function Get-KeptFolders { [void]$looks.Add(1); "$($looks.Count)" }
             $changed = '^FAIL  smoke Stand\.App: the person''s folders changed in the registry'
             & $mode 'stay'
-            $said = @(Test-AppStaysUp 'Stand.App' $exe @() 'clr.dll' '' $folder)
-            & $saidIs ($stays + $kept + $asWere + $changed) 'a changed record is a FAIL after a start'
+            $lines = @(Test-AppStaysUp 'Stand.App' $exe @() 'clr.dll' '' $folder)
+            & $saidIs ($stays + $kept + $asWere + $changed) 'a changed record is a FAIL after a start' $lines
             function Read-StartPlace([string]$Data) { }
-            $said = @(Test-AppStaysUp 'Stand.App' $exe @() 'clr.dll' '' $folder)
-            & $saidIs '^SKIP  smoke Stand\.App: not run: ', $changed 'and where only Windows was asked'
+            $lines = @(Test-AppStaysUp 'Stand.App' $exe @() 'clr.dll' '' $folder)
+            & $saidIs '^SKIP  smoke Stand\.App: not run: ', $changed 'and where only Windows was asked' $lines
         }
         $script:NotRun = ''
 
