@@ -18,7 +18,6 @@ using System.Windows.Data;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Shell;
-using System.Windows.Threading;
 
 namespace Sgc.Shell.Design;
 
@@ -162,7 +161,7 @@ public sealed class WindowBar : Grid
         window.Activated += (_, _) => Lit();
         window.Deactivated += (_, _) => Lit();
         window.StateChanged += (_, _) => Fit();
-        window.IsVisibleChanged += (_, _) => _ = Dispatcher.InvokeAsync(Look, DispatcherPriority.Loaded);
+        window.IsVisibleChanged += (_, _) => InvalidateArrange();   // the bar looks again before the window is drawn
         window.DpiChanged += (_, _) => Fit();
         _ = SetBinding(EdgeProperty, new Binding(nameof(Control.BorderThickness)) { Source = window });   // high contrast has a wider one
         Lit();
