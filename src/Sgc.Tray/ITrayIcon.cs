@@ -30,7 +30,7 @@ public interface ITrayIcon : IDisposable
 
     /// <summary>
     /// Makes the menu, each time it opens. Give the menu and each entry its <c>Brand.Style</c> as a resource reference, call
-    /// <see cref="BrandWindow.Prepare"/>, and name the menu for a screen reader.
+    /// <see cref="BrandWindow.Prepare"/>, and name the menu for a screen reader. When it fails the last menu opens.
     /// </summary>
     Func<ContextMenu>? MakeMenu { get; set; }
 

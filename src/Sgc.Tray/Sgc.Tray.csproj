@@ -18,6 +18,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="PuddleJumper.App.Tests" />
     <InternalsVisibleTo Include="Sgc.Shell.Tests" />
   </ItemGroup>
 

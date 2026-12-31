@@ -499,6 +499,27 @@ public sealed class ShellTrayIconTests
         Assert.Null(icon.Taskbar.Icon);
     });
 
+    [Fact]
+    [Trait("Tier", "Window")]
+    public void TheLastMenuOpensWhenNoneCanBeMade() => Sta.Run(static () =>
+    {
+        Sta.UseDispatcherContext();
+        List<string> log = [];
+        using ShellTrayIcon icon = new(App, (what, _) => log.Add(what));
+        ContextMenu last = Menu();
+        icon.MakeMenu = () => last;
+        OpenMenu(icon, byKey: false);
+        last.IsOpen = false;
+        icon.MakeMenu = static () => throw new InvalidOperationException("no menu");
+        try
+        {
+            OpenMenu(icon, byKey: false);
+            Assert.True(last.IsOpen);
+            Assert.Equal(["making the menu"], log);
+        }
+        finally { last.IsOpen = false; }
+    });
+
     /// <summary>What the icon asks the app for can be what closes the app.</summary>
     [Fact]
     [Trait("Tier", "Window")]

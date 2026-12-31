@@ -38,6 +38,7 @@ public sealed class ShellTrayIcon : ITrayIcon
     private readonly TrayIconKeeper _keeper;
     private readonly MenuLook _look;
     private Func<FrameworkElement?>? _makeCard;
+    private ContextMenu? _last;
     private string _tip;
     private bool _noticed;
     private bool _gone;
@@ -76,11 +77,11 @@ public sealed class ShellTrayIcon : ITrayIcon
             HideCard();
             // off the menu (Microsoft Learn, NOTIFYICONDATA)
             if (_noticed && EmptyTakesNoticesOff) { _noticed = !Send(string.Empty, string.Empty, sound: false); }
-            ContextMenu? menu = null;
+            ContextMenu? menu = _last;   // when none can be made: it still has the way to close the app
             bool made = Try("making the menu", () => menu = MakeMenu?.Invoke());
-            e.Handled = !made || Gone;   // making it can close the app
+            e.Handled = Gone || (!made && menu is null);   // making it can close the app
             if (e.Handled) { return; }
-            _icon.ContextMenu = menu;
+            (_icon.ContextMenu, _last) = (menu, menu);
             if (menu is null) { return; }
             menu.PreviewKeyDown -= MenuKey;   // it can be the last one again
             menu.PreviewKeyDown += MenuKey;
