@@ -30,23 +30,23 @@
 #    tests\Test-Chappaai.ps1 where a repository still has it; a full run needs -Ps wherever git tracks a PowerShell file, which is every repository of the family;
 # 2b. the code checkers (tools\checkers) on what is not on origin/main yet, when every other step has ended: golangci-lint, zizmor,
 #    PSScriptAnalyzer and InspectCode, each only where a file it reads changed (-Quick leaves them out). Get-CodeCheckers.ps1 there downloads them;
-# 3. smoke-runs each WPF app that has an exe, on the SDK's own runtime: it must stay up for 6 seconds with .NET started in it, then it is stopped
-#    (-NoSmoke skips this; a second copy of Puddle Jumper must exit by itself);
+# 3. starts the app that tests\Sgc-CheckApp.json names (the steps are in tests\Sgc-CheckApp.ps1), on the SDK's own runtime: MALP with
+#    a person's folders of its own, Puddle Jumper on the person's settings. It must stay up for 6 seconds with .NET started in it, and a second copy must exit by itself (-NoSmoke
+#    skips this). None is started while the person has a copy open, or where MALP's copy would use the person's own files: the step
+#    says it was not run, no pass stamp is written and the exit code is 1. An app that is never started here (Chappa'ai) says why
+#    on every run, and in the stamp;
 # 4. -Push pushes main, then checks that every pushed commit is Verified on GitHub, clears away finished worktrees and puts any open issue missing from the
 #    roadmap board on it (tools\Add-IssuesToBoard.ps1; neither can fail the push);
-# 5. -Publish publishes Puddle Jumper as an installer will take it (docs\packaging-puddle-jumper.md) into
-#    .publish-check\ (git ignores it), checks the layout, runs the published app for 6 seconds and the
-#    published helper with a made-up DOTNET_ROOT, then deletes the folder. It needs snowflake\sgc-snowflake.exe
-#    (snowflake\build.ps1 makes it); PublishLayoutTests runs the same publish with stand-ins in every test run.
-# 5b. -Pack does what -Publish does, then builds Puddle Jumper's setup program from the result with WiX (tools\PjPack,
-#    docs\packaging-puddle-jumper.md) into .pack-check\ (git ignores it), reads it back with WiX's own tool and checks the setup window, the MSI's
-#    tables and what the setup program registers: where it installs, what it runs, what it changes. It installs nothing. It needs
-#    WiX's packages in this PC's NuGet cache (restored with the projects) and snowflake\sgc-snowflake.exe.
+# 5. -Publish publishes the app as an installer will take it into .publish-check\ (git ignores it), checks that the files it must
+#    hold are there, runs the published app for 6 seconds and each published helper with a made-up DOTNET_ROOT, then deletes the
+#    folder. The prebuilt programs it needs are built when missing.
+# 5b. -Pack publishes again into .pack-check\ (git ignores it) and runs the app's pack tool, which builds the setup program with
+#    WiX and reads it back: where it installs, what it runs, what it changes. It installs nothing. It needs WiX's packages in this
+#    PC's NuGet cache (restored with the projects).
 # 6. the push gate: when every step passed with -Ps and -Publish (and without -Quick or -NoSmoke), on a tree with no uncommitted or untracked
 #    changes at the start and the end and the same HEAD throughout, a pass stamp is written to <git common dir>\sgc-check\passed\<full commit id>;
-#    .githooks\pre-push refuses a push to main whose tip has none (docs-only pushes marked [skip ci] excepted). -Publish builds sgc-launcher.exe (src\Sgc.Launcher, here or in lib\sgc-shared) and
-#    snowflake\sgc-snowflake.exe itself when they are missing. A run that does smoke runs takes a machine-wide lock (the second waits and says which worktree
-#    holds it); the helpers are in tests\Sgc-CheckGate.ps1, their tests in tests\Test-PushGate.ps1.
+#    .githooks\pre-push refuses a push to main whose tip has none (docs-only pushes marked [skip ci] excepted).
+#    A run that does smoke runs takes a machine-wide lock (the second waits and says which worktree holds it); the helpers are in tests\Sgc-CheckGate.ps1, their tests in tests\Test-PushGate.ps1.
 #    The library's run also takes the tests of its review tools (tools\claude), on the Python those tools use: with no Python that step fails.
 #    A script test is left out, and named, when nothing it covers has changed since it last passed (an app: the library's own; the library: its audit tests); -All runs every one.
 # Prints one line per step (PASS, FAIL, or SKIP for a step whose app is not in this repository), then a TIME line (how long each part of the run took), and a
@@ -134,7 +134,7 @@ if (-not $Visible) {
     try { & $powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Run-Hidden.ps1') $powershell -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath -Visible -Inner @($PSBoundParameters.Keys | Where-Object { $PSBoundParameters[$_] -and $_ -notin 'Push', 'Inner', 'Step', 'StepDir', 'Repo' } | ForEach-Object { "-$_" }) -Repo $repo }
     catch { Write-Host "FAIL  the check could not be started: $($_.Exception.Message)"; $global:LASTEXITCODE = 1 }
     $fail = $LASTEXITCODE
-    if ($Push) { Set-Location -LiteralPath $repo; if ($fail) { Say $false 'not pushed: something above failed' } else { Push-Main } }   # in view: git may ask to sign in
+    if ($Push) { Set-Location -LiteralPath $repo; if ($fail) { Say $false 'not pushed: the check above did not pass' } else { Push-Main } }   # in view: git may ask to sign in
     exit $fail
 }
 $env:SGC_VISIBLE_TESTS = '1'   # the tests stay on the desktop this script is on, in view or not
@@ -142,13 +142,19 @@ Set-Location -LiteralPath $repo
 [Environment]::CurrentDirectory = $repo   # Windows PowerShell's Set-Location leaves the process's own folder, which .NET reads relative paths from, where the run was started
 . (Join-Path $PSScriptRoot 'Sgc-CheckGate.ps1')
 . (Join-Path $PSScriptRoot 'Sgc-CheckSteps.ps1')
+. (Join-Path $PSScriptRoot 'Sgc-CheckApp.ps1')
 # a missing or broken helper file would leave the steps undefined, and each would fail as an unknown command: one FAIL that names the file instead
-foreach ($f in 'Get-CheckCommon', 'Invoke-CheckLanes') { if (-not (Get-Command $f -ErrorAction SilentlyContinue)) { Write-Host "FAIL  the check's helpers did not load (tests\Sgc-CheckGate.ps1, tests\Sgc-CheckSteps.ps1): $f is missing"; exit 1 } }
+foreach ($f in 'Get-CheckCommon', 'Invoke-CheckLanes', 'Test-BuiltApp') {
+    if (Get-Command $f -ErrorAction SilentlyContinue) { continue }
+    Write-Host "FAIL  the check's helpers did not load (tests\Sgc-CheckGate.ps1, Sgc-CheckSteps.ps1, Sgc-CheckApp.ps1): $f is missing"
+    exit 1
+}
 if (Test-InPlace $repo $PSScriptRoot) { $why = Get-LibraryProblem $repo; if ($why) { Write-Host "FAIL  the shared library: $why"; exit 1 } }
 $startedAt = Get-Date
 $common = Get-CheckCommon $repo
 $needs = Get-RepoNeeds $repo   # which app steps this repository has; the pass stamp at the end is told the same
-# one full check at a time on this PC: two at once made the smoke run fail (Puddle Jumper allows one copy per account); a run without smoke runs does not need it
+# one full check at a time on this PC: two at once made the smoke run fail (an app allows one copy per account);
+# a run without smoke runs does not need it
 $lock = $null
 if (-not $NoSmoke) {
     # SGC_CHECK_LOCK_NAME: only tests\Test-PushGate.ps1 sets it, to run this script on a stand-in repository while the real check holds the machine-wide lock;
@@ -195,6 +201,9 @@ else {
     $synced = ($LASTEXITCODE -eq 0)
     Add-Slot (Say $synced ("the shared files are the library's copies (tools\Sync-Shared.ps1)" + $(if (-not $synced) { ': ' + (($so | Where-Object { $_.Trim() } | Select-Object -Last 3) -join ' | ') })))
 }
+# the app that is started, published and packed below
+$appRead = Read-CheckApp $repo
+if ($appRead.Problem) { Add-Slot (Say $false "tests\Sgc-CheckApp.json says what is started and packed: $($appRead.Problem)") }
 # the personal-data check's generic rules over every tracked file run beside the tests (the step pd)
 $pdUnit = $null
 if (-not (Get-PersonalDataScript $repo)) { Add-Slot (Skip 'the personal-data check: no tools\Test-PersonalData.ps1 in this repository') }
@@ -407,77 +416,20 @@ if ($FullLog) {
     }
 }
 
-# 3. smoke runs
-if (-not $NoSmoke) {
-    foreach ($app in 'PuddleJumper.App') {
-        if (-not (Test-Path -LiteralPath (Join-Path $repo "src\$app"))) { continue }   # another repository's app
-        $exe = Join-Path $repo "src\$app\bin\Release\net11.0-windows\$app.exe"   # the build step 1 made and tested
-        if (-not (Test-Path -LiteralPath $exe)) { Say $false "smoke $app`: no exe at $exe (build first)"; continue }
-        # the runtime of the SDK that built it: a user-level SDK's is not where the program looks on its own, and without it the program only
-        # shows Windows' "install .NET" box, which stays up as long as a running app would
-        $savedRoot = $env:DOTNET_ROOT
-        $env:DOTNET_ROOT = Split-Path -Parent $dotnet
-        try {
-            Test-AppStaysUp $app $exe
-        }
-        finally { $env:DOTNET_ROOT = $savedRoot }
-    }
+# 3. start the app, publish it for an installer and run that, then build the setup program and read it back
+$script:NotRun = ''   # set by a step that did not start the app where it must not be: the person has it open, or it would use their files
+if ($appRead.App) {
+    if (-not $NoSmoke -or $appRead.App.notStartedHere) { Test-BuiltApp $appRead.App $repo $dotnet }
+    if ($Publish -or $Pack) { Initialize-Prebuilt $appRead.App $repo $windowsPs }
+    if ($Publish) { Test-PublishedApp $appRead.App $repo $dotnet }
+    if ($Pack) { Test-PackedApp $appRead.App $repo $dotnet }
+    if ($appRead.App.notStartedHere) { $counts += "`nnot started here: $($appRead.App.app): $($appRead.App.notStartedHere)" }
+    if ($script:NotRun) { $noStamp = $script:NotRun }
 }
-
-# 3b. publish for an installer and run what was published
-if (($Publish -or $Pack) -and -not $needs.NeedPublish) { Skip 'publish and pack: Puddle Jumper is not in this repository'; $Publish = $false; $Pack = $false }
-if ($Publish) {
-    # the two prebuilt programs the publish takes in are not tracked: build them when missing (each build script checks its pinned SHA256SUMS), so a fresh worktree passes.
-    # Each is looked for in the repository and in its lib\sgc-shared copy (the root Directory.Build.props calls SgcRoot): in an app repository the launcher is in the library.
-    # The Snowflake proxy is built first: the launcher's build then reuses its Go download.
-    $prebuilt = @(foreach ($p in @(@('snowflake', 'sgc-snowflake.exe'), @('src\Sgc.Launcher', 'sgc-launcher.exe'))) {
-        $dir = @($p[0], ('lib\sgc-shared\' + $p[0])) | Where-Object { Test-Path -LiteralPath (Join-Path $repo ($_ + '\build.ps1')) } | Select-Object -First 1
-        if ($dir -and -not (Test-Path -LiteralPath (Join-Path $repo ($dir + '\' + $p[1])))) { , @($dir, $p[1]) }
-    })
-    foreach ($b in $prebuilt) {
-        $bo = @(Invoke-Program $windowsPs @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $repo ($b[0] + '\build.ps1'))))
-        $made = ($LASTEXITCODE -eq 0) -and (Test-Path -LiteralPath (Join-Path $repo ($b[0] + '\' + $b[1])))
-        Say $made ("built $($b[0])\$($b[1]) (it was missing)" + $(if (-not $made) { ': ' + (($bo | Select-Object -Last 3) -join ' | ') }))
-    }
-    $tmp = Join-Path $repo '.publish-check'
-    if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Recurse -Force }
-    $pub = @(Invoke-Program $dotnet @('publish', (Join-Path $repo 'src\PuddleJumper.App'), '-c', 'Release', '-p:ReleasePublish=true', '-p:UseArtifactsOutput=true', "-p:ArtifactsPath=$tmp\artifacts", '-o', "$tmp\out", '--nologo', '--disable-build-servers', '-v:minimal'))
-    $built = ($LASTEXITCODE -eq 0)
-    Say $built ('publish: ' + $(if ($built) { 'made' } else { ($pub | Where-Object { $_ -match " error |$NotStarted" } | Select-Object -First 1) }))
-    if ($built) {
-        $out = Join-Path $tmp 'out'
-        $want = 'PuddleJumper.App.exe', 'PuddleJumper.Elevated.exe', 'PuddleJumper.Elevated.Helper.exe', 'LICENSE', 'THIRD-PARTY-NOTICES.md', 'snowflake\sgc-snowflake.exe', 'snowflake\THIRD-PARTY-NOTICES.txt', 'snowflake\LICENSE-snowflake.txt'
-        $missing = @($want | Where-Object { -not (Test-Path -LiteralPath (Join-Path $out $_)) })
-        Say (-not $missing.Count) "publish layout: $(if ($missing.Count) { 'missing ' + ($missing -join ', ') } else { 'the app, its helper, the proxy program and the licences are there' })"
-        $size = [math]::Round(((Get-ChildItem -LiteralPath $out -Recurse -File | Measure-Object Length -Sum).Sum) / 1MB)
-        Say $true "publish size: $size MB on disk"
-        $exe = Join-Path $out 'PuddleJumper.App.exe'
-        if (Test-Path -LiteralPath $exe) { Test-PublishedAppStaysUp $exe $out }
-        foreach ($helper in @('PuddleJumper.Elevated.Helper.exe', 'PuddleJumper.Elevated.exe' | ForEach-Object { Join-Path $out $_ } | Where-Object { Test-Path -LiteralPath $_ })) {
-            Test-PublishedHelperRefuses $helper (Join-Path $tmp 'no-dotnet-here')
-        }
-    }
-    if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
-}
-
-# 3c. build the setup program and read it back (never installs it)
-if ($Pack) {
-    $tmp = Join-Path $repo '.pack-check'
-    if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Recurse -Force }
-    $pub = @(Invoke-Program $dotnet @('publish', (Join-Path $repo 'src\PuddleJumper.App'), '-c', 'Release', '-p:ReleasePublish=true', '-p:UseArtifactsOutput=true', "-p:ArtifactsPath=$tmp\artifacts", '-o', "$tmp\publish", '--nologo', '--disable-build-servers', '-v:minimal'))
-    $built = ($LASTEXITCODE -eq 0)
-    Say $built ('publish for the installer: ' + $(if ($built) { 'made' } else { ($pub | Where-Object { $_ -match " error |$NotStarted" } | Select-Object -First 1) }))
-    if ($built) {
-        $run = @(Invoke-Program $dotnet @('run', '-c', 'Release', '--project', (Join-Path $repo 'tools\PjPack'), '--', 'pack', '--publish', "$tmp\publish", '--out', "$tmp\releases", '--work', "$tmp\work"))
-        $packed = ($LASTEXITCODE -eq 0)
-        Say $packed ('pack and read back: ' + $(if ($packed) { ($run | Where-Object { $_ -match 'The release is as the design needs' } | Select-Object -First 1) } else { (($run | Where-Object { $_ -match "^(Problem|Not packed)| error |$NotStarted" } | Select-Object -First 3) -join ' | ') }))
-        $out = @(Get-ChildItem -LiteralPath (Join-Path $tmp 'releases') -File -ErrorAction SilentlyContinue)
-        if ($packed) {
-            $setup = $out | Where-Object { $_.Name -like 'PuddleJumperSetup-*.exe' } | Select-Object -First 1   # the version is in the name
-            Say ($out.Count -eq 1 -and $setup) ('installer: ' + $(if ($setup) { "$($setup.Name), $([math]::Round($setup.Length / 1MB, 1)) MB, the only file in the release folder" } else { 'no setup program' }))
-        }
-    }
-    if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
+elseif (($Publish -or $Pack) -and -not $appRead.Problem) {
+    Skip 'publish and pack: no app in this repository'
+    $Publish = $false
+    $Pack = $false
 }
 
 if ($clock.Elapsed.TotalSeconds -ge 1) { $times.Add("smoke runs, publish and pack $(Format-Seconds $clock.Elapsed.TotalSeconds)") }
@@ -497,8 +449,14 @@ $total = Format-Seconds ((Get-Date) - $startedAt).TotalSeconds
 if ($stamp) { Write-Host "STAMP  pass stamp written: $stamp" } else { Write-Host "NOTE  no pass stamp written: $script:StampRefusal" }
 Exit-CheckLock $lock $common
 # the last line: never PASS or FAIL, so it is not counted as one of them
-'DONE  ' + ((@($(if ($fail) { 'fail' } else { 'pass' }), "$testsRun tests", "$testsFailed failed") + @(if ($fail) { "$fail FAIL line(s)" }) + @($total, "logs: $logDir")) -join ' | ')
+$outcome = if ($fail) { 'fail' } elseif ($script:NotRun) { 'not finished' } else { 'pass' }
+'DONE  ' + ((@($outcome, "$testsRun tests", "$testsFailed failed") + @(if ($fail) { "$fail FAIL line(s)" }) + @($total, "logs: $logDir")) -join ' | ')
 
 # 4. push and verify
-if ($Push) { if ($fail) { Say $false 'not pushed: something above failed' } else { Push-Main } }
+if ($Push) {
+    if ($fail) { Say $false 'not pushed: something above failed' }
+    elseif ($script:NotRun) { Say $false "not pushed: $script:NotRun" }
+    else { Push-Main }
+}
+if (-not $fail -and $script:NotRun) { exit 1 }
 exit $fail

@@ -222,11 +222,11 @@ try {
         $f = Save-PassStamp $common (& $sw $case.Sw) $case.Fail $case.Start $case.End $started ''
         Assert (-not $f -and $script:StampRefusal -and -not (Test-Path -LiteralPath (Join-Path $common ('sgc-check\passed\' + ('a' * 40))))) "no stamp is written: $($case.Name) ($script:StampRefusal)"
     }
-    # A repository with no PowerShell file needs no -Ps, one with no Puddle Jumper no -Publish; one that has them still needs them
+    # A repository with no PowerShell file needs no -Ps, one with no app no -Publish; one that has them still needs them
     foreach ($case in @(
         @{ Name = 'a repository with neither'; Sw = @{ Ps = $false; Publish = $false; NeedPs = $false; NeedPublish = $false } },
-        @{ Name = 'the library, MALP and Chappa''ai (-Ps only)'; Sw = @{ Ps = $true; Publish = $false; NeedPs = $true; NeedPublish = $false } },
-        @{ Name = 'a repository with Puddle Jumper and no PowerShell (-Publish only)'; Sw = @{ Ps = $false; Publish = $true; NeedPs = $false; NeedPublish = $true } })) {
+        @{ Name = 'the library (-Ps only)'; Sw = @{ Ps = $true; Publish = $false; NeedPs = $true; NeedPublish = $false } },
+        @{ Name = 'a repository with an app and no PowerShell (-Publish only)'; Sw = @{ Ps = $false; Publish = $true; NeedPs = $false; NeedPublish = $true } })) {
         $script:StampRefusal = ''
         $f = Save-PassStamp $common (& $sw $case.Sw) 0 $clean $clean $started ''
         Assert ($f -and (Test-Path -LiteralPath $f)) "a stamp is written where a switch has nothing to run: $($case.Name) ($script:StampRefusal)"
@@ -234,8 +234,8 @@ try {
     }
     foreach ($case in @(
         @{ Name = 'the library without -Ps'; Sw = @{ Ps = $false; Publish = $false; NeedPs = $true; NeedPublish = $false } },
-        @{ Name = 'Puddle Jumper without -Ps'; Sw = @{ Ps = $false; Publish = $true; NeedPs = $true; NeedPublish = $true } },
-        @{ Name = 'Puddle Jumper without -Publish'; Sw = @{ Ps = $true; Publish = $false; NeedPs = $true; NeedPublish = $true } })) {
+        @{ Name = 'an app without -Ps'; Sw = @{ Ps = $false; Publish = $true; NeedPs = $true; NeedPublish = $true } },
+        @{ Name = 'an app without -Publish'; Sw = @{ Ps = $true; Publish = $false; NeedPs = $true; NeedPublish = $true } })) {
         $script:StampRefusal = ''
         $f = Save-PassStamp $common (& $sw $case.Sw) 0 $clean $clean $started ''
         Assert (-not $f -and $script:StampRefusal -match '^not run with') "no stamp is written: $($case.Name) ($script:StampRefusal)"
@@ -244,7 +244,7 @@ try {
     Assert (-not $f -and -not (Test-Path -LiteralPath $file)) 'a full run that fails on a commit takes back an earlier stamp of that commit'
     }
 
-    # A copy of the program already up makes the smoke run's own copy exit by itself (sgc-labs/PuddleJumper#197): the helpers find it and the failure line names it
+    # While a copy of the program is up the check starts none (sgc-labs/PuddleJumper#197): the helpers find it, and the line names it
     if (Enter-Section 'Copies already running (sgc-labs/PuddleJumper#197)') {
     $other = Start-Process -FilePath (Join-Path ([Environment]::SystemDirectory) 'ping.exe') -ArgumentList '-n', '30', '127.0.0.1' -PassThru -WindowStyle Hidden
     try {
@@ -252,9 +252,11 @@ try {
         Assert (@($found | Where-Object { $_.Id -eq $other.Id }).Count -eq 1) 'a copy running in this sign-in session is found by its process name'
         Assert (@(Get-OtherCopiesRunning 'ping' @($other.Id) | Where-Object { $_.Id -eq $other.Id }).Count -eq 0) 'the copy the run started itself is left out'
         Assert (@(Get-OtherCopiesRunning 'no-such-program-here').Count -eq 0) 'no copy is found when none is running'
-        $note = Get-OtherCopiesNote 'PuddleJumper.App' @($found | Where-Object { $_.Id -eq $other.Id })
-        Assert ($note -match "pid $($other.Id)" -and $note -match 'exits by itself' -and $note -match 'run the check again') 'the failure line names the other copy and says what to do'
-        Assert ((Get-OtherCopiesNote 'PuddleJumper.App' @()) -eq '') 'with no other copy the failure line is left as it was'
+        $note = Get-OpenCopiesText 'MALP.App' @($found | Where-Object { $_.Id -eq $other.Id })
+        $right = $note -match "^MALP is open \(pid $($other.Id)\b.*\)\. Close it from its icon by the clock, then run the check again$"
+        Assert $right "the line names the open copy and says what to do ($note)"
+        $none = Get-OtherCopiesRunning 'no-such-program-here'
+        Assert ((Get-OpenCopiesText 'MALP.App' $none) -eq '') 'and there is no such line when none is open'
     }
     finally { try { $other.Kill() } catch { } }
     }
@@ -264,7 +266,7 @@ try {
     if (Enter-Section 'check.ps1 on a stand-in repository with neither Chappa''ai nor Puddle Jumper') {
     $stand = Join-Path $tmp 'stand-in o''check'   # an apostrophe in the path of the checkout is only a letter
     New-Item -ItemType Directory -Force -Path (Join-Path $stand 'tests'), (Join-Path $stand 'T') | Out-Null
-    foreach ($f in 'check.ps1', 'Sgc-CheckGate.ps1', 'Sgc-CheckSteps.ps1', 'Run-Hidden.ps1') { Copy-Item -LiteralPath (Join-Path $PSScriptRoot $f) -Destination (Join-Path $stand "tests\$f") }
+    foreach ($f in 'check.ps1', 'Sgc-CheckGate.ps1', 'Sgc-CheckSteps.ps1', 'Sgc-CheckApp.ps1', 'Run-Hidden.ps1') { Copy-Item -LiteralPath (Join-Path $PSScriptRoot $f) -Destination (Join-Path $stand "tests\$f") }
     # the test tools' versions follow a test project of this repository (the library's Sgc.Core.Tests, or an app's own), so a Dependabot bump reaches this stand-in too;
     # a repository with no such project gets the versions the library used when this was written
     $coreProj = ''
@@ -293,7 +295,7 @@ try {
     $standHead = @(Invoke-G $stand @('rev-parse', 'HEAD'))[0].Trim()
     # -Ps is needed where git tracks a PowerShell file: the stand-in tracks its check scripts; a folder with only an untracked one tracks none
     $needs = Get-RepoNeeds $stand
-    Assert ($needs.NeedPs -and -not $needs.NeedPublish) 'a repository that tracks a PowerShell file needs -Ps, and one without Puddle Jumper no -Publish'
+    Assert ($needs.NeedPs -and -not $needs.NeedPublish) 'a repository that tracks a PowerShell file needs -Ps, and one without an app no -Publish'
     $bare = Join-Path $tmp 'no-powershell'
     New-Item -ItemType Directory -Force -Path $bare | Out-Null
     [void](Invoke-G $bare @('init', '-q', '-b', 'main'))
@@ -321,7 +323,7 @@ try {
     try { $r = & $runCheck } finally { $env:DOTNET_CLI_UI_LANGUAGE = $savedLang }
     Assert ($r.Code -eq 0) "-Ps -Publish in a repository with neither app exits 0, though dotnet was set to German (it exited $($r.Code))"
     Assert (@($r.Out | Where-Object { $_ -match '^PASS  PowerShell files parse in Windows PowerShell 5\.1: [1-9]\d* files, 0 errors' }).Count -eq 1) '-Ps parses the PowerShell files git tracks'
-    Assert (@($r.Out | Where-Object { $_ -match 'Test-Chappaai' }).Count -eq 0 -and @($r.Out | Where-Object { $_ -match '^SKIP  publish and pack: Puddle Jumper is not in this repository' }).Count -eq 1) 'the PowerShell app''s tests are not looked for where they are not, and Puddle Jumper''s step says SKIP'
+    Assert (@($r.Out | Where-Object { $_ -match 'Test-Chappaai' }).Count -eq 0 -and @($r.Out | Where-Object { $_ -match '^SKIP  publish and pack: no app in this repository' }).Count -eq 1) 'the PowerShell app''s tests are not looked for where they are not, and publish and pack say SKIP'
     Assert (@($r.Out | Where-Object { $_ -match '^SKIP  the shared files: no tools\\Sync-Shared\.ps1' }).Count -eq 1 -and @($r.Out | Where-Object { $_ -match '^SKIP  the personal-data check: no tools\\Test-PersonalData\.ps1' }).Count -eq 1) 'and so do the shared-files and personal-data steps when their scripts are not there'
     Assert (@($r.Out | Where-Object { $_ -match '^SKIP  the code checkers: no tools\\checkers' }).Count -eq 1) 'and the code checkers'
     Assert (@($r.Out | Where-Object { $_ -match '^PASS  Release build with warnings as errors' }).Count -eq 1) 'the Release build with warnings as errors runs and passes'
@@ -343,6 +345,74 @@ try {
         if ($all) { Assert ($r.Code -eq 0 -and -not $said -and $ran -eq 1 -and $stampText -notmatch 'left out' -and $stampText -match '(?m)^AuditSignOff\.Tests\.ps1: 1 passed, 0 failed') "with -All every script test runs, and the stamp counts it (it exited $($r.Code))" }
         else { Assert ($r.Code -eq 0 -and $said -eq 1 -and -not $ran -and $other -eq 1 -and $stampText -match "(?m)^left out: AuditSignOff\.Tests\.ps1, nothing it covers changed since $standHead" -and $stampText -notmatch '(?m)^AuditSignOff') "a commit that changes only a page leaves the audit tests out, and the run and its stamp say so (it exited $($r.Code))" }
         if ($r.Code -ne 0) { $r.Out | Select-Object -First 25 | ForEach-Object { Write-Host "      $_" } }
+    }
+    # An app of its own, open meanwhile: no FAIL, but no stamp either and an exit code that is not a pass. One that is never started here
+    # passes, and its stamp says that it was not started
+    $why = 'it would read the relay of this PC'
+    foreach ($name in 'Open.App', 'Chappaai.App') {
+        New-Item -ItemType Directory -Force -Path (Join-Path $stand 'tools\OpenPack') | Out-Null
+        [IO.File]::WriteAllText((Join-Path $stand 'tools\OpenPack\OpenPack.csproj'), '<Project />')
+        $dir = Join-Path $stand "src\$name"
+        New-Item -ItemType Directory -Force -Path $dir | Out-Null
+        $project = '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net11.0</TargetFramework>' +
+            '<OutputType>Exe</OutputType></PropertyGroup></Project>'
+        [IO.File]::WriteAllText((Join-Path $dir "$name.csproj"), $project)
+        [IO.File]::WriteAllText((Join-Path $dir 'Program.cs'), 'return 0;')
+        $list = [ordered]@{
+            app = $name; runtime = 'coreclr.dll'; layout = @("$name.exe"); helpers = @(); prebuilt = @()
+            pack = 'tools/OpenPack'; setup = 'OpenSetup-*.exe'
+        }
+        if ($name -eq 'Chappaai.App') { $list.notStartedHere = $why } else { $list.dataFolder = 'SGC Check/Open' }
+        [IO.File]::WriteAllText((Join-Path $stand 'tests\Sgc-CheckApp.json'), (ConvertTo-Json $list))
+        [void](Invoke-G $stand @('add', '-A')); [void](Invoke-G $stand @('commit', '-q', '-m', $name))
+        $head = @(Invoke-G $stand @('rev-parse', 'HEAD'))[0].Trim()
+        $stamp = Join-Path $stand ".git\sgc-check\passed\$head"
+        $sleeper = Join-Path $tmp "sleeper\$name.exe"
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $sleeper) | Out-Null
+        $code = 'static class S { static void Main() { System.Threading.Thread.Sleep(1200000); } }'
+        Add-Type -TypeDefinition $code.Replace(' S ', " S$($name.Length) ") -OutputAssembly $sleeper -OutputType WindowsApplication
+        $built = Join-Path $dir 'bin\Release\net11.0-windows'
+        New-Item -ItemType Directory -Force -Path $built | Out-Null
+        Copy-Item -LiteralPath $sleeper -Destination $built
+        [IO.File]::AppendAllText((Join-Path $stand '.git\info\exclude'), "`nbin/`nobj/`n.publish-check/`n")
+        $open = [Diagnostics.Process]::Start($sleeper)
+        try {
+            $r = & $runCheck
+            if ($name -eq 'Chappaai.App') { $short = & $runCheck '-Visible', '-NoSmoke' }
+            else {
+                $inView = & $runCheck '-Visible', '-Ps', '-Publish', '-Push'
+                $asUsual = & $runCheck '-Ps', '-Publish', '-Push'   # on a desktop of its own, as a person starts it
+            }
+        }
+        finally { if (-not $open.HasExited) { $open.Kill(); $null = $open.WaitForExit(10000) } }
+        $fails = @($r.Out | Where-Object { $_ -match '^FAIL' })
+        $last = [string](@($r.Out | Where-Object { $_ -match '^DONE  ' }) | Select-Object -First 1)
+        if ($name -eq 'Open.App') {
+            $words = "not run: Open is open \(pid $($open.Id)\b.*\)\. Close it from its icon by the clock, then run the check again$"
+            $said = @($r.Out | Where-Object { $_ -match "^SKIP  smoke (published )?Open\.App.*: $words" })
+            $note = @($r.Out | Where-Object { $_ -match '^NOTE  no pass stamp written: Open is open' })
+            Assert ($said.Count -eq 2 -and -not $fails.Count) "an app that is open is not run, which is no FAIL ($($fails -join ' | '))"
+            Assert ($r.Code -eq 1 -and $last -match '^DONE  not finished ') "and the run does not pass (it exited $($r.Code), $last)"
+            Assert ($note.Count -eq 1 -and -not (Test-Path -LiteralPath $stamp)) 'nor write a stamp'
+            foreach ($c in @(@($inView, "not pushed: Open is open \(pid $($open.Id)\b"), @($asUsual, 'not pushed: the check above did not pass$'))) {
+                $said = @($c[0].Out | Where-Object { $_ -match '^FAIL|^PASS  pushed' })
+                $right = $c[0].Code -ne 0 -and $said.Count -eq 1 -and $said[0] -match "^FAIL  $($c[1])"
+                Assert $right "-Push does not push after it (it exited $($c[0].Code), $($said -join ' | '))"
+            }
+        }
+        else {
+            $said = @($r.Out | Where-Object { $_ -match "^SKIP  smoke (published )?Chappaai\.App: not started here: $why$" })
+            $text = if (Test-Path -LiteralPath $stamp) { [IO.File]::ReadAllText($stamp) } else { '' }
+            $right = $r.Code -eq 0 -and $said.Count -eq 2 -and $last -match '^DONE  pass '
+            Assert $right "one that is never started here passes, open or not ($($r.Code), $($fails -join ' | '))"
+            Assert ($text -match "(?m)^not started here: Chappaai\.App: $why") 'and its stamp says that it was not started'
+            $said = @($short.Out | Where-Object { $_ -match "^SKIP  smoke Chappaai\.App: not started here: $why$" })
+            Assert ($short.Code -eq 0 -and $said.Count -eq 1) "a run with -NoSmoke says so too (it exited $($short.Code))"
+        }
+        if ($fails.Count) { $r.Out | Select-Object -First 30 | ForEach-Object { Write-Host "      $_" } }
+        [void](Invoke-G $stand @('reset', '-q', '--hard', 'HEAD~1'))
+        # git took the folders with the commit's files, and leaves what was built in them
+        foreach ($f in $dir, (Join-Path $stand 'tools')) { Remove-Item -LiteralPath $f -Recurse -Force -ErrorAction SilentlyContinue }
     }
     # sgc-shared#185: with the guard against weakened tests there, its step looks at the commits not on origin/main, and the number of tests that ran is compared
     # with the last stamp's (changed here to one test more than there was): one FAIL, and no stamp
@@ -373,6 +443,13 @@ try {
     $marks = @(Get-ChildItem -LiteralPath (Join-Path $stand '.git\sgc-check\unproven') -File | ForEach-Object { $_.Name })
     Assert ($marks.Count -eq 1 -and $marks[0] -like 'AuditSignOff.Tests.ps1.*' -and @($r.Out | Where-Object { $_ -match '^FAIL  AuditSignOff\.Tests\.ps1: 0 passed, 1 failed' }).Count -eq 1) "the runs that passed left no mark, and the script test that failed left one, so it is not left out before it passes (sgc-shared#249: $($marks -join ', '))"
     [IO.File]::WriteAllText((Join-Path $stand 'tests\AuditSignOff.Tests.ps1'), $signoffText)
+    # a repository that ships an installer and does not say what is started and packed fails, whatever switches it runs with
+    New-Item -ItemType Directory -Force -Path (Join-Path $stand 'docs\audit') | Out-Null
+    [IO.File]::WriteAllText((Join-Path $stand 'docs\audit\release-gate.json'), '{ "installer": true }')
+    $r = & $runCheck '-Visible', '-Quick', '-NoSmoke'
+    $said = @($r.Out | Where-Object { $_ -match '^FAIL  tests\\Sgc-CheckApp\.json says what is started and packed: it is missing' })
+    Assert ($r.Code -ne 0 -and $said.Count -eq 1) "a missing list fails the check (it exited $($r.Code))"
+    Remove-Item -LiteralPath (Join-Path $stand 'docs') -Recurse -Force
     }
 
     # sgc-shared#251: an app uses the library's files in place. Its hooks and its check are small stubs that refuse when the library is missing, edited or not at the
@@ -388,7 +465,7 @@ try {
         foreach ($d in $sgcRemote, $appRemote) { New-Item -ItemType Directory -Force -Path $d | Out-Null; [void](Invoke-G $d @('init', '-q', '--bare', '-b', 'main')) }
         $put = { param([string]$dir, [string]$file, [string]$text) $f = Join-Path $dir $file; New-Item -ItemType Directory -Force -Path (Split-Path -Parent $f) | Out-Null; [IO.File]::WriteAllText($f, $text) }
         # the library: its real scripts, hooks and stubs
-        foreach ($f in 'stubs', '.githooks', '.gitignore', 'tools\Sync-AppFiles.ps1', 'tools\Test-PersonalData.ps1', 'tools\Test-ReleaseGate.ps1', 'tests\check.ps1', 'tests\fast.ps1', 'tests\Sgc-CheckGate.ps1', 'tests\Sgc-CheckSteps.ps1', 'tests\Run-Hidden.ps1',
+        foreach ($f in 'stubs', '.githooks', '.gitignore', 'tools\Sync-AppFiles.ps1', 'tools\Test-PersonalData.ps1', 'tools\Test-ReleaseGate.ps1', 'tests\check.ps1', 'tests\fast.ps1', 'tests\Sgc-CheckGate.ps1', 'tests\Sgc-CheckSteps.ps1', 'tests\Sgc-CheckApp.ps1', 'tests\Run-Hidden.ps1',
                 '.editorconfig', 'LICENSE', '.github\workflows\audit.yml', '.claude\commands\release-gate.md') {
             $to = Join-Path $sgc $f; New-Item -ItemType Directory -Force -Path (Split-Path -Parent $to) | Out-Null
             Copy-Item -LiteralPath (Join-Path $libRoot $f) -Destination $to -Recurse
@@ -849,18 +926,19 @@ try {
     if (Enter-Section 'A program that cannot be started is a FAIL (sgc-shared#200)') {
     & {
         . (Join-Path $PSScriptRoot 'Sgc-CheckSteps.ps1')
+        . (Join-Path $PSScriptRoot 'Sgc-CheckApp.ps1')
         $d = Join-Path $tmp 'not-started'
         New-Item -ItemType Directory -Force -Path (Join-Path $d 'T') | Out-Null
         $gone = Join-Path $d 'Gone.exe'
         $cmd = Join-Path ([Environment]::SystemDirectory) 'cmd.exe'
         function Say([bool]$ok, [string]$text) { ('{0}  {1}' -f $(if ($ok) { 'PASS' } else { 'FAIL' }), $text) }
         $one = { param($said, [string]$start) $said.Count -eq 1 -and ([string]$said[0]).StartsWith("FAIL  $start") -and $said[0] -match 'Gone\.exe could not be started: \S' }
-        $said = @(Test-AppStaysUp 'PuddleJumper.App' $gone)
-        Assert (& $one $said 'smoke PuddleJumper.App: ') "the smoke run ($($said -join ' | '))"
-        $said = @(Test-SecondCopyExits 'PuddleJumper.App' $gone)
-        Assert (& $one $said 'smoke PuddleJumper.App: a second copy: ') "the second copy ($($said -join ' | '))"
-        $said = @(Test-PublishedAppStaysUp $gone $d)
-        Assert (& $one $said 'smoke published PuddleJumper.App --tray: ') "the published app ($($said -join ' | '))"
+        $said = @(Test-AppStaysUp 'Stand.App' $gone @() 'coreclr.dll' '')
+        Assert (& $one $said 'smoke Stand.App: ') "the smoke run ($($said -join ' | '))"
+        $said = @(Test-SecondCopyExits 'Stand.App' $gone @() $d)
+        Assert (& $one $said 'smoke Stand.App: a second copy: ') "the second copy ($($said -join ' | '))"
+        $said = @(Test-AppStaysUp 'published Stand.App --tray' $gone @('--tray') 'coreclr.dll' $d)
+        Assert (& $one $said 'smoke published Stand.App --tray: ') "the published app ($($said -join ' | '))"
         $savedRoot = $env:DOTNET_ROOT
         $env:DOTNET_ROOT = 'as it was'
         try { $said = @(Test-PublishedHelperRefuses $gone (Join-Path $d 'no-dotnet-here')); $after = $env:DOTNET_ROOT } finally { $env:DOTNET_ROOT = $savedRoot }
@@ -947,7 +1025,7 @@ try {
         # no step starts dotnet or Windows PowerShell any other way: Start-Process, and the call operator on them, stand only in the two functions above, in Push-Main
         # (after the check) and in the one line that starts the whole check on its own desktop, which has a catch of its own. (The steps themselves are started by
         # Start-CheckUnit, whose failure is tested below.)
-        foreach ($f in 'check.ps1', 'fast.ps1', 'Sgc-CheckSteps.ps1') {
+        foreach ($f in 'check.ps1', 'fast.ps1', 'Sgc-CheckSteps.ps1', 'Sgc-CheckApp.ps1') {
             $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot $f), [ref]$null, [ref]$null)
             $loose = @($ast.FindAll({ param($a) $a -is [System.Management.Automation.Language.CommandAst] }, $true) | Where-Object {
                 $first = $_.CommandElements[0].Extent.Text
@@ -959,6 +1037,447 @@ try {
             } | ForEach-Object { "line $($_.Extent.StartLineNumber)" })
             Assert (-not $loose.Count) "$f starts its programs through Invoke-Program and Start-Program$(if ($loose.Count) { ': not at ' + ($loose -join ', ') })"
         }
+    }
+    }
+
+    # What an app's tests\Sgc-CheckApp.json names is started, published and packed: with stand-ins for the app, its helper, dotnet
+    # and the pack tool
+    if (Enter-Section 'The app the check starts and packs') {
+    # a name of this run's own, so that what a broken check makes in the person's folders is ours to remove at the end
+    $ours = 'SgcCheck-' + [guid]::NewGuid().ToString('N')
+    $strays = 'LocalApplicationData', 'ApplicationData' | ForEach-Object { Join-Path ([Environment]::GetFolderPath($_)) $ours }
+    & {
+        . (Join-Path $PSScriptRoot 'Sgc-CheckSteps.ps1')
+        . (Join-Path $PSScriptRoot 'Sgc-CheckApp.ps1')
+        function Say([bool]$ok, [string]$text) { ('{0}  {1}' -f $(if ($ok) { 'PASS' } else { 'FAIL' }), $text) }
+        function Skip([string]$text) { 'SKIP  ' + $text }
+        $d = Join-Path $tmp 'an app'   # a space in the path
+        $list = Join-Path $d 'tests\Sgc-CheckApp.json'
+        $gate = Join-Path $d 'docs\audit\release-gate.json'
+        foreach ($f in 'tests', 'docs\audit', 'src\Stand.Core', 'tools\StandPack', 'tools\Empty') {
+            New-Item -ItemType Directory -Force -Path (Join-Path $d $f) | Out-Null
+        }
+        [void](Invoke-G $d @('init', '-q', '-b', 'main'))
+        [IO.File]::WriteAllText((Join-Path $d 'tools\StandPack\StandPack.csproj'), '<Project />')
+        $names = [ordered]@{
+            app = 'Stand.App'
+            runtime = 'beside.dll'
+            layout = @('Stand.App.exe', 'Stand.Helper.exe', 'LICENSE')
+            helpers = @('Stand.Helper.exe')
+            prebuilt = @()
+            pack = 'tools/StandPack'
+            setup = 'StandSetup-*.exe'
+            dataFolder = "$ours/$ours"
+        }
+        $write = { param($Change = @{}, [string[]]$Without = @())
+            $new = [ordered]@{}
+            foreach ($k in $names.Keys) { if ($Without -notcontains $k) { $new[$k] = $names[$k] } }
+            foreach ($k in $Change.Keys) { $new[$k] = $Change[$k] }
+            [IO.File]::WriteAllText($list, (ConvertTo-Json $new))
+        }
+
+        # the lines a step said, one pattern each and no other line
+        $saidIs = { param([string[]]$Want, [string]$Text)
+            $off = @(for ($i = 0; $i -lt $Want.Count; $i++) { if ([string]$said[$i] -cnotmatch $Want[$i]) { $i } })
+            Assert ($said.Count -eq $Want.Count -and -not $off.Count) "$Text ($($said -join ' | '))"
+        }
+        $needsPublish = { (Get-RepoNeeds $d).NeedPublish }
+
+        # a repository that ships an installer cannot leave the list out
+        $read = Read-CheckApp $d
+        $right = -not $read.App -and -not $read.Problem -and -not (& $needsPublish)
+        Assert $right 'a repository with no app needs no list, and no -Publish'
+        New-Item -ItemType Directory -Force -Path (Join-Path $d 'src\Stand.App') | Out-Null
+        [IO.File]::WriteAllText((Join-Path $d 'src\Stand.App\Stand.App.csproj'), '<Project />')
+        $right = (Read-CheckApp $d).Problem -match '^it is missing' -and (& $needsPublish)
+        Assert $right 'one with an app does, also where the gate''s rules are gone'
+        [IO.File]::WriteAllText($gate, '{ "installer": false }')
+        Assert (-not (Read-CheckApp $d).Problem -and -not (& $needsPublish)) 'nor does one that says it ships no installer'
+        foreach ($text in '{ "installer": true }', '{ "installer": "false" }', '{ }', '{ installer') {
+            [IO.File]::WriteAllText($gate, $text)
+            $read = Read-CheckApp $d
+            $right = -not $read.App -and $read.Problem -match '^it is missing' -and (& $needsPublish)
+            Assert $right "with the gate's rules $text a missing list is a problem, and -Publish is needed for a stamp"
+        }
+        & $write
+        $read = Read-CheckApp $d
+        $right = $read.App.app -eq 'Stand.App' -and -not $read.Problem -and (& $needsPublish)
+        Assert $right "a whole list is read ($($read.Problem))"
+        foreach ($c in @(
+                @{ What = 'a name left out'; Without = 'helpers'; Says = 'does not name helpers' },
+                @{ What = 'a name misspelt'; Change = @{ helper = @() }; Says = 'does not know: helper' },
+                @{ What = 'a list where one name belongs'; Change = @{ app = @('Stand.App') }; Says = 'app must be one name' },
+                @{ What = 'one name where a list belongs'; Change = @{ helpers = 'Stand.Helper.exe' }; Says = 'helpers must be a list' },
+                @{ What = 'an empty name'; Change = @{ runtime = '' }; Says = 'runtime holds a name' },
+                @{ What = 'a path out of the repository'; Change = @{ pack = '../StandPack' }; Says = 'pack holds a name' },
+                @{ What = 'a full path'; Change = @{ prebuilt = @('C:/a/b.exe') }; Says = 'prebuilt holds a name' },
+                @{ What = 'a wildcard in the layout'; Change = @{ layout = @('*') }; Says = 'layout holds a name' },
+                @{ What = 'any setup at all'; Change = @{ setup = '*.exe' }; Says = 'setup holds a name' },
+                @{ What = 'a layout without the app'; Change = @{ layout = @('Stand.Helper.exe') }; Says = 'leaves out Stand\.App\.exe' },
+                @{ What = 'a layout without the helper'; Change = @{ layout = @('Stand.App.exe') }; Says = 'leaves out Stand\.Helper' },
+                @{ What = 'the app named as its own helper'; Change = @{ helpers = @('Stand.App.exe') }; Says = 'names the app itself' },
+                @{ What = 'a name that ends in a dot'; Says = 'layout holds a name'
+                    Change = @{ layout = @('Stand.App.exe', 'Stand.App.exe.'); helpers = @('Stand.App.exe.') } },
+                @{ What = 'no folder for its files'; Without = 'dataFolder'; Says = 'dataFolder must name' },
+                @{ What = 'a data folder elsewhere'; Change = @{ dataFolder = '../Stand' }; Says = 'dataFolder must name' },
+                @{ What = 'a data folder with a drive'; Change = @{ dataFolder = 'C:/Stand' }; Says = 'dataFolder must name' },
+                @{ What = 'an empty data folder'; Change = @{ dataFolder = '' }; Says = 'dataFolder must name' },
+                @{ What = 'a data folder for Puddle Jumper'; Says = 'dataFolder is not for PuddleJumper\.App'
+                    Change = @{ app = 'PuddleJumper.App'; layout = @('PuddleJumper.App.exe', 'Stand.Helper.exe') } },
+                @{ What = 'an app that is not there'; Says = 'no project src\\Other\.App'
+                    Change = @{ app = 'Other.App'; layout = @('Other.App.exe', 'Stand.Helper.exe') } },
+                @{ What = 'a pack tool that is not there'; Change = @{ pack = 'tools/OtherPack' }; Says = 'no pack project in tools/OtherPack' },
+                @{ What = 'a folder without a pack tool'; Change = @{ pack = 'tools/Empty' }; Says = 'no pack project in tools/Empty' })) {
+            & $write $(if ($c.Change) { $c.Change } else { @{} }) @($c.Without)
+            $read = Read-CheckApp $d
+            $right = -not $read.App -and $read.Problem -match $c.Says -and (& $needsPublish)
+            Assert $right "$($c.What) is a problem ($($read.Problem))"
+        }
+        foreach ($text in '', '[]', '"Stand.App"', '{ app') {
+            [IO.File]::WriteAllText($list, $text)
+            Assert ((Read-CheckApp $d).Problem -eq 'it does not read as JSON') "a list that reads '$text' is a problem"
+        }
+        & $write
+        $app = (Read-CheckApp $d).App
+
+        # an app that is never started here: Chappa'ai alone, and never without a reason
+        $why = 'it would read the relay of this PC'
+        & $write @{ notStartedHere = $why }
+        $read = Read-CheckApp $d
+        Assert (-not $read.App -and $read.Problem -match 'only for Chappaai\.App') "any other app is started ($($read.Problem))"
+        New-Item -ItemType Directory -Force -Path (Join-Path $d 'src\Chappaai.App') | Out-Null
+        [IO.File]::WriteAllText((Join-Path $d 'src\Chappaai.App\Chappaai.App.csproj'), '<Project />')
+        $relay = @{ app = 'Chappaai.App'; layout = @('Chappaai.App.exe', 'Stand.Helper.exe', 'LICENSE') }
+        & $write $relay 'dataFolder'
+        Assert ((Read-CheckApp $d).Problem -match 'must give the reason') 'Chappaai.App cannot leave it out, or it would be started'
+        foreach ($reason in '', '   ', 'no', "two lines`nof a long reason", $true, @($why)) {
+            & $write ($relay + @{ notStartedHere = $reason }) 'dataFolder'
+            $read = Read-CheckApp $d
+            Assert (-not $read.App -and $read.Problem -match 'must give the reason') "'$reason' is no reason ($($read.Problem))"
+        }
+        & $write ($relay + @{ notStartedHere = $why }) 'dataFolder'
+        $never = (Read-CheckApp $d).App
+        Assert ($never.notStartedHere -eq $why -and (Get-RepoNeeds $d).NeedPublish) 'Chappaai.App may give one, and still needs -Publish'
+
+        # The stand-in program has no window and no console. mode.txt beside it: stay, end (at once, with 3) or two (a second copy
+        # stays too). As a helper it ends with the number in helper.txt. It notes the data folder it was given, and makes the one
+        # folder.txt names under the Local AppData that Windows gives it, or roaming.txt under the Roaming one
+        $source = @'
+using System; using System.IO; using System.Runtime.InteropServices; using System.Threading;
+static class StandIn {
+    [DllImport("kernel32", CharSet = CharSet.Unicode)] static extern IntPtr LoadLibrary(string path);
+    static int Main(string[] args) {
+        string here = AppDomain.CurrentDomain.BaseDirectory;
+        if (args.Length > 0 && args[0] == "--pipe") { return int.Parse(File.ReadAllText(Path.Combine(here, "helper.txt"))); }
+        string mode = File.ReadAllText(Path.Combine(here, "mode.txt"));
+        string data = Environment.GetEnvironmentVariable("APPDATA");
+        File.AppendAllText(Path.Combine(here, "started.txt"), data + "|" + string.Join(" ", args) + "\n");
+        MakeFolder(Path.Combine(here, "folder.txt"), Environment.SpecialFolder.LocalApplicationData);
+        MakeFolder(Path.Combine(here, "roaming.txt"), Environment.SpecialFolder.ApplicationData);
+        string trace = Path.Combine(here, "trace.txt");
+        if (File.Exists(trace)) { File.WriteAllText(File.ReadAllText(trace), "started"); }
+        LoadLibrary(Path.Combine(here, "beside.dll"));
+        LoadLibrary(Path.Combine(here, "coreclr.dll"));
+        if (mode == "end") { return 3; }
+        bool first;
+        using (new Mutex(true, "Local\\SgcCheckStandIn", out first)) {
+            if (first || mode == "two") { Thread.Sleep(60000); }
+        }
+        return 0;
+    }
+    static void MakeFolder(string named, Environment.SpecialFolder under) {
+        if (File.Exists(named)) { Directory.CreateDirectory(Path.Combine(Environment.GetFolderPath(under), File.ReadAllText(named))); }
+    }
+}
+'@
+        $made = Join-Path $d 'made'
+        New-Item -ItemType Directory -Force -Path $made | Out-Null
+        $exe = Join-Path $made 'Stand.App.exe'
+        Add-Type -TypeDefinition $source -OutputAssembly $exe -OutputType WindowsApplication
+        Copy-Item -LiteralPath $exe -Destination (Join-Path $made 'Stand.Helper.exe')
+        Copy-Item -LiteralPath (Join-Path ([Environment]::SystemDirectory) 'version.dll') -Destination (Join-Path $made 'beside.dll')
+        $mode = { param([string]$How)
+            [IO.File]::WriteAllText((Join-Path $made 'mode.txt'), $How)
+            Remove-Item -LiteralPath (Join-Path $made 'started.txt') -Force -ErrorAction SilentlyContinue
+        }
+        $startedLines = {
+            $f = Join-Path $made 'started.txt'
+            if (Test-Path -LiteralPath $f) { [IO.File]::ReadAllLines($f) }
+        }
+        [IO.File]::WriteAllText((Join-Path $made 'helper.txt'), '2')
+        [IO.File]::WriteAllText((Join-Path $made 'LICENSE'), 'words')
+        $realData = $env:APPDATA
+        $up = { @(Get-Process -Name 'Stand.App' -ErrorAction SilentlyContinue).Count }
+
+        & $mode 'stay'
+        $said = @(Test-AppStaysUp 'Stand.App' $exe @() 'clr.dll' '')
+        & $saidIs '^PASS  smoke Stand\.App: still running after 6 s$', '^PASS  smoke Stand\.App: a second copy exits by itself$' `
+            'an app that stays up passes, and so does its second copy'
+        $data = @(& $startedLines | ForEach-Object { ($_ -split '\|')[0] } | Select-Object -Unique)
+        $own = $data.Count -eq 1 -and $data[0] -and $data[0] -ne $realData -and $env:APPDATA -eq $realData
+        Assert ($own -and -not (Test-Path -LiteralPath $data[0])) "both had one data folder of their own, gone again ($data)"
+        Assert ((& $up) -eq 0) 'and none of them is left running'
+        $said = @(Test-AppStaysUp 'Stand.App' $exe @() 'coreclr.dll' '')
+        & $saidIs '^FAIL  .*\.NET did not start in it' 'an app in which .NET did not start fails'
+        $said = @(Test-AppStaysUp 'Stand.App' $exe @() 'clr.dll' $made)
+        & $saidIs '^FAIL  .*not on the \.NET beside it' 'a published app on this PC''s own .NET fails'
+        & $mode 'end'
+        $said = @(Test-AppStaysUp 'Stand.App' $exe @() 'clr.dll' '')
+        & $saidIs '^FAIL  .*it ended within 6 s \(exit code 0x3\)' 'an app that ends at once fails'
+        & $mode 'two'
+        $said = @(Test-AppStaysUp 'Stand.App' $exe @() 'clr.dll' '')
+        & $saidIs '^PASS', '^FAIL  .*a second copy exits by itself' 'a second copy that stays up fails'
+        Assert ((& $up) -eq 0) 'and is ended'
+        # the person's own copy: nothing is started beside it
+        $script:NotRun = ''
+        & $mode 'stay'
+        $theirs = [Diagnostics.Process]::Start($exe)
+        try {
+            $wait = [Diagnostics.Stopwatch]::StartNew()
+            while (-not @(& $startedLines).Count -and $wait.Elapsed.TotalSeconds -lt 20) { Start-Sleep -Milliseconds 100 }
+            $said = @(Test-AppStaysUp 'Stand.App' $exe @() 'clr.dll' '')
+            $words = "Stand is open \(pid $($theirs.Id)\b.*\)\. Close it from its icon by the clock, then run the check again$"
+            & $saidIs "^SKIP  smoke Stand\.App: not run: $words" 'while a copy is open the step says it was not run, and what to do'
+            Assert ($script:NotRun -match "^$words") 'and the check is told, so it writes no stamp'
+            Assert (@(& $startedLines).Count -eq 1 -and -not $theirs.HasExited) 'no other was started, and that one is still up'
+        }
+        finally { Stop-AppCopy $theirs }
+
+        # An app whose files are where Windows says runs with folders of its own, or not at all. Started by hand this test is on the
+        # person's desktop, whose taskbar would stop every case but the one that asks for it
+        $folder = "$ours/$ours"
+        $readPlace = ${function:Read-StartPlace}
+        # the real question, before the cases below take the taskbar out of its answer. Where there is no taskbar, as on the check's
+        # own desktop, a window of that kind is put there for a moment
+        Add-Type -TypeDefinition @'
+using System; using System.Runtime.InteropServices;
+public static class StandInTaskbar {
+    const string Kind = "Shell_TrayWnd";
+    delegate IntPtr Procedure(IntPtr window, uint message, IntPtr w, IntPtr l);
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct WindowClass {
+        public uint style; public Procedure procedure; public int extra, windowExtra;
+        public IntPtr instance, icon, cursor, background; public string menu, name;
+    }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowW(string kind, IntPtr title);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern ushort RegisterClassW(ref WindowClass c);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateWindowExW(uint extended, string kind, string title,
+        uint style, int x, int y, int width, int height, IntPtr parent, IntPtr menu, IntPtr instance, IntPtr extra);
+    [DllImport("user32.dll")] static extern IntPtr DefWindowProcW(IntPtr window, uint message, IntPtr w, IntPtr l);
+    [DllImport("user32.dll")] static extern bool DestroyWindow(IntPtr window);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr GetModuleHandleW(string name);
+    static readonly Procedure s_procedure = DefWindowProcW;
+    static IntPtr s_window;
+    public static bool IsThere() { return FindWindowW(Kind, IntPtr.Zero) != IntPtr.Zero; }
+    public static void Make() {
+        WindowClass c = new WindowClass { procedure = s_procedure, instance = GetModuleHandleW(null), name = Kind };
+        RegisterClassW(ref c);
+        s_window = CreateWindowExW(0, Kind, "", 0, 0, 0, 0, 0, IntPtr.Zero, IntPtr.Zero, c.instance, IntPtr.Zero);
+    }
+    public static void Remove() { DestroyWindow(s_window); }
+}
+'@
+        $asked = Join-Path $d 'asked'
+        New-Item -ItemType Directory -Force -Path "$asked\AppData\Local", "$asked\AppData\Roaming" | Out-Null
+        $bar = [StandInTaskbar]::IsThere()
+        $place = & $readPlace $asked
+        Assert ($place.Local -eq "$asked\AppData\Local" -and $place.Roaming -eq "$asked\AppData\Roaming") 'Windows names the moved folders'
+        Assert ($place.Taskbar -eq $bar) "and says whether the taskbar is on this desktop ($bar)"
+        if (-not $bar) {
+            [StandInTaskbar]::Make()
+            try { $there = [StandInTaskbar]::IsThere(); $seen = (& $readPlace $asked).Taskbar } finally { [StandInTaskbar]::Remove() }
+            Assert ($there -and $seen) 'a taskbar on the desktop is seen'
+        }
+        function Read-StartPlace([string]$Data) {
+            $place = & $readPlace $Data
+            if ($place) { $place.Taskbar = $false }
+            $place
+        }
+        $persons = Join-Path $d 'person'
+        New-Item -ItemType Directory -Force -Path (Join-Path $persons 'Local') | Out-Null
+        [IO.File]::WriteAllText((Join-Path $persons 'Local\kept.txt'), 'theirs')
+        function Get-PersonFolders { Join-Path $persons 'Local'; Join-Path $persons 'Roaming' }
+        $profile0 = $env:USERPROFILE
+        $noStray = { param([string]$Text) Assert (-not @($strays | Where-Object { Test-Path -LiteralPath $_ }).Count) $Text }
+        [IO.File]::WriteAllText((Join-Path $made 'folder.txt'), $folder)
+        $stays = '^PASS  smoke Stand\.App: still running after 6 s$', '^PASS  smoke Stand\.App: a second copy exits by itself$'
+        $kept = '^PASS  smoke Stand\.App: it kept its files in the check''s folder$'
+        $asWere = '^PASS  smoke Stand\.App: the person''s own files are as they were$'
+        & $mode 'stay'
+        $said = @(Test-AppStaysUp 'Stand.App' $exe @() 'clr.dll' '' $folder)
+        & $saidIs ($stays + $kept + $asWere) 'an app that keeps its files in the check''s folder passes'
+        & $noStray 'and made nothing in the person''s'
+        Assert ($env:USERPROFILE -eq $profile0 -and $env:APPDATA -eq $realData) 'the check itself keeps the person''s folders'
+        Remove-Item -LiteralPath (Join-Path $made 'folder.txt')
+        [IO.File]::WriteAllText((Join-Path $made 'roaming.txt'), $ours)
+        $said = @(Test-AppStaysUp 'Stand.App' $exe @() 'clr.dll' '' $folder)
+        & $saidIs ($stays + $kept + $asWere) 'so does one that keeps them in the Roaming folder'
+        & $noStray 'and made nothing in the person''s'
+        Remove-Item -LiteralPath (Join-Path $made 'roaming.txt')
+        $said = @(Test-AppStaysUp 'Stand.App' $exe @() 'clr.dll' '' $folder)
+        & $saidIs ($stays + '^FAIL  .*: it did not keep its files' + $asWere) 'one whose folder is not there afterwards fails'
+        [IO.File]::WriteAllText((Join-Path $made 'folder.txt'), $folder)
+        foreach ($f in 'Local\new.txt', 'Local\kept.txt') {
+            [IO.File]::WriteAllText((Join-Path $made 'trace.txt'), (Join-Path $persons $f))
+            $said = @(Test-AppStaysUp 'Stand.App' $exe @() 'clr.dll' '' $folder)
+            & $saidIs ($stays + $kept + '^FAIL  .*: the person''s own files changed while it ran$') "one that writes the person's $f fails"
+        }
+        Remove-Item -LiteralPath (Join-Path $made 'trace.txt')
+        # what Windows says decides, not what was set
+        $notRun = { param([string]$Why, [string]$Text)
+            & $mode 'stay'
+            $script:NotRun = ''
+            $said = @(Test-AppStaysUp 'Stand.App' $exe @() 'clr.dll' '' $folder)
+            & $saidIs "^SKIP  smoke Stand\.App: not run: $Why" $Text
+            Assert ($script:NotRun -match "^$Why") 'and the check is told, so it writes no stamp'
+            Assert (-not @(& $startedLines).Count) 'and nothing was started'
+        }
+        $theirs = 'Windows would give Stand the person''s own folders$'
+        foreach ($c in @(
+                @('no answer from Windows', 'Windows did not say', { $null }),
+                @('the person''s Local AppData', $theirs, { @{ Local = $strays[0]; Roaming = "$Data\AppData\Roaming"; Taskbar = $false } }),
+                @('the person''s Roaming AppData', $theirs, { @{ Local = "$Data\AppData\Local"; Roaming = $realData; Taskbar = $false } }),
+                @('the person''s desktop', 'Stand would show on the person''s desktop',
+                    { @{ Local = "$Data\AppData\Local"; Roaming = "$Data\AppData\Roaming"; Taskbar = $true } }))) {
+            & {
+                $answer = $c[2]
+                function Read-StartPlace([string]$Data) { . $answer }
+                & $notRun $c[1] "$($c[0]): not started"
+            }
+        }
+        & {
+            function Start-AppCopy([string]$Exe, [string[]]$Arguments) {
+                $how = New-Object Diagnostics.ProcessStartInfo $Exe, ($Arguments -join ' ')
+                $how.UseShellExecute = $false
+                $how.CreateNoWindow = $true
+                @{ Process = [Diagnostics.Process]::Start($how); Error = '' }
+            }
+            & $notRun $theirs 'a start that does not move the folders is found by asking Windows'
+        }
+        & $noStray 'and the person''s folder was never made'
+        # the person opens the app while Windows is being asked. Their copy is another file, which makes no folder
+        $other = Join-Path $d 'theirs'
+        New-Item -ItemType Directory -Force -Path $other | Out-Null
+        foreach ($f in 'Stand.App.exe', 'mode.txt') { Copy-Item -LiteralPath (Join-Path $made $f) -Destination $other }
+        & {
+            $opened = New-Object Collections.ArrayList
+            function Read-StartPlace([string]$Data) {
+                [void]$opened.Add([Diagnostics.Process]::Start((Join-Path $other 'Stand.App.exe')))
+                @{ Local = "$Data\AppData\Local"; Roaming = "$Data\AppData\Roaming"; Taskbar = $false }
+            }
+            try { & $notRun 'Stand is open \(pid ' 'a copy opened meanwhile is seen' }
+            finally { foreach ($p in $opened) { Stop-AppCopy $p } }
+        }
+        $paths = @((Get-KeptFolders) -split '\|' | Where-Object { [IO.Path]::IsPathRooted($_) })
+        Assert ($paths.Count -eq 2) 'Windows'' record of the person''s folders is read, both paths'
+        # it changes at every look: said whether or not the app was started
+        & {
+            $looks = New-Object Collections.ArrayList
+            function Get-KeptFolders { [void]$looks.Add(1); "$($looks.Count)" }
+            $changed = '^FAIL  smoke Stand\.App: the person''s folders changed in the registry'
+            & $mode 'stay'
+            $said = @(Test-AppStaysUp 'Stand.App' $exe @() 'clr.dll' '' $folder)
+            & $saidIs ($stays + $kept + $asWere + $changed) 'a changed record is a FAIL after a start'
+            function Read-StartPlace([string]$Data) { }
+            $said = @(Test-AppStaysUp 'Stand.App' $exe @() 'clr.dll' '' $folder)
+            & $saidIs '^SKIP  smoke Stand\.App: not run: ', $changed 'and where only Windows was asked'
+        }
+        $script:NotRun = ''
+
+        # publish and pack: a stand-in dotnet hands over what was made above, or does what how.txt says
+        $dotnet = Join-Path $d 'dotnet.ps1'
+        $how = Join-Path $d 'how.txt'
+        [IO.File]::WriteAllText($dotnet, @'
+$how = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'how.txt'))
+$after = { param([string]$Name) $line[[array]::IndexOf($line, $Name) + 1] }
+$line = @($args | ForEach-Object { [string]$_ })
+if ($line[0] -eq 'publish') {
+    if ($how -eq 'no publish') { 'App.cs(1,1): error CS1002: ; expected'; exit 1 }
+    $to = & $after '-o'
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $to) | Out-Null
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'made') -Destination $to -Recurse
+    exit 0
+}
+$to = & $after '--out'
+New-Item -ItemType Directory -Force -Path $to | Out-Null
+if ($how -eq 'no pack') { 'Problem: the MSI installs elsewhere'; exit 2 }
+[IO.File]::WriteAllText((Join-Path $to $(if ($how -eq 'other name') { 'Setup.exe' } else { 'StandSetup-1.2.3.exe' })), 'a setup')
+if ($how -eq 'two files') { [IO.File]::WriteAllText((Join-Path $to 'Stand.msi'), 'a package') }
+if ($how -ne 'silent') { 'The release is as the design needs.' }
+exit 0
+'@)
+        & $mode 'stay'
+        [IO.File]::WriteAllText($how, '')
+        $said = @(Test-PublishedApp $app $d $dotnet)
+        & $saidIs @('^PASS  publish: made', '^PASS  publish layout: the 3 files', '^PASS  publish size: ',
+            '^PASS  smoke published Stand\.App --tray: still running after 6 s, on the \.NET beside it',
+            '^PASS  smoke published Stand\.App --tray: it kept its files',
+            '^PASS  smoke published Stand\.App --tray: the person''s own files are',
+            '^PASS  published Stand\.Helper\.exe .*exit code 2 ') 'a published app that is right passes every step'
+        # the app the solution built gets folders of its own too
+        $bin = Join-Path $d 'src\Stand.App\bin\Release\net11.0-windows'
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $bin) | Out-Null
+        Copy-Item -LiteralPath $made -Destination $bin -Recurse
+        Copy-Item -LiteralPath (Join-Path $made 'beside.dll') -Destination (Join-Path $bin 'coreclr.dll')
+        $said = @(Test-BuiltApp $app $d $dotnet)
+        & $saidIs ($stays + $kept + $asWere) 'the built app keeps its files in the check''s folder'
+        & $noStray 'and made nothing in the person''s'
+        # one that is never started here is published, looked at and its helper run; the program itself is not touched
+        Copy-Item -LiteralPath $exe -Destination (Join-Path $made 'Chappaai.App.exe')
+        & $mode 'stay'
+        $trace = Join-Path $d 'traces.txt'
+        [IO.File]::WriteAllText((Join-Path $made 'trace.txt'), $trace)
+        $said = @(Test-BuiltApp $never $d $dotnet) + @(Test-PublishedApp $never $d $dotnet)
+        & $saidIs @("^SKIP  smoke Chappaai\.App: not started here: $why$", '^PASS  publish: made', '^PASS  publish layout: the 3 files',
+            '^PASS  publish size: ', "^SKIP  smoke published Chappaai\.App: not started here: $why$",
+            '^PASS  published Stand\.Helper\.exe .*exit code 2 ') 'an app that is never started here says so twice, and never as passed'
+        Assert (-not (Test-Path -LiteralPath $trace)) 'and was not started'
+        & $mode 'stay'
+        $null = @(Test-PublishedApp $app $d $dotnet)
+        Assert (Test-Path -LiteralPath $trace) 'where one that is started leaves its trace'
+        Remove-Item -LiteralPath (Join-Path $made 'trace.txt'), (Join-Path $made 'Chappaai.App.exe')
+        # two faults at once: each is a FAIL of its own
+        [IO.File]::WriteAllText((Join-Path $made 'helper.txt'), '3')
+        Rename-Item -LiteralPath (Join-Path $made 'LICENSE') -NewName 'LICENCE'
+        $said = @(Test-PublishedApp $app $d $dotnet | Where-Object { $_ -match '^FAIL' })
+        & $saidIs 'publish layout: missing LICENSE$', 'Stand\.Helper\.exe .*exit code 3 ' `
+            'a file that is missing and a helper that did not refuse'
+        [IO.File]::WriteAllText((Join-Path $made 'helper.txt'), '2')
+        Rename-Item -LiteralPath (Join-Path $made 'LICENCE') -NewName 'LICENSE'
+        [IO.File]::WriteAllText($how, 'no publish')
+        foreach ($step in 'Test-PublishedApp', 'Test-PackedApp') {
+            $said = @(& $step $app $d $dotnet)
+            & $saidIs '^FAIL  publish.*error CS1002' "$step`: a publish that fails is one FAIL that says why"
+        }
+        [IO.File]::WriteAllText($how, '')
+        $said = @(Test-PackedApp $app $d $dotnet)
+        & $saidIs @('^PASS  publish for the installer: made', '^PASS  pack and read back: The release is as',
+            '^PASS  installer: StandSetup-1\.2\.3\.exe') 'a setup that is right passes'
+        foreach ($c in @(
+                @('no pack', 'the MSI installs elsewhere'),
+                @('silent', 'pack and read back: it ended with exit code 0'),
+                @('two files', '2 files in the release folder'),
+                @('other name', 'no StandSetup-\*\.exe'))) {
+            [IO.File]::WriteAllText($how, $c[0])
+            $said = @(Test-PackedApp $app $d $dotnet | Where-Object { $_ -match '^FAIL' })
+            & $saidIs $c[1] "a pack with '$($c[0])' is one FAIL"
+        }
+        $left = @('.publish-check', '.pack-check' | Where-Object { Test-Path -LiteralPath (Join-Path $d $_) })
+        Assert (-not $left.Count) 'nothing the steps made is left'
+
+        # a prebuilt program is built once, where its build script is, and one nobody can build is a FAIL
+        $ps = Get-WindowsPowerShell
+        $lib = Join-Path $d 'lib\sgc-shared\src\Tool'
+        New-Item -ItemType Directory -Force -Path $lib | Out-Null
+        [IO.File]::WriteAllText((Join-Path $lib 'build.ps1'), "[IO.File]::WriteAllText((Join-Path `$PSScriptRoot 'tool.exe'), 'made')")
+        $app.prebuilt = @('src/Tool/tool.exe')
+        $said = @(Initialize-Prebuilt $app $d $ps)
+        $again = @(Initialize-Prebuilt $app $d $ps)
+        & $saidIs '^PASS  built src/Tool/tool\.exe' 'a prebuilt program that is missing is built'
+        Assert (-not $again.Count) 'and only once'
+        $app.prebuilt = @('src/Tool/other.exe', 'src/None/none.exe')
+        $said = @(Initialize-Prebuilt $app $d $ps)
+        & $saidIs '^FAIL  built src/Tool/other', '^FAIL  built src/None/none' 'one its script does not make, and one with no script'
     }
     }
 
@@ -2681,6 +3200,7 @@ catch {
     Assert $false "the tests stopped before their end, at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)"
 }
 finally {
+    foreach ($f in $strays) { Remove-Item -LiteralPath $f -Recurse -Force -ErrorAction SilentlyContinue }
     # only what this run started: the lock holder, and any step of the stand-in check left running (their command lines name this run's folder); never another run's
     if ($child -and -not $child.HasExited) { Stop-Process -Id $child.Id -Force -ErrorAction SilentlyContinue }
     Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -and $_.CommandLine.Contains($tmp + '\') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }

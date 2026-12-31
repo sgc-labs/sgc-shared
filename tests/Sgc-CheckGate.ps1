@@ -17,7 +17,7 @@ function Get-TreeState([string]$Repo) {
     return [pscustomobject]@{ Head = $head.Trim(); Dirty = $dirty }
 }
 
-# the switches a full run needs in this repository: -Ps only where git tracks a PowerShell file, -Publish only where Puddle Jumper is (a repository
+# the switches a full run needs in this repository: -Ps only where git tracks a PowerShell file, -Publish only where an app is (a repository
 # with neither must still be able to stamp). $Switches says it with NeedPs and NeedPublish; when it does not, both are needed
 function Get-NeededSwitches($Switches) {
     @(@('Ps', 'Publish') | Where-Object { -not $Switches.ContainsKey('Need' + $_) -or $Switches['Need' + $_] })
@@ -40,12 +40,87 @@ function Get-PowerShellParseErrors([string]$Repo, [string[]]$Files) {
     }
 }
 
-# which steps this repository has: NeedPs where git tracks a PowerShell file (every repository of the family: its check and its tools), NeedPublish where Puddle Jumper
-# is. check.ps1 uses it both to say SKIP (not FAIL) for a step with nothing to run and to tell Save-PassStamp what a full run needs, so the two always agree.
+# what an app says of itself for the full check, tests\Sgc-CheckApp.json: @{ App; Problem }, both empty where the repository has no app.
+# Each name has to be there and no other, so a misspelt one never leaves a step out quietly
+function Read-CheckApp([string]$Repo) {
+    $file = Join-Path $Repo 'tests\Sgc-CheckApp.json'
+    if (-not (Test-Path -LiteralPath $file)) {
+        $why = ''
+        if (Test-ShipsInstaller $Repo) {
+            $why = 'it is missing, and docs\audit\release-gate.json does not say that this repository ships no installer'
+        }
+        return @{ App = $null; Problem = $why }
+    }
+    try { $app = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json } catch { $app = $null }
+    if ($app -isnot [Management.Automation.PSCustomObject]) { return @{ App = $null; Problem = 'it does not read as JSON' } }
+    $why = Get-CheckAppProblem $Repo $app
+    @{ App = $(if (-not $why) { $app }); Problem = $why }
+}
+
+# without the file a repository ships something where it has an app; one whose file cannot be read may ship something
+function Test-ShipsInstaller([string]$Repo) {
+    $file = Join-Path $Repo 'docs\audit\release-gate.json'
+    if (-not (Test-Path -LiteralPath $file)) {
+        $apps = Get-ChildItem -LiteralPath (Join-Path $Repo 'src') -Filter '*.App' -Directory -ErrorAction SilentlyContinue
+        return @($apps).Count -gt 0
+    }
+    try { $gate = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json } catch { return $true }
+    -not ($gate.installer -is [bool] -and -not $gate.installer)
+}
+
+# why an app's Sgc-CheckApp.json cannot be used, or ''
+function Get-CheckAppProblem([string]$Repo, $App) {
+    $lists = 'layout', 'helpers', 'prebuilt'
+    $names = @('app', 'runtime', 'pack', 'setup') + $lists
+    $given = @($App.PSObject.Properties | ForEach-Object { $_.Name })
+    $missing = @($names | Where-Object { $given -cnotcontains $_ })
+    if ($missing.Count) { return "it does not name $($missing -join ', ')" }
+    $unknown = @($given | Where-Object { $names + 'dataFolder', 'notStartedHere' -cnotcontains $_ })
+    if ($unknown.Count) { return "it names something the check does not know: $($unknown -join ', ')" }
+    foreach ($name in $names) {
+        $list = $lists -ccontains $name
+        if (($App.$name -is [array]) -ne $list) { return "$name must be $(if ($list) { 'a list' } else { 'one name' })" }
+        # plain names under the repository: no drive, no .. and, but for the setup's version, no wildcard
+        # nor a dot at the end, which Windows drops: 'App.exe.' starts App.exe
+        $part = '[A-Za-z0-9_-]([A-Za-z0-9_.-]*[A-Za-z0-9_-])?'
+        $plain = if ($name -ceq 'setup') { '\A[A-Za-z0-9_-]+\*\.exe\z' } else { "\A$part([\\/]$part)*\z" }
+        $bad = @(@($App.$name) | Where-Object { $_ -isnot [string] -or $_ -cnotmatch $plain })
+        if ($bad.Count) { return "$name holds a name that cannot be used: $($bad[0])" }
+    }
+    # a start of Chappa'ai reads the Tor relay of the PC it runs on, so it is never started here; every other app is
+    if ($App.app -eq 'Chappaai.App') {
+        $reason = $App.notStartedHere
+        $told = $reason -is [string] -and $reason -match '\A\S[^\r\n]{18,}\S\z'
+        if (-not $told) { return 'notStartedHere must give the reason why Chappaai.App is not started, on one line' }
+    }
+    elseif ($given -contains 'notStartedHere') { return 'notStartedHere is only for Chappaai.App: any other app is started' }
+    # a started app's files are the person's own unless its folder is named, so only the two that have none to name may leave it out
+    if ('Chappaai.App', 'PuddleJumper.App' -contains $App.app) {
+        if ($given -contains 'dataFolder') { return "dataFolder is not for $($App.app)" }
+    }
+    elseif ($App.dataFolder -isnot [string] -or $App.dataFolder -notmatch '\A[A-Za-z0-9][A-Za-z0-9 _-]*(/[A-Za-z0-9][A-Za-z0-9 _-]*)*\z') {
+        return 'dataFolder must name the folder under Local AppData that the app keeps its files in'
+    }
+    if (@($App.helpers) -contains "$($App.app).exe") { return 'helpers names the app itself' }
+    $programs = @("$($App.app).exe") + @($App.helpers)
+    $left = @($programs | Where-Object { @($App.layout) -notcontains $_ })
+    if ($left.Count) { return "layout leaves out $($left -join ', ')" }
+    $project = Join-Path $Repo "src\$($App.app)\$($App.app).csproj"
+    if (-not (Test-Path -LiteralPath $project -PathType Leaf)) { return "there is no project src\$($App.app)" }
+    $tool = @(Get-ChildItem -LiteralPath (Join-Path $Repo $App.pack) -Filter '*.csproj' -File -ErrorAction SilentlyContinue)
+    if ($tool.Count -ne 1) { return "there is no pack project in $($App.pack)" }
+    ''
+}
+
+# which steps this repository has: NeedPs where git tracks a PowerShell file (every repository of the family: its check and its
+# tools), NeedPublish where an app is, or should be. check.ps1 uses it both to say SKIP (not FAIL) for a step with nothing to run
+# and to tell Save-PassStamp what a full run needs, so the two always agree.
 # When git cannot list the files, -Ps is needed: an unread list is not an empty one
 function Get-RepoNeeds([string]$Repo) {
     $files = @(Get-PowerShellFiles $Repo)
-    return @{ NeedPs = ($LASTEXITCODE -ne 0 -or $files.Count -gt 0); NeedPublish = (Test-Path -LiteralPath (Join-Path $Repo 'src\PuddleJumper.App')) }
+    $needPs = $LASTEXITCODE -ne 0 -or $files.Count -gt 0
+    $read = Read-CheckApp $Repo
+    return @{ NeedPs = $needPs; NeedPublish = [bool]($read.App -or $read.Problem) }
 }
 
 # says why a pass stamp must not be written, or '' when it may be
@@ -144,10 +219,11 @@ function Get-OtherCopiesRunning([string]$ProcessName, [int[]]$Except = @()) {
     })
 }
 
-# What to add to a failed smoke run's line when copies were running before it started: empty when there were none.
-function Get-OtherCopiesNote([string]$App, $Copies) {
-    $list = @($Copies)
+# what the person has to do when copies of the app are open, or '' when there are none
+function Get-OpenCopiesText([string]$App, $Copies) {
+    $list = @($Copies | Where-Object { $_ })
     if (-not $list.Count) { return '' }
     $who = ($list | ForEach-Object { "pid $($_.Id)" + $(if ($_.Path) { " at $($_.Path)" }) }) -join '; '
-    " - another copy of $App was already running in this sign-in session ($who), and a second copy hands over to it and exits by itself: close it and run the check again"
+    $name = $App -replace '\.App$', ''
+    "$name is open ($who). Close it from its icon by the clock, then run the check again"
 }
