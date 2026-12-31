@@ -1825,6 +1825,7 @@ namespace SgcLifecycleTest {
             $T = $null; $s = & $item @{ Kind = 'Text'; Name = 'Ready to start' }; $serviceStates = { 'A=Stopped' }; $before = 'not read'; $servicesBefore = @()
             $RuleList = @($Rule, $Rule); $next = $Done; $pressed = New-Object System.Collections.Generic.List[string]; $say = { }
             $btns = @($all | Where-Object { $_.Kind -eq 'Button' -and -not $_.IsOffscreen }); $wc = @{ ProcessId = $In }; $pressedIn = @()
+            $null = $btns, $wc   # read by the text below
             . ([scriptblock]::Create($Text))
             $until = (Get-Date).AddSeconds(10)   # the press runs beside the driver
             while ($next -and -not @($all | Where-Object { $_.Toggled + $_.Invoked }).Count -and (Get-Date) -lt $until) { [Threading.Thread]::Sleep(20) }

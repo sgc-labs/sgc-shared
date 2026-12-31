@@ -215,7 +215,7 @@ public static extern bool GetTokenInformation(IntPtr token, int what, out int va
 function Add-SetupRights([Collections.Generic.List[object]]$Seen) {
     foreach ($setup in @(Get-Setups)) {
         if (@($Seen | Where-Object { $_.id -eq $setup.Id }).Count) { continue }
-        try { $Seen.Add([pscustomobject]@{ id = $setup.Id; name = $setup.Name; raised = (Test-Raised $setup) }) } catch { }
+        try { $Seen.Add([pscustomobject]@{ id = $setup.Id; name = $setup.Name; raised = (Test-Raised $setup) }) } catch { continue }
     }
 }
 
