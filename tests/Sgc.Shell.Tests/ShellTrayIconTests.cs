@@ -150,6 +150,7 @@ public sealed class ShellTrayIconTests
         Assert.False(FakeTaskbar.OneIsThere);
         List<string> log = [], added = [];
         using ShellTrayIcon icon = new(App, (what, _) => log.Add(what)) { TipIsTheNameAlone = false };
+        icon.MakeCard = static () => new TextBlock { Text = "Card" };
         icon.AddToTray = it => { added.Add(it.TrayIcon.ToolTip); it.ForceCreate(enablesEfficiencyMode: false); };
         using System.Drawing.Icon first = Picture(), second = Picture();
         icon.SetIcon(first);
@@ -166,9 +167,11 @@ public sealed class ShellTrayIconTests
         SaysItIsThere(icon);   // Windows 10 says so too when the screen's scale changes
         Is("Sample App - Checking", adds: 2);
 
+        ToolTip card = Card(icon);
+        card.IsOpen = true;
         bar.Refuses = true;
         icon.SetToolTip("Sample App - Ready");
-        Assert.False(icon.IsThere);
+        Assert.Equal((false, false), (icon.IsThere, card.IsOpen));
         bar.Refuses = false;
         icon.Show();
         Is("Sample App - Ready", adds: 4);

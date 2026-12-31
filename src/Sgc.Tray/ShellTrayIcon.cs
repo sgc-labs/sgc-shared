@@ -224,13 +224,9 @@ public sealed class ShellTrayIcon : ITrayIcon
     }
 
     // the package has added the icon by itself, with its words, or failed and said nothing
-    internal void TaskbarStarted()
-    {
-        HideCard();
-        AddAgain();
-    }
+    internal void TaskbarStarted() => AddAgain();
 
-    // Windows 11 leaves it open after a click, and no Windows takes it away with a taskbar that is gone
+    // Windows 11 leaves it open after a click, and no Windows takes it away with an icon or a taskbar that is gone
     private void HideCard() => _card.IsOpen = false;
 
     private bool FillCard()
@@ -243,6 +239,7 @@ public sealed class ShellTrayIcon : ITrayIcon
 
     private void AddAgain()
     {
+        HideCard();
         _noticed = false;
         _ = _icon.TrayIcon.TryRemove();
         _keeper.Put();
