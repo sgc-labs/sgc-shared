@@ -179,6 +179,7 @@ public sealed class SetupWindowTests
     [InlineData(true)]
     public void TheTitleBarHasThePicturesColourUntilThePictureIsScrolledOff(bool own) => Sta.Run(() =>
     {
+        using IDisposable text = TextScale.Force(225);   // the page is long, however far Learn more has opened
         SetupWindow w = new(Facts with { Picture = own ? static () => new Border { MinHeight = 56, MaxHeight = 160 } : null });
         w.Present(SetupScreens.For(SetupStep.Ready, SetupJob.Install, SetupRefusal.None, Words));
         Looks.ShowOutOfSight(w);
@@ -186,10 +187,9 @@ public sealed class SetupWindowTests
         {
             WindowBar bar = WindowBar.GetBar(w)!;
             bool Has(string token) => ((SolidColorBrush)w.FindResource("Brand." + token)).Color == ((SolidColorBrush)bar.Background).Color;
-            w.Height = 300;
             w.AMore.IsOpen = true;
             Looks.Settle(w);
-            Assert.InRange(w.AScroll.ScrollableHeight, own ? 1 : 50, 1000);
+            Assert.True(w.AScroll.ScrollableHeight > w.APictureRow.ActualHeight);
             Assert.Equal((true, false), (Has("TitleBarSky"), Has("TitleBar")));
             w.AScroll.ScrollToBottom();
             Looks.Settle(w);
