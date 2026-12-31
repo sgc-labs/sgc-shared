@@ -278,6 +278,9 @@ public sealed class BrandPolishTests
         Assert.Equal(Visibility.Collapsed, Part("AOutline").Visibility);
         Assert.Equal(Visibility.Collapsed, Part("ALetter").Visibility);
         Assert.Equal(Visibility.Visible, Part("ASolid").Visibility);
+        // the disc is the sign; a plate and an edge are the pointer's
+        Assert.False(BrandMotion.GetLit(Part("APlate")));
+        Assert.Equal(0, ((System.Windows.Shapes.Ellipse)Part("ARing")).StrokeThickness);
         Assert.Equal(16, Part("AIcon").ActualWidth, 0.01);   // Windows' standard 16 px icon size, inside the zoomed target
     });
 

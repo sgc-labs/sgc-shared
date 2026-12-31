@@ -1174,8 +1174,6 @@
                         <!-- a solid "i", never a cross, which reads as "clear the box"; a shape as well as a fill, so it is never colour
                              alone -->
                         <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="APlate" Property="d:BrandMotion.Lit" Value="True" />
-                            <Setter TargetName="ARing" Property="StrokeThickness" Value="2" />
                             <Setter TargetName="AOutline" Property="Visibility" Value="Collapsed" />
                             <Setter TargetName="ALetter" Property="Visibility" Value="Collapsed" />
                             <Setter TargetName="ASolid" Property="Visibility" Value="Visible" />
