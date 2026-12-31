@@ -57,6 +57,8 @@ Every public release is audited by `agy`, read-only, and nothing else is. Privat
 - While working, `tests/fast.ps1` gives a quick answer: one test class, or every plain test. It never replaces the full check and writes no pass stamp.
 - A document says why, and what a reader needs; the code and its tests say how it works now. Known gaps, privacy and the pages for users stay complete.
 - Every code file (`.cs`, `.ps1`, `.go`, `.py`) starts with `SPDX-License-Identifier: GPL-3.0-or-later` and `Copyright (C) 2026 SGC Labs contributors`. The git hooks, the workflows, `dependabot.yml` and the issue templates carry the same two lines as comments.
+- A comment gives a reason the code cannot show. No comment repeats a name. No dates, issue numbers or test results in the code: they belong in the commit. A type gets three lines at most, unless a security reason needs more.
+- Before an app's public release that takes a new version of the library, `tools/Find-UnusedParts.ps1` names the shared types no app uses. Each goes out, or its reason is written down.
 - Never write the owner's personal details into committed files or issues; never bypass the personal-data pre-commit check.
 - **What checks the work changes only with the Product Owner's yes,** asked before the change: workflows, the release gate, hooks, agent settings, repository security settings and rules, this file and `docs/audit/agy-release-audit.md` included.
 
