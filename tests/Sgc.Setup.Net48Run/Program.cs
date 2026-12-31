@@ -842,9 +842,19 @@ internal static class Program
     }
 
     // the window takes no keyboard here, so the key goes to the button that would have it, and then to the button that answers it
-    private static async void PressKey(Window window, Key key)
+    private static void PressKey(Window window, Key key)
     {
-        await System.Threading.Tasks.Task.Delay(700);   // no press counts just after the buttons changed
+        DispatcherTimer wait = new() { Interval = TimeSpan.FromMilliseconds(700) };   // no press counts just after the buttons changed
+        wait.Tick += (_, _) =>
+        {
+            wait.Stop();
+            PressNow(window, key);
+        };
+        wait.Start();
+    }
+
+    private static void PressNow(Window window, Key key)
+    {
         PresentationSource source = PresentationSource.FromVisual(window);
         KeyEventArgs args = new(Keyboard.PrimaryDevice, source, 0, key) { RoutedEvent = Keyboard.KeyDownEvent };
         ((UIElement)FocusManager.GetFocusedElement(window)).RaiseEvent(args);
