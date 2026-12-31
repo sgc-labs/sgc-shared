@@ -18,6 +18,7 @@ public sealed class FakeTaskbar : IDisposable
     private const int MessageAt = 4;      // where shell32 puts the message, uFlags and szInfo; no document says so
     private const int FlagsAt = 20;
     private const int InfoAt = 296;
+    private const int TitleAt = 812;     // szInfo's 256 characters and uVersion later
     private readonly NativeMethods.WndProc _answer;
     private readonly nint _window;
 
@@ -32,7 +33,11 @@ public sealed class FakeTaskbar : IDisposable
             if (length <= InfoAt) { return Refuses ? 0 : 1; }
             if (Marshal.ReadInt32(sent, MessageAt) == Add) { Adds++; }
             if (Marshal.ReadInt32(sent, MessageAt) == SetFocus) { KeyboardBacks++; }
-            if ((Marshal.ReadInt32(sent, FlagsAt) & InfoFlag) != 0) { Notices.Add(Marshal.PtrToStringUni(sent + InfoAt) ?? string.Empty); }
+            if ((Marshal.ReadInt32(sent, FlagsAt) & InfoFlag) != 0)
+            {
+                Notices.Add(Marshal.PtrToStringUni(sent + InfoAt) ?? string.Empty);
+                Titles.Add(length > TitleAt ? Marshal.PtrToStringUni(sent + TitleAt) ?? string.Empty : string.Empty);
+            }
             return Refuses ? 0 : 1;
         };
         NativeMethods.WndClass type = new() { Proc = Marshal.GetFunctionPointerForDelegate(_answer), Name = Name };
@@ -49,6 +54,9 @@ public sealed class FakeTaskbar : IDisposable
 
     /// <summary>The text of each notification asked for; an empty one takes the last away.</summary>
     public IList<string> Notices { get; } = [];
+
+    /// <summary>The title of each of them.</summary>
+    public IList<string> Titles { get; } = [];
 
     /// <summary>How often an icon was asked to be added.</summary>
     public int Adds { get; private set; }
