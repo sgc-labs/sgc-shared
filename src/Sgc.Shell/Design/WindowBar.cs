@@ -18,6 +18,7 @@ using System.Windows.Data;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Shell;
+using System.Windows.Threading;
 
 namespace Sgc.Shell.Design;
 
@@ -161,6 +162,7 @@ public sealed class WindowBar : Grid
         window.Activated += (_, _) => Lit();
         window.Deactivated += (_, _) => Lit();
         window.StateChanged += (_, _) => Fit();
+        window.IsVisibleChanged += (_, _) => _ = Dispatcher.InvokeAsync(Look, DispatcherPriority.Loaded);
         window.DpiChanged += (_, _) => Fit();
         _ = SetBinding(EdgeProperty, new Binding(nameof(Control.BorderThickness)) { Source = window });   // high contrast has a wider one
         Lit();
@@ -273,6 +275,7 @@ public sealed class WindowBar : Grid
     /// </summary>
     private void Look()
     {
+        if (!_window.IsVisible) { return; }   // nothing touches the bar of a window put away
         BarOver over = _parts.Count == 0 ? _given : BarOver.Page;
         foreach (FrameworkElement part in _parts)
         {
@@ -285,7 +288,7 @@ public sealed class WindowBar : Grid
 
     private bool Touches(FrameworkElement part)
     {
-        if (!part.IsVisible || !_window.IsAncestorOf(part)) { return false; }
+        if (part.ActualHeight == 0 || !part.IsVisible || !_window.IsAncestorOf(part)) { return false; }
         double top = part.TranslatePoint(default, this).Y, foot = part.TranslatePoint(new Point(0, part.ActualHeight), this).Y;
         return top < ActualHeight + 1.5 && foot > ActualHeight + 0.5;
     }
@@ -399,11 +402,18 @@ public sealed class WindowBar : Grid
         _ = into.Children.Add(button);
     }
 
-    // a list further down, or a menu's, is no page that touches the bar
+    // a list further down, a menu's, or what scrolls inside a page, as a text box does, is no page that touches the bar
     private void Scroll(ScrollViewer? area)
     {
-        if (area is not null && Touches(area)) { _page = area; }
+        if (area is not null && !IsInAnother(area) && Touches(area)) { _page = area; }
         Look();
+    }
+
+    private static bool IsInAnother(ScrollViewer area)
+    {
+        DependencyObject? above = VisualTreeHelper.GetParent(area);
+        while (above is not null and not ScrollViewer) { above = VisualTreeHelper.GetParent(above); }
+        return above is not null;
     }
 
     private void Grow()

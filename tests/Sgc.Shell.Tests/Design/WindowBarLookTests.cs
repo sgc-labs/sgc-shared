@@ -395,6 +395,52 @@ public sealed class WindowBarLookTests
         finally { window.Close(); }
     });
 
+    /// <summary>A text box scrolls inside itself while it passes under the bar: the page is still scrolled.</summary>
+    [Fact]
+    public void WhatScrollsInsideThePageLeavesTheLine() => Sta.Run(() =>
+    {
+        Window window = Open();
+        try
+        {
+            ScrollViewer inner = new() { Height = 100, Content = new Border { Height = 300 } };
+            StackPanel all = new() { Children = { inner, new Border { Height = 900 } } };
+            ScrollViewer page = new() { Content = all };
+            window.Content = page;
+            Looks.Settle(window);
+            page.ScrollToVerticalOffset(50);
+            foreach (double to in (double[])[10, 0])
+            {
+                inner.ScrollToVerticalOffset(to);
+                Looks.Settle(window);
+                Assert.True(WindowBar.GetScrolled(window));
+            }
+        }
+        finally { window.Close(); }
+    });
+
+    /// <summary>A window put away keeps its bar as it was, and has the right one when it comes back.</summary>
+    [Fact]
+    public void AWindowPutAwayKeepsItsBar() => Sta.Run(() =>
+    {
+        Window window = Open(over: BarOver.Page);
+        try
+        {
+            Border picture = Part(BarOver.Picture, 100);
+            window.Content = new DockPanel { Children = { picture, new Border() } };
+            Looks.Settle(window);
+            Assert.Equal(Token(window, "TitleBarSky"), Of(WindowBar.GetBar(window)!));
+            window.Hide();
+            picture.Height = 50;
+            Looks.Settle(window);
+            Assert.Equal(Token(window, "TitleBarSky"), Of(WindowBar.GetBar(window)!));
+            picture.Height = 0;
+            window.Show();
+            Looks.Settle(window);
+            Assert.Equal(Token(window, "TitleBar"), Of(WindowBar.GetBar(window)!));
+        }
+        finally { window.Close(); }
+    });
+
     [Fact]
     public void TheFamilysPartsSayWhatTheyAre() => Sta.Run(() =>
     {

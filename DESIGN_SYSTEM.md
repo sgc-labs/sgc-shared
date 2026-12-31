@@ -26,7 +26,7 @@ Calm, capable, kind. Well-made infrastructure: not a toy, not a security product
 | Is | Is not |
 |---|---|
 | One clear thing to look at per window | Every state shouting |
-| A title bar in the colour of what is under it, a quiet page, one lit ring | Neon, gradients everywhere, glass, a glow on anything but the ring |
+| A title bar in the colour of what is under it (in dark, one colour), a quiet page, one lit ring | Neon, gradients everywhere, glass, a glow on anything but the ring |
 | Plain words a beginner knows | Jargon (broker, NAT, relay internals, "the service", "the proxy") |
 | Honest: the full story one click away | Hiding a consequence to look friendly |
 | Quiet motion: short Windows-like transitions, one signature moment | Spinners, pulsing, bouncing, loops |
@@ -191,7 +191,7 @@ Every top-level window of every app is one of six kinds. Nothing else.
 
 ### The title bar
 
-- **The family's own:** `WindowBar.Give(window, mark)`, one call for each window, the same on Windows 10 and 11. It is 32 high, in the colour of what touches it now (a page, the picture, About's band or the notice strip), so it changes when the picture gives way or the band scrolls off. It has the app's mark (16, on a dark tile in light mode) and the window's name in `Caption`, then Move window (§6), Minimise and Close, each 46 × 32, in Windows' signs and sizes with its red Close. The family draws them because Windows cannot show Minimise and Close without a grey Maximise. Maximise is there only where the window can be resized.
+- **The family's own:** `WindowBar.Give(window, mark)`, one call for each window, the same on Windows 10 and 11. It is 32 high. In light it has the colour of what touches it now (a page, the picture, About's band or the notice strip), so it changes when the picture gives way or the band scrolls off. In dark it is one colour, `Header`'s, over all of them. It has the app's mark (16, on a dark tile in light mode) and the window's name in `Caption`, then Move window (§6), Minimise and Close, each 46 × 32, in Windows' signs and sizes with its red Close. The family draws them because Windows cannot show Minimise and Close without a grey Maximise. Maximise is there only where the window can be resized.
 - **Its line:** none, but a 1 px `TitleBarLine` in light while the page that touches it is scrolled, not while the picture or the band still does, and in high contrast a 1 px line in window text always.
 - **Its size:** the bar grows with the text; its mark and buttons stop at one and a half times. While another window is in use the name and icons are quieter and the mark is at 60%.
 - **Keyboard:** Minimise, Maximise and Close are not Tab stops and have those names for a screen reader. Move window is the window's last Tab stop. A question, a progress window and setup have no Move window. Moving the window, a right click, Alt+Space, Alt+F4 and Windows with the arrows stay Windows' own work.
@@ -291,7 +291,7 @@ Only the family's controls, from `Sgc.Shell`. An app that needs one the family l
 
 ## 8. Tray
 
-- **Icon:** the app's tray mark (pixel map for the size and taskbar colour), with the health badge in the bottom-right corner, drawn by the shared `TrayIconPainter`. A new app puts it by the clock with `ShellTrayIcon` (`Sgc.Tray`). The badge shows the state's shape. Rebuilt when the taskbar's light or dark setting changes.
+- **Icon:** the app's tray mark (pixel map for the size and taskbar colour), with the health badge in the bottom-right corner, drawn by the shared `TrayIconPainter`. `ShellTrayIcon` (`Sgc.Tray`) puts it by the clock. The badge shows the state's shape. Rebuilt when the taskbar's light or dark setting changes.
 - **Tooltip:** `"<App name> - <state headline>"`, no full stop, no ellipsis. On Windows 11 it is the app's name alone: Windows makes the icon's name from it once and keeps it, so a state would grow old. On Windows 10 a warning's reason follows the headline.
 - **Menu:** `Brand.Style.ContextMenu`. Order: the state, as a line of text (`TrayState`); separator; Open <App> (bold); the one action the state offers (Start or Stop); the app's window of numbers (Connections); Settings; About <App>; separator; Close <App>, or, while something carries on without the app, Close <App> (<what> stays on) ("Close Puddle Jumper (sharing stays on)").
   - One verb turns the same thing on in every state, and one turns it off (Puddle Jumper: "Start sharing" and "Stop sharing"). It is the one that is true of what happens: "Stop" only where it stays off until it is turned on again.
