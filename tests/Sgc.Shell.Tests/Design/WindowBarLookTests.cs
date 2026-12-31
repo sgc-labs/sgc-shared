@@ -436,8 +436,14 @@ public sealed class WindowBarLookTests
     [Fact]
     public void TheFirstPictureHasTheRightColour() => Sta.Run(() =>
     {
-        using IDisposable now = BrandTheme.Force(BrandMode.Light);
-        Window window = new() { Width = 400, Height = 300, Content = new DockPanel { Children = { Part(BarOver.Notice, 40), new Border() } } };
+        List<(IntPtr Window, int Attribute, int Value, int Result)> set = [];
+        using IDisposable now = BrandTheme.Force(BrandMode.Light), watch = BrandTitleBar.Watch(set);
+        Border away = Part(BarOver.Band, 40);
+        away.Visibility = Visibility.Collapsed;
+        Window window = new()
+        {
+            Width = 400, Height = 300, Content = new DockPanel { Children = { away, Part(BarOver.Notice, 40), new Border() } },
+        };
         BrandWindow.Prepare(window);
         WindowBar.Give(window, new DrawingImage(), over: BarOver.Picture);
         Color? first = null;
@@ -447,6 +453,7 @@ public sealed class WindowBarLookTests
         {
             Assert.True(Sta.Until(() => first is not null));
             Assert.Equal(Token(window, "TitleBarNotice"), first);
+            Assert.DoesNotContain(set, static s => s.Attribute == BrandTitleBar.AttributeCaptionColor && s.Value == BrandTitleBar.LightPage);
         }
         finally { window.Close(); }
     });

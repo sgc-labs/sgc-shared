@@ -254,7 +254,7 @@ public sealed class WindowBar : Grid
         ((DependencyObject)part).SetValue(ToldProperty, bar);
         if (bar._parts.Count == 0) { bar.LayoutUpdated += bar.LaidOut; }
         bar._parts.Add((FrameworkElement)part);
-        bar.Look();
+        bar.InvalidateArrange();   // the bar looks once all of them have come, still before they are drawn
     }
 
     private static void Goes(object part, RoutedEventArgs? e)
