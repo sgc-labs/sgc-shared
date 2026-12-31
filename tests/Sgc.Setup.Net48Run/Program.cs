@@ -374,6 +374,7 @@ internal static class Program
         SetupSigns signs = new(provider);
         IDisposable? secondUp = null, secondShown = null, secondNothing = null;
         string secondSaid = "not-started";
+        Thread? calledOff = null;
         setup.MoreThanThePerson = () => second is not null || !asPerson;
         setup.RegisteredFile = _ => second is null && !entryStays ? null : kept;
         setup.WaitForTheRemoval = TimeSpan.FromSeconds(3);
@@ -402,6 +403,7 @@ internal static class Program
                 }
             }) { IsBackground = true };
             other.Start();
+            if (second == "never-shows") { calledOff = other; }
             return new Sgc.Core.ShellStartResult(Sgc.Core.ShellStartOutcome.Started, "stand-in");
         };
         if (second is not null || answer is not null)
@@ -636,6 +638,7 @@ internal static class Program
                 // the last screen is on show: the person reads it and closes it, or with --open presses Open (a stand-in start: no program
                 // runs)
                 page = true;
+                _ = calledOff?.Join(TimeSpan.FromSeconds(30));   // it is called off before this page, and must see so before the setup quits
                 bool opensItself = false;   // a run the app started opens the app from this page by itself
                 if (Application.Current.Windows.OfType<SetupWindow>().FirstOrDefault() is { } shown)
                 {
