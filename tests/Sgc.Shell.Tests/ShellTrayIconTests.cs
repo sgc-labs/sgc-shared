@@ -145,6 +145,7 @@ public sealed class ShellTrayIconTests
 
     /// <summary>The tests' desktop has no taskbar, so here it is one that takes or refuses the icon.</summary>
     [NoTaskbarFact]
+    [Trait("Tier", "Window")]
     public void TheIconComesWithTheTaskbarAndComesBackWithTheNewestPictureAndWords() => Sta.Run(static () =>
     {
         Assert.False(FakeTaskbar.OneIsThere);
