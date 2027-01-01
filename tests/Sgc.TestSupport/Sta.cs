@@ -34,7 +34,11 @@ public static class Sta
             if (!_prepared)
             {
                 _prepared = true;
-                try { Prepare?.Invoke(); }
+                try
+                {
+                    _ = DrawingEngine.Hold();
+                    Prepare?.Invoke();
+                }
                 catch (Exception e) { _prepareFailure = ExceptionDispatchInfo.Capture(e); }
             }
             _prepareFailure?.Throw();
